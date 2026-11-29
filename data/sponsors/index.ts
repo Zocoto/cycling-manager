@@ -42,6 +42,7 @@ import { DUTCH_SPONSORS } from "./netherlands";
 import { PORTUGUESE_SPONSORS } from "./portugal";
 import { POSTAL_SERVICE_SPONSORS } from "./postal-services";
 import { PRIORITY_PARTNERSHIP_BATCH_01_SPONSORS } from "./priority-partnership-batch-01";
+import { RARE_COLORS_NEW_SECTORS_BATCH_26_SPONSORS } from "./rare-colors-new-sectors-batch-26";
 import { VIETNAM_PRIORITY_BATCH_01_SPONSORS } from "./vietnam-priority-batch-01";
 import { SPANISH_SPONSORS } from "./spain";
 import { SPIRITS_SPONSORS } from "./spirits";
@@ -75,6 +76,7 @@ import { AMERICAN_EXPANSION_BATCH_02_SPONSORS } from "./united-states-batch-02";
 import { WELLNESS_HYGIENE_SPONSORS } from "./wellness-hygiene";
 
 const RAW_SPONSORS = [
+  ...RARE_COLORS_NEW_SECTORS_BATCH_26_SPONSORS,
   ...DISCOUNT_RECOMMERCE_BATCH_25_SPONSORS,
   ...TELECOM_BATCH_24_SPONSORS,
   ...AGRI_FOOD_BATCH_23_SPONSORS,
