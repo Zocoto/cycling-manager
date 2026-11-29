@@ -167,19 +167,13 @@ async function loadNationsCupPublicOverview(): Promise<PublicOverview | null> {
       viewerFederation: null, standings: [], ...olympic };
   }
 
-  const [standingsResult, heatsResult] = await Promise.all([
-    admin.rpc("get_national_federation_nations_cup_movement_projection", {
-      p_season_id: season.id,
-    }),
-    admin
+  const heatsResult = await admin
       .from("national_federation_nations_cup_heats")
       .select(
         "slot_key, pool_key, division, group_code, race_id, race_edition_id",
       )
       .eq("season_id", season.id)
-      .returns<HeatRow[]>(),
-  ]);
-  assertQuery(standingsResult.error, "le classement Nations Cup");
+      .returns<HeatRow[]>();
   assertQuery(heatsResult.error, "les poules Nations Cup");
 
   const heats = (heatsResult.data ?? []).filter((heat) => isFederationSelectionSlotAvailable(heat.slot_key, season.game_year));
@@ -187,7 +181,7 @@ async function loadNationsCupPublicOverview(): Promise<PublicOverview | null> {
   const editionIds = [
     ...new Set(heats.map((heat) => heat.race_edition_id)),
   ];
-  const [racesResult, editionsResult, stagesResult, resultsResult] =
+  const [racesResult, editionsResult, stagesResult] =
     editionIds.length
       ? await Promise.all([
           collectChunkedPaginatedRows<RaceRow, QueryError, string>({
@@ -208,23 +202,25 @@ async function loadNationsCupPublicOverview(): Promise<PublicOverview | null> {
               .select("race_edition_id, profile_type, departure_at, distance_km").in("race_edition_id", ids).order("id")
               .range(from, to).returns<StageRow[]>(),
           }),
-          collectChunkedPaginatedRows<ResultRow, QueryError, string>({
-            values: editionIds, maxConcurrency: 4,
-            fetchPage: async (ids, from, to) => await admin.from("race_results")
-              .select("race_edition_id, race_roster_id, final_rank")
-              .in("race_edition_id", ids).eq("status", "classified").order("id")
-              .range(from, to).returns<ResultRow[]>(),
-          }),
         ])
       : [
           { data: [] as RaceRow[], error: null },
           { data: [] as EditionRow[], error: null },
           { data: [] as StageRow[], error: null },
-          { data: [] as ResultRow[], error: null },
         ];
   assertQuery(racesResult.error, "les courses Nations Cup");
   assertQuery(editionsResult.error, "les éditions Nations Cup");
   assertQuery(stagesResult.error, "les parcours Nations Cup");
+
+  // Read results after edition statuses, then standings last: a completed
+  // snapshot must include everything committed before the final finish.
+  const resultsResult = await collectChunkedPaginatedRows<ResultRow, QueryError, string>({
+    values: editionIds, maxConcurrency: 4,
+    fetchPage: async (ids, from, to) => await admin.from("race_results")
+      .select("race_edition_id, race_roster_id, final_rank")
+      .in("race_edition_id", ids).eq("status", "classified").order("id")
+      .range(from, to).returns<ResultRow[]>(),
+  });
   assertQuery(resultsResult.error, "les résultats Nations Cup");
 
   const results = resultsResult.data ?? [];
@@ -373,6 +369,10 @@ async function loadNationsCupPublicOverview(): Promise<PublicOverview | null> {
       ];
     },
   );
+  const standingsResult = await admin.rpc("get_national_federation_nations_cup_movement_projection", {
+    p_season_id: season.id,
+  });
+  assertQuery(standingsResult.error, "le classement Nations Cup");
   const standings = ((standingsResult.data ?? []) as StandingRow[]).map(
     (standing): NationsCupStanding => ({
       countryId: standing.country_id,

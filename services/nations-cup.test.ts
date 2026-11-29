@@ -61,6 +61,7 @@ function fixture(failureTable?: string) {
     }
   }
   const requests: Request[] = [];
+  const completedReads: string[] = [];
   let active = 0, maximumActive = 0;
   const from = vi.fn((table: string) => {
     let rows = [...(tables[table] ?? [])];
@@ -83,6 +84,7 @@ function fixture(failureTable?: string) {
         maximumActive = Math.max(maximumActive, active);
         await Promise.resolve();
         active--;
+        completedReads.push(table);
         const [start, end] = request.range ?? [0, 999];
         return {
           data: rows.slice(start, Math.min(end + 1, start + 1000)),
@@ -95,16 +97,25 @@ function fixture(failureTable?: string) {
   });
   mocks.createAdmin.mockReturnValue({
     from,
-    rpc: mocks.standingsRpc.mockImplementation((name: string, args: { p_roster_ids?: string[] }) => name === "get_nations_cup_roster_identities"
-      ? from("race_rosters").in("id", args.p_roster_ids ?? [])
-      : Promise.resolve({ data: standings, error: null })),
+    rpc: mocks.standingsRpc.mockImplementation((name: string, args: { p_roster_ids?: string[] }) => {
+      if (name === "get_nations_cup_roster_identities") return from("race_rosters").in("id", args.p_roster_ids ?? []);
+      completedReads.push("standings");
+      return Promise.resolve({ data: standings, error: null });
+    }),
   });
-  return { requests, standings, tables, maximumActive: () => maximumActive };
+  return { requests, completedReads, standings, tables, maximumActive: () => maximumActive };
 }
 
 beforeEach(() => { vi.clearAllMocks(); mocks.publicCache.clear(); });
 
 describe("Nations Cup complete result loading", () => {
+  it("reads final results after completed statuses and final standings after all result details", async () => {
+    const f = fixture();
+    await getNationsCupOverview();
+    expect(f.completedReads.indexOf("race_results")).toBeGreaterThan(f.completedReads.lastIndexOf("race_editions"));
+    expect(f.completedReads.at(-1)).toBe("standings");
+  });
+
   it("loads more than 1000 results with bounded UUID filters and preserves every nation's results", async () => {
     const f = fixture();
     const overview = await getNationsCupOverview({ teamId: teamId(COUNTRY_COUNT - 1) });
