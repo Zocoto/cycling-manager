@@ -6,6 +6,7 @@ import {
   PROFESSIONAL_NATIONS_CUP_EVENTS,
 } from "@/lib/game/nations-cup-heats";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { collectChunkedPaginatedRows } from "@/lib/supabase/pagination";
 import { getOlympicOverview, type OlympicOverview } from "@/services/olympic-games";
 
 export type NationsCupEvent = {
@@ -109,6 +110,7 @@ type ContractRow = { rider_id: string; team_id: string };
 type RiderTeamSeasonRow = { team_id: string; display_name: string };
 type TeamSeasonRow = { registration_country_id: string | null };
 type AssignmentRow = { division: number; group_code: string | null };
+type QueryError = { message: string };
 
 export async function getNationsCupOverview(
   { teamId = null }: { teamId?: string | null } = {},
@@ -119,7 +121,7 @@ export async function getNationsCupOverview(
     .select("id, name, game_year, current_day_number")
     .eq("status", "active")
     .maybeSingle<SeasonRow>();
-  if (seasonResult.error) throw seasonResult.error;
+  assertQuery(seasonResult.error, "la saison active");
   const season = seasonResult.data;
   if (!season) return null;
 
@@ -149,9 +151,9 @@ export async function getNationsCupOverview(
           .maybeSingle<TeamSeasonRow>()
       : Promise.resolve({ data: null, error: null }),
   ]);
-  if (standingsResult.error) throw standingsResult.error;
-  if (heatsResult.error) throw heatsResult.error;
-  if (teamSeasonResult.error) throw teamSeasonResult.error;
+  assertQuery(standingsResult.error, "le classement Nations Cup");
+  assertQuery(heatsResult.error, "les poules Nations Cup");
+  assertQuery(teamSeasonResult.error, "la fédération de votre équipe");
 
   const viewerCountryId = teamSeasonResult.data?.registration_country_id ?? null;
   const viewerAssignmentResult = viewerCountryId
@@ -162,7 +164,7 @@ export async function getNationsCupOverview(
         .eq("country_id", viewerCountryId)
         .maybeSingle<AssignmentRow>()
     : { data: null, error: null };
-  if (viewerAssignmentResult.error) throw viewerAssignmentResult.error;
+  assertQuery(viewerAssignmentResult.error, "votre poule Nations Cup");
   const viewerPoolKey = viewerAssignmentResult.data
     ? getNationsCupPoolKey(
         viewerAssignmentResult.data.division,
@@ -178,27 +180,31 @@ export async function getNationsCupOverview(
   const [racesResult, editionsResult, stagesResult, resultsResult] =
     editionIds.length
       ? await Promise.all([
-          admin
-            .from("races")
-            .select("id, slug")
-            .in("id", raceIds)
-            .returns<RaceRow[]>(),
-          admin
-            .from("race_editions")
-            .select("id, race_id, status")
-            .in("id", editionIds)
-            .returns<EditionRow[]>(),
-          admin
-            .from("stages")
-            .select("race_edition_id, profile_type")
-            .in("race_edition_id", editionIds)
-            .returns<StageRow[]>(),
-          admin
-            .from("race_results")
-            .select("race_edition_id, race_roster_id, final_rank")
-            .in("race_edition_id", editionIds)
-            .eq("status", "classified")
-            .returns<ResultRow[]>(),
+          collectChunkedPaginatedRows<RaceRow, QueryError, string>({
+            values: raceIds, maxConcurrency: 4,
+            fetchPage: async (ids, from, to) => await admin.from("races")
+              .select("id, slug").in("id", ids).order("id")
+              .range(from, to).returns<RaceRow[]>(),
+          }),
+          collectChunkedPaginatedRows<EditionRow, QueryError, string>({
+            values: editionIds, maxConcurrency: 4,
+            fetchPage: async (ids, from, to) => await admin.from("race_editions")
+              .select("id, race_id, status").in("id", ids).order("id")
+              .range(from, to).returns<EditionRow[]>(),
+          }),
+          collectChunkedPaginatedRows<StageRow, QueryError, string>({
+            values: editionIds, maxConcurrency: 4,
+            fetchPage: async (ids, from, to) => await admin.from("stages")
+              .select("race_edition_id, profile_type").in("race_edition_id", ids).order("id")
+              .range(from, to).returns<StageRow[]>(),
+          }),
+          collectChunkedPaginatedRows<ResultRow, QueryError, string>({
+            values: editionIds, maxConcurrency: 4,
+            fetchPage: async (ids, from, to) => await admin.from("race_results")
+              .select("race_edition_id, race_roster_id, final_rank")
+              .in("race_edition_id", ids).eq("status", "classified").order("id")
+              .range(from, to).returns<ResultRow[]>(),
+          }),
         ])
       : [
           { data: [] as RaceRow[], error: null },
@@ -206,41 +212,37 @@ export async function getNationsCupOverview(
           { data: [] as StageRow[], error: null },
           { data: [] as ResultRow[], error: null },
         ];
-  if (racesResult.error) throw racesResult.error;
-  if (editionsResult.error) throw editionsResult.error;
-  if (stagesResult.error) throw stagesResult.error;
-  if (resultsResult.error) throw resultsResult.error;
+  assertQuery(racesResult.error, "les courses Nations Cup");
+  assertQuery(editionsResult.error, "les éditions Nations Cup");
+  assertQuery(stagesResult.error, "les parcours Nations Cup");
+  assertQuery(resultsResult.error, "les résultats Nations Cup");
 
   const results = resultsResult.data ?? [];
   const rosterIds = [...new Set(results.map((result) => result.race_roster_id))];
-  const rostersResult = rosterIds.length
-    ? await admin
-        .from("race_rosters")
-        .select("id, rider_id")
-        .in("id", rosterIds)
-        .returns<RosterRow[]>()
-    : { data: [] as RosterRow[], error: null };
-  if (rostersResult.error) throw rostersResult.error;
+  const rostersResult = await collectChunkedPaginatedRows<RosterRow, QueryError, string>({
+    values: rosterIds, maxConcurrency: 4,
+    fetchPage: async (ids, from, to) => await admin.from("race_rosters")
+      .select("id, rider_id").in("id", ids).order("id")
+      .range(from, to).returns<RosterRow[]>(),
+  });
+  assertQuery(rostersResult.error, "les participants Nations Cup");
   const riderIds = [
     ...new Set((rostersResult.data ?? []).map((roster) => roster.rider_id)),
   ];
-  const ridersResult = riderIds.length
-    ? await admin
-        .from("riders")
-        .select("id, country_id, first_name, last_name")
-        .in("id", riderIds)
-        .returns<RiderRow[]>()
-    : { data: [] as RiderRow[], error: null };
-  if (ridersResult.error) throw ridersResult.error;
-  const contractsResult = riderIds.length
-    ? await admin
-        .from("rider_contracts")
-        .select("rider_id, team_id")
-        .eq("status", "active")
-        .in("rider_id", riderIds)
-        .returns<ContractRow[]>()
-    : { data: [] as ContractRow[], error: null };
-  if (contractsResult.error) throw contractsResult.error;
+  const ridersResult = await collectChunkedPaginatedRows<RiderRow, QueryError, string>({
+    values: riderIds, maxConcurrency: 4,
+    fetchPage: async (ids, from, to) => await admin.from("riders")
+      .select("id, country_id, first_name, last_name").in("id", ids).order("id")
+      .range(from, to).returns<RiderRow[]>(),
+  });
+  assertQuery(ridersResult.error, "l’identité des coureurs Nations Cup");
+  const contractsResult = await collectChunkedPaginatedRows<ContractRow, QueryError, string>({
+    values: riderIds, maxConcurrency: 4,
+    fetchPage: async (ids, from, to) => await admin.from("rider_contracts")
+      .select("rider_id, team_id").eq("status", "active").in("rider_id", ids).order("id")
+      .range(from, to).returns<ContractRow[]>(),
+  });
+  assertQuery(contractsResult.error, "les équipes des coureurs Nations Cup");
   const teamIdByRiderId = new Map(
     (contractsResult.data ?? []).map((contract) => [
       contract.rider_id,
@@ -248,15 +250,13 @@ export async function getNationsCupOverview(
     ]),
   );
   const riderTeamIds = [...new Set(teamIdByRiderId.values())];
-  const riderTeamSeasonsResult = riderTeamIds.length
-    ? await admin
-        .from("team_seasons")
-        .select("team_id, display_name")
-        .eq("season_id", season.id)
-        .in("team_id", riderTeamIds)
-        .returns<RiderTeamSeasonRow[]>()
-    : { data: [] as RiderTeamSeasonRow[], error: null };
-  if (riderTeamSeasonsResult.error) throw riderTeamSeasonsResult.error;
+  const riderTeamSeasonsResult = await collectChunkedPaginatedRows<RiderTeamSeasonRow, QueryError, string>({
+    values: riderTeamIds, maxConcurrency: 4,
+    fetchPage: async (ids, from, to) => await admin.from("team_seasons")
+      .select("team_id, display_name").eq("season_id", season.id).in("team_id", ids).order("id")
+      .range(from, to).returns<RiderTeamSeasonRow[]>(),
+  });
+  assertQuery(riderTeamSeasonsResult.error, "les noms des équipes Nations Cup");
 
   const raceById = new Map(
     (racesResult.data ?? []).map((race) => [race.id, race]),
@@ -412,4 +412,8 @@ function summarizeHeatStatuses(statuses: string[]) {
     return "registration_closed";
   }
   return statuses[0] ?? "planned";
+}
+
+function assertQuery(error: QueryError | null, context: string) {
+  if (error) throw new Error(`Impossible de charger ${context} : ${error.message}`);
 }
