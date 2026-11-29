@@ -20,6 +20,7 @@ import { DashboardReferralInvite } from "../../components/game/dashboard-referra
 import { DashboardNewsTickerLoader } from "@/components/game/dashboard-news-ticker-loader";
 import { DashboardNewsTicker } from "@/components/game/dashboard-news-ticker";
 import { DashboardNationsCupFlags } from "@/components/game/dashboard-nations-cup-flags";
+import { DashboardNationsCupProgress } from "@/components/game/dashboard-nations-cup-progress";
 import { DashboardSponsorCard } from "../../components/game/dashboard-sponsor-card";
 import { GameHeader } from "../../components/game/game-header";
 import { RankingBadge } from "../../components/game/ranking-badge";
@@ -268,7 +269,7 @@ function DashboardFederationGateway({
     );
   }
 
-  const beforeRace = nationsCupDay === 22 || nationsCupDay === 23;
+  const beforeRace = nationsCupDay !== null && nationsCupDay < 24;
 
   return (
     <section
@@ -330,13 +331,13 @@ function DashboardFederationGateway({
             ) : null}
           </span>
           <span className="mt-2 block text-[8px] font-black uppercase tracking-[0.14em] text-[#F2C94C] sm:text-[10px] sm:tracking-[0.18em]">
-            {beforeRace ? "Avant-course" : nationsCupDay === 25 ? "J25 · résultats officiels" : "J24 · résultats"}
+            {beforeRace ? "Sélections et programme" : nationsCupDay === 24 ? "Le fil de la journée" : "Résultats officiels"}
           </span>
           <span className="mt-1 block text-base font-black sm:text-xl">
             Nations Cup
           </span>
-          <span className="mt-1 hidden text-xs font-semibold text-[#D7E7DF] lg:block">
-            {beforeRace ? "Programme et divisions." : "Classements, divisions et mouvements."}
+          <span className="mt-1 block min-h-7 text-[9px] font-semibold leading-4 text-[#D7E7DF] sm:text-xs">
+            {seasonId ? <Suspense fallback={<>Programme et classements.</>}><DashboardNationsCupProgress seasonId={seasonId} seasonDay={nationsCupDay} nowIso={now.toISOString()} /></Suspense> : "Programme et classements."}
           </span>
         </span>
         <span

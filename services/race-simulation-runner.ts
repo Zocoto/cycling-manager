@@ -7,6 +7,7 @@ import {
   type RaceJobPack,
 } from "@/lib/game/race-job-packs";
 import { getStageLiveState } from "@/lib/game/race-live";
+import { normalizeNationsCupEditionScope } from "@/lib/game/nations-cup-schedule";
 import { hasMinimumRaceEditionField } from "@/lib/game/race-results";
 import {
   isSecondaryProfessionalNationsCupHeatSlug,
@@ -69,9 +70,11 @@ export async function precomputeDueOfficialRaceSimulations(
     packIndex = 0,
     packCount = 1,
     maxEditions = RACE_SIMULATION_EDITION_BATCH_SIZE,
-  }: Partial<RaceJobPack> & { maxEditions?: number } = {},
+    raceEditionIds,
+  }: Partial<RaceJobPack> & { maxEditions?: number; raceEditionIds?: string[] } = {},
 ) {
   const startedAt = Date.now();
+  const scopedEditionIds = normalizeNationsCupEditionScope(raceEditionIds);
   // Les équipements sont figés cinq minutes avant le départ. Calculer avec un
   // léger horizon à cet instant évite que la première visite et le cron de
   // clôture des enchères travaillent au même moment que le départ réel.
@@ -79,7 +82,7 @@ export async function precomputeDueOfficialRaceSimulations(
   // La sélection nationale est figée avant de lire la startlist servant au
   // live. L'index de fraîcheur évite toute écriture si aucun DS n'a modifié sa
   // réponse depuis le passage précédent.
-  if (packIndex === 0) {
+  if (packIndex === 0 && scopedEditionIds?.length !== 0) {
     try {
       await syncDueNationalFederationChampionshipLineups({
         now: simulationClock,
@@ -93,7 +96,7 @@ export async function precomputeDueOfficialRaceSimulations(
   }
   const admin = createSupabaseAdminClient();
   const discoveryStartedAt = Date.now();
-  const dueEditionIds = await getDueRaceJobEditionIds(
+  const dueEditionIds = scopedEditionIds ?? await getDueRaceJobEditionIds(
     admin,
     simulationClock,
     "simulation",
@@ -128,6 +131,7 @@ export async function precomputeDueOfficialRaceSimulations(
 
   const liveEditions = discoveryCalendar.editions.filter(
     (edition) =>
+      (scopedEditionIds === undefined || (edition.competitionType === "nations_cup" && scopedEditionIds.includes(edition.id))) &&
       (hasMinimumRaceEditionField(edition) ||
         (edition.engagedRiderCount > 0 && needsDetectionBeforeDeparture(edition, now))) &&
       edition.competitionType !== "national_road" &&
@@ -249,6 +253,7 @@ export async function precomputeDueOfficialRaceSimulations(
     console.warn("free_agent_detection_pending_precompute", { editionIds: [...pendingDetectionIds] });
   }
   const readyEditions = simulationCalendar.editions.filter((edition) =>
+    (scopedEditionIds === undefined || (edition.competitionType === "nations_cup" && scopedEditionIds.includes(edition.id))) &&
     !pendingDetectionIds.has(edition.id) &&
     (!detectionTargetIds.has(edition.id) || hasMinimumRaceEditionField(edition)),
   );

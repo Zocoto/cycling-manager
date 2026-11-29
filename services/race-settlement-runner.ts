@@ -5,6 +5,7 @@ import {
   isRaceEditionSettlementCandidate,
 } from "@/lib/game/race-results";
 import { getStageLiveState } from "@/lib/game/race-live";
+import { normalizeNationsCupEditionScope } from "@/lib/game/nations-cup-schedule";
 import {
   RACE_SETTLEMENT_EDITION_BATCH_SIZE,
   selectRaceJobPack,
@@ -23,6 +24,7 @@ import {
   loadIncompleteCompletedEditionIds,
   settleFinishedRaceResults,
 } from "@/services/race-results";
+import { settleNationsCupFederationPrizes } from "@/services/federation-race-club-rewards";
 
 export async function settleDueStandardRaceResults({
   now = new Date(),
@@ -30,18 +32,22 @@ export async function settleDueStandardRaceResults({
   packIndex = 0,
   packCount = 1,
   maxEditions = RACE_SETTLEMENT_EDITION_BATCH_SIZE,
+  raceEditionIds,
 }: {
   now?: Date;
   raceSlug?: string;
   packIndex?: RaceJobPack["packIndex"];
   packCount?: RaceJobPack["packCount"];
   maxEditions?: number;
+  raceEditionIds?: string[];
 } = {}) {
   const admin = createSupabaseAdminClient();
-  const dueEditionIds = raceSlug
+  const scopedEditionIds = normalizeNationsCupEditionScope(raceEditionIds);
+  if (raceSlug && scopedEditionIds !== undefined) throw new Error("A Nations Cup scope cannot be combined with a race slug");
+  const dueEditionIds = scopedEditionIds ?? (raceSlug
     ? undefined
-    : await getDueRaceJobEditionIds(admin, now, "settlement");
-  const discoveryCalendar = await getActiveSeasonRaceCalendar(admin, now, {
+    : await getDueRaceJobEditionIds(admin, now, "settlement"));
+  const loadedCalendar = await getActiveSeasonRaceCalendar(admin, now, {
     includeEngagedCounts: true,
     includeEngagedRiders: false,
     includeIneligibleRegionalRaces: true,
@@ -49,6 +55,9 @@ export async function settleDueStandardRaceResults({
     raceSlug,
     raceEditionIds: dueEditionIds,
   });
+  const discoveryCalendar = loadedCalendar && scopedEditionIds !== undefined
+    ? { ...loadedCalendar, editions: loadedCalendar.editions.filter(edition => edition.competitionType === "nations_cup" && scopedEditionIds.includes(edition.id)) }
+    : loadedCalendar;
 
   if (!discoveryCalendar) {
     return {
@@ -91,6 +100,10 @@ export async function settleDueStandardRaceResults({
     admin,
     editions: unviableCandidateEditions,
   });
+  const knownNcEdition = discoveryCalendar.editions.find(edition => edition.competitionType === "nations_cup");
+  // A cancelled last heat has no subsequent completion callback. Check only
+  // after its writes have committed; the season-level RPC is idempotent.
+  if (knownNcEdition) await settleNationsCupFederationPrizes(admin, knownNcEdition, discoveryCalendar.gameYear);
   const candidateEditions = temporalCandidateEditions.filter(
     (edition) =>
       repairableCompletedEditionIds.has(edition.id) ||
@@ -215,11 +228,17 @@ export async function settleDueStandardRaceResults({
   }
 
   const settlement = await settleFinishedRaceResults(
-    settlementCalendar,
+    scopedEditionIds === undefined ? settlementCalendar : {
+      ...settlementCalendar,
+      editions: settlementCalendar.editions.filter(edition => edition.competitionType === "nations_cup" && scopedEditionIds.includes(edition.id)),
+    },
     now,
     undefined,
     repairableCompletedEditionIds,
   );
+  // The last completion can race with another pack cancelling its final heat.
+  // A second post-commit check makes whichever path finishes last settle it.
+  if (knownNcEdition) await settleNationsCupFederationPrizes(admin, knownNcEdition, discoveryCalendar.gameYear);
   return {
     calendar: discoveryCalendar,
     targetedEditions: claimedEditionIds.length,

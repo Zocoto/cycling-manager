@@ -411,6 +411,7 @@ function formatCategory(category: string) {
     season_carryover: "Report de solde",
     race_revenue: "Course",
     quadrennial_prize: "Jeux quadriennaux",
+    nations_cup_prize: "Nations Cup",
     objective_bonus: "Objectif",
     donation: "Don",
     solidarity: "Solidarité",

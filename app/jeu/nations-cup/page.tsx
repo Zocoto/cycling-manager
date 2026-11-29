@@ -6,6 +6,7 @@ import { GameHeader } from "@/components/game/game-header";
 import { NationsCupAutoRefresh } from "@/components/game/nations-cup-auto-refresh";
 import { NationsCupEventTabs } from "@/components/game/nations-cup-event-tabs";
 import { NationsCupStandings } from "@/components/game/nations-cup-standings";
+import { NationsCupRaceTracker } from "@/components/game/nations-cup-race-tracker";
 import { OlympicNations } from "@/components/game/olympic-nations";
 import { QuadrennialGamesBanner } from "@/components/game/quadrennial-games-banner";
 import Link from "@/components/ui/app-link";
@@ -33,6 +34,7 @@ export default async function NationsCupPage() {
   const headerData = await getGameHeaderData(supabase, user.id);
   const overview = await getNationsCupOverview({ teamId: headerData.teamId });
   const olympic = isOlympicSeason(overview?.gameYear ?? 0);
+  const nowIso = new Date().toISOString();
 
   return (
     <main className="min-h-screen bg-[#EAF5F3] text-[#082A2A]">
@@ -78,10 +80,12 @@ export default async function NationsCupPage() {
             <NationsCupAutoRefresh
               enabled={
                 overview.currentDayNumber >= 24
-                && overview.events.some((event) => event.status !== "completed")
+                && overview.events.some((event) => event.status !== "completed" && event.status !== "cancelled")
               }
             />
-            <NationsCupEventTabs events={overview.events} olympic={olympic} />
+            {!olympic ? <NationsCupRaceTracker key={overview.gameYear} events={overview.events} standings={overview.standings}
+              viewerFederation={overview.viewerFederation} gameYear={overview.gameYear} nowIso={nowIso} /> : null}
+            <NationsCupEventTabs key={overview.gameYear} events={overview.events} olympic={olympic} nowIso={nowIso} />
             {olympic && overview.olympics ? <OlympicNations overview={overview.olympics} /> : <NationsCupStandings
               events={overview.events}
               olympic={olympic}

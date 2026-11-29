@@ -2,6 +2,7 @@ import "server-only";
 
 import { compactDataCache } from "@/lib/performance/compact-data-cache";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import type { DashboardNationsCupProgressEvent } from "@/lib/game/dashboard-nations-cup";
 
 export type DashboardNationsCupLeader = {
   countryCode: string;
@@ -43,4 +44,22 @@ export const getDashboardNationsCupLeaders = compactDataCache(
   },
   ["dashboard-nations-cup-leaders-v2"],
   { revalidate: 120 },
+);
+
+// Five aggregate rows only, shared between all offices. This must never fetch
+// startlists, rider identities or the complete Nations Cup overview.
+export const getDashboardNationsCupProgress = compactDataCache(
+  async (seasonId: string): Promise<DashboardNationsCupProgressEvent[]> => {
+    const { data, error } = await createSupabaseAdminClient()
+      .rpc("get_nations_cup_event_progress", { p_season_id: seasonId })
+      .select("slot_key,departure_at,status")
+      .abortSignal(AbortSignal.timeout(2500));
+    if (error) throw error;
+    if (!Array.isArray(data)) throw new Error("Invalid Nations Cup progress response");
+    return data.map((event: { slot_key: string; departure_at: string | null; status: string }) => ({
+      slotKey: event.slot_key, departureAt: event.departure_at, status: event.status,
+    }));
+  },
+  ["dashboard-nations-cup-progress-v1"],
+  { revalidate: 120, tags: ["nations-cup"] },
 );

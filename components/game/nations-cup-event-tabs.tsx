@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { useLocale } from "@/components/i18n/locale-provider";
+import { getRaceResultsHref } from "@/lib/game/race-live";
+import { getNationsCupEventAction, getNationsCupEventPhase, NATIONS_CUP_PHASE_LABELS } from "@/lib/game/nations-cup-story";
 
 import Link from "@/components/ui/app-link";
 
@@ -11,20 +14,32 @@ type NationsCupEventTab = {
   name: string;
   profileType: string;
   status: string;
+  raceStatus?: string;
+  departureAt?: string | null;
+  distanceKm?: number | null;
 };
 
 export function NationsCupEventTabs({
   events,
   olympic = false,
+  nowIso = "",
 }: {
   events: NationsCupEventTab[];
   olympic?: boolean;
+  nowIso?: string;
 }) {
+  const { locale } = useLocale();
   const [selectedSlug, setSelectedSlug] = useState(events[0]?.slug ?? "");
   const selectedEvent =
     events.find((event) => event.slug === selectedSlug) ?? events[0];
 
   if (!selectedEvent) return null;
+  const phase = getNationsCupEventPhase({ ...selectedEvent, status: selectedEvent.raceStatus ?? selectedEvent.status }, nowIso);
+  const action = getNationsCupEventAction(selectedEvent, nowIso);
+  const departure = selectedEvent.departureAt ? new Date(selectedEvent.departureAt) : null;
+  const dateTime = departure && Number.isFinite(departure.getTime())
+    ? new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(departure)
+    : null;
 
   return (
     <section
@@ -81,6 +96,11 @@ export function NationsCupEventTabs({
           <h3 className="mt-2 text-2xl font-black text-[#183F37]">
             {olympic ? "Jeux quadriennaux" : "Nations Cup"} · {selectedEvent.name}
           </h3>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold text-[#397A67]">
+            {dateTime ? <time dateTime={selectedEvent.departureAt ?? undefined}>{dateTime} · Heure de Paris</time> : null}
+            {selectedEvent.distanceKm ? <span>{selectedEvent.distanceKm} km</span> : null}
+            <span className={`rounded-full px-2 py-1 text-[10px] font-black ${phase === "live" ? "bg-[#FFF0CA] text-[#8A6810]" : "bg-[#EAF5F0] text-[#176951]"}`}>{NATIONS_CUP_PHASE_LABELS[phase]}</span>
+          </div>
           <p className="mt-2 text-sm font-semibold leading-6 text-[#60756E]">
             {olympic ? selectedEvent.profileType === "time_trial"
               ? "J24 à 14 h · 36 km contre le chrono. Jusqu’à 100 nations et 120 partants : 2 places pour les 20 premières nations, puis 1 jusqu’au 100e rang. Convocations distinctes de la course en ligne."
@@ -88,14 +108,15 @@ export function NationsCupEventTabs({
               : "Une sélection différente par nation. Cette épreuve compte dans le classement cumulé de la Nations Cup."}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-3 md:justify-end">
         <Link
-          href={`/jeu/courses/${selectedEvent.hrefSlug}`}
+          href={action.href}
           className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#176951] px-5 text-xs font-black uppercase tracking-[0.1em] text-white transition hover:bg-[#0B302B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#176951]"
         >
-          {selectedEvent.status === "completed"
-            ? "Voir les résultats"
-            : "Voir la fiche"}
+          {action.label}
         </Link>
+        {phase === "completed" ? <Link href={getRaceResultsHref(selectedEvent.hrefSlug, 1)} className="inline-flex min-h-10 items-center px-2 text-xs font-black text-[#176951] hover:underline">Lire les résultats</Link> : null}
+        </div>
       </div>
     </section>
   );

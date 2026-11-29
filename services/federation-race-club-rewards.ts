@@ -2,6 +2,7 @@ import "server-only";
 
 import type { RaceCalendarEdition } from "@/lib/game/race-calendar";
 import { isQuadrennialGamesEdition } from "@/lib/game/quadrennial-games";
+import { usesEnhancedNationsCupRewards } from "@/lib/game/nations-cup-rewards";
 import type { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type Edition = Pick<RaceCalendarEdition, "id" | "name" | "competitionType">;
@@ -25,4 +26,18 @@ export async function settleFederationRaceClubRewards(
     p_race_edition_id: edition.id,
   }).abortSignal(AbortSignal.timeout(6000));
   if (error) throw new Error(`Impossible de verser les gains internationaux de ${edition.name} : ${error.message}`);
+}
+
+/** Called after edition closure; the RPC waits until the entire Cup is terminal. */
+export async function settleNationsCupFederationPrizes(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  edition: Edition,
+  gameYear: number,
+) {
+  if (edition.competitionType !== "nations_cup" || isQuadrennialGamesEdition(edition)
+    || !usesEnhancedNationsCupRewards(gameYear)) return;
+  const { error } = await admin.rpc("settle_nations_cup_federation_prizes", {
+    p_race_edition_id: edition.id,
+  }).abortSignal(AbortSignal.timeout(6000));
+  if (error) throw new Error(`Impossible de verser les primes fédérales de Nations Cup : ${error.message}`);
 }

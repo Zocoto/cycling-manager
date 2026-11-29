@@ -31,23 +31,22 @@ describe("Bureau du Directeur Sportif allégé", () => {
     expect(assistantIndex).toBeLessThan(raceOperationsIndex);
   });
 
-  it("ouvre le raccourci à J22 à 14 h 10 heure de Paris, en hiver et en été", () => {
-    expect(isDashboardNationsCupVisible(22, new Date("2026-11-27T13:09:59Z"))).toBe(false);
-    expect(isDashboardNationsCupVisible(22, new Date("2026-11-27T13:10:00Z"))).toBe(true);
-    expect(isDashboardNationsCupVisible(22, new Date("2026-07-03T12:09:59Z"))).toBe(false);
-    expect(isDashboardNationsCupVisible(22, new Date("2026-07-03T12:10:00Z"))).toBe(true);
+  it("met en avant la préparation dès J20 puis les résultats jusqu’à J26", () => {
+    const now = new Date("2026-11-27T10:00:00Z");
+    expect([19, 20, 21, 22, 24, 26, 27].map(day => isDashboardNationsCupVisible(day, now)))
+      .toEqual([false, true, true, true, true, true, false]);
   });
 
   it("affiche la Nations Cup à droite jusqu’aux résultats officiels", () => {
     const now = new Date("2026-11-28T00:00:00+01:00");
     expect([null, 21, 23, 24, 25, 26].map((day) => isDashboardNationsCupVisible(day, now)))
-      .toEqual([false, false, true, true, true, false]);
+      .toEqual([false, true, true, true, true, true]);
     expect(dashboard).toContain("isDashboardNationsCupVisible(nationsCupDay, now)");
     expect(dashboard).toContain('data-dashboard-nations-cup="true"');
     expect(dashboard).toContain(
       'href={beforeRace ? "/jeu/nations-cup" : "/jeu/nations-cup#classement-de-ma-federation"}',
     );
-    expect(dashboard).toContain("J25 · résultats officiels");
-    expect(dashboard).toContain("Classements, divisions et mouvements.");
+    expect(dashboard).toContain("Le fil de la journée");
+    expect(dashboard).toContain("DashboardNationsCupProgress");
   });
 });

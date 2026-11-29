@@ -10,6 +10,7 @@ import {
 import type { RaceCalendarEdition } from "@/lib/game/race-calendar";
 import { shouldRewardTeamTimeTrialByTeam } from "@/lib/game/team-time-trial-rewards";
 import { isQuadrennialGamesEdition } from "@/lib/game/quadrennial-games";
+import { calculateNationsCupClubReward, usesEnhancedNationsCupRewards } from "@/lib/game/nations-cup-rewards";
 import {
   calculateQuadrennialGamesReward,
   QUADRENNIAL_GAMES_CLUB_PRIZES,
@@ -305,6 +306,21 @@ function buildRewardPreview(edition: RewardEdition, gameYear: number) {
       prime: null,
       hasTeamTimeTrial: false,
       federationPrize: QUADRENNIAL_GAMES_FEDERATION_PRIZE,
+    };
+  }
+  if (edition.competitionType === "nations_cup" && usesEnhancedNationsCupRewards(gameYear)) {
+    const general = groupRewardRanges(rank => calculateNationsCupClubReward(rank, gameYear), 21);
+    const participation = general.at(-1);
+    if (participation?.firstRank === 21) participation.lastRank = Infinity;
+    return {
+      generalTitle: "Prime au club · par coureur classé",
+      formatLabel: "Nations Cup",
+      general,
+      stage: [] as RewardRange[],
+      secondary: null,
+      prime: null,
+      hasTeamTimeTrial: false,
+      federationPrize: 0,
     };
   }
   if (edition.competitionType !== "standard") {

@@ -1,4 +1,6 @@
 import "server-only";
+import { compactDataCache } from "@/lib/performance/compact-data-cache";
+import { usesEnhancedNationsCupRewards } from "@/lib/game/nations-cup-rewards";
 import { isFederationSelectionSlotAvailable, isOlympicSeason } from "@/lib/game/federation-olympic-programme";
 
 import {
@@ -16,6 +18,9 @@ export type NationsCupEvent = {
   name: string;
   profileType: string;
   status: string;
+  raceStatus?: string;
+  departureAt?: string | null;
+  distanceKm?: number | null;
 };
 
 export type NationsCupStanding = {
@@ -93,13 +98,13 @@ type HeatRow = {
 };
 type RaceRow = { id: string; slug: string };
 type EditionRow = { id: string; race_id: string; status: string };
-type StageRow = { race_edition_id: string; profile_type: string };
+type StageRow = { race_edition_id: string; profile_type: string; departure_at: string | null; distance_km: number };
 type ResultRow = {
   race_edition_id: string;
   race_roster_id: string;
   final_rank: number;
 };
-type RosterRow = { id: string; rider_id: string };
+type RosterRow = { id: string; rider_id: string; country_id?: string | null };
 type RiderRow = {
   id: string;
   country_id: string;
@@ -111,10 +116,41 @@ type RiderTeamSeasonRow = { team_id: string; display_name: string };
 type TeamSeasonRow = { registration_country_id: string | null };
 type AssignmentRow = { division: number; group_code: string | null };
 type QueryError = { message: string };
+type PublicOverview = NationsCupOverview & { seasonId: string; eventsByPool: Record<string, NationsCupEvent[]> };
+
+// Only public competition data enters this shared cache. Team affiliation and
+// the highlighted nation are resolved below, outside the cached loader.
+const getPublicOverview = compactDataCache(loadNationsCupPublicOverview, ["nations-cup-public-v1"], {
+  revalidate: 30, tags: ["nations-cup"],
+});
 
 export async function getNationsCupOverview(
   { teamId = null }: { teamId?: string | null } = {},
 ): Promise<NationsCupOverview | null> {
+  const shared = await getPublicOverview();
+  if (!shared) return null;
+  const { seasonId, eventsByPool, ...overview } = shared;
+  if (!teamId || isOlympicSeason(shared.gameYear)) return overview;
+  const admin = createSupabaseAdminClient();
+  const team = await admin.from("team_seasons").select("registration_country_id")
+    .eq("season_id", seasonId).eq("team_id", teamId).maybeSingle<TeamSeasonRow>();
+  assertQuery(team.error, "la fédération de votre équipe");
+  const countryId = team.data?.registration_country_id;
+  if (!countryId) return overview;
+  const assignment = await admin.from("national_federation_nations_cup_assignments")
+    .select("division, group_code").eq("season_id", seasonId).eq("country_id", countryId)
+    .maybeSingle<AssignmentRow>();
+  assertQuery(assignment.error, "votre poule Nations Cup");
+  const standing = overview.standings.find(entry => entry.countryId === countryId);
+  const viewerFederation = {
+    countryId, division: assignment.data?.division ?? standing?.division ?? 1,
+    groupCode: assignment.data?.group_code ?? standing?.groupCode ?? null,
+  };
+  const poolKey = getNationsCupPoolKey(viewerFederation.division, viewerFederation.groupCode);
+  return { ...overview, viewerFederation, events: eventsByPool[poolKey] ?? overview.events };
+}
+
+async function loadNationsCupPublicOverview(): Promise<PublicOverview | null> {
   const admin = createSupabaseAdminClient();
   const seasonResult = await admin
     .from("seasons")
@@ -127,11 +163,11 @@ export async function getNationsCupOverview(
 
   if (isOlympicSeason(season.game_year)) {
     const olympic = await getOlympicOverview(season.id);
-    return { seasonName: season.name, gameYear: season.game_year, currentDayNumber: season.current_day_number ?? 1,
+    return { seasonId: season.id, eventsByPool: {}, seasonName: season.name, gameYear: season.game_year, currentDayNumber: season.current_day_number ?? 1,
       viewerFederation: null, standings: [], ...olympic };
   }
 
-  const [standingsResult, heatsResult, teamSeasonResult] = await Promise.all([
+  const [standingsResult, heatsResult] = await Promise.all([
     admin.rpc("get_national_federation_nations_cup_movement_projection", {
       p_season_id: season.id,
     }),
@@ -142,35 +178,9 @@ export async function getNationsCupOverview(
       )
       .eq("season_id", season.id)
       .returns<HeatRow[]>(),
-    teamId
-      ? admin
-          .from("team_seasons")
-          .select("registration_country_id")
-          .eq("season_id", season.id)
-          .eq("team_id", teamId)
-          .maybeSingle<TeamSeasonRow>()
-      : Promise.resolve({ data: null, error: null }),
   ]);
   assertQuery(standingsResult.error, "le classement Nations Cup");
   assertQuery(heatsResult.error, "les poules Nations Cup");
-  assertQuery(teamSeasonResult.error, "la fédération de votre équipe");
-
-  const viewerCountryId = teamSeasonResult.data?.registration_country_id ?? null;
-  const viewerAssignmentResult = viewerCountryId
-    ? await admin
-        .from("national_federation_nations_cup_assignments")
-        .select("division, group_code")
-        .eq("season_id", season.id)
-        .eq("country_id", viewerCountryId)
-        .maybeSingle<AssignmentRow>()
-    : { data: null, error: null };
-  assertQuery(viewerAssignmentResult.error, "votre poule Nations Cup");
-  const viewerPoolKey = viewerAssignmentResult.data
-    ? getNationsCupPoolKey(
-        viewerAssignmentResult.data.division,
-        viewerAssignmentResult.data.group_code,
-      )
-    : "d1";
 
   const heats = (heatsResult.data ?? []).filter((heat) => isFederationSelectionSlotAvailable(heat.slot_key, season.game_year));
   const raceIds = [...new Set(heats.map((heat) => heat.race_id))];
@@ -195,7 +205,7 @@ export async function getNationsCupOverview(
           collectChunkedPaginatedRows<StageRow, QueryError, string>({
             values: editionIds, maxConcurrency: 4,
             fetchPage: async (ids, from, to) => await admin.from("stages")
-              .select("race_edition_id, profile_type").in("race_edition_id", ids).order("id")
+              .select("race_edition_id, profile_type, departure_at, distance_km").in("race_edition_id", ids).order("id")
               .range(from, to).returns<StageRow[]>(),
           }),
           collectChunkedPaginatedRows<ResultRow, QueryError, string>({
@@ -221,9 +231,16 @@ export async function getNationsCupOverview(
   const rosterIds = [...new Set(results.map((result) => result.race_roster_id))];
   const rostersResult = await collectChunkedPaginatedRows<RosterRow, QueryError, string>({
     values: rosterIds, maxConcurrency: 4,
-    fetchPage: async (ids, from, to) => await admin.from("race_rosters")
-      .select("id, rider_id").in("id", ids).order("id")
-      .range(from, to).returns<RosterRow[]>(),
+    fetchPage: async (ids, from, to) => {
+      if (usesEnhancedNationsCupRewards(season.game_year)) {
+        const result = await admin.rpc("get_nations_cup_roster_identities", { p_roster_ids: ids })
+          .select("id,rider_id,country_id").order("id").range(from, to);
+        return { data: Array.isArray(result.data) ? result.data as RosterRow[] : null,
+          error: result.error ?? (Array.isArray(result.data) ? null : { message: "Invalid Nations Cup roster identities" }) };
+      }
+      return await admin.from("race_rosters").select("id, rider_id").in("id", ids).order("id")
+        .range(from, to).returns<RosterRow[]>();
+    },
   });
   assertQuery(rostersResult.error, "les participants Nations Cup");
   const riderIds = [
@@ -284,7 +301,8 @@ export async function getNationsCupOverview(
   );
   const countryByRosterId = new Map<string, string>();
   for (const roster of rostersResult.data ?? []) {
-    const countryId = riderById.get(roster.rider_id)?.country_id;
+    const countryId = usesEnhancedNationsCupRewards(season.game_year)
+      ? roster.country_id : riderById.get(roster.rider_id)?.country_id;
     if (countryId) countryByRosterId.set(roster.id, countryId);
   }
 
@@ -321,7 +339,7 @@ export async function getNationsCupOverview(
     eventResultByCountry.set(countryId, eventResults);
   }
 
-  const events = PROFESSIONAL_NATIONS_CUP_EVENTS.flatMap(
+  const buildEvents = (viewerPoolKey: string) => PROFESSIONAL_NATIONS_CUP_EVENTS.flatMap(
     (definition): NationsCupEvent[] => {
       const eventHeats = heats.filter(
         (heat) => heat.slot_key === definition.slotKey,
@@ -348,6 +366,9 @@ export async function getNationsCupOverview(
             stageByEditionId.get(selectedEdition.id)?.profile_type ??
             definition.profileType,
           status: summarizeHeatStatuses(statuses),
+          raceStatus: selectedEdition.status,
+          departureAt: stageByEditionId.get(selectedEdition.id)?.departure_at ?? null,
+          distanceKm: stageByEditionId.get(selectedEdition.id)?.distance_km ?? null,
         },
       ];
     },
@@ -373,36 +394,21 @@ export async function getNationsCupOverview(
       eventResults: eventResultByCountry.get(standing.country_id) ?? {},
     }),
   );
-  const viewerStanding = viewerCountryId
-    ? standings.find((standing) => standing.countryId === viewerCountryId)
-    : null;
-  const viewerFederation = viewerCountryId
-    ? {
-        countryId: viewerCountryId,
-        division:
-          viewerAssignmentResult.data?.division
-          ?? viewerStanding?.division
-          ?? 1,
-        groupCode:
-          viewerAssignmentResult.data?.group_code
-          ?? viewerStanding?.groupCode
-          ?? null,
-      }
-    : null;
-
   return {
+    seasonId: season.id,
+    eventsByPool: Object.fromEntries([...new Set(heats.map(heat => heat.pool_key))].map(key => [key, buildEvents(key)])),
     seasonName: season.name,
     gameYear: season.game_year,
     currentDayNumber: season.current_day_number ?? 1,
-    viewerFederation,
-    events,
+    viewerFederation: null,
+    events: buildEvents("d1"),
     standings,
   };
 }
 
 function summarizeHeatStatuses(statuses: string[]) {
-  if (statuses.length > 0 && statuses.every((status) => status === "completed")) {
-    return "completed";
+  if (statuses.length > 0 && statuses.every((status) => status === "completed" || status === "cancelled")) {
+    return statuses.some((status) => status === "completed") ? "completed" : "cancelled";
   }
   if (statuses.some((status) => status === "in_progress")) return "in_progress";
   if (statuses.some((status) => status === "registration_open")) {

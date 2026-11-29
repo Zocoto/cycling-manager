@@ -66,6 +66,10 @@
     { "path": "/api/cron/cyclogazette/winter", "schedule": "1 19 * * *" },
     { "path": "/api/cron/cyclogazette/winter-retry", "schedule": "11,21,31,41,51 19 * * *" },
     { "path": "/api/cron/cyclogazette/finale-recovery", "schedule": "11,31,51 19-22 * * *" },
+    { "path": "/api/cron/nations-cup/winter-pre", "schedule": "55 13-15 * * *" },
+    { "path": "/api/cron/nations-cup/summer-pre", "schedule": "55 12-14 * * *" },
+    { "path": "/api/cron/nations-cup/winter-settle", "schedule": "10,20 14-16 * * *" },
+    { "path": "/api/cron/nations-cup/summer-settle", "schedule": "10,20 13-15 * * *" },
     { "path": "/api/cron/christmas", "schedule": "7,22,37,52 * * 1 *" }
   ]
 }

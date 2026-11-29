@@ -1,6 +1,6 @@
 import "server-only";
 
-import { settleFederationRaceClubRewards, usesFederationClubRewards } from "@/services/federation-race-club-rewards";
+import { settleFederationRaceClubRewards, settleNationsCupFederationPrizes, usesFederationClubRewards } from "@/services/federation-race-club-rewards";
 
 import {
   calculateCombativityReward,
@@ -431,6 +431,7 @@ async function settleEditionRaceResults({
       // Repair money independently of the already homologated classification.
       // This path never regenerates a simulation or rewrites a race result.
       await settleFederationRaceClubRewards(admin, edition, calendar.gameYear);
+      await settleNationsCupFederationPrizes(admin, edition, calendar.gameYear);
       return { processedStages: 0, completedEditions: 0 };
     }
   }
@@ -678,6 +679,7 @@ async function settleEditionRaceResults({
     .update({ status: "completed" })
     .eq("id", edition.id);
   assertQuery(editionError, `la clôture de ${edition.name}`);
+  await settleNationsCupFederationPrizes(admin, edition, calendar.gameYear);
 
   return {
     processedStages,

@@ -56,6 +56,17 @@ describe("RaceRewardDetails", () => {
     expect(markup).not.toContain("500\u202f000 €");
     expect(markup).not.toContain("Fédération du vainqueur");
   });
+  it("affiche le barème Nations Cup S6 et la prime de tous les classés sans changer le barème CN", () => {
+    const edition = buildEdition({ name: "Nations Cup · Vallons", competitionType: "nations_cup", raceFormat: "one_day", stages: [] });
+    const markup = renderToStaticMarkup(<RaceRewardDetails gameYear={6} edition={edition} />);
+    expect(markup).toContain("30\u202f000 €");
+    expect(markup).toContain("225 XP");
+    expect(markup).toContain("21e et suivants");
+    expect(markup).toContain("500 €");
+    expect(markup).not.toContain("pts UCI");
+    expect(renderToStaticMarkup(<RaceRewardDetails gameYear={5} edition={edition} />)).toContain("12\u202f000 €");
+    expect(renderToStaticMarkup(<RaceRewardDetails gameYear={6} edition={{ ...edition, competitionType: "national_road" }} />)).toContain("12\u202f000 €");
+  });
   it("reprend le bareme complet d'un grand tour Elite", () => {
     const markup = renderToStaticMarkup(
       <RaceRewardDetails edition={buildEdition()} gameYear={3} />

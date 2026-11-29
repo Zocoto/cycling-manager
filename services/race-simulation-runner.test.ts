@@ -51,6 +51,15 @@ beforeEach(() => {
 });
 
 describe("filling the startlist before its first official snapshot", () => {
+  it("limits an explicit Nations Cup scope to national heats and skips global discovery", async () => {
+    const national={...createEdition("nc"),competitionType:"nations_cup",engagedRiderCount:16};
+    const ordinary=createEdition("ordinary");
+    mocks.calendar.mockResolvedValue({editions:[national,ordinary]});
+    await precomputeDueOfficialRaceSimulations(now,{raceEditionIds:["nc","ordinary"]});
+    expect(mocks.due).not.toHaveBeenCalled();
+    expect(mocks.fill).not.toHaveBeenCalled();
+    expect(mocks.simulate).toHaveBeenCalledWith(expect.objectContaining({editions:[national]}),expect.any(Date));
+  });
   it("reloads fresh registrations, skips isolated pending/failed editions and allows a genuine shortage", async () => {
     const fresh = { ...createEdition("fresh"), engagedRiderCount: 1 };
     const regional = createEdition("regional", "regional");
