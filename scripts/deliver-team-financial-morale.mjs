@@ -105,7 +105,8 @@ for (const previous of before.functions) {
   assert.equal(installed?.definition, expectedDefinition(previous), `Unexpected function change: ${previous.key}`);
   assert.equal(installed.acl, previous.acl, `ACL changed: ${previous.key}`);
 }
-assert(after.constraint.includes('financial_anxiety') && after.constraint.includes(before.constraint));
+// PostgreSQL flattens nested OR expressions while rendering their parentheses.
+assert.equal(after.constraint, `(${before.constraint.slice(1, -1)} OR (source_type = 'financial_anxiety'::text))`);
 const projectionBefore = before.functions.find(fn => fn.key === 'private.get_team_financial_director_projection').definition;
 const expectedCredits = projectionBefore
   .replace('private.get_team_financial_director_projection(', 'private.get_team_financial_morale_due_credits(')
