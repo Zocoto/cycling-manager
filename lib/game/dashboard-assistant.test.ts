@@ -92,6 +92,23 @@ describe("secondary sponsor signature alert", () => {
   });
 });
 
+describe("financial morale warning", () => {
+  it("warns professional teams before a persistent deficit affects morale", () => {
+    const groups = buildDashboardAssistantLines({ snapshot, rewardCount: 0, cashBalance: -50_000, isProfessionalTeam: true });
+    expect(groups.alerts.find((line) => line.id === "negative-cash")).toMatchObject({
+      href: "/jeu/finances",
+      detail: expect.stringContaining("risque de −2 points de moral"),
+    });
+  });
+
+  it.each([{ isProfessionalTeam: false, cashBalance: -500_000 }, { isProfessionalTeam: true, cashBalance: -9_999 }])(
+    "keeps the usual cash warning without a morale warning for %j", (options) => {
+      const groups = buildDashboardAssistantLines({ snapshot, rewardCount: 0, ...options });
+      expect(groups.alerts.find((line) => line.id === "negative-cash")?.detail).toBe("Consultez les échéances et les leviers disponibles.");
+    },
+  );
+});
+
 describe("individual naturalization alerts", () => {
   it("links available staff naturalization to the team staff list and caps its count at the quota", () => {
     const groups = buildDashboardAssistantLines({

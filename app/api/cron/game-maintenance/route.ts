@@ -17,6 +17,7 @@ const MAINTENANCE_TASKS = [
   "settle_due_season_rollovers",
   "refresh_due_rider_favorite_races",
   "settle_due_rider_morale",
+  "settle_due_team_financial_morale",
   "settle_due_youth_rider_morale",
   "settle_due_sociable_morale",
   "settle_due_federation_elections",

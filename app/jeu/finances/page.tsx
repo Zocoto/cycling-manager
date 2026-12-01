@@ -7,6 +7,7 @@ import { FinanceExpenseAnalysisPanel } from "@/components/game/finance-expense-a
 import { FinanceIncomeAnalysisPanel } from "@/components/game/finance-income-analysis";
 import { FinanceTransactionColumn } from "@/components/game/finance-transaction-column";
 import { FinancialDirectorImpact } from "@/components/game/financial-director-impact";
+import { FinancialMoraleNotice } from "@/components/game/financial-morale-notice";
 import { GameHeader } from "@/components/game/game-header";
 import {
   GameSectionTabLink,
@@ -132,6 +133,8 @@ export default async function TeamFinancesPage({
             Votre solde est nul : les dépenses volontaires sont bloquées jusqu’au premier versement ou gain.
           </div>
         ) : null}
+
+        <FinancialMoraleNotice balance={overview.balance} isProfessionalTeam={Boolean(headerData.teamSponsorIdentity)} />
 
         <FinanceTabs activeTab={activeTab} />
 

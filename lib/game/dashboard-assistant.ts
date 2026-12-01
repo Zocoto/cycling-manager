@@ -19,6 +19,7 @@ import {
   TEAM_INFRASTRUCTURE_SPECIALIZATION_PROPOSALS,
 } from "@/lib/game/infrastructure-specializations";
 import type { DashboardFederationConstructionOpportunity } from "@/services/dashboard-federation-construction";
+import { getFinancialMoralePenalty } from "@/lib/game/financial-morale";
 
 export const DASHBOARD_ASSISTANT_ENABLED = true;
 
@@ -275,6 +276,7 @@ export function buildDashboardAssistantLines({
   raceRegistrationAlerts = [],
   rewardCount,
   cashBalance,
+  isProfessionalTeam = false,
   now = new Date(),
 }: {
   snapshot: DashboardAssistantSnapshot;
@@ -282,6 +284,7 @@ export function buildDashboardAssistantLines({
   raceRegistrationAlerts?: DashboardRaceRegistrationAlert[];
   rewardCount: number;
   cashBalance: number | null;
+  isProfessionalTeam?: boolean;
   now?: Date;
 }): { alerts: DashboardAssistantLine[]; information: DashboardAssistantLine[] } {
   const alerts: DashboardAssistantLine[] = [];
@@ -776,12 +779,15 @@ export function buildDashboardAssistantLines({
   }
 
   if (cashBalance !== null && cashBalance < 0) {
+    const moralePenalty = getFinancialMoralePenalty(cashBalance, isProfessionalTeam);
     alerts.push({
       id: "negative-cash",
       tone: "alert",
       metric: "€",
       title: "Trésorerie négative",
-      detail: "Consultez les échéances et les leviers disponibles.",
+      detail: moralePenalty > 0
+        ? `Dès le troisième jour consécutif de découvert, risque de −${moralePenalty} point${moralePenalty > 1 ? "s" : ""} de moral par coureur tous les 3 jours. Plafond : −12 sur la saison. Consultez les échéances et les leviers disponibles.`
+        : "Consultez les échéances et les leviers disponibles.",
       href: "/jeu/finances",
     });
   }

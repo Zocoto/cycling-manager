@@ -27,6 +27,7 @@ export async function DashboardAssistant({
   raceRegistrationAlerts,
   rewardCount,
   cashBalance,
+  isProfessionalTeam = false,
   hasTeam,
 }: {
   summaryPromise: Promise<DashboardAssistantSnapshot | null>;
@@ -34,6 +35,7 @@ export async function DashboardAssistant({
   raceRegistrationAlerts: DashboardRaceRegistrationAlert[];
   rewardCount: number;
   cashBalance: number | null;
+  isProfessionalTeam?: boolean;
   hasTeam: boolean;
 }) {
   const summary = await summaryPromise;
@@ -50,6 +52,7 @@ export async function DashboardAssistant({
     raceRegistrationAlerts,
     rewardCount,
     cashBalance,
+    isProfessionalTeam,
   });
 
   return (

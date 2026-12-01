@@ -762,6 +762,7 @@ export default async function GamePage() {
                 raceRegistrationAlerts={[]}
                 rewardCount={baseReadyRewardCount}
                 cashBalance={financeOverview?.balance ?? null}
+                isProfessionalTeam={Boolean(teamSponsorIdentity)}
                 hasTeam={Boolean(teamAmateurIdentity || teamSummary)}
               />
             }>
@@ -774,6 +775,7 @@ export default async function GamePage() {
                 rewardCount={baseReadyRewardCount}
                 objectiveSummaryPromise={objectiveSummaryPromise}
                 cashBalance={financeOverview?.balance ?? null}
+                isProfessionalTeam={Boolean(teamSponsorIdentity)}
                 hasTeam={Boolean(teamAmateurIdentity || teamSummary)}
               />
             </DashboardAssistantBoundary>
@@ -1007,6 +1009,7 @@ async function DashboardAssistantDeferred({
   rewardCount,
   objectiveSummaryPromise,
   cashBalance,
+  isProfessionalTeam,
   hasTeam,
 }: {
   summaryPromise: ReturnType<typeof getCurrentDashboardAssistantSummary>;
@@ -1017,6 +1020,7 @@ async function DashboardAssistantDeferred({
   rewardCount: number;
   objectiveSummaryPromise: Promise<DashboardObjectiveSummary>;
   cashBalance: number | null;
+  isProfessionalTeam: boolean;
   hasTeam: boolean;
 }) {
   const [summary, calendar, raceRosterAlerts, objectives, overweightRiders] = await Promise.all([
@@ -1037,6 +1041,7 @@ async function DashboardAssistantDeferred({
       )}
       rewardCount={rewardCount + objectives.readyCount}
       cashBalance={cashBalance}
+      isProfessionalTeam={isProfessionalTeam}
       hasTeam={hasTeam}
     />
   );

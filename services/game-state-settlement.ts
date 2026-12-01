@@ -141,9 +141,14 @@ export async function runGameMaintenanceTask(
         rosterRotation.error,
         "la récupération du Pôle de gestion sportive",
       );
+      // Reuse the health cadence; SQL takes one cash snapshot per day after 8h
+      // and returns immediately before that time or after today's assessment.
+      const financialMorale = await admin.rpc("settle_due_team_financial_morale");
+      assertSettlement(financialMorale.error, "le moral lié à la trésorerie");
       resolvedResult = {
         ...(isRecord(result.data) ? result.data : {}),
         roster_rotation: rosterRotation.data,
+        financial_morale: financialMorale.data,
       };
     } else if (task === "infrastructure") {
       // The infrastructure cadence runs every fifteen minutes. It provides a

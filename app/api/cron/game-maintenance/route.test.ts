@@ -23,6 +23,7 @@ it("denies an unauthorized request before any maintenance or publication", async
 it("publishes only after the rollover call finishes and continues all existing maintenance", async () => {
   expect((await GET(new Request("https://example.test/api/cron/game-maintenance"))).status).toBe(200);
   expect(mocks.events.indexOf("publish_album")).toBe(mocks.events.indexOf("settle_due_season_rollovers") + 1);
+  expect(mocks.events).toContain("settle_due_team_financial_morale");
   expect(mocks.events.at(-1)).toBe("purge_expired_director_messages"); expect(mocks.cleanup).toHaveBeenCalledOnce();
   expect(mocks.mediaCleanup).toHaveBeenCalledOnce();
 });
