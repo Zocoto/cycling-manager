@@ -5,7 +5,7 @@ import { createCycloStickersFinalSnapshot } from "@/lib/game/cyclo-stickers-fina
 import { createFinalCycloStickersSourceFixture } from "@/lib/game/cyclo-stickers-final-snapshot.fixture";
 import { createCycloStickersPersistentStateFixture } from "@/lib/game/cyclo-stickers-persistence.fixture";
 import type { CycloStickersPersistentState, CycloStickersTrade } from "@/lib/game/cyclo-stickers-persistence";
-import { CycloStickersTrades } from "./cyclo-stickers-trades";
+import { CycloStickersTrades, getNewlyPasteableTradeItems } from "./cyclo-stickers-trades";
 
 const snapshot = createCycloStickersFinalSnapshot(createFinalCycloStickersSourceFixture());
 const offer: CycloStickersTrade = {
@@ -14,14 +14,49 @@ const offer: CycloStickersTrade = {
   status: "pending", createdAt: "2026-11-24", expiresAt: "2026-11-26",
 };
 
-function render(state: CycloStickersPersistentState, locale: "fr" | "en" = "fr", album = snapshot) {
+function render(state: CycloStickersPersistentState, locale: "fr" | "en" = "fr", album = snapshot, initialPendingIncomingCount?: number) {
   return renderToStaticMarkup(<LocaleProvider initialLocale={locale}><CycloStickersTrades
     snapshot={album} state={state} busy={false} mutate={async () => null}
-    initialTarget={null} wanted={[]} initialView="inbox"
+    initialTarget={null} wanted={[]} initialView="inbox" initialPendingIncomingCount={initialPendingIncomingCount}
   /></LocaleProvider>);
 }
 
 describe("Cyclo-Stickers trade ownership notices", () => {
+  it("finds newly pasteable received stickers by exact edition and card number", () => {
+    const old = { editionId: "collection-s4", sourceSeason: 4, cardNumber: 1 };
+    const otherEdition = { editionId: "collection-s5", sourceSeason: 5, cardNumber: 1 };
+    const reserved = { ...otherEdition, cardNumber: 2 };
+    const pasted = { ...otherEdition, cardNumber: 3 };
+    const unrelated = { ...otherEdition, cardNumber: 4 };
+    const previous = [{ ...old, quantity: 1, reserved: 0, pasted: false }];
+    const next = [
+      { ...old, quantity: 2, reserved: 0, pasted: false },
+      { ...otherEdition, quantity: 1, reserved: 0, pasted: false },
+      { ...reserved, quantity: 1, reserved: 1, pasted: false },
+      { ...pasted, quantity: 2, reserved: 0, pasted: true },
+      { ...unrelated, quantity: 1, reserved: 0, pasted: false },
+    ];
+    expect(getNewlyPasteableTradeItems([old, otherEdition, reserved, pasted], previous, next)).toEqual([otherEdition]);
+  });
+
+  it("shows cross-album received offers on the first paint while the inbox is still loading", () => {
+    const html = render(createCycloStickersPersistentStateFixture(), "fr", snapshot, 2);
+    expect(html).toContain('aria-label="Mes propositions · Propositions reçues (2)"');
+    expect(html).toContain('data-trade-inbox-count="true">2</span>');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).not.toContain("Aucune proposition en cours.");
+    expect(html).not.toContain("Propositions envoyées");
+  });
+
+  it("keeps outgoing exchanges separate from the decision badge", () => {
+    const state = createCycloStickersPersistentStateFixture();
+    state.outgoingOffers = [offer];
+    const html = render(state);
+    expect(html).toContain("Propositions envoyées");
+    expect(html).not.toContain("data-trade-inbox-count");
+    expect(html).not.toContain(">0</span>");
+  });
+
   it("warns before accepting an incoming sticker that is already pasted without blocking the trade", () => {
     const state = createCycloStickersPersistentStateFixture();
     state.owned = [{ cardNumber: 1, quantity: 1, pasted: true, reserved: 0 }];

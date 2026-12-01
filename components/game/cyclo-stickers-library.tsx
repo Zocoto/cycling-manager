@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import Link from "@/components/ui/app-link";
 import { cycloStickersEditionHref, type CycloStickersLibraryEntry } from "@/lib/game/cyclo-stickers-library";
+import { CycloStickersLibraryInboxLink } from "./cyclo-stickers-library-inbox-link";
 import styles from "./cyclo-stickers-library.module.css";
 
 const inks = [
@@ -9,9 +10,10 @@ const inks = [
 ] as const;
 
 /** The shelf reads summaries, not every album's cards or a demonstration save. */
-export function CycloStickersLibrary({ editions, ownerPreview = false }: {
+export function CycloStickersLibrary({ editions, ownerPreview = false, pendingIncomingCount = 0 }: {
   editions: readonly CycloStickersLibraryEntry[];
   ownerPreview?: boolean;
+  pendingIncomingCount?: number;
 }) {
   const pasted = editions.reduce((sum, edition) => sum + edition.pastedCount, 0);
   const total = editions.reduce((sum, edition) => sum + edition.totalCards, 0);
@@ -22,6 +24,7 @@ export function CycloStickersLibrary({ editions, ownerPreview = false }: {
       <div><p className={styles.eyebrow}>Les souvenirs du peloton</p><h1 id="cyclo-stickers-library-title">Ta bibliothèque de Cyclo-Stickers</h1><p>Chaque saison a son album. Retrouve tes collections et les vignettes qu’il te reste à coller.</p></div>
       <div className={styles.summary}><strong>{editions.length}</strong><span>{editions.length === 1 ? "album disponible" : "albums disponibles"}</span><small>{pasted} / {total} vignettes collées</small></div>
     </header>
+    <CycloStickersLibraryInboxLink initialCount={pendingIncomingCount} />
     <div className={styles.shelving}>
       <div className={styles.shelfHeading}><span>Mes collections</span><span>Choisis une tranche pour ouvrir ton album</span></div>
       <ul className={styles.books}>
@@ -38,26 +41,32 @@ export function CycloStickersLibrary({ editions, ownerPreview = false }: {
       </ul>
       {editions.length === 0 ? <p className={styles.empty}>Aucun album publié n’est disponible pour le moment.</p> : null}
     </div>
-    <aside className={styles.notes}>
-      <span aria-hidden="true">↔</span><div><h2>Les saisons se rencontrent dans les échanges.</h2><p>Un double d’une collection peut être échangé contre une vignette d’une autre saison. La saison de chaque vignette reste indiquée.</p></div>
-    </aside>
     {ownerPreview ? <p className={styles.privateArchive}><Link href="/jeu/album?saison=3">Prototype privé S3 ↗</Link></p> : null}
   </section>;
 }
 
 function Book({ edition }: { edition: CycloStickersLibraryEntry }) {
   const [background, ink] = inks[edition.sourceSeason % inks.length];
+  const href = cycloStickersEditionHref(edition.editionId);
+  const readyToPaste = edition.readyToPasteCount ?? 0;
+  const tradableDuplicates = edition.tradableDuplicateCount ?? 0;
   return <li className={styles.bookSlot} data-library-edition={edition.editionId} data-source-season={edition.sourceSeason}>
-    <Link className={styles.spine} href={cycloStickersEditionHref(edition.editionId)} style={{ "--spine": background, "--spine-ink": ink } as CSSProperties}
+    <Link className={styles.spine} href={href} style={{ "--spine": background, "--spine-ink": ink } as CSSProperties}
       aria-label={`Ouvrir l’album S${edition.sourceSeason} · ${edition.pastedCount} sur ${edition.totalCards} vignettes collées · ${edition.completionPercent} %`}>
       <span className={styles.editionStamp}>SAISON <strong>{edition.sourceSeason}</strong></span>
       <span className={styles.spineTitle}>CYCLO-STICKERS</span>
       <span className={styles.bookEmblem} aria-hidden="true">✦</span>
       <span className={styles.completion}><strong>{edition.completionPercent}<small>%</small></strong><span>{edition.pastedCount} / {edition.totalCards}</span><progress aria-label={`Complétude de l’album S${edition.sourceSeason}`} value={edition.pastedCount} max={edition.totalCards} /></span>
     </Link>
-    <p className={styles.bookCaption}><strong>Souvenirs de S{edition.sourceSeason}</strong><span>Ouvrir l’album ↗</span>
-      {(edition.unopenedBoosterCount ?? 0) > 0 ? <Link className={styles.packLink} href={`${cycloStickersEditionHref(edition.editionId)}&onglet=boosters`}>Sachets à ouvrir : {edition.unopenedBoosterCount}</Link> : null}
-    </p>
+    <div className={styles.bookCaption}><strong>Souvenirs de S{edition.sourceSeason}</strong>
+      {readyToPaste > 0 ? <Link className={`${styles.bookAction} ${styles.pasteLink}`} href={`${href}&vue=coller`} data-library-paste="true">
+        À coller <b>{readyToPaste}</b>
+      </Link> : null}
+      {tradableDuplicates > 0 ? <Link className={styles.bookAction} href={`${href}&onglet=doubles`} data-library-duplicates="true">
+        Mes doubles <b>{tradableDuplicates}</b>
+      </Link> : null}
+      {(edition.unopenedBoosterCount ?? 0) > 0 ? <Link className={styles.packLink} href={`${href}&onglet=boosters`}>Sachets à ouvrir : {edition.unopenedBoosterCount}</Link> : null}
+    </div>
   </li>;
 }
 

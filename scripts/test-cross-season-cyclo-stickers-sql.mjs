@@ -29,6 +29,7 @@ const exercise = String.raw`
   const beforeMigration={editions:await scalar('select count(*)::int from cyclo_stickers_editions'),inventory:await scalar('select sum(quantity)::int from cyclo_stickers_card_inventory'),rewards:await scalar('select count(*)::int from reward_events')};
   const legacyResponseBefore=await scalar("select pg_get_functiondef('public.respond_current_cyclo_stickers_trade(text,uuid,text,integer[])'::regprocedure)");
   await db.exec(await read('20261127150000_cross_season_cyclo_stickers_trades'));
+  await db.exec(await read('20261201120000_add_cyclo_stickers_library_actions'));
   eq({editions:await scalar('select count(*)::int from cyclo_stickers_editions'),inventory:await scalar('select sum(quantity)::int from cyclo_stickers_card_inventory'),rewards:await scalar('select count(*)::int from reward_events')},beforeMigration,'migration changes no catalogue, sticker stock or rewards');
   eq(await scalar('select count(*)::int from cyclo_stickers_cross_trade_offers'),0,'migration creates no demonstration offers');
   eq(await scalar("select pg_get_functiondef('public.respond_current_cyclo_stickers_trade(text,uuid,text,integer[])'::regprocedure)"),legacyResponseBefore,'original legacy response function is preserved byte for byte');
@@ -44,6 +45,7 @@ const exercise = String.raw`
   const nextSeed=(owner,e,n,q,pasted=false)=>db.query('insert into cyclo_stickers_card_inventory(edition_id,sporting_director_id,card_number,quantity,pasted) values($1,$2,$3,$4,$5) on conflict(edition_id,sporting_director_id,card_number) do update set quantity=excluded.quantity,pasted=excluded.pasted',[e,id(owner),n,q,pasted]);
   const desk=()=>rpc('get_current_cyclo_stickers_trade_inventory');
   const library=()=>rpc('get_current_cyclo_stickers_library');
+  const libraryActions=()=>rpc('get_current_cyclo_stickers_library_actions');
   const give=(key,to,g,r,view=edition,expected='a')=>rpc('propose_cyclo_stickers_cross_season_trade',[view,id(expected),id('cross-'+key),id(to),g,r]);
   const answer=(offer,response,g,r,view=edition,expected='b')=>rpc('respond_cyclo_stickers_cross_season_trade',[view,id(expected),offer,response,g,r]);
   const search=(g,w=[],query='',limit=20)=>rpc('search_cyclo_stickers_cross_season_matches',[g,w,query,limit]);
@@ -57,12 +59,33 @@ const exercise = String.raw`
   eq(shelves.map(e=>e.totalCards),[69,69],'library reports actual catalogue size, not a hardcoded future total');
   eq(shelves.every(e=>e.pastedCount===0&&e.ownedCount===0&&e.completionPercent===0),true,'library is scoped to the authenticated owner');
   eq(shelves.some(e=>'snapshot' in e||'cards' in e),false,'bookshelf does not download all snapshots');
+  eq(shelves.some(e=>'readyToPasteCount' in e),false,'original library JSON remains compatible during deployment');
+  eq((await libraryActions()).every(e=>e.readyToPasteCount===0&&e.tradableDuplicateCount===0),true,'empty shelf actions are scoped to the authenticated owner');
   eq((await rpc('get_cyclo_stickers_catalogue',[next])).editionId,next,'exact-edition catalogue selection supports the next released album');
   eq(await rpc('get_cyclo_stickers_catalogue',[future]),null,'unpublished future catalogue is not exposed');
   await admin();eq(await scalar('select count(*)::int from cyclo_stickers_collections where sporting_director_id=$1',[id('a')]),0,'library/catalogue reads create no player collection');
   await db.exec('reset role;set role anon');await rejects(()=>library(),/permission denied/,'anonymous access is denied');
+  await rejects(()=>libraryActions(),/permission denied/,'anonymous users cannot read shelf action counts');
   await as('inactive');await rejects(()=>library(),/directeur actif/,'inactive director cannot read collections');
   await as('a');await rejects(()=>rows('select * from cyclo_stickers_cross_trade_offers'),/permission denied/,'offers table has no direct authenticated read grant');
+
+  await scenario('shelf actions count available slots and copies by edition and release expired reservations',async()=>{
+    await base();
+    await nextSeed('a',edition,12,1,false);
+    await nextSeed('a',next,12,2,false);
+    await nextSeed('a',future,12,3,false);
+    await as('a');
+    const actionCounts=async()=>(await libraryActions()).map(row=>[row.editionId,row.readyToPasteCount,row.tradableDuplicateCount]);
+    eq(await actionCounts(),[[next,1,1],[edition,1,2]],'pasted cards, free copies and their exact editions are distinguished');
+    const legacy = await propose('shelf-legacy',[12],9);
+    const cross = await give('shelf-cross','b',[ref(edition,1),ref(edition,1)],[ref(next,1)]);
+    eq(await actionCounts(),[[next,1,1],[edition,0,0]],'active legacy and cross-season reservations are removed from available actions');
+    await admin();
+    await db.query("update cyclo_stickers_trade_offers set created_at=now()-interval '2 days',expires_at=now()-interval '1 minute' where id=$1",[legacy.offerId]);
+    await db.query("update cyclo_stickers_cross_trade_offers set created_at=now()-interval '2 days',expires_at=now()-interval '1 minute' where id=$1",[cross.offerId]);
+    await as('a');
+    eq(await actionCounts(),[[next,1,1],[edition,1,2]],'expired offers restore shelf actions even before expiration maintenance runs');
+  });
 
   await scenario('real cross-season exchange with overlapping sticker numbers and idempotent receipts',async()=>{
     await base();await as('a');

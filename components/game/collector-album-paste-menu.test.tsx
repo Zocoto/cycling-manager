@@ -26,10 +26,22 @@ describe("paste menu", () => {
     expect(html).toMatch(/class="[^"]*available[^"]*"[^>]*aria-expanded="false"/);
   });
 
-  it("keeps the zero-state access without a false highlight", () => {
+  it("keeps the empty control visible without a zero badge or an empty panel", () => {
     const html = renderToStaticMarkup(<CollectorAlbumPasteMenu cards={[]} ready onPaste={() => {}} onView={() => {}} />);
     expect(html).toContain('aria-label="Cartes à coller (0)"');
     expect(html).not.toContain("available");
+    expect(html).not.toContain('class="count"');
+    expect(html).toContain("disabled");
+  });
+
+  it("opens the tray directly from a library action", () => {
+    const state = createCycloStickersPersistentStateFixture();
+    state.owned = [{ cardNumber: 1, quantity: 1, pasted: false, reserved: 0 }];
+    const html = renderToStaticMarkup(<CycloStickersPersistentAlbum authUserId="test-owner" snapshot={snapshot}
+      initialState={state} initialPasteOpen />);
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain(`aria-label="Coller ${snapshot.cards.find(card => card.number === 1)?.name}"`);
+    expect(html).toContain("Voir la page");
   });
 
   it("keeps the book's paste shelf consistent with the menu while retaining trade access", () => {
@@ -41,7 +53,7 @@ describe("paste menu", () => {
       { cardNumber: 68, quantity: 1, pasted: false, reserved: 0 },
     ];
     const html = renderToStaticMarkup(<CollectorAlbum snapshot={snapshot} storageOwnerId={state.directorId} initialProfile="tours" runtime={{
-      state: toCycloStickersAlbumView(state), ready: true, ownerName: "Collectionneur", boosterCount: 0, tradeCount: 0,
+      state: toCycloStickersAlbumView(state), ready: true, ownerName: "Collectionneur", boosterCount: 0, pendingIncomingCount: 0,
       notice: "", onAction: () => {}, boosters: null, achievements: null, trades: () => null, duplicates: () => null,
     }} />);
     expect(html).toContain('aria-label="Cartes à coller (2)"');

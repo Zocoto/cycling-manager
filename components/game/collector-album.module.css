@@ -8,4 +8,11 @@
 @media(max-width:480px){.coverCopy{padding-right:0}.cover .eyebrow{max-width:180px}.coverSeal{top:22px;right:20px;width:43px;height:51px;padding:8px 3px;border-radius:4px;transform:rotate(6deg)}.coverSeal strong{font-size:27px}.coverSeal>span,.coverSeal i{display:none}.coverFooter{font-size:6px;letter-spacing:.06em}.coverFooter>span{max-width:none}}
 @media(prefers-reduced-motion:no-preference){.primaryButton,.secondaryButton,.profiles button{transition:background .15s,border-color .15s}.walletCard>.card{transition:transform .2s}.walletCard>.card:hover{transform:rotate(0deg) translateY(-3px)}}
 @media(max-width:480px){.tabButtons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1;max-width:none}.toolbar{gap:12px}.progress{min-width:50px;flex:none}}
+
+.tabButtons > button{min-height:44px}
+.tabButtons .incomingTradeTab[aria-pressed=false]{border-color:#b14a3b;background:#ffede5;color:#742e22}
+.tabButtons .availableDoubles[aria-pressed=false]{border-color:#a88b4f;background:#f7ecd0;color:#5d471b}
+.tabButtons button > .actionCount{display:inline-grid;min-width:1.4rem;min-height:1.4rem;place-items:center;margin-left:5px;border:0;border-radius:999px;background:#d9bd7a;color:#402f10;font-size:11px;line-height:1;letter-spacing:0}
+.tabButtons .incomingTradeTab > .actionCount{background:#a6362e;color:white}
+.notice:empty{margin-bottom:0}
 .toolbar{position:relative}

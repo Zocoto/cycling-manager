@@ -54,4 +54,20 @@ describe("published album shelf", () => {
     expect(html.match(/Sachets à ouvrir/g)).toHaveLength(1);
     expect(renderToStaticMarkup(<CycloStickersLibrary editions={[{ ...s4, unopenedBoosterCount: 0 }]} />)).not.toContain("Sachets à ouvrir");
   });
+
+  it("makes received offers and actionable cards reachable without badges for empty categories", () => {
+    const html = renderToStaticMarkup(<CycloStickersLibrary pendingIncomingCount={2} editions={[
+      { ...s4, readyToPasteCount: 4, tradableDuplicateCount: 0 },
+      { ...s5, readyToPasteCount: 0, tradableDuplicateCount: 3 },
+    ]} />);
+    expect(html).toContain('href="/jeu/album?onglet=echanges&amp;vue=recues"');
+    expect(html).toContain("Propositions reçues <strong>2</strong>");
+    expect(html).toContain('href="/jeu/album?edition=collection-s4&amp;vue=coller"');
+    expect(html).toContain("À coller <b>4</b>");
+    expect(html).toContain('href="/jeu/album?edition=collection-s5&amp;onglet=doubles"');
+    expect(html).toContain("Mes doubles <b>3</b>");
+    expect(html).not.toContain('href="/jeu/album?edition=collection-s4&amp;onglet=doubles"');
+    expect(html).not.toContain('href="/jeu/album?edition=collection-s5&amp;vue=coller"');
+    expect(renderToStaticMarkup(<CycloStickersLibrary editions={[s4]} />)).not.toContain("Propositions reçues");
+  });
 });

@@ -17,6 +17,23 @@ it("renders the authenticated owner and empty server stock without demonstration
   expect(html).not.toContain("collectionneurs sont fictifs");
 });
 
+it("shows published incoming trades and eligible doubles before opening the trade desk", () => {
+  const snapshot = createCycloStickersFinalSnapshot(createFinalCycloStickersSourceFixture());
+  const state = createCycloStickersPersistentStateFixture();
+  state.owned = [
+    { cardNumber: 1, quantity: 3, pasted: false, reserved: 1 },
+    { cardNumber: 2, quantity: 2, pasted: true, reserved: 1 },
+  ];
+  const album = renderToStaticMarkup(<CycloStickersPersistentAlbum authUserId="test-owner" snapshot={snapshot}
+    initialState={state} initialPendingIncomingCount={2} />);
+  expect(album).toContain('aria-label="Échanges reçus (2)"');
+  expect(album).toContain('aria-label="Doubles échangeables (1)"');
+  const trades = renderToStaticMarkup(<CycloStickersPersistentAlbum authUserId="test-owner" snapshot={snapshot}
+    initialState={state} initialPendingIncomingCount={2} initialTab="trades" />);
+  expect(trades).toContain('data-trade-inbox-count="true">2</span>');
+  expect(trades).not.toContain("Aucune proposition en cours.");
+});
+
 it("shows the connection cycle and the earned booster in the Boosters tab", () => {
   const snapshot = createCycloStickersFinalSnapshot(createFinalCycloStickersSourceFixture());
   const initialState = createCycloStickersPersistentStateFixture();

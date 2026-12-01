@@ -77,6 +77,7 @@ const GameHeaderIndicatorsContext =
     collectorAlbumAvailable: boolean;
     collectorAlbumHasUnopenedBoosters: boolean;
     collectorAlbumPendingTradeCount: number;
+    collectorAlbumPendingTradeCountReady: boolean;
     pcmExportAvailable: boolean;
   }) | null>(null);
 
@@ -93,13 +94,16 @@ export function GameHeaderIndicatorsProvider({
   const [collectorAlbumAvailable, setCollectorAlbumAvailable] = useState(false);
   const [pcmExportAvailable, setPcmExportAvailable] = useState(false);
   const [collectorAlbumHasUnopenedBoosters, setCollectorAlbumHasUnopenedBoosters] = useState(false);
-  const [collectorAlbumPendingTradeCount, setCollectorAlbumPendingTradeCount] = useState(0);
+  const [collectorAlbumPendingTradeCount, setCollectorAlbumPendingTradeCount] = useState<number | null>(null);
   const [stickerTradeNotification, setStickerTradeNotification] = useState<StickerTradeNotification | null>(null);
   const quizUnreadUntil = indicators.globalChatQuizUnreadUntil;
   const contextValue = useMemo(() => ({
     ...indicators,
     hasUnreadGlobalChatQuiz: quizUnreadUntil !== null,
-    collectorAlbumAvailable, collectorAlbumHasUnopenedBoosters, collectorAlbumPendingTradeCount, pcmExportAvailable,
+    collectorAlbumAvailable, collectorAlbumHasUnopenedBoosters,
+    collectorAlbumPendingTradeCount: collectorAlbumPendingTradeCount ?? 0,
+    collectorAlbumPendingTradeCountReady: collectorAlbumPendingTradeCount !== null,
+    pcmExportAvailable,
   }), [indicators, quizUnreadUntil, collectorAlbumAvailable, collectorAlbumHasUnopenedBoosters, collectorAlbumPendingTradeCount, pcmExportAvailable]);
 
   useEffect(() => {
@@ -505,4 +509,11 @@ function StickerTradeNotice({ notification, onDismiss }: {
 
 export function useGameHeaderIndicators() {
   return useContext(GameHeaderIndicatorsContext);
+}
+
+export function useCycloStickersPendingIncomingCount(initialCount: number) {
+  const indicators = useGameHeaderIndicators();
+  return indicators?.collectorAlbumPendingTradeCountReady
+    ? indicators.collectorAlbumPendingTradeCount
+    : initialCount;
 }

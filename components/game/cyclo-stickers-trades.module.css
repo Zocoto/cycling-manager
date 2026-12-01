@@ -56,6 +56,13 @@
 .switcher .start:hover { background: #813024; }
 .switcher button[aria-pressed="true"] { border-color: #f3d88f; background: #f3d88f; color: #253b30; }
 .switcher span { margin-left: .15rem; font-variant-numeric: tabular-nums; }
+.switcher .inboxPending { border-color: #e8ad96; }
+.switcher .incomingBadge, .mailbox h3 .incomingBadge { display: inline-block; min-width: 1.35rem; margin-left: .35rem; padding: .16rem .35rem; border-radius: 999px; background: #963c2b; color: #fffaf0; text-align: center; font: 900 .75rem/1.2 system-ui,sans-serif; font-variant-numeric: tabular-nums; }
+.pasteActions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
+.pasteActions a { display: inline-flex; min-height: 44px; align-items: center; gap: .45rem; padding: .4rem .65rem; border: 1px solid #b98537; border-radius: .35rem; background: #fae9b9; color: #603e18; font-size: .82rem; font-weight: 800; text-decoration: none; }
+.pasteActions a:hover { background: #f4d992; }
+.pasteActions a:focus-visible { outline: 2px solid #a3402f; outline-offset: 2px; }
+.pasteActions span { padding: .16rem .35rem; border-radius: 999px; background: #875822; color: #fff8e6; }
 
 .workbench {
   display: grid;
@@ -263,8 +270,10 @@
 .summary dd, .receipt dd { margin: .1rem 0 0; overflow-wrap: anywhere; font-size: .85rem; }
 .summary p { margin-bottom: 0; }
 .actionError, .step .actionError { margin-top: .6rem; color: #923323; font-size: .82rem; font-weight: 800; }
-.mailbox { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
+.mailbox { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; gap: 1rem; margin-top: 1rem; }
 .mailbox section { min-width: 0; padding: .75rem; border: 1px solid var(--line); border-radius: .45rem; background: #fff; }
+.mailbox section:only-child { grid-column: 1/-1; }
+.mailbox .incomingSection { border-color: #d3a28c; background: #fff8ef; }
 .receipt { margin-top: .5rem; }
 .receivedCards { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
 .receivedCards li { display: grid; justify-items: start; gap: .18rem; }

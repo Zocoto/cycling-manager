@@ -6,6 +6,7 @@ import Link from "@/components/ui/app-link";
 import { getCollectorCardRarity, type CollectorAlbumSnapshot } from "@/lib/game/collector-album";
 import { countStickerReferences, getCrossSeasonReceivedCards, isCycloStickersTradeWorkspace,
   legacyTradeWorkspace, sortStickerReferences, stickerReference, stickerReferenceKey } from "@/lib/game/cyclo-stickers-cross-trades";
+import { cycloStickersEditionHref } from "@/lib/game/cyclo-stickers-library";
 import { createCycloStickersTradeRequestIds } from "@/lib/game/cyclo-stickers-persistent-view";
 import { notifyCycloStickersTradesChanged } from "@/lib/game/cyclo-stickers-booster-sync";
 import type { CycloStickersCardReference as Ref, CycloStickersCrossCollector, CycloStickersCrossTrade,
@@ -24,11 +25,29 @@ function fitsStock(items: readonly Ref[], stock: readonly Stock[]) {
     countStickerReferences(items, item) <= (stock.find(row => stickerReferenceKey(row) === stickerReferenceKey(item))?.quantity ?? 0));
 }
 
+function getPasteableKeys(owned: CycloStickersTradeWorkspace["owned"]) {
+  return new Set(owned.filter(row => !row.pasted && row.quantity > row.reserved).map(stickerReferenceKey));
+}
+
+export function getNewlyPasteableTradeItems(
+  received: readonly Ref[],
+  previousOwned: CycloStickersTradeWorkspace["owned"],
+  currentOwned: CycloStickersTradeWorkspace["owned"],
+) {
+  const previous = getPasteableKeys(previousOwned);
+  const current = getPasteableKeys(currentOwned);
+  return received.filter(item => {
+    const key = stickerReferenceKey(item);
+    return current.has(key) && !previous.has(key);
+  });
+}
+
 export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarget, wanted,
-  initialOffer = null, initialView = "compose", onViewBoosters, onWorkspaceChange }: {
+  initialOffer = null, initialView = "compose", initialPendingIncomingCount, onViewBoosters, onWorkspaceChange }: {
   snapshot: CollectorAlbumSnapshot; state: CycloStickersPersistentState; busy: boolean; mutate: CycloStickersMutation;
   initialTarget: number | null; wanted: readonly number[]; initialOffer?: number | null;
   initialView?: "compose" | "inbox"; onViewBoosters?: () => void;
+  initialPendingIncomingCount?: number;
   onWorkspaceChange?: (workspace: CycloStickersTradeWorkspace) => void;
 }) {
   const { locale } = useLocale();
@@ -50,6 +69,7 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
   const [refreshAttempt, setRefreshAttempt] = useState(0);
   const [view, setView] = useState(initialView);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [acceptedPasteItems, setAcceptedPasteItems] = useState<Ref[]>([]);
   const [offerEdition, setOfferEdition] = useState(state.edition.id);
   const [wantedEdition, setWantedEdition] = useState(state.edition.id);
   const [scope, setScope] = useState<"missing" | "saved" | "selected">(initialTarget ? "selected" : "missing");
@@ -67,6 +87,7 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
   const composePanel = useRef<HTMLDivElement>(null);
   const focusCompose = useRef(false);
   const blocked = busy || submitting || !workspaceReady;
+  const incomingCount = workspaceReady ? workspace.incomingOffers.length : initialPendingIncomingCount ?? workspace.incomingOffers.length;
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
@@ -85,7 +106,7 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
       }
     })();
     return () => { listening = false; };
-  }, [state.directorId, refreshAttempt]);
+  }, [state.directorId, refreshAttempt, initialPendingIncomingCount]);
 
   const neededEditions = useMemo(() => [...new Set([offerEdition, wantedEdition,
     ...[...(view === "inbox" ? [...workspace.incomingOffers, ...workspace.outgoingOffers] : []), ...(historyOpen ? workspace.history : [])]
@@ -116,6 +137,9 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
   }, [neededEditions, workspace.editions, refreshAttempt]);
 
   const editions = useMemo(() => new Map(workspace.editions.map(edition => [edition.editionId, edition])), [workspace.editions]);
+  const pasteable = acceptedPasteItems.length > 0 ? getPasteableKeys(workspace.owned) : null;
+  const pasteEditions = [...new Set(acceptedPasteItems.filter(item => pasteable?.has(stickerReferenceKey(item))).map(item => item.editionId))]
+    .map(editionId => editions.get(editionId)).filter(edition => edition !== undefined);
   const cardFor = (ref: Ref) => catalogues[ref.editionId]?.cards.find(card => card.number === ref.cardNumber);
   const seasonFor = (ref: Ref) => editions.get(ref.editionId)?.sourceSeason;
   const cardLabel = (ref: Ref, quantity = 1) => {
@@ -208,7 +232,14 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
         p_view_edition: state.edition.id, p_expected_director_id: state.directorId, p_offer_id: offer.id, p_response: response,
         p_expected_give: sortStickerReferences(offer.giveItems), p_expected_receive: sortStickerReferences(offer.receiveItems),
       }, () => confirmedStatus === "accepted" ? t.acceptedNotice : confirmedStatus === "expired" ? t.expiredNotice : t.closedNotice,
-      message => setResponseError({ id: offer.id, message }), (next, receipt) => { confirmedStatus = receipt?.status; applyWorkspace(next); });
+      message => setResponseError({ id: offer.id, message }), (next, receipt) => {
+        confirmedStatus = receipt?.status;
+        if (mounted.current && response === "accept" && confirmedStatus === "accepted") {
+          const newlyPasteable = getNewlyPasteableTradeItems(offer.giveItems, workspace.owned, next.owned);
+          if (newlyPasteable.length > 0) setAcceptedPasteItems(previous => [...previous, ...newlyPasteable]);
+        }
+        applyWorkspace(next);
+      });
     } finally { operation.current = false; if (mounted.current) setSubmitting(false); }
   }
 
@@ -242,8 +273,8 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
     const fullyDescribed = [...offer.giveItems, ...offer.receiveItems].every(item => cardFor(item));
     return <article className={styles.receipt} key={offer.id}>
       <h4>{outgoing ? offer.toName : offer.fromName}</h4><dl>
-        <div><dt>{t.givenTo}</dt><dd>{describe(outgoing ? offer.giveItems : offer.receiveItems)}</dd></div>
-        <div><dt>{t.askingFor}</dt><dd><ul className={styles.receivedCards}>{received.map(card => <li key={stickerReferenceKey(card)}>
+        <div><dt>{locale === "en" ? "You give" : "Tu donnes"}</dt><dd>{describe(outgoing ? offer.giveItems : offer.receiveItems)}</dd></div>
+        <div><dt>{locale === "en" ? "You receive" : "Tu reçois"}</dt><dd><ul className={styles.receivedCards}>{received.map(card => <li key={stickerReferenceKey(card)}>
           <span>{cardLabel(card, card.quantity)}</span><small className={styles.collectionStatus} data-owned={!card.newForCollection}>
             {card.newForCollection ? t.newForYou : t.alreadyOwned}
             {card.newForCollection && card.duplicateQuantity > 0 ? locale === "en" ? ` · ${card.duplicateQuantity} spare${card.duplicateQuantity > 1 ? "s" : ""}` : ` · ${card.duplicateQuantity} double${card.duplicateQuantity > 1 ? "s" : ""}` : null}
@@ -262,10 +293,18 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
 
   return <section className={styles.desk} aria-label={t.heading} data-album-trade-composer="" tabIndex={-1}>
     <header className={styles.header}><h2>{t.heading}</h2><div className={styles.switcher}>
-      <button type="button" className={styles.start} aria-controls={`${id}-compose`} onClick={startTrade}><span aria-hidden="true">＋</span> {t.compose}</button>
-      <button type="button" aria-pressed={view === "inbox"} onClick={() => setView("inbox")}>{t.inbox} <span>{workspace.incomingOffers.length + workspace.outgoingOffers.length}</span></button>
+      <button type="button" className={incomingCount > 0 ? styles.inboxPending : undefined} aria-controls={`${id}-inbox`} aria-pressed={view === "inbox"}
+        aria-label={incomingCount > 0 ? `${t.inbox} · ${t.incoming} (${incomingCount})` : undefined} onClick={() => setView("inbox")}>
+        {t.inbox}{incomingCount > 0 ? <span className={styles.incomingBadge} aria-hidden="true" data-trade-inbox-count="true">{incomingCount}</span> : null}
+      </button>
+      <button type="button" className={incomingCount > 0 ? undefined : styles.start} aria-controls={`${id}-compose`} onClick={startTrade}><span aria-hidden="true">＋</span> {t.compose}</button>
     </div></header>
-    <p className={styles.collectionsHelp}>{t.collectionsHelp}</p>
+    {view === "compose" ? <p className={styles.collectionsHelp}>{t.collectionsHelp}</p> : null}
+    {view === "inbox" && pasteEditions.length > 0 ? <nav className={styles.pasteActions} aria-label={locale === "en" ? "Stickers to paste" : "Cartes à coller"}>
+      {pasteEditions.map(edition => <Link key={edition.editionId} href={`${cycloStickersEditionHref(edition.editionId)}&vue=coller`}>
+        {locale === "en" ? "To paste" : "À coller"} <span>S{edition.sourceSeason}</span>
+      </Link>)}
+    </nav> : null}
     {!workspaceReady && !workspaceError ? <p role="status" className={styles.empty}>{t.loadingStock}</p> : null}
     {workspaceError || catalogueFailed ? <div className={styles.retry}><p role="alert">{t.stockUnavailable}</p>
       <button type="button" className={styles.secondary} disabled={busy || submitting} onClick={() => setRefreshAttempt(value => value + 1)}>{t.retryStock}</button></div> : null}
@@ -310,9 +349,13 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
           <button type="button" className={styles.primary} disabled={!canSend || blocked} onClick={() => void sendOffer()}>{t.offer}</button>
           {offerError ? <p className={styles.actionError} role="alert">{offerError}</p> : null}<p>{canSend ? t.reserved : !receive.length ? t.missingRequest : t.updateOffer}</p></div>
       </fieldset> : null}
-    </div> : <><div className={styles.mailbox}>
-      <section><h3>{t.incoming} <span>{workspace.incomingOffers.length}</span></h3>{workspace.incomingOffers.length ? workspace.incomingOffers.map(offer => receipt(offer, false)) : <p className={styles.empty}>{t.noOffers}</p>}</section>
-      <section><h3>{t.outgoing} <span>{workspace.outgoingOffers.length}</span></h3>{workspace.outgoingOffers.length ? workspace.outgoingOffers.map(offer => receipt(offer, true)) : <p className={styles.empty}>{t.noOffers}</p>}</section>
+    </div> : <><div id={`${id}-inbox`} className={styles.mailbox} aria-busy={!workspaceReady && !workspaceError}>
+      <section className={incomingCount > 0 ? styles.incomingSection : undefined}><h3>{t.incoming}{incomingCount > 0 ? <span className={styles.incomingBadge}>{incomingCount}</span> : null}</h3>
+        {workspace.incomingOffers.length ? workspace.incomingOffers.map(offer => receipt(offer, false)) : workspaceReady ? <p className={styles.empty}>{t.noOffers}</p> : null}
+      </section>
+      {workspace.outgoingOffers.length > 0 ? <section><h3>{t.outgoing}<span>{workspace.outgoingOffers.length}</span></h3>
+        {workspace.outgoingOffers.map(offer => receipt(offer, true))}
+      </section> : null}
     </div>{workspace.history.length ? <details className={styles.history} onToggle={event => setHistoryOpen(event.currentTarget.open)}><summary>{t.history}</summary><ul>{workspace.history.map(offer => <li key={offer.id}>
       <span>{describe(offer.giveItems)} ⇄ {describe(offer.receiveItems)}</span><b>{t[offer.status]}</b></li>)}</ul></details> : null}</>}
   </section>;

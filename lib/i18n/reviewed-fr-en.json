@@ -5784,5 +5784,11 @@
   "Allemagne": "Germany",
   "/5 épreuves terminées ·": "/5 events completed ·",
   "Prochaine :": "Next:",
-  "Invalid Nations Cup roster identities": "Invalid Nations Cup roster identities"
+  "Invalid Nations Cup roster identities": "Invalid Nations Cup roster identities",
+  "Doubles échangeables (": "Tradable spares (",
+  "Doubles échangeables ({{0}})": "Tradable spares ({{0}})",
+  "Échanges reçus": "Received trades",
+  "Échanges reçus (": "Received trades (",
+  "Échanges reçus ({{0}})": "Received trades ({{0}})",
+  "Tu reçois": "You receive"
 }

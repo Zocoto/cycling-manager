@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks=vi.hoisted(()=>({auth:vi.fn(),header:vi.fn(),client:vi.fn(),publicReady:false,publicAlbum:vi.fn(),library:vi.fn(),redirect:vi.fn((url:string)=>{throw new Error(`redirect:${url}`);}),notFound:vi.fn(()=>{throw new Error("not-found");})}));
+const mocks=vi.hoisted(()=>({auth:vi.fn(),header:vi.fn(),client:vi.fn(),publicReady:false,publicAlbum:vi.fn(),library:vi.fn(),pendingIncoming:vi.fn(),redirect:vi.fn((url:string)=>{throw new Error(`redirect:${url}`);}),notFound:vi.fn(()=>{throw new Error("not-found");})}));
 vi.mock("next/navigation",()=>({redirect:mocks.redirect,notFound:mocks.notFound}));
 vi.mock("@/lib/supabase/authenticated-user",()=>({getAuthenticatedUser:mocks.auth}));
 vi.mock("@/lib/supabase/server",()=>({createSupabaseServerClient:mocks.client}));
@@ -7,7 +7,7 @@ vi.mock("@/services/game-header-data",()=>({getGameHeaderData:mocks.header}));
 vi.mock("@/components/game/game-header",()=>({GameHeader:()=>null}));
 vi.mock("@/components/game/collector-album",()=>({CollectorAlbum:()=>null}));
 vi.mock("@/components/game/cyclo-stickers-persistent-album",()=>({CycloStickersPersistentAlbum:()=>null}));
-vi.mock("@/services/cyclo-stickers-album",()=>({getPublicCycloStickersAlbum:mocks.publicAlbum,getCycloStickersLibrary:mocks.library}));
+vi.mock("@/services/cyclo-stickers-album",()=>({getPublicCycloStickersAlbum:mocks.publicAlbum,getCycloStickersLibrary:mocks.library,getCycloStickersPendingIncomingCount:mocks.pendingIncoming}));
 vi.mock("@/lib/game/cyclo-stickers-leaderboard",()=>({getCycloStickersLeaderboard:vi.fn().mockResolvedValue(null)}));
 vi.mock("@/lib/game/cyclo-stickers-release",async importOriginal=>{
   const original=await importOriginal<typeof import("@/lib/game/cyclo-stickers-release")>();
@@ -16,7 +16,7 @@ vi.mock("@/lib/game/cyclo-stickers-release",async importOriginal=>{
 import Page from "./page";
 const publishedS4 = {editionId:"final-s4",sourceSeasonId:"s4",collectionSeasonId:"s5",sourceSeason:4,collectionSeason:5,totalCards:72,pastedCount:18,ownedCount:23,completionPercent:25};
 describe("collector album server-side authorization",()=>{
-  beforeEach(()=>{vi.clearAllMocks();mocks.publicReady=false;mocks.publicAlbum.mockReset().mockResolvedValue(null);mocks.library.mockReset().mockResolvedValue([publishedS4]);mocks.client.mockResolvedValue({});mocks.header.mockResolvedValue({displayName:"owner",teamSponsorVisual:null});});
+  beforeEach(()=>{vi.clearAllMocks();mocks.publicReady=false;mocks.publicAlbum.mockReset().mockResolvedValue(null);mocks.library.mockReset().mockResolvedValue([publishedS4]);mocks.pendingIncoming.mockReset().mockResolvedValue(0);mocks.client.mockResolvedValue({});mocks.header.mockResolvedValue({displayName:"owner",teamSponsorVisual:null});});
   it("redirects unauthenticated users before loading the album",async()=>{
     mocks.auth.mockResolvedValue({data:{user:null},error:null});
     await expect(Page({})).rejects.toThrow("redirect:/connexion");
@@ -210,5 +210,37 @@ describe("collector album server-side authorization",()=>{
     const page=await Page({searchParams:Promise.resolve({onglet:"echanges",vue:"recues"})});
     expect(mocks.publicAlbum).toHaveBeenCalledExactlyOnceWith({},"final-s5");
     expect(page.props.children[2].props.initialTradeView).toBe("inbox");
+  });
+
+  it("uses the global incoming count on the shelf and in the local album even when edition offers are empty", async () => {
+    mocks.publicReady = true;
+    mocks.auth.mockResolvedValue({data:{user:{id:"another-player"}},error:null});
+    mocks.pendingIncoming.mockResolvedValue(2);
+    mocks.publicAlbum.mockResolvedValue({snapshot:{edition:"final-s4",sourceSeason:4,collectionSeason:5},state:{directorId:"real-owner",incomingOffers:[]}});
+    const shelf = await Page({});
+    expect(shelf.props.children[1].props.pendingIncomingCount).toBe(2);
+    const page = await Page({searchParams:Promise.resolve({edition:"final-s4",onglet:"echanges"})});
+    expect(page.props.children[2].props.initialPendingIncomingCount).toBe(2);
+    expect(page.props.children[2].props.initialTradeView).toBeUndefined();
+    const compose = await Page({searchParams:Promise.resolve({edition:"final-s4",onglet:"echanges",vue:"proposer"})});
+    expect(compose.props.children[2].props.initialTradeView).toBe("compose");
+  });
+
+  it.each([
+    [{vue:"coller"}, "album", true],
+    [{onglet:"doubles"}, "duplicates", false],
+  ] as const)("opens the relevant older collection from an action link %j", async (params, tab, pasteOpen) => {
+    mocks.publicReady = true;
+    mocks.auth.mockResolvedValue({data:{user:{id:"another-player"}},error:null});
+    const publishedS5={...publishedS4,editionId:"final-s5",sourceSeason:5,collectionSeason:6,readyToPasteCount:0,tradableDuplicateCount:0};
+    mocks.library.mockResolvedValue([publishedS5,{...publishedS4,readyToPasteCount:2,tradableDuplicateCount:1}]);
+    mocks.publicAlbum.mockImplementation(async (_supabase, edition: string) => ({
+      snapshot:{edition,sourceSeason:edition === "final-s5" ? 5 : 4},state:{directorId:"real-owner"},
+    }));
+    const page = await Page({searchParams:Promise.resolve(params)});
+    expect(mocks.publicAlbum).toHaveBeenLastCalledWith({}, "final-s4");
+    expect(page.props.children[2].props).toMatchObject({initialTab:tab,initialPasteOpen:pasteOpen});
+    await Page({searchParams:Promise.resolve({...params,edition:"final-s5"})});
+    expect(mocks.publicAlbum).toHaveBeenLastCalledWith({}, "final-s5");
   });
 });

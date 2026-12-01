@@ -22,17 +22,23 @@ export default async function CollectorAlbumPage({searchParams}: {searchParams?:
   const ownerPreview = canAccessCollectorAlbum(user.id);
   const legacyS3 = params?.saison === "3";
   if (legacyS3 && (!ownerPreview || params?.edition)) notFound();
-  const initialTab = params?.onglet === "boosters" ? "boosters" : params?.onglet === "succes" ? "achievements" : params?.onglet === "echanges" ? "trades" : "album";
+  const initialTab = params?.onglet === "boosters" ? "boosters"
+    : params?.onglet === "succes" ? "achievements"
+    : params?.onglet === "echanges" ? "trades"
+    : params?.onglet === "doubles" ? "duplicates" : "album";
   // A bare entry opens the shelf. Existing notifications and action links with
   // an onglet still open an album directly, so inbox links keep working.
   if (!legacyS3 && CYCLO_STICKERS_RELEASE.publicReady) {
-    const { getPublicCycloStickersAlbum, getCycloStickersLibrary } = await import("@/services/cyclo-stickers-album");
-    const editions = await getCycloStickersLibrary(supabase);
+    const { getPublicCycloStickersAlbum, getCycloStickersLibrary, getCycloStickersPendingIncomingCount } = await import("@/services/cyclo-stickers-album");
+    const [editions, pendingIncomingCount] = await Promise.all([
+      getCycloStickersLibrary(supabase),
+      getCycloStickersPendingIncomingCount(supabase),
+    ]);
     if (!params?.edition && !params?.saison && !params?.onglet && !params?.vue) {
       const header = await getGameHeaderData(supabase, user.id);
       return <main className="min-h-screen bg-[#e8efed] text-[#172d29]">
         <GameHeader simulatorEmail={user.email} displayName={header.displayName} sponsor={header.teamSponsorVisual} maxWidth="wide" collectorAlbumAvailable={editions.length > 0 || ownerPreview} />
-        <CycloStickersLibrary editions={editions} ownerPreview={ownerPreview} />
+        <CycloStickersLibrary editions={editions} ownerPreview={ownerPreview} pendingIncomingCount={pendingIncomingCount ?? 0} />
       </main>;
     }
     // S4/S5 were both historical aliases of the real S4 collection. Keep these
@@ -41,10 +47,15 @@ export default async function CollectorAlbumPage({searchParams}: {searchParams?:
       ? edition.sourceSeason === 4 : edition.collectionSeason === Number(params.saison)) : undefined;
     if (params?.edition && params?.saison && (!legacyEdition || params.edition !== legacyEdition.editionId)) notFound();
     const boosterEdition = params?.onglet === "boosters" ? editions.find(edition => (edition.unopenedBoosterCount ?? 0) > 0) : undefined;
-    const selectedEdition = params?.edition ?? legacyEdition?.editionId ?? boosterEdition?.editionId ?? editions[0]?.editionId;
+    const initialPasteOpen = !params?.onglet && params?.vue === "coller";
+    const pasteEdition = initialPasteOpen ? editions.find(edition => (edition.readyToPasteCount ?? 0) > 0) : undefined;
+    const duplicateEdition = initialTab === "duplicates" ? editions.find(edition => (edition.tradableDuplicateCount ?? 0) > 0) : undefined;
+    const selectedEdition = params?.edition ?? legacyEdition?.editionId ?? boosterEdition?.editionId
+      ?? pasteEdition?.editionId ?? duplicateEdition?.editionId ?? editions[0]?.editionId;
     const album = params?.saison && !legacyEdition ? null
       : await getPublicCycloStickersAlbum(supabase, selectedEdition);
     if (album) {
+      const requestedTradeView = params?.vue === "recues" ? "inbox" : params?.vue === "proposer" ? "compose" : undefined;
       const [{ CycloStickersPersistentAlbum }, header, leaderboard] = await Promise.all([
         import("@/components/game/cyclo-stickers-persistent-album"),
         getGameHeaderData(supabase, user.id),
@@ -60,7 +71,9 @@ export default async function CollectorAlbumPage({searchParams}: {searchParams?:
           initialState={album.state}
           initialLeaderboard={leaderboard}
           initialTab={params?.onglet === "classement" ? "leaderboard" : initialTab}
-          initialTradeView={params?.onglet === "echanges" && params?.vue === "recues" ? "inbox" : "compose"}
+          initialTradeView={initialTab === "trades" ? requestedTradeView : undefined}
+          initialPendingIncomingCount={pendingIncomingCount ?? undefined}
+          initialPasteOpen={initialPasteOpen}
           loginBoosterProgress={album.loginBoosterProgress}
         />
       </main>;
@@ -80,6 +93,6 @@ export default async function CollectorAlbumPage({searchParams}: {searchParams?:
   if (!legacyS3 && (catalogue.sourceSeason !== 4 || catalogue.ratingsFrozenFromSeason !== 4 || catalogue.cards.length !== 72)) notFound();
   return <main className="min-h-screen bg-[#e8efed] text-[#172d29]">
     <GameHeader simulatorEmail={user.email} displayName={header.displayName} sponsor={header.teamSponsorVisual} maxWidth="wide" collectorAlbumAvailable />
-    <CollectorAlbum snapshot={catalogue} storageOwnerId={user.id} initialTab={initialTab} initialIntroduction={!legacyS3&&params?.onglet==="introduction"} />
+    <CollectorAlbum snapshot={catalogue} storageOwnerId={user.id} initialTab={initialTab === "duplicates" ? "album" : initialTab} initialIntroduction={!legacyS3&&params?.onglet==="introduction"} />
   </main>;
 }

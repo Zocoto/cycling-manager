@@ -80,7 +80,7 @@ describe("the private album as a book", () => {
       state: createAlbumPilotState(snapshot.collectionSeason, snapshot.cards),
       ready: true,
       boosterCount: 0,
-      tradeCount: 0,
+      pendingIncomingCount: 0,
       ownerName: "Viewer",
       notice: "",
       onAction: vi.fn(),

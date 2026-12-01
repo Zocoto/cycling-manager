@@ -10,7 +10,7 @@ vi.mock("@/lib/game/cyclo-stickers-release", async importOriginal => {
   const original = await importOriginal<typeof import("@/lib/game/cyclo-stickers-release")>();
   return { ...original, CYCLO_STICKERS_RELEASE: { ...original.CYCLO_STICKERS_RELEASE, get publicReady() { return flags.ready; } } };
 });
-import { getCycloStickersLibrary, getPublicCycloStickersAlbum } from "./cyclo-stickers-album";
+import { getCycloStickersLibrary, getCycloStickersPendingIncomingCount, getPublicCycloStickersAlbum } from "./cyclo-stickers-album";
 
 beforeEach(() => { flags.ready = false; });
 function createClient() {
@@ -114,10 +114,10 @@ it("loads the shelf in a single summary RPC without any catalogue or stock downl
   const state = createCycloStickersPersistentStateFixture();
   const entry = { editionId: state.edition.id, sourceSeasonId: state.edition.sourceSeasonId,
     collectionSeasonId: state.edition.collectionSeasonId, sourceSeason: 4, collectionSeason: 5,
-    totalCards: 72, pastedCount: 23, ownedCount: 40, completionPercent: 31.94 };
+    totalCards: 72, pastedCount: 23, ownedCount: 40, completionPercent: 31.94, readyToPasteCount: 12, tradableDuplicateCount: 4 };
   const rpc = vi.fn().mockResolvedValue({ data: [entry], error: null });
   expect(await getCycloStickersLibrary({ rpc } as unknown as SupabaseClient)).toEqual([{ ...entry, completionPercent: 32, unopenedBoosterCount: 0 }]);
-  expect(rpc).toHaveBeenCalledExactlyOnceWith("get_current_cyclo_stickers_library");
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("get_current_cyclo_stickers_library_actions");
 });
 
 it("does not query the shelf before release and rejects impossible completion or season pairs", async () => {
@@ -145,7 +145,27 @@ it("keeps unopened packs attached to their older collection while sorting by sou
   const rpc = vi.fn().mockResolvedValue({ data: [s4, s5], error: null });
   const entries = await getCycloStickersLibrary({ rpc } as unknown as SupabaseClient);
   expect(entries.map(entry => [entry.editionId, entry.unopenedBoosterCount])).toEqual([["future-s5", 0], [s4.editionId, 3]]);
-  expect(rpc).toHaveBeenCalledExactlyOnceWith("get_current_cyclo_stickers_library");
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("get_current_cyclo_stickers_library_actions");
+});
+
+it("keeps a legacy shelf readable when the new summary RPC is not installed", async () => {
+  flags.ready = true;
+  const rpc = vi.fn().mockResolvedValueOnce({ data: null, error: { code: "PGRST202" } })
+    .mockResolvedValueOnce({ data: [], error: null });
+  expect(await getCycloStickersLibrary({ rpc } as unknown as SupabaseClient)).toEqual([]);
+  expect(rpc.mock.calls).toEqual([["get_current_cyclo_stickers_library_actions"], ["get_current_cyclo_stickers_library"]]);
+});
+
+it("reads only the authoritative global incoming count and distinguishes an unavailable count from zero", async () => {
+  flags.ready = true;
+  const rpc = vi.fn().mockResolvedValueOnce({ data: [{ collector_album_pending_trade_count: 2 }], error: null })
+    .mockResolvedValueOnce({ data: [{ collector_album_pending_trade_count: 0 }], error: null })
+    .mockResolvedValueOnce({ data: null, error: { code: "PGRST202" } });
+  const client = { rpc } as unknown as SupabaseClient;
+  expect(await getCycloStickersPendingIncomingCount(client)).toBe(2);
+  expect(await getCycloStickersPendingIncomingCount(client)).toBe(0);
+  expect(await getCycloStickersPendingIncomingCount(client)).toBeNull();
+  expect(rpc.mock.calls.every(([name]) => name === "get_current_game_header_indicators_v7")).toBe(true);
 });
 
 it.each([-1, 1.5])("rejects an impossible unopened pack count: %s", async unopenedBoosterCount => {

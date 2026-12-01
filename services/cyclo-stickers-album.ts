@@ -16,20 +16,35 @@ const librarySchema = z.array(z.strictObject({
   totalCards: z.number().int().min(1).max(500), pastedCount: z.number().int().nonnegative(),
   ownedCount: z.number().int().nonnegative(), completionPercent: z.number().finite().min(0).max(100),
   unopenedBoosterCount: z.number().int().nonnegative().optional().default(0),
+  readyToPasteCount: z.number().int().nonnegative().optional(),
+  tradableDuplicateCount: z.number().int().nonnegative().optional(),
 })).max(500);
 
 /** Small, authenticated summaries only: the shelf never downloads all catalogues. */
 export async function getCycloStickersLibrary(supabase: SupabaseClient): Promise<CycloStickersLibraryEntry[]> {
   if (!CYCLO_STICKERS_RELEASE.publicReady) return [];
-  const { data, error } = await supabase.rpc("get_current_cyclo_stickers_library");
+  const actions = await supabase.rpc("get_current_cyclo_stickers_library_actions");
+  const { data, error } = actions.error?.code === "PGRST202" || actions.error?.code === "42883"
+    ? await supabase.rpc("get_current_cyclo_stickers_library")
+    : actions;
   if (error) throw new Error("Impossible de charger ta bibliothèque de Cyclo-Stickers.");
   const entries = librarySchema.parse(data ?? []);
   if (new Set(entries.map(entry => entry.editionId)).size !== entries.length
-    || entries.some(entry => entry.collectionSeason !== entry.sourceSeason + 1 || entry.pastedCount > entry.totalCards)) {
+    || entries.some(entry => entry.collectionSeason !== entry.sourceSeason + 1
+      || entry.pastedCount + (entry.readyToPasteCount ?? 0) > entry.totalCards)) {
     throw new Error("La bibliothèque contient une collection incohérente.");
   }
   return entries.map(entry => ({ ...entry, completionPercent: Math.round(entry.pastedCount / entry.totalCards * 100) }))
     .sort((left, right) => right.sourceSeason - left.sourceSeason || left.editionId.localeCompare(right.editionId));
+}
+
+export async function getCycloStickersPendingIncomingCount(supabase: SupabaseClient): Promise<number | null> {
+  if (!CYCLO_STICKERS_RELEASE.publicReady) return null;
+  const { data, error } = await supabase.rpc("get_current_game_header_indicators_v7");
+  if (error) return null;
+  const row: unknown = Array.isArray(data) ? data[0] : data;
+  const parsed = z.object({ collector_album_pending_trade_count: z.number().int().nonnegative() }).safeParse(row);
+  return parsed.success ? parsed.data.collector_album_pending_trade_count : null;
 }
 
 /** An edition is readable only after the DB's publication and source-season gates.

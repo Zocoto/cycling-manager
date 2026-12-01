@@ -1,5 +1,8 @@
 import type { CycloStickersEditionSummary } from "./cyclo-stickers-persistence";
-export type CycloStickersLibraryEntry = CycloStickersEditionSummary;
+export type CycloStickersLibraryEntry = CycloStickersEditionSummary & {
+  readyToPasteCount?: number;
+  tradableDuplicateCount?: number;
+};
 
 export function cycloStickersEditionHref(editionId: string) {
   return `/jeu/album?edition=${encodeURIComponent(editionId)}`;

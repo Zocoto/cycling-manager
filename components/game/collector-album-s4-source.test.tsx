@@ -108,7 +108,7 @@ describe("genuine S4 card presentation", () => {
     expect(html).toContain("19 / 19 vignettes collées");
     expect(html).not.toContain("22 / 19");
     expect([...html.matchAll(/data-intro-sticker="(\d+)"/g)].map(match=>Number(match[1]))).toEqual(Array.from({length:19},(_,index)=>index+51));
-    const view=renderToStaticMarkup(<CollectorAlbum snapshot={snapshot} storageOwnerId="s4-baroudeurs" initialProfile="breakaway" runtime={{state,ready:true,ownerName:"Collectionneur S4",boosterCount:0,tradeCount:0,notice:"",onAction:()=>{},boosters:null,achievements:null,trades:()=>null}}/>);
+    const view=renderToStaticMarkup(<CollectorAlbum snapshot={snapshot} storageOwnerId="s4-baroudeurs" initialProfile="breakaway" runtime={{state,ready:true,ownerName:"Collectionneur S4",boosterCount:0,pendingIncomingCount:0,notice:"",onAction:()=>{},boosters:null,achievements:null,trades:()=>null}}/>);
     for(const card of baroudeurs) expect(view).toContain(escapeHtml(card.name));
     expect([...view.matchAll(/data-album-slot="(\d+)"/g)].map(match=>Number(match[1]))).toEqual([70,71,72]);
   });

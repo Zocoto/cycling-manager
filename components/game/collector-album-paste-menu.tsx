@@ -5,21 +5,24 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import type { CollectorCard } from "@/lib/game/collector-album";
 import styles from "./collector-album-paste-menu.module.css";
 
-export function CollectorAlbumPasteMenu({ cards, ready, onPaste, onView }: {
+export function CollectorAlbumPasteMenu({ cards, ready, onPaste, onView, initialOpen = false }: {
   cards: readonly CollectorCard[];
   ready: boolean;
   onPaste: (card: CollectorCard) => void;
   onView: (card: CollectorCard) => void;
+  initialOpen?: boolean;
 }) {
   const { locale } = useLocale();
   const en = locale === "en";
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
+  const hasCards = cards.length > 0;
+  const showPanel = open && hasCards;
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!showPanel) return;
     const closeOutside = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -34,12 +37,11 @@ export function CollectorAlbumPasteMenu({ cards, ready, onPaste, onView }: {
       document.removeEventListener("pointerdown", closeOutside);
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [open]);
+  }, [showPanel]);
 
-  const select = (card: CollectorCard, paste: boolean) => {
+  const view = (card: CollectorCard) => {
     setOpen(false);
-    if (paste) onPaste(card);
-    else onView(card);
+    onView(card);
   };
 
   return <div ref={root} className={styles.menu} data-album-paste-menu="true">
@@ -47,31 +49,31 @@ export function CollectorAlbumPasteMenu({ cards, ready, onPaste, onView }: {
       ref={trigger}
       type="button"
       className={`${styles.trigger}${cards.length > 0 ? ` ${styles.available}` : ""}`}
-      aria-expanded={open}
-      aria-controls={panelId}
+      aria-expanded={showPanel}
+      aria-controls={showPanel ? panelId : undefined}
       aria-label={`${en ? "Stickers to paste" : "Cartes à coller"} (${cards.length})`}
-      disabled={!ready}
+      disabled={!ready || !hasCards}
       onClick={() => setOpen(previous => !previous)}
     >
       <svg aria-hidden="true" viewBox="0 0 20 22" fill="none"><path d="M3 1h14v15l-5 5H3z" stroke="currentColor" strokeWidth="1.7"/><path d="M12 21v-5h5M6 6h8M6 10h8" stroke="currentColor" strokeWidth="1.5"/></svg>
       {en ? "To paste" : "À coller"}
-      <span className={styles.count} aria-hidden="true">{cards.length}</span>
+      {hasCards ? <span className={styles.count} aria-hidden="true">{cards.length}</span> : null}
     </button>
-    {open ? <section id={panelId} className={styles.panel} aria-label={en ? "Stickers ready to paste" : "Cartes prêtes à coller"}>
+    {showPanel ? <section id={panelId} className={styles.panel} aria-label={en ? "Stickers ready to paste" : "Cartes prêtes à coller"}>
       <header className={styles.heading}>
-        <div><h2>{en ? "Your next stickers" : "Tes prochaines vignettes"}</h2><p>{en ? "Fill an empty slot or find its page in the album." : "Complète un emplacement ou retrouve sa page dans l’album."}</p></div>
+        <h2>{en ? "Stickers to paste" : "Cartes à coller"}</h2>
         <button type="button" className={styles.close} aria-label={en ? "Close stickers to paste" : "Fermer les cartes à coller"} onClick={() => { setOpen(false); trigger.current?.focus(); }}>×</button>
       </header>
-      {cards.length ? <ul className={styles.list}>
+      <ul className={styles.list}>
         {cards.map(card => <li key={card.number} className={styles.row}>
           <span className={styles.number} aria-hidden="true">{String(card.number).padStart(2, "0")}</span>
           <div className={styles.identity}><strong>{card.name}</strong><span>{card.country}</span></div>
           <div className={styles.actions}>
-            <button type="button" className={styles.view} onClick={() => select(card, false)}>{en ? "View page" : "Voir la page"}</button>
-            <button type="button" className={styles.paste} disabled={!ready} aria-label={`${en ? "Paste" : "Coller"} ${card.name}`} onClick={() => select(card, true)}>{en ? "Paste" : "Coller"}<span aria-hidden="true"> ↗</span></button>
+            <button type="button" className={styles.view} onClick={() => view(card)}>{en ? "View page" : "Voir la page"}</button>
+            <button type="button" className={styles.paste} disabled={!ready} aria-label={`${en ? "Paste" : "Coller"} ${card.name}`} onClick={() => onPaste(card)}>{en ? "Paste" : "Coller"}</button>
           </div>
         </li>)}
-      </ul> : <p className={styles.empty}>{en ? "Your album is up to date. Open boosters or trade to grow your collection." : "Ton album est à jour. Ouvre des boosters ou fais un échange pour compléter ta collection."}</p>}
+      </ul>
     </section> : null}
   </div>;
 }

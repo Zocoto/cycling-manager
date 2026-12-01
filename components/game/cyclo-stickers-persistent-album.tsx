@@ -15,6 +15,7 @@ import { CollectorCardFace } from "./collector-card-face";
 import { AlbumBoosterArtwork } from "./collector-album-artwork";
 import { WeeklyLoginBoostersPanel } from "./weekly-login-boosters-panel";
 import { CycloStickersTrades } from "./cyclo-stickers-trades";
+import { useCycloStickersPendingIncomingCount } from "./game-header-indicators-provider";
 import styles from "./collector-album-retro.module.css";
 import collection from "./cyclo-stickers-collection.module.css";
 
@@ -32,7 +33,9 @@ export function CycloStickersPersistentAlbum({
   initialState,
   initialLeaderboard = null,
   initialTab = "album",
-  initialTradeView = "compose",
+  initialTradeView,
+  initialPasteOpen = false,
+  initialPendingIncomingCount,
   loginBoosterProgress = null,
 }: {
   snapshot: CollectorAlbumSnapshot;
@@ -41,6 +44,8 @@ export function CycloStickersPersistentAlbum({
   initialLeaderboard?: StickerAlbumLeaderboard | null;
   initialTab?: CollectorAlbumTab;
   initialTradeView?: "compose" | "inbox";
+  initialPasteOpen?: boolean;
+  initialPendingIncomingCount?: number;
   loginBoosterProgress?: WeeklyLoginBoosterProgress | null;
 }) {
   const [state, setState] = useState(initialState);
@@ -48,7 +53,8 @@ export function CycloStickersPersistentAlbum({
   const [busy, setBusy] = useState(false);
   const [pendingAchievementId, setPendingAchievementId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
-  const [globalTradeCount, setGlobalTradeCount] = useState<number | null>(null);
+  const [incomingCount, setIncomingCount] = useState(initialPendingIncomingCount ?? initialState.incomingOffers.length);
+  const pendingIncomingCount = useCycloStickersPendingIncomingCount(incomingCount);
   const locked = useRef(false);
   const refreshingLeaderboard = useRef(false);
 
@@ -57,6 +63,10 @@ export function CycloStickersPersistentAlbum({
       notifyCycloStickersBoostersChanged(initialState.boosterCount > 0);
     }
   }, [initialState.boosterCount, loginBoosterProgress?.boosterAwardedToday]);
+
+  useEffect(() => {
+    if (initialPendingIncomingCount !== undefined) notifyCycloStickersTradesChanged(initialPendingIncomingCount);
+  }, [initialPendingIncomingCount, snapshot.edition]);
 
   const refreshLeaderboard = async () => {
     if (refreshingLeaderboard.current) return;
@@ -86,13 +96,15 @@ export function CycloStickersPersistentAlbum({
       const crossSeasonTrade = name === "propose_cyclo_stickers_cross_season_trade" || name === "respond_cyclo_stickers_cross_season_trade";
       if (crossSeasonTrade && !isCycloStickersTradeWorkspace(tradeState, state.directorId)) throw new Error("La réponse du serveur ne correspond pas à tes échanges.");
       if (crossSeasonTrade) {
-        setGlobalTradeCount(tradeState.incomingOffers.length + tradeState.outgoingOffers.length);
+        const received = tradeState.incomingOffers.length;
+        setIncomingCount(received);
+        notifyCycloStickersTradesChanged(received);
         onTradeState?.(tradeState, { status: result.data.status });
       }
       setState(next);
       setNotice(typeof message === "function" ? message(next) : message);
-      if ((name === "respond_current_cyclo_stickers_trade" || name === "respond_cyclo_stickers_cross_season_trade") && args.p_response !== "cancel") {
-        notifyCycloStickersTradesChanged(crossSeasonTrade ? tradeState.incomingOffers.length : next.incomingOffers.length);
+      if (name === "respond_current_cyclo_stickers_trade" && args.p_response !== "cancel") {
+        notifyCycloStickersTradesChanged();
       }
       return next;
     } catch (error) {
@@ -126,9 +138,9 @@ export function CycloStickersPersistentAlbum({
     return [{ achievement, progress, claimed, ready: !claimed && progress.value >= progress.target }];
   }).sort((left, right) => Number(right.ready) - Number(left.ready));
 
-  return <CollectorAlbum snapshot={snapshot} storageOwnerId={state.directorId} initialTab={initialTab} runtime={{
+  return <CollectorAlbum snapshot={snapshot} storageOwnerId={state.directorId} initialTab={initialTab} initialPasteOpen={initialPasteOpen} runtime={{
     state: view, ready: !busy, ownerName: state.owner.displayName,
-    boosterCount: state.boosterCount, tradeCount: globalTradeCount ?? state.incomingOffers.length + state.outgoingOffers.length,
+    boosterCount: state.boosterCount, pendingIncomingCount,
     achievementReadyCount: achievements.filter(objective => objective.ready).length,
     notice, onAction: send,
     leaderboard, onViewLeaderboard: () => void refreshLeaderboard(),
@@ -162,18 +174,23 @@ export function CycloStickersPersistentAlbum({
         </div>
       </section>
     ),
-    trades: (requestedCard, wanted, offeredCard, onViewBoosters) => <CycloStickersTrades
-      key={`${requestedCard ?? ""}:${offeredCard ?? ""}`}
+    trades: (requestedCard, wanted, offeredCard, onViewBoosters, inboxRequest) => <CycloStickersTrades
+      key={`${requestedCard ?? ""}:${offeredCard ?? ""}:${inboxRequest}`}
       snapshot={snapshot}
       state={state}
       busy={busy}
       mutate={mutate}
       initialTarget={requestedCard}
       initialOffer={offeredCard}
-      initialView={requestedCard || offeredCard ? "compose" : initialTradeView}
+      initialView={requestedCard || offeredCard
+        ? "compose"
+        : inboxRequest > 0 && pendingIncomingCount > 0
+          ? "inbox"
+          : initialTradeView ?? (pendingIncomingCount > 0 ? "inbox" : "compose")}
+      initialPendingIncomingCount={pendingIncomingCount}
       wanted={wanted}
       onViewBoosters={onViewBoosters}
-      onWorkspaceChange={workspace => setGlobalTradeCount(workspace.incomingOffers.length + workspace.outgoingOffers.length)}
+      onWorkspaceChange={workspace => setIncomingCount(workspace.incomingOffers.length)}
     />,
   }} />;
 }
