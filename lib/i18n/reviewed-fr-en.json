@@ -5823,5 +5823,7 @@
   "Le compteur repart à zéro chaque saison.": "The count resets each season.",
   "Calendrier surchargé — {{0}} JDC cette saison (malus marginal : {{1}})": "Overloaded schedule — {{0}} race days this season (marginal penalty: {{1}})",
   "Correction des jours de course — charge marginale ajustée": "Race-day correction — marginal race load adjusted",
-  "Étapovore — {{0}} JDC cette saison (seuil : 30)": "Stage Eater — {{0}} race days this season (threshold: 30)"
+  "Étapovore — {{0}} JDC cette saison (seuil : 30)": "Stage Eater — {{0}} race days this season (threshold: 30)",
+  "La bibliothèque de noms contient une valeur invalide.": "The name library contains an invalid entry.",
+  "Le prénom et le nom doivent être renseignés et ne peuvent pas être des valeurs techniques.": "First and last names are required and cannot be technical placeholders."
 }

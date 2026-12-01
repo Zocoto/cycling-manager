@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import { isUsableGeneratedName } from "./name-quality.mjs";
 
 import afghanistan from "../../data/rider-names/afghanistan.json";
 import andean from "../../data/rider-names/andean.json";
@@ -199,7 +200,7 @@ export function generateRiderIdentities(
 }
 
 export function hasRiderNameLibrary(profileCode: string) {
-  return profileCode in riderNameLibraries;
+  return Object.hasOwn(riderNameLibraries, profileCode);
 }
 
 function getRiderNameLibrary(
@@ -210,7 +211,7 @@ function getRiderNameLibrary(
       profileCode as keyof typeof riderNameLibraries
     ];
 
-  if (!library) {
+  if (!Object.hasOwn(riderNameLibraries, profileCode) || !library) {
     throw new Error(
       `La bibliothèque de noms "${profileCode}" est introuvable.`
     );
@@ -220,6 +221,14 @@ function getRiderNameLibrary(
     throw new Error(
       `Le code interne de la bibliothèque "${profileCode}" est incohérent.`
     );
+  }
+
+  // Validate both complete pools before drawing. Reject a contaminated library
+  // even when a particular random draw would happen to miss the bad entry.
+  if (!Array.isArray(library.firstNames) || !Array.isArray(library.lastNames)
+    || library.firstNames.some(name => !isUsableGeneratedName(name))
+    || library.lastNames.some(name => !isUsableGeneratedName(name))) {
+    throw new Error("La bibliothèque de noms contient une valeur invalide.");
   }
 
   if (

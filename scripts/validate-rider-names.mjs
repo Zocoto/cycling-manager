@@ -2,6 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { isPlaceholderGeneratedName, isWellFormedGeneratedName } from "../lib/rider-names/name-quality.mjs";
 
 const currentFilePath = fileURLToPath(import.meta.url);
 const scriptsDirectory = path.dirname(currentFilePath);
@@ -75,7 +76,7 @@ function findDuplicates(values) {
   );
 }
 
-function validateStringList({
+export function validateStringList({
   values,
   fieldName,
   profileCode,
@@ -103,14 +104,14 @@ function validateStringList({
     (value) => typeof value === "string" && value.trim().length > 0,
   );
 
-  const malformedValues = validValues.filter(
-    (value) =>
-      value.length > 42 ||
-      /\d/.test(value) ||
-      !/^[\p{Script=Latin}\p{M}][\p{Script=Latin}\p{M}'’ .-]*$/u.test(
-        value,
-      ),
-  );
+  const malformedValues = validValues.filter(value => !isWellFormedGeneratedName(value));
+
+  const placeholderValues = validValues.filter(isPlaceholderGeneratedName);
+  if (placeholderValues.length > 0) {
+    errors.push(
+      `[${profileCode}] Valeur(s) générique(s) interdite(s) dans "${fieldName}" : ${placeholderValues.join(", ")}.`,
+    );
+  }
 
   if (malformedValues.length > 0) {
     errors.push(
@@ -389,4 +390,5 @@ async function main() {
   }
 }
 
-await main();
+// Keep the command directly executable while allowing isolated validator tests.
+if (process.argv[1] && path.resolve(process.argv[1]) === currentFilePath) await main();
