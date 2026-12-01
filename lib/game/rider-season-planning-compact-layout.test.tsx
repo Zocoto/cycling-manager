@@ -47,6 +47,19 @@ const planning: TeamRiderSeasonPlanning = {
 };
 
 describe("planning compact de la fiche coureur", () => {
+  it("explique le palier S6 atteint par le calendrier projeté sans modifier Étapovore", () => {
+    const markup = renderToStaticMarkup(
+      <RiderSeasonPlanning
+        planning={{ ...planning, seasonName: "Saison 6", riders: [{ ...planning.riders[0], raceLoad: {
+          gameYear: 6, raceDays: 35, projectedRaceDays: 42, warning: "projected",
+        } }] }}
+        jersey={FREE_AGENT_RIDER_JERSEY}
+      />,
+    );
+    expect(markup).toContain("−3 de moral par JDC de 41 à 45.");
+    expect(markup).toContain("−5 (51+)");
+    expect(markup).not.toContain("−1 de moral par JDC au-delà de 30.");
+  });
   it("affiche les JDC et leur avertissement dans la ligne du coureur en S5", () => {
     const markup = renderToStaticMarkup(
       <RiderSeasonPlanning

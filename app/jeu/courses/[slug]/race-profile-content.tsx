@@ -991,6 +991,7 @@ function RegistrationPanel({
             <input type="hidden" name="editionId" value={edition.id} />
             <input type="hidden" name="slug" value={edition.slug} />
             <RaceRosterSelector
+              gameYear={gameYear}
               riders={riders}
               minimum={edition.minimumRosterSize}
               maximum={edition.maximumRosterSize}
@@ -1098,6 +1099,7 @@ function RegistrationPanel({
                   </span>
                 ))}
                 <RaceRosterSelector
+                  gameYear={gameYear}
                   riders={riders}
                   minimum={edition.minimumRosterSize}
                   maximum={edition.maximumRosterSize}
@@ -1331,6 +1333,7 @@ function RegistrationPanel({
             ) : null}
             {riders.length > 0 ? (
               <RaceRosterSelector
+                gameYear={gameYear}
                 riders={riders}
                 minimum={edition.minimumRosterSize}
                 maximum={edition.maximumRosterSize}
@@ -1402,6 +1405,7 @@ function RegistrationPanel({
           <input type="hidden" name="slug" value={edition.slug} />
           {riders.length > 0 ? (
             <RaceRosterSelector
+              gameYear={gameYear}
               riders={riders}
               minimum={edition.minimumRosterSize}
               maximum={edition.maximumRosterSize}

@@ -3,6 +3,14 @@ import { describe, expect, it } from "vitest";
 import { translateUiText, UI_TRANSLATIONS } from "@/lib/i18n/ui-translations";
 
 describe("French to English UI catalog", () => {
+  it("translates the progressive race-load history and preserves its day and marginal amount", () => {
+    expect(translateUiText("Calendrier surchargé — 41 JDC cette saison (malus marginal : 3)"))
+      .toBe("Overloaded schedule — 41 race days this season (marginal penalty: 3)");
+    expect(translateUiText("Correction des jours de course — charge marginale ajustée"))
+      .toBe("Race-day correction — marginal race load adjusted");
+    expect(translateUiText("Étapovore — 51 JDC cette saison (seuil : 30)"))
+      .toBe("Stage Eater — 51 race days this season (threshold: 30)");
+  });
   it("translates the welcome coach notification and its staff action", () => {
     expect(translateUiText("Votre cadeau de bienvenue")).toBe("Your welcome gift");
     expect(translateUiText("Un entraîneur de niveau 3 rejoint votre équipe.")).toBe("A level 3 coach joins your team.");

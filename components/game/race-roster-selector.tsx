@@ -9,7 +9,6 @@ import { RiderPersonalityBadge } from "@/components/game/rider-personality";
 import { RaceRoleGuide } from "@/components/game/race-role-guide";
 import {
   isSeasonRaceDaysOverloaded,
-  SEASON_RACE_DAYS_OVERLOAD_WARNING,
   SeasonRaceDaysBadge,
 } from "@/components/game/season-race-days-badge";
 import { SquadStatusBadge } from "@/components/game/squad-status-badge";
@@ -18,6 +17,7 @@ import {
   RiderClimateIcon,
 } from "@/components/game/rider-climate-profile-card";
 import { isRosterSelectionValid } from "@/lib/game/race-calendar";
+import { getRaceLoadRuleDescription } from "@/lib/game/rider-race-load";
 import type { RiderClimateProfile } from "@/lib/game/race-weather";
 import {
   isRaceProtectedRiderRole,
@@ -31,6 +31,7 @@ import type { RiderJerseyAppearance } from "@/lib/rider-jersey";
 import type { RaceRosterOption } from "@/services/race-calendar";
 
 type RaceRosterSelectorProps = {
+  gameYear?: number;
   riders: RaceRosterOption[];
   minimum: number;
   maximum: number;
@@ -184,6 +185,7 @@ export function toggleRaceRosterSelection({
 }
 
 export function RaceRosterSelector({
+  gameYear = 5,
   riders,
   minimum,
   maximum,
@@ -390,7 +392,7 @@ export function RaceRosterSelector({
       {warnOnRaceLoad && visibleRiders.some(isSeasonRaceDaysOverloaded) ? (
         <p className="mt-3 flex items-start gap-1.5 text-[11px] font-bold leading-4 text-red-200">
           <span aria-hidden="true">⚠</span>
-          {SEASON_RACE_DAYS_OVERLOAD_WARNING}
+          {getRaceLoadRuleDescription(gameYear)}
         </p>
       ) : null}
 
@@ -478,6 +480,7 @@ export function RaceRosterSelector({
                         Moral {Math.round(rider.morale)}/100
                       </span>
                       <SeasonRaceDaysBadge
+                        gameYear={gameYear}
                         seasonRaceDays={
                           sortingByRaceDays && rider.projectedSeasonRaceDays != null
                             ? rider.seasonRaceDays
@@ -487,6 +490,7 @@ export function RaceRosterSelector({
                         tone="dark"
                       />
                       <SeasonRaceDaysBadge
+                        gameYear={gameYear}
                         seasonRaceDays={rider.seasonRaceDays}
                         projectedSeasonRaceDays={rider.projectedSeasonRaceDays}
                         hasEtapovore={rider.hasEtapovore}

@@ -144,12 +144,14 @@ const STORAGE_KEY = "cyclostratege:mobile-roster-summary:v1";
 const MAX_VISIBLE_RATINGS = 6;
 
 export function MobileRosterSummary({
+  gameYear = 5,
   riders,
   availableRatings,
   currentSortKey,
   currentDirection,
   warnOnOverload,
 }: {
+  gameYear?: number;
   riders: MobileRosterSummaryRider[];
   availableRatings: Array<
     Pick<
@@ -404,6 +406,7 @@ export function MobileRosterSummary({
                     {rider.seasonRaceDays != null ? (
                       <div className="mt-1 [&>span]:max-w-full [&>span]:whitespace-normal [&>span]:px-1.5 [&>span]:py-0.5 [&>span]:text-[10px] [&>span>span]:flex-wrap [&>span>span]:gap-x-1 [&>span>span]:gap-y-0">
                         <SeasonRaceDaysBadge
+                          gameYear={gameYear}
                           seasonRaceDays={rider.seasonRaceDays}
                           hasEtapovore={rider.hasEtapovore}
                           warnOnOverload={warnOnOverload}

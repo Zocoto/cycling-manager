@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { getRaceLoadRuleDescription } from "@/lib/game/rider-race-load";
 
 import {
   MobileRosterSummary,
@@ -90,5 +91,34 @@ describe("mobile roster summary", () => {
         "hills",
       ),
     ).toEqual(["mountain", "flat"]);
+  });
+
+  it.each([5, 6, 7])("transmet le barème de la saison %s au badge JDC", (gameYear) => {
+    const markup = renderToStaticMarkup(
+      <MobileRosterSummary
+        gameYear={gameYear}
+        riders={[
+          {
+            riderId: "rider-1",
+            riderName: "Augusto Silva",
+            profile: "Grimpeur",
+            form: 82,
+            morale: 71,
+            seasonRaceDays: 41,
+            ratings,
+          },
+        ]}
+        availableRatings={ratings}
+        currentSortKey={null}
+        currentDirection="asc"
+        warnOnOverload
+      />,
+    );
+
+    expect(markup).toContain(getRaceLoadRuleDescription(gameYear));
+    expect(markup).toContain("Calendrier surchargé");
+    if (gameYear >= 6) {
+      expect(markup).not.toContain(getRaceLoadRuleDescription(5));
+    }
   });
 });

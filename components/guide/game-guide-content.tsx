@@ -738,6 +738,33 @@ function RidersSection() {
             <Definition term="Surcharge" text="Les fortes intensités répétées avec une forme basse peuvent retirer 1 ou 2 points." />
             <Definition term="Collectif" text="L’ancienneté et la présence de compatriotes favorisent l’intégration ; l’isolement peut coûter 3 points." />
           </dl>
+          <h4 className="mt-6 font-black text-[#082A2A]">
+            Jours de course · dès la saison 6
+          </h4>
+          <p className="mt-2 text-sm font-medium leading-6 text-[#60756E]">
+            Une étape disputée compte pour un jour de course (JDC), y compris dans un tour. Le compteur repart à zéro chaque saison.
+          </p>
+          <div className="mt-3 overflow-x-auto rounded-xl border border-[#315B3E]/10">
+            <table className="w-full min-w-[300px] text-left text-xs">
+              <thead className="bg-[#0B302B] text-white">
+                <tr><th scope="col" className="px-3 py-2.5">JDC dans la saison</th><th scope="col" className="px-3 py-2.5">Moral par JDC disputé</th></tr>
+              </thead>
+              <tbody className="divide-y divide-[#315B3E]/10 bg-white font-semibold text-[#48665F]">
+                <tr><th scope="row" className="px-3 py-2.5 text-[#176951]">0–30</th><td className="px-3 py-2.5">Aucun malus</td></tr>
+                <tr><th scope="row" className="px-3 py-2.5 text-[#176951]">31–35</th><td className="px-3 py-2.5">−1 point</td></tr>
+                <tr><th scope="row" className="px-3 py-2.5 text-[#176951]">36–40</th><td className="px-3 py-2.5">−2 points</td></tr>
+                <tr><th scope="row" className="px-3 py-2.5 text-[#176951]">41–45</th><td className="px-3 py-2.5">−3 points</td></tr>
+                <tr><th scope="row" className="px-3 py-2.5 text-[#176951]">46–50</th><td className="px-3 py-2.5">−4 points</td></tr>
+                <tr><th scope="row" className="px-3 py-2.5 text-[#176951]">51 et plus</th><td className="px-3 py-2.5">−5 points (plafond)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-xs font-semibold leading-5 text-[#60756E]">
+            À partir de la saison 6, chaque JDC applique uniquement le malus de sa tranche, sans recalcul rétroactif des jours précédents. À 40, 45 et 50 JDC, les pertes cumulées sont respectivement de 15, 30 et 50 points de moral, hors autres variations de moral.
+          </p>
+          <p className="mt-3 text-xs font-semibold leading-5 text-[#60756E]">
+            Saison 5 : le malus reste de −1 point par JDC au-delà de 30. La capacité Étapovore reste inchangée : elle remplace le malus par +0,5 point de moral par JDC au-delà de 30, quelle que soit la tranche.
+          </p>
           <p className="mt-4 text-sm font-bold leading-6 text-[#176951]">
             Les décisions de zone mixte peuvent également faire évoluer le moral. L’historique de chaque variation est visible sur la fiche du coureur.
           </p>

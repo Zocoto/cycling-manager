@@ -464,6 +464,7 @@ export default async function RiderProfilePage({
                     JDC carrière · {riderExperience.raceDays}
                   </IdentityBadge>
                   <SeasonRaceDaysBadge
+                    gameYear={profile.activeSeason?.gameYear}
                     seasonRaceDays={profile.seasonRaceDays}
                     hasEtapovore={profile.specialAbilities.includes("etapovore")}
                     tone="dark"

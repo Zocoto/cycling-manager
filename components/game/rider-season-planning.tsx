@@ -1,6 +1,6 @@
 import Link from "@/components/ui/app-link";
 import { RiderAvatar } from "@/components/game/rider-avatar";
-import { ETAPOVORE_RACE_LOAD_BONUS_LABEL, RACE_LOAD_FREE_DAYS } from "@/lib/game/rider-race-load";
+import { ETAPOVORE_RACE_LOAD_BONUS_LABEL, RACE_LOAD_FREE_DAYS, getRaceLoadRuleDescription, getRaceLoadPenaltyLabel } from "@/lib/game/rider-race-load";
 import {
   assignRiderPlanningEventLanes,
   countRiderPlannedDays,
@@ -108,7 +108,9 @@ export function RiderSeasonPlanning({
         </div>
         {planning.riders.some((rider) => rider.raceLoad) ? (
           <p className="mt-3 text-xs font-semibold text-[#D6DFD2]">
-            30 JDC sans malus, puis −1 de moral par JDC supplémentaire hors capacité Étapovore. Le compteur repart à zéro chaque saison.
+            {planning.riders.some((rider) => (rider.raceLoad?.gameYear ?? 5) >= 6)
+              ? <>{getRaceLoadRuleDescription(6)} Le compteur repart à zéro chaque saison.</>
+              : <>30 JDC sans malus, puis −1 de moral par JDC supplémentaire hors capacité Étapovore. Le compteur repart à zéro chaque saison.</>}
           </p>
         ) : null}
         <PlanningLegend />
@@ -161,7 +163,7 @@ function RiderRaceLoadSummary({ load }: { load: NonNullable<RiderPlanningEntry["
       <p>{load.raceDays} / {RACE_LOAD_FREE_DAYS} JDC disputés</p>
       {load.projectedRaceDays > load.raceDays ? <p>Prévision : {load.projectedRaceDays} JDC</p> : null}
       {load.hasEtapovore ? <p className="text-[#176951]">{ETAPOVORE_RACE_LOAD_BONUS_LABEL}</p> : null}
-      {warning ? <p>{warning} · −1 de moral par JDC au-delà de 30.</p> : null}
+      {warning ? <p>{warning} · {getRaceLoadPenaltyLabel(load.gameYear, Math.max(31, load.projectedRaceDays))}</p> : null}
     </div>
   );
 }

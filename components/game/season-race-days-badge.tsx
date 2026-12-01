@@ -1,5 +1,6 @@
 import {
   ETAPOVORE_RACE_LOAD_BONUS_LABEL,
+  getRaceLoadRuleDescription,
   RACE_LOAD_FREE_DAYS,
   RACE_LOAD_WARNING_DAYS,
 } from "@/lib/game/rider-race-load";
@@ -21,6 +22,7 @@ export function isSeasonRaceDaysOverloaded({
 }
 
 export function SeasonRaceDaysBadge({
+  gameYear = 5,
   seasonRaceDays,
   projectedSeasonRaceDays,
   hasEtapovore,
@@ -28,6 +30,7 @@ export function SeasonRaceDaysBadge({
   warnOnOverload = true,
   showThreshold = false,
 }: SeasonRaceDaysCounts & {
+  gameYear?: number;
   tone?: "light" | "dark";
   warnOnOverload?: boolean;
   showThreshold?: boolean;
@@ -58,7 +61,7 @@ export function SeasonRaceDaysBadge({
   const moraleDetail = hasEtapovore
     ? ETAPOVORE_RACE_LOAD_BONUS_LABEL
     : showThreshold && warnOnOverload
-      ? SEASON_RACE_DAYS_OVERLOAD_WARNING
+      ? getRaceLoadRuleDescription(gameYear)
       : null;
   const color = overloaded
     ? "border-red-500/40 bg-red-100 text-red-900"

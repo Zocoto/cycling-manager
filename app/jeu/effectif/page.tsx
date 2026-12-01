@@ -381,6 +381,7 @@ export default async function TeamRosterPage({
       },
     ]),
   );
+  const gameYear = healthOverview?.gameYear ?? 5;
   const warnOnOverload = (healthOverview?.gameYear ?? 0) >= RACE_LOAD_START_GAME_YEAR;
 
   if (rosterResult.error) {
@@ -673,6 +674,7 @@ export default async function TeamRosterPage({
                     />
                     {mobileRosterView === "synthese" ? (
                       <MobileRosterSummary
+                        gameYear={gameYear}
                         currentSortKey={currentSortKey}
                         currentDirection={currentSortDirection}
                         availableRatings={ratingColumns}
@@ -722,6 +724,7 @@ export default async function TeamRosterPage({
                           {sortedRiders.map((rider) => (
                             <RiderMobileCard
                               key={rider.rider_id}
+                              gameYear={gameYear}
                               rider={rider}
                               jersey={
                                 nationalChampionJerseyByRiderId.get(
@@ -833,6 +836,7 @@ export default async function TeamRosterPage({
                         {sortedRiders.map((rider) => (
                           <RiderTableRow
                             key={rider.rider_id}
+                            gameYear={gameYear}
                             rider={rider}
                             jersey={
                               nationalChampionJerseyByRiderId.get(
@@ -1234,6 +1238,7 @@ function MobileRosterSortMenu({
 }
 
 function RiderMobileCard({
+  gameYear,
   rider,
   jersey,
   health,
@@ -1241,6 +1246,7 @@ function RiderMobileCard({
   equipmentBonuses,
   returnTo,
 }: {
+  gameYear: number;
   rider: RiderRow;
   jersey: RiderJerseyAppearance;
   health: RiderRosterHealth | null;
@@ -1309,6 +1315,7 @@ function RiderMobileCard({
               </span>
               <RiderPersonalityBadge personality={health?.personalityKey} />
               <SeasonRaceDaysBadge
+                gameYear={gameYear}
                 seasonRaceDays={health?.seasonRaceDays}
                 hasEtapovore={health?.hasEtapovore}
                 warnOnOverload={warnOnOverload}
@@ -1411,6 +1418,7 @@ function MobileRiderMetric({
 }
 
 function RiderTableRow({
+  gameYear,
   rider,
   jersey,
   health,
@@ -1418,6 +1426,7 @@ function RiderTableRow({
   equipmentBonuses,
   returnTo,
 }: {
+  gameYear: number;
   rider: RiderRow;
   jersey: RiderJerseyAppearance;
   health: RiderRosterHealth | null;
@@ -1503,6 +1512,7 @@ function RiderTableRow({
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <RiderPersonalityBadge personality={health?.personalityKey} />
           <SeasonRaceDaysBadge
+            gameYear={gameYear}
             seasonRaceDays={health?.seasonRaceDays}
             hasEtapovore={health?.hasEtapovore}
             warnOnOverload={warnOnOverload}

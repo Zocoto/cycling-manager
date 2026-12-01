@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { RIDER_PERSONALITIES } from "@/lib/game/rider-personalities";
+import { getRaceLoadRuleDescription } from "@/lib/game/rider-race-load";
 import { FREE_AGENT_RIDER_JERSEY } from "@/lib/rider-jersey";
 import type { RaceRosterOption } from "@/services/race-calendar";
 
@@ -14,7 +15,10 @@ import {
   sortAndFilterRaceRosterOptions,
   toggleRaceRosterSelection,
 } from "./race-roster-selector";
-import { SeasonRaceDaysBadge } from "./season-race-days-badge";
+import {
+  SEASON_RACE_DAYS_OVERLOAD_WARNING,
+  SeasonRaceDaysBadge,
+} from "./season-race-days-badge";
 
 const rider = {
   riderId: "00000000-0000-4000-8000-000000000001",
@@ -128,6 +132,56 @@ describe("RaceRosterSelector", () => {
     expect(etapovore).toContain("bg-emerald-100");
     expect(beforeRule).toContain(">27</span>");
     expect(beforeRule).not.toContain("bg-amber-100");
+  });
+
+  it.each([6, 7])("affiche le barème progressif dans le badge et l’alerte de sélection en saison %s", (gameYear) => {
+    const description = getRaceLoadRuleDescription(gameYear);
+    const badge = renderToStaticMarkup(
+      <SeasonRaceDaysBadge gameYear={gameYear} seasonRaceDays={41} showThreshold />,
+    );
+    const selector = renderToStaticMarkup(
+      <form>
+        <RaceRosterSelector
+          gameYear={gameYear}
+          riders={[{ ...rider, seasonRaceDays: 39, projectedSeasonRaceDays: 41 }]}
+          minimum={1}
+          maximum={1}
+          jersey={FREE_AGENT_RIDER_JERSEY}
+          isStageRace
+        />
+      </form>,
+    );
+
+    expect(description).not.toBe(SEASON_RACE_DAYS_OVERLOAD_WARNING);
+    expect(badge).toContain(description);
+    expect(selector).toContain(description);
+    expect(badge).not.toContain(SEASON_RACE_DAYS_OVERLOAD_WARNING);
+    expect(selector).not.toContain(SEASON_RACE_DAYS_OVERLOAD_WARNING);
+  });
+
+  it("conserve les exemptions Étapovore et développement avec le barème S6", () => {
+    const etapovore = renderToStaticMarkup(
+      <SeasonRaceDaysBadge gameYear={6} seasonRaceDays={51} hasEtapovore showThreshold />,
+    );
+    const development = renderToStaticMarkup(
+      <form>
+        <RaceRosterSelector
+          gameYear={6}
+          riders={[{ ...rider, seasonRaceDays: 51 }]}
+          minimum={1}
+          maximum={1}
+          jersey={FREE_AGENT_RIDER_JERSEY}
+          isStageRace={false}
+          warnOnRaceLoad={false}
+        />
+      </form>,
+    );
+
+    expect(etapovore).toContain("+0,5 de moral par JDC au-delà de 30.");
+    expect(etapovore).not.toContain("Calendrier surchargé");
+    expect(development).not.toContain(getRaceLoadRuleDescription(6));
+    expect(development).not.toContain("Calendrier surchargé");
+    expect(development).not.toContain("bg-red-100");
   });
 
   it("permet de modifier la sélection et les rôles existants dans le même formulaire", () => {
