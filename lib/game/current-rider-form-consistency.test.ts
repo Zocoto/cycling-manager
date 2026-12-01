@@ -14,7 +14,7 @@ describe("current rider form consistency", () => {
       expect(source).toContain(
         ".filter((day) => day.day_number <= currentDayNumber)",
       );
-      expect(source).toContain('.in("season_day_id", conditionDayIds)');
+      expect(source).toContain('loadRiderConditionHistory<ConditionRow>(admin, riderIds, conditionDayIds)');
     }
   });
 });

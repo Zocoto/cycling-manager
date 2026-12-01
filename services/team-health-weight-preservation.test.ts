@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), quotes: {} as unknown, rows: {} as Record<string, unknown> }));
+const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), quotes: {} as unknown, rows: {} as Record<string, unknown>, conditionRanges: [] as Array<[number, number]> }));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => ({ from: mocks.from, rpc: mocks.rpc }) }));
 
 import { getCurrentTeamHealthOverview } from "./team-health";
@@ -8,6 +8,7 @@ import { getCurrentTeamHealthOverview } from "./team-health";
 describe("medical weight-program preservation preview", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.conditionRanges = [];
     mocks.quotes = { nutritionists: [], protocols: [], weightProgramFormPreservationPercentage: 27.5 };
     mocks.rpc.mockImplementation(async (rpc: string) => ({ data: rpc === "get_recent_supplement_use_counts" ? [] : mocks.quotes, error: null }));
     const rows: Record<string, unknown> = mocks.rows = {
@@ -19,6 +20,8 @@ describe("medical weight-program preservation preview", () => {
     mocks.from.mockImplementation((table: string) => {
       if (!(table in rows)) throw new Error(`Unexpected medical query: ${table}`);
       const filters: Array<(row: Record<string, string>) => boolean> = [];
+      const conditionOrder: string[] = [];
+      let conditionRange: [number, number] | null = null;
       let page = (rows[table] as Record<string, string>[] | undefined) ?? [];
       const query = {
         select() { return query; },
@@ -27,7 +30,7 @@ describe("medical weight-program preservation preview", () => {
           return query;
         },
         in(key: string, values: string[]) {
-          if (table === "halloween_rider_effects") filters.push(row => values.includes(row[key]));
+          if (table === "halloween_rider_effects" || table === "rider_condition_states") filters.push(row => values.includes(row[key]));
           return query;
         },
         gte(key: string, value: string) {
@@ -41,12 +44,28 @@ describe("medical weight-program preservation preview", () => {
         gt() { return query; },
         limit() { return query; },
         range(from: number, to: number) {
+          if (table === "rider_condition_states") {
+            conditionRange = [from, to];
+            mocks.conditionRanges.push(conditionRange);
+            return query;
+          }
           page = page.filter(row => filters.every(filter => filter(row))).slice(from, to + 1);
           return query;
         },
         maybeSingle: async () => ({ data: rows[table], error: null }),
-        returns: async () => ({ data: page, error: null }),
-        order() { return query; },
+        returns: async () => {
+          if (table !== "rider_condition_states") return { data: page, error: null };
+          const ordered = page.filter(row => filters.every(filter => filter(row))).sort((a, b) => {
+            for (const key of conditionOrder) {
+              const compared = String(a[key]).localeCompare(String(b[key]));
+              if (compared) return compared;
+            }
+            return 0;
+          });
+          const [from, to] = conditionRange ?? [0, 999];
+          return { data: ordered.slice(from, Math.min(to + 1, from + 1000)), error: null };
+        },
+        order(key: string) { if (table === "rider_condition_states") conditionOrder.push(key); return query; },
       };
       return query;
     });
@@ -94,6 +113,33 @@ describe("medical weight-program preservation preview", () => {
       weightKg: 76, seasonWeightDeltaKg: -2.6, seasonTeaWeightLossKg: 2,
       weightProgramCooldownDays: 0, nextWeightCutGameDayIndex: 105,
     });
+  });
+
+  it("keeps today's form and morale after more than 1000 historical condition rows", async () => {
+    const riderIds = Array.from({ length: 40 }, (_, index) => `rider-${String(index).padStart(2, "0")}`);
+    const days = Array.from({ length: 26 }, (_, index) => ({
+      id: `day-${index + 1}`, day_number: index + 1, calendar_date: "2026-12-01",
+    }));
+    Object.assign(mocks.rows, {
+      seasons: { id: "season", name: "Saison 5", game_year: 5, starts_on: "2026-11-06", current_day_number: 26 },
+      rider_contracts: riderIds.map(rider_id => ({ rider_id })),
+      riders: riderIds.map(id => ({ id, country_id: "country", first_name: "Test", last_name: id,
+        height_cm: 180, weight_kg: 75, baseline_weight_kg: 75, physiology_version: 0 })),
+      rider_season_ratings: [], season_days: [...days].reverse(),
+      rider_injuries: [], rider_form_camps: [], countries: [],
+      rider_condition_states: days.flatMap(day => riderIds.map(rider_id => ({
+        rider_id, season_day_id: day.id, form: day.day_number === 26 ? 96 : 97.69,
+        fatigue: 0, morale: day.day_number === 26 ? 66 : 72,
+        updated_at: "2026-12-01T07:00:00Z",
+      }))),
+      rider_nutrition_interventions: [], rider_morale_events: [], rider_weight_events: [],
+    });
+
+    const overview = await getCurrentTeamHealthOverview("auth-user");
+    expect(overview?.riders).toHaveLength(40);
+    expect(overview?.riders.find(rider => rider.id === riderIds[0])).toMatchObject({ form: 96, morale: 66 });
+    expect(overview?.riders.every(rider => rider.form === 96 && rider.morale === 66)).toBe(true);
+    expect(mocks.conditionRanges).toEqual([[0, 999], [1000, 1999]]);
   });
 
   it.each([

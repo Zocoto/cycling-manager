@@ -22,6 +22,7 @@ import type { RiderMoraleEvent } from "@/lib/game/rider-morale";
 import { getWeightProgramCooldownDays, normalizeWeightProgramFormPreservationPercentage } from "@/lib/game/weight-program";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { collectPaginatedRows } from "@/lib/supabase/pagination";
+import { loadRiderConditionHistory } from "@/services/rider-condition-history";
 
 type DirectorRow = { id: string };
 type AssignmentRow = { team_id: string };
@@ -527,14 +528,7 @@ export async function getCurrentTeamHealthOverview(
       .select("id, name, iso_alpha2")
       .in("id", countryIds)
       .returns<CountryRow[]>(),
-    dayIds.length
-      ? admin
-          .from("rider_condition_states")
-          .select("rider_id, season_day_id, form, fatigue, morale")
-          .in("rider_id", riderIds)
-          .in("season_day_id", dayIds)
-          .returns<ConditionRow[]>()
-      : Promise.resolve({ data: [] as ConditionRow[], error: null }),
+    loadRiderConditionHistory<ConditionRow>(admin, riderIds, dayIds),
     injuryIds.length
       ? admin
           .from("rider_injury_treatments")

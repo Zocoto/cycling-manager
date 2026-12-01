@@ -12,6 +12,7 @@ import {
 } from "@/lib/game/special-abilities";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { parseRiderPersonalityKey } from "@/lib/game/rider-personalities";
+import { loadRiderConditionHistory } from "@/services/rider-condition-history";
 import {
   getActiveSeasonRaceCalendar,
   loadActiveRaceTeamSponsorVisuals,
@@ -201,14 +202,7 @@ export async function getRaceSimulatorTeams(): Promise<RaceSimulatorTeam[]> {
         .eq("season_id", season.id)
         .in("rider_id", riderIds)
         .returns<RatingRow[]>(),
-      dayIds.length > 0
-        ? admin
-            .from("rider_condition_states")
-            .select("rider_id, season_day_id, form, morale")
-            .in("rider_id", riderIds)
-            .in("season_day_id", dayIds)
-            .returns<ConditionRow[]>()
-        : Promise.resolve({ data: [] as ConditionRow[], error: null }),
+      loadRiderConditionHistory<ConditionRow>(admin, riderIds, dayIds),
       admin
         .from("rider_special_abilities")
         .select("rider_id, ability_code")

@@ -27,6 +27,7 @@ import {
   type RiderInjuryDiagnosisCode,
 } from "@/lib/game/health-center";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { loadRiderConditionHistory } from "@/services/rider-condition-history";
 import {
   collectChunkedPaginatedRows,
   collectPaginatedRows,
@@ -444,14 +445,7 @@ export async function getCurrentTeamRaceReconnaissanceOverview(
           .in("rider_id", riderIds)
           .returns<RiderAgeRow[]>()
       : emptyResult<RiderAgeRow>(),
-    riderIds.length && conditionDayIds.length
-      ? admin
-          .from("rider_condition_states")
-          .select("rider_id, season_day_id, form, morale, updated_at")
-          .in("rider_id", riderIds)
-          .in("season_day_id", conditionDayIds)
-          .returns<ConditionRow[]>()
-      : emptyResult<ConditionRow>(),
+    loadRiderConditionHistory<ConditionRow>(admin, riderIds, conditionDayIds),
     riderIds.length
       ? admin
           .from("rider_injuries")

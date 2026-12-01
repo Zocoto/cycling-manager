@@ -140,3 +140,33 @@ describe("recorded training personality bonuses", () => {
     expect(mocks.history).toHaveBeenCalledOnce();
   });
 });
+
+describe("current training form after a large season history", () => {
+  it("shows today's training form and morale even when yesterday's state fills the first response", async () => {
+    const test = fixture("active-coach");
+    const riderIds = ["tedla", ...Array.from({ length: 39 }, (_, index) => `filler-${index}`)];
+    test.tables.rider_contracts.push(...riderIds.slice(1).map(rider_id => ({ rider_id, team_id: "team", status: "active" })));
+    test.tables.seasons[0].current_day_number = 26;
+    test.tables.season_days = Array.from({ length: 27 }, (_, index) => ({
+      id: `day${index + 1}`, season_id: "s4", day_number: index + 1, calendar_date: "2026-12-01",
+    }));
+    // Exactly 1,000 older rows used to hide every current-day state.
+    test.tables.rider_condition_states = Array.from({ length: 25 }, (_, day) => riderIds.map(rider_id => ({
+      rider_id, season_day_id: `day${day + 1}`, form: 97.69, morale: 73, updated_at: "2026-11-30T17:00:00Z",
+    }))).flat();
+    test.tables.rider_condition_states.push(...riderIds.map(rider_id => ({
+      rider_id, season_day_id: "day26", form: 96, morale: 77, updated_at: "2026-12-01T07:00:00Z",
+    })), { rider_id: "tedla", season_day_id: "day27", form: 100, morale: 10, updated_at: "2026-12-01T07:01:00Z" });
+    mocks.history.mockResolvedValue({ data: [{
+      rider_id: "tedla", season_day_id: "day26", status: "completed", intensity: 58,
+      domain: "stage_racer", minimum_form: 50, trainer_level: 4, trainer_specialty: "flat",
+      trainer_country_match: true, physiotherapist_level: 0, form_before: 100,
+      form_delta: -4, form_after: 96, progress_milli: {}, decline_milli: {}, rating_changes: { acceleration: 1 },
+    }], error: null });
+    mocks.admin.mockReturnValue(test.client);
+
+    const overview = await getCurrentTeamTrainingOverview("user");
+    expect(overview?.riders[0]).toMatchObject({ form: 96, morale: 77, latestReport: { formBefore: 100, formDelta: -4, formAfter: 96 } });
+    expect(test.calls.filter(table => table === "rider_condition_states")).toHaveLength(2);
+  });
+});

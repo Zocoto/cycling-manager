@@ -3,6 +3,7 @@ import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { collectPaginatedRows } from "@/lib/supabase/pagination";
 import { loadTeamTrainingHistory } from "@/services/team-training-history";
+import { loadRiderConditionHistory } from "@/services/rider-condition-history";
 import {
   TRAINER_SPECIALTY_LABELS,
   isTrainerSpecialty,
@@ -318,14 +319,7 @@ export async function getCurrentTeamTrainingOverview(
             .in("rider_id", riderIds)
             .returns<RatingRow[]>()
         : Promise.resolve({ data: [] as RatingRow[], error: null }),
-      riderIds.length && conditionDayIds.length
-        ? admin
-            .from("rider_condition_states")
-            .select("rider_id, season_day_id, form, morale, updated_at")
-            .in("rider_id", riderIds)
-            .in("season_day_id", conditionDayIds)
-            .returns<ConditionRow[]>()
-        : Promise.resolve({ data: [] as ConditionRow[], error: null }),
+      loadRiderConditionHistory<ConditionRow>(admin, riderIds, conditionDayIds),
       loadTeamTrainingHistory(admin, season.id, riderIds),
       riderIds.length
         ? admin
