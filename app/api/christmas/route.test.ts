@@ -33,11 +33,27 @@ describe("Christmas production boundary",()=>{
     expect((await GET(new Request("https://cs.example/api/christmas"))).status).toBe(401);
     expect((await POST(request())).status).toBe(401);expect(mocks.rpc).not.toHaveBeenCalled();
   });
-  it("refuses arbitrary rewards, identity, quantities and targets",async()=>{
-    for(const payload of [{item:"lunette-sniper-cadeaux",price:0},{coins:10000},{user:userId},{quantity:31},{quantity:1.5}])
+  it("refuses arbitrary rewards, identity and targets",async()=>{
+    for(const payload of [{item:"lunette-sniper-cadeaux",price:0},{coins:10000},{user:userId}])
       expect((await POST(request("buy",payload))).status).toBe(400);
     expect((await POST(request("finish",{runId,proof:{},score:7000}))).status).toBe(400);
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it.each([0,31,1.5,"3"])("rejects invalid shop quantity %j before calling the RPC",async quantity=>{
+    const response=await POST(request("buy",{item:"lunette-sniper-cadeaux",quantity}));
+    expect(response.status).toBe(400);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it.each([3,30])("forwards a purchase of %i units and returns the confirmed purchase and updated state",async quantity=>{
+    const payload={item:"lunette-sniper-cadeaux",quantity};
+    const result={message:"ok",...payload};
+    const state={state:"open",balance:20,inventory:{[payload.item]:quantity}};
+    mocks.rpc.mockResolvedValue({data:result,error:null});
+    mocks.read.mockResolvedValue({data:state,error:null});
+    const response=await POST(request("buy",payload));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({result,state});
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("christmas_action",{p_auth_user_id:userId,p_request_id:userId,p_kind:"buy",p_payload:payload});
   });
   it("carries verified identity and the idempotency key",async()=>{
     expect((await POST(request("advent",{day:1}))).status).toBe(200);
@@ -62,10 +78,13 @@ describe("Christmas production boundary",()=>{
     expect((await POST(request("finish",{runId,proof:null}))).status).toBe(200);expect(mocks.rpc).not.toHaveBeenCalled();
   });
   it("does not turn a committed purchase into a second debit after refresh/cache failure",async()=>{
+    const payload={item:"lunette-sniper-cadeaux",quantity:3};
+    const result={message:"ok",...payload};
+    mocks.rpc.mockResolvedValue({data:result,error:null});
     mocks.read.mockResolvedValue({data:null,error:{message:"temporarily unavailable"}});mocks.revalidate.mockImplementation(()=>{throw Error("cache");});
     vi.spyOn(console,"error").mockImplementation(()=>{});
-    const response=await POST(request("buy",{item:"lunette-sniper-cadeaux",quantity:1}));
-    expect(response.status).toBe(200);expect((await response.json()).refreshRequired).toBe(true);
+    const response=await POST(request("buy",payload));
+    expect(response.status).toBe(200);expect(await response.json()).toEqual({result,refreshRequired:true});
     expect(mocks.rpc).toHaveBeenCalledTimes(1);vi.restoreAllMocks();
   });
 });

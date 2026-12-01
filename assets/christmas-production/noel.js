@@ -9,12 +9,15 @@
 
   const itemById = new Map(items.map(item => [item.id, item]));
   const sniperItemId = "lunette-sniper-cadeaux";
+  const maxShopOrder = 30;
   const views = all("[data-view]");
   const dialog = find("#pilot-dialog"), dialogBody = find("#dialog-body"), frame = find("#tournee-frame");
+  const shopGrid = find("#shop-grid");
   const categories = { tout: "Tout", portrait: "Portrait", gestion: "Consommables", collection: "Collection" };
   const slots = { fond: "Fond", chapeau: "Chapeau", tenue: "Tenue", masque: "Masque", lunettes: "Lunettes", cadre: "Cadre" };
   const rarityLabels = { bronze: "Bronze", silver: "Argent", gold: "Or", holographic: "Hors Série" };
   let state = load(), view = "noel", shopFilter = "tout", toastTimer, currentRunDay = state.day, activeFlight = null;
+  let shopNeedsRefresh = false;
   function fresh() { return {state:"loading",day:1,balance:0,quantities:{},obtained:{},bought:{},equipped:{},runs:{},retryDays:[],deliveries:0,communityLights:0,participants:0,ranking:[],milestones:[],opened:[],log:[],sniperPrepared:false,lastFlight:null}; }
 
   function load() { return fresh(); }
@@ -24,7 +27,7 @@
   function quantity(id) { return state.quantities[id] ?? 0; }
   function owns(item) { return quantity(item.id) > 0; }
   function isUnique(item) { return item.category === "portrait"; }
-  function price(item) { return num(item.price) + " Grelots"; }
+  function price(item, count = 1) { return num(item.price * count) + " Grelots"; }
   function dayLabel(day) { return day === 1 ? "1er décembre" : day + " décembre"; }
   function previewNow() { return Date.UTC(2026, 11, state.day, 12); }
   // The legacy persisted "deliveries" field is the already-credited personal
@@ -107,33 +110,87 @@
   }
   async function claimAdvent(day) { const reply=await action("advent",{day});if(reply){showAdvent(day);notify(reply.message??"Cadeau de l’Avent récupéré.");} }
 
-  function shopStatus(item) {
-    if (isUnique(item) && (owns(item) || (state.bought[item.id] ?? 0) >= 1)) return "Déjà obtenu";
-    return state.balance < item.price ? "Grelots insuffisants" : "";
+  function remainingShopStock(item) {
+    const limit = item.limit ?? (isUnique(item) ? 1 : Infinity);
+    return Math.max(0, limit - Math.max(quantity(item.id), state.obtained[item.id] ?? 0, state.bought[item.id] ?? 0));
   }
-  function shopAvailability(item) { return isUnique(item) ? "Un seul exemplaire" : "Achats sans limite"; }
+  function maxPurchase(item) {
+    if (state.state !== "open" || shopNeedsRefresh) return 0;
+    return Math.max(0, Math.min(maxShopOrder, remainingShopStock(item), Math.floor(state.balance / item.price)));
+  }
+  function updateShopPurchase(card, item) {
+    const max = maxPurchase(item);
+    const input = find("[data-shop-quantity]", card);
+    if (input) {
+      input.max = String(Math.max(1, max));
+      input.disabled = max === 0;
+    }
+    const typed = input?.valueAsNumber ?? 1;
+    const count = Number.isSafeInteger(typed) && typed >= 1 && typed <= maxShopOrder ? typed : 1;
+    find("[data-shop-total]", card).textContent = price(item, count);
+    const submit = find('[type="submit"]', card);
+    submit.disabled = max === 0;
+    submit.hidden = shopNeedsRefresh;
+    find("[data-shop-refresh]", card).hidden = !shopNeedsRefresh;
+    const status = find("[data-shop-status]", card);
+    status.textContent = remainingShopStock(item) === 0 ? "Déjà obtenu"
+      : state.state === "open" && !shopNeedsRefresh && max === 0 ? "Grelots insuffisants"
+      : isUnique(item) ? "Un seul exemplaire" : "";
+  }
+
   function renderShop() {
-    find("#shop-filters").innerHTML = Object.entries(categories).map(([id, name]) => `<button class="filter-button" data-action="filter" data-id="${id}" aria-pressed="${shopFilter === id}">${name}</button>`).join("");
-    const visible = items.filter(item => !item.source && (shopFilter === "tout" || shopFilter === item.category));
-    find("#shop-grid").innerHTML = visible.map(item => `<article class="shop-card">
-      <div class="item-art ${item.category}"><canvas width="340" height="190" data-art="${item.art}"></canvas></div>
-      <div class="item-body"><p class="item-category">${esc(slots[item.slot] ?? categories[item.category])}</p>
-      <h2>${esc(item.name)}</h2><p>${esc(item.description)}</p><div class="item-meta"><strong>${price(item)}</strong><span>${esc(shopStatus(item) || shopAvailability(item))}</span></div>
-      <div class="item-actions"><button class="button button-outline" data-action="shop-item" data-id="${item.id}">${item.category === "portrait" ? "Essayer" : "Voir l’effet"}</button></div></div></article>`).join("");
-    drawItems(find("#shop-grid"));
+    // Keep product elements, the quantity field and open details in place
+    // when a response refreshes the wallet in the embedded page.
+    if (shopGrid.dataset.filter !== shopFilter) {
+      shopGrid.dataset.filter = shopFilter;
+      find("#shop-filters").innerHTML = Object.entries(categories).map(([id, name]) => `<button class="filter-button" data-action="filter" data-id="${id}" aria-pressed="${shopFilter === id}">${name}</button>`).join("");
+      const visible = items.filter(item => !item.source && (shopFilter === "tout" || shopFilter === item.category));
+      shopGrid.innerHTML = visible.map(item => `<article class="shop-card" data-shop-item="${esc(item.id)}" aria-labelledby="shop-title-${esc(item.id)}">
+        <div class="item-art ${esc(item.category)}"><canvas width="340" height="190" data-art="${esc(item.art)}"></canvas></div>
+        <div class="item-body">
+          <p class="item-category">${esc(slots[item.slot] ?? categories[item.category])}</p>
+          <h2 id="shop-title-${esc(item.id)}">${esc(item.name)}</h2>
+          <p>${esc(item.description)}</p>
+          <div class="item-meta"><strong>${price(item)}</strong><span data-shop-status></span></div>
+          <form class="shop-purchase" data-shop-purchase>
+            ${isUnique(item) ? "" : '<label class="shop-quantity">Quantité<input data-shop-quantity name="quantity" type="number" inputmode="numeric" min="1" step="1" value="1" required></label>'}
+            <button type="submit" class="button button-dark">Acheter · <span data-shop-total></span></button>
+            <button type="button" class="button button-outline" data-action="reload-state" data-shop-refresh hidden>Actualiser la boutique</button>
+          </form>
+          <p class="shop-feedback" role="status" data-shop-feedback></p>
+          <details class="shop-details">
+            <summary>${item.slot ? "Essayer" : "Voir l’effet"}</summary>
+            ${item.slot ? '<div role="img" aria-label="Aperçu sur ton portrait"><canvas class="shop-try-on" width="300" height="300" data-shop-portrait aria-hidden="true"></canvas></div>' : ""}
+            <p>${esc(item.effect)}</p>
+          </details>
+        </div></article>`).join("");
+      drawItems(shopGrid);
+    }
+    all("[data-shop-item]", shopGrid).forEach(card => updateShopPurchase(card, itemById.get(card.dataset.shopItem)));
   }
-  function showShopItem(item) {
-    if (!item || item.source) return;
-    const status = shopStatus(item);
-    const body = item.slot ? '<canvas class="try-on" width="420" height="420" id="try-on" role="img" aria-label="Aperçu sur ton portrait"></canvas>' : `<canvas class="reward-art" width="340" height="190" data-art="${item.art}"></canvas>`;
-    openDialog(`<p class="dialog-kicker">${esc(slots[item.slot] ?? categories[item.category])}</p><h2 id="dialog-heading">${esc(item.name)}</h2>${body}<p>${esc(item.effect)}</p>
-      <div class="dialog-actions"><span>${esc(status || shopAvailability(item))}</span><button class="button button-dark" data-action="buy" data-id="${item.id}" ${status ? "disabled" : ""}>Acheter · ${price(item)}</button></div>`);
-    if (item.slot) window.drawNoelPortrait(find("#try-on"), { ...state.equipped, [item.slot]: item.id });
+
+  function showShopFeedback(card, message, error = false) {
+    const status = find("[data-shop-feedback]", card);
+    status.textContent = message;
+    status.classList.toggle("shop-feedback-error", error);
   }
-  async function buy(item) {
-    if(!item||item.source||shopStatus(item))return;
-    const reply=await action("buy",{item:item.id,quantity:1});
-    if(reply){dialog.close();notify(reply.message??"Achat enregistré.");}
+  async function buy(event) {
+    if (!event.target.matches("[data-shop-purchase]")) return;
+    event.preventDefault();
+    const card = event.target.closest("[data-shop-item]");
+    const item = itemById.get(card?.dataset.shopItem);
+    if (busy || !item || item.source) return;
+    const input = find("[data-shop-quantity]", card);
+    const count = input?.valueAsNumber ?? 1;
+    if (!Number.isSafeInteger(count) || count < 1 || count > maxPurchase(item)) return;
+    showShopFeedback(card, "");
+    const reply = await action("buy", { item: item.id, quantity: count }, message => showShopFeedback(card, message, true));
+    if (!reply) return;
+    if (input) input.value = "1";
+    updateShopPurchase(card, item);
+    const received = reply.quantity ?? count;
+    showShopFeedback(card, shopNeedsRefresh ? "Achat enregistré. Solde à actualiser."
+      : received === 1 ? "Achat enregistré." : `Achat enregistré · ${num(received)} exemplaires.`);
   }
 
   function renderInventory() {
@@ -239,16 +296,19 @@
     const button=event.target.closest("button[data-action]");if(!button||button.disabled||busy)return;
     const {action:kind,id}=button.dataset,item=itemById.get(id);
     switch(kind){
-      case "filter":shopFilter=id;renderShop();find('[data-action="filter"][data-id="'+id+'"]')?.focus();break;
+      case "filter":shopFilter=id;renderShop();find('[data-action="filter"][data-id="'+id+'"]')?.focus({preventScroll:true});break;
       case "advent":showAdvent(Number(id));break;
       case "claim-advent":await claimAdvent(Number(id));break;
-      case "shop-item":showShopItem(item);break;
-      case "buy":await buy(item);break;
       case "inventory-item":await inventoryAction(item);break;
       case "use-item":await applyItem(item);break;
       case "claim-tree":await action("tree",{goal:Number(id)});break;
       case "retry-finish":await finishFlight();break;
-      case "reload-state":await refresh();break;
+      case "reload-state":{
+        const card=button.closest("[data-shop-item]");
+        if(card){if(await refresh(message=>showShopFeedback(card,message,true)))showShopFeedback(card,"");}
+        else await refresh();
+        break;
+      }
     }
   }
 
@@ -256,16 +316,17 @@
   function tellFlight(type,payload){frame.contentWindow?.postMessage({type,...payload},window.location.origin);}
   function adopt(snapshot){
     if(!snapshot)return;
+    shopNeedsRefresh=false;
     const last=state.lastFlight;
     state={...fresh(),...snapshot,bought:snapshot.purchases??{},lastFlight:last};
   }
-  async function refresh(){
-    try{const response=await fetch("/api/christmas",{credentials:"same-origin",cache:"no-store"});const body=await response.json();if(!response.ok)throw Error(body.error??"Chargement indisponible.");adopt(body.state);commit();return true;}
-    catch(error){notify(error.message);return false;}
+  async function refresh(reportError=notify){
+    try{const response=await fetch("/api/christmas",{credentials:"same-origin",cache:"no-store"});const body=await response.json();if(!response.ok||!body.state)throw Error(body.error??"Chargement indisponible.");adopt(body.state);commit();return true;}
+    catch(error){reportError(error.message);return false;}
   }
-  async function action(kind,payload){
+  async function action(kind,payload,reportError=notify){
     if(busy)return null;
-    if(state.state!=="open"&&!["use","equip","abandon","finish"].includes(kind)){notify("Le village ouvre le 1er décembre à minuit, heure de Paris.");return null;}
+    if(state.state!=="open"&&!["use","equip","abandon","finish"].includes(kind)){reportError("Le village ouvre le 1er décembre à minuit, heure de Paris.");return null;}
     busy=true;document.body.setAttribute("aria-busy","true");
     const id=crypto.randomUUID();
     try{
@@ -273,12 +334,22 @@
       // A network retry reuses this transaction id; a committed action never charges twice.
       for(let attempt=0;attempt<2;attempt++){
         try{response=await fetch("/api/christmas",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,kind,payload})});body=await response.json();break;}
-        catch(error){if(attempt)throw error;}
+        catch(error){
+          if(!attempt)continue;
+          if(kind==="buy"){
+            shopNeedsRefresh=true;
+            commit();
+            throw Error("Achat à vérifier. Actualise la boutique.");
+          }
+          throw error;
+        }
       }
       if(!response.ok)throw Error(body.error??"Action indisponible.");
-      if(body.state)adopt(body.state);else await refresh();
+      if(body.state)adopt(body.state);
+      else if(kind==="buy")shopNeedsRefresh=!(await refresh(()=>{}));
+      else await refresh();
       commit();return body.result??{};
-    }catch(error){notify(error.message??"Connexion interrompue. Réessaie.");return null;}
+    }catch(error){reportError(error.message??"Connexion interrompue. Réessaie.");return null;}
     finally{busy=false;document.body.removeAttribute("aria-busy");}
   }
   async function finishFlight(){
@@ -312,6 +383,19 @@
   new ResizeObserver(height).observe(document.body);
   document.addEventListener("change",event=>{if(event.target.id==="reco-race")updateReconnaissance();});
   document.addEventListener("click",onAction);
+  shopGrid.addEventListener("submit", buy);
+  shopGrid.addEventListener("input", event => {
+    if (!event.target.matches("[data-shop-quantity]")) return;
+    const card = event.target.closest("[data-shop-item]");
+    updateShopPurchase(card, itemById.get(card.dataset.shopItem));
+  });
+  shopGrid.addEventListener("toggle", event => {
+    if (!event.target.open) return;
+    const canvas = find("[data-shop-portrait]", event.target);
+    if (!canvas) return;
+    const item = itemById.get(event.target.closest("[data-shop-item]").dataset.shopItem);
+    window.drawNoelPortrait(canvas, { ...state.equipped, [item.slot]: item.id });
+  }, true);
   window.addEventListener("hashchange",navigate);
   window.addEventListener("message",receiveFlight);
   frame.addEventListener("load",()=>sendSniperState());
