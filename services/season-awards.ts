@@ -108,7 +108,7 @@ export async function getSportingDirectorSeasonAwards(
 ): Promise<SeasonAward[]> {
   const { data, error } = await supabase
     .from("season_awards")
-    .select("id, season_id, award_key, title, description, recipient_type, rider_id, academy_rider_id, team_id, sporting_director_id, recipient_name, team_name, stat_value, stat_label, awarded_at, seasons (name, game_year)")
+    .select("id, season_id, award_key, title, description, recipient_type, rider_id, academy_rider_id, team_id, sporting_director_id, recipient_name, team_name, stat_value, stat_label, awarded_at, seasons (name, game_year), metadata")
     .eq("sporting_director_id", sportingDirectorId)
     .order("awarded_at", { ascending: false })
     .returns<SeasonAwardRow[]>();

@@ -4,6 +4,25 @@ import { describe, expect, it } from "vitest";
 import { DirectorSeasonAwardShelf } from "./director-season-award-shelf";
 
 describe("DirectorSeasonAwardShelf", () => {
+  it("conserve une médaille Poupou avec le coureur et le compteur de chaque saison", () => {
+    const markup = renderToStaticMarkup(<DirectorSeasonAwardShelf awards={[
+      { id: "poupou-s5", key: "poupou", title: "Trophée Poupou", description: "Deuxièmes places",
+        seasonName: "Saison 5", gameYear: 5, statValue: 12, statLabel: "deuxièmes places",
+        metadata: { detail: "Anaïs Martin · 12 deuxièmes places" } },
+      { id: "poupou-s6", key: "poupou", title: "Trophée Poupou", description: "Deuxièmes places",
+        seasonName: "Saison 6", gameYear: 6, statValue: 9, statLabel: "deuxièmes places",
+        metadata: { detail: "Alix Dupont · 9 deuxièmes places" } },
+    ]} />);
+
+    expect(markup.match(/data-season-award-medal="poupou"/g)).toHaveLength(1);
+    expect(markup).toContain("1 médaille");
+    expect(markup).toContain("(S5/6)");
+    expect(markup).toContain("Anaïs Martin · 12 deuxièmes places");
+    expect(markup).toContain("Alix Dupont · 9 deuxièmes places");
+    expect(markup).toContain('aria-label="Trophée Poupou, Saison 5, Saison 6"');
+    expect(markup).toContain('data-season-award-icon="runner-up"');
+  });
+
   it("fusionne les médailles répétées et conserve le détail de toutes les saisons", () => {
     const markup = renderToStaticMarkup(<DirectorSeasonAwardShelf awards={
       [3, 1, 2, 10].map((season) => ({

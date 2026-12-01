@@ -2,6 +2,7 @@ export const SEASON_AWARD_KEYS = [
   "rider_of_year",
   "team_of_year",
   "serial_winner",
+  "poupou",
   "young_rider",
   "director_of_year",
   "injury_rider",
@@ -60,6 +61,7 @@ export type SeasonAwardIcon =
   | "academy"
   | "junior"
   | "podium"
+  | "runner_up"
   | "heart"
   | "flag"
   | "globe";
@@ -108,6 +110,13 @@ export const SEASON_AWARD_PRESENTATION: Record<
     order: 40,
     fr: { title: "Chasseur de bouquets", description: "Le coureur qui a levé les bras le plus souvent cette saison." },
     en: { title: "Serial winner", description: "The rider who raised their arms most often this season." },
+  },
+  poupou: {
+    tone: "slate",
+    icon: "runner_up",
+    order: 41,
+    fr: { title: "Trophée Poupou", description: "Le DS du coureur qui a collectionné le plus de deuxièmes places cette saison." },
+    en: { title: "Poupou Trophy", description: "The sporting director of the rider who collected the most second-place finishes this season." },
   },
   young_rider: {
     tone: "cobalt",

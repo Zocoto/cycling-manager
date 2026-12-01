@@ -18,6 +18,7 @@ export type DirectorSeasonAward = {
   gameYear: number;
   statValue: number | null;
   statLabel: string | null;
+  metadata?: { detail?: string };
 };
 
 export function DirectorSeasonAwardShelf({
@@ -119,6 +120,9 @@ function InteractiveAwardMedal({ award }: {
             {edition.statValue !== null && edition.statLabel
               ? ` · ${edition.statValue.toLocaleString("fr-FR")} ${edition.statLabel}`
               : ""}
+            {edition.metadata?.detail ? (
+              <span className="mt-0.5 block font-normal text-[#D6DFD2]">{edition.metadata.detail}</span>
+            ) : null}
           </span>
         ))}
       </span>

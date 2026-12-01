@@ -26,6 +26,29 @@ const award: SeasonAward = {
 };
 
 describe("CyclogazetteAwards", () => {
+  it.each(["archive", "day-one", "gala"] as const)(
+    "attribue le Trophée Poupou au DS et précise son coureur dans la vue %s",
+    (mode) => {
+      const markup = renderToStaticMarkup(<CyclogazetteAwards mode={mode} awards={[{
+        ...award,
+        key: "poupou",
+        recipientType: "director",
+        sportingDirectorId: "director-poupou",
+        recipientName: "Paul du podium",
+        statValue: 12,
+        statLabel: "deuxièmes places",
+        metadata: { detail: "Anaïs Martin · 12 deuxièmes places" },
+      }]} />);
+
+      expect(markup).toContain('data-season-award-medal="poupou"');
+      expect(markup).toContain('data-season-award-icon="runner-up"');
+      expect(markup).toContain("Trophée Poupou");
+      expect(markup).toContain("Anaïs Martin · 12 deuxièmes places");
+      expect(markup).toContain('href="/jeu/directeurs-sportifs/director-poupou"');
+      expect(markup).not.toContain('href="/jeu/coureurs/rider-1"');
+    },
+  );
+
   it.each([4,5,8])("présente la cérémonie de la saison %s sans texte spécifique à S2", (gameYear) => {
     const markup=renderToStaticMarkup(<CyclogazetteAwards awards={[{...award,gameYear,seasonName:`Saison ${gameYear}`}]} mode="gala"/>);
     expect(markup).toContain(`Soirée des awards · Saison ${gameYear}`);

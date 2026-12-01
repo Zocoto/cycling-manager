@@ -69,5 +69,6 @@ function AwardIcon({ icon }: { icon: SeasonAwardIcon }) {
   if (icon === "globe") return <svg {...props}><circle cx="16" cy="16" r="12" /><ellipse cx="16" cy="16" rx="5" ry="12" /><path d="M4 16h24M7 9h18M7 23h18" /></svg>;
   if (icon === "junior") return <svg {...props}><circle cx="16" cy="10" r="5" /><path d="M8 28c0-7 3-11 8-11s8 4 8 11M5 7l3 2M27 7l-3 2M16 2v3" /><path d="m13 10 2 2 4-4" /></svg>;
   if (icon === "podium") return <svg {...props}><path d="M4 27h24M5 19h7v8H5zM12 13h8v14h-8zM20 17h7v10h-7z" /><path d="m16 5 1.2 2.5L20 8l-2 2 .5 3-2.5-1.4-2.5 1.4.5-3-2-2 2.8-.5L16 5Z" /></svg>;
+  if (icon === "runner_up") return <svg {...props} data-season-award-icon="runner-up"><path d="M8 5 5 13l3 9M24 5l3 8-3 9M5 13l4-1M6 18l4-1M27 13l-4-1M26 18l-4-1M10 28h12M16 24v4" /><path d="M12 10a4 4 0 0 1 8 0c0 3-8 5-8 9h8" /></svg>;
   return <svg {...props}><path d="M16 27C6 21 4 16 4 11a6 6 0 0 1 11-3 6 6 0 0 1 13 3c0 5-2 10-12 16Z" /></svg>;
 }
