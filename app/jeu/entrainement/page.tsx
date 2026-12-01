@@ -401,9 +401,16 @@ export default async function TrainingPage({
                                   role="img"
                                   aria-label={`Drapeau : ${rider.countryName}`}
                                 />
-                                {rider.countryName} · {rider.age} ans · Forme{" "}
-                                {rider.form}% · Moral {Math.round(rider.morale)}%
+                                <span>{rider.countryName} · {rider.age} ans</span>
                               </p>
+                              <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-bold tabular-nums">
+                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#EAF5F0] px-2 py-1 text-[#176951]">
+                                  <span>Forme</span><strong>{rider.form}%</strong>
+                                </span>
+                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#EEF2FC] px-2 py-1 text-[#3D5A9B]">
+                                  <span>Moral</span><strong>{Math.round(rider.morale)}%</strong>
+                                </span>
+                              </div>
                               <div className="mt-2 flex flex-wrap items-center gap-2">
                                 <span
                                   title="Profil recalculé depuis les notes actuelles de la saison"
