@@ -58,7 +58,8 @@ describe("skin Halloween annuel", () => {
     const css = readFileSync(resolve("app/seasonal-theme.css"), "utf8");
     expect(css.trim().startsWith("/*")).toBe(true);
     expect(css).toContain('[data-site-theme="halloween"]');
-    expect(css).not.toMatch(/animation\s*:|filter\s*:|opacity\s*:|padding\s*:|min-height\s*:|url\(|\.game-workspace/);
+    const halloweenRules = css.slice(0, css.indexOf("/* Static decoration:"));
+    expect(halloweenRules).not.toMatch(/animation\s*:|filter\s*:|opacity\s*:|padding\s*:|min-height\s*:|url\(|\.game-workspace/);
     expect(css).toContain(':not(:disabled)');
     expect(css).toContain('[data-site-theme-preserve]');
     expect(css).toContain('--cm-night: #201a18');
@@ -93,9 +94,10 @@ describe("skin Halloween annuel", () => {
   });
   it("habille les actions désactivées sans les réactiver ni modifier leur opacité", () => {
     const css = readFileSync(resolve("app/seasonal-theme.css"), "utf8");
+    const halloweenRules = css.slice(0, css.indexOf("/* Static decoration:"));
     expect(css).not.toContain('a.halloween-subtle-button):not(:disabled)');
     expect(css.match(/&:hover:not\(:disabled\):not\(\[aria-disabled="true"\]\)/g)).toHaveLength(4);
-    expect(css).not.toMatch(/cursor\s*:|opacity\s*:|pointer-events\s*:\s*(auto|all)/);
+    expect(halloweenRules).not.toMatch(/cursor\s*:|opacity\s*:|pointer-events\s*:\s*(auto|all)/);
   });
 });
 

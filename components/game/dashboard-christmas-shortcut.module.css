@@ -1,0 +1,72 @@
+.card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-width: 0;
+  min-height: 238px;
+  margin-top: 20px;
+  overflow: hidden;
+  border: 1px solid #c9ab6a;
+  border-radius: 22px;
+  color: #fff6e2;
+  background: #183b30;
+  box-shadow: 0 8px 26px #173a2b13, inset 0 0 0 5px #fff3d208;
+  text-decoration: none;
+}
+.village { z-index: -3; object-fit: cover; object-position: center 54%; }
+.shade {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: linear-gradient(90deg, #12372efc 0%, #173c30ed 31%, #173c3094 55%, #173c3026 78%),
+    linear-gradient(0deg, #102d2480, transparent 60%);
+}
+.garland {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 13px;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 4px 5px at 18px 5px, #f8d590 30%, #e4ba6722 77%, transparent 95%),
+    radial-gradient(ellipse 4px 5px at 49px 8px, #be7269 30%, transparent 95%),
+    radial-gradient(ellipse 4px 5px at 80px 5px, #d5dfba 30%, transparent 95%),
+    radial-gradient(ellipse 51px 14px at 49px -7px, transparent 88%, #9da782a6 92% 97%, transparent 100%);
+  background-size: 98px 13px;
+  background-repeat: repeat-x;
+  opacity: .9;
+}
+.copy {
+  position: relative;
+  z-index: 2;
+  width: min(64%, 610px);
+  min-width: 0;
+  padding: 31px clamp(24px, 3.2vw, 42px) 28px;
+}
+.date { margin: 0; color: #ead091; font-size: 10px; font-weight: 900; line-height: 1.5; letter-spacing: .15em; text-transform: uppercase; }
+.title { margin: 8px 0 0; font-size: clamp(27px, 2.8vw, 35px); font-weight: 900; line-height: 1.12; letter-spacing: -.035em; text-wrap: balance; }
+.description { max-width: 40ch; margin: 11px 0 0; color: #f5efdcd9; font-size: 14px; font-weight: 600; line-height: 1.6; text-wrap: pretty; }
+.action { display: inline-flex; align-items: center; justify-content: center; gap: 20px; min-height: 40px; margin-top: 18px; padding: 10px 17px; border: 1px solid #e8cc8d; border-radius: 11px; color: #173a2c; background: #f0d18a; font-size: 12px; font-weight: 900; line-height: 1.3; box-shadow: 0 3px 8px #082a2a14; transition: background-color .15s ease; }
+.card:hover .action { background: #ffe2a5; }
+.card:focus-visible { outline: 3px solid #b48634; outline-offset: 4px; }
+.rudolphe { position: absolute; z-index: 1; bottom: 3px; right: clamp(20px, 5vw, 78px); width: clamp(246px, 27vw, 320px); height: auto; max-height: 228px; object-fit: contain; object-position: bottom; filter: drop-shadow(0 12px 10px #0e241b63); }
+@media (max-width: 700px) {
+  .card { min-height: 282px; border-radius: 19px; }
+  .copy { width: 73%; padding: 27px 24px; }
+  .title { font-size: 28px; }
+  .description { max-width: 31ch; font-size: 13px; }
+  .rudolphe { right: 4px; bottom: 5px; width: 205px; max-height: 165px; }
+}
+@media (max-width: 480px) {
+  .card { min-height: 300px; }
+  .village { object-position: 64% center; }
+  .shade { background: linear-gradient(180deg, #12372ef5 0%, #173c30d9 42%, #173c3026 80%), linear-gradient(90deg, #173c30a6, transparent 80%); }
+  .copy { width: 100%; padding: 25px 20px 109px; }
+  .date { font-size: 9px; }
+  .title { margin-top: 6px; font-size: 26px; }
+  .description { max-width: 29ch; margin-top: 9px; font-size: 13px; line-height: 1.5; }
+  .action { min-height: 38px; margin-top: 14px; padding: 9px 14px; gap: 14px; font-size: 11px; }
+  .rudolphe { width: 185px; max-height: 142px; right: 4px; bottom: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .action { transition: none; } }

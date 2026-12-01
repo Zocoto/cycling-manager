@@ -186,6 +186,54 @@
   --cm-text-secondary: #e1d8c4;
   --cm-border: #b8a47b;
 
+  /* Paper, winter light and printed pine sprigs: the original cycling scene
+     stays visible underneath. Only empty workspace edges get a larger motif. */
+  & .game-workspace-background {
+    background-color: #f7f6ef;
+    background-image:
+      url("/images/christmas-office-sprig.svg"),
+      url("/images/christmas-office-sprig.svg"),
+      linear-gradient(180deg, #fffdf5e8 0%, #fbfcf8d9 42%, #f7f8f2e8 100%),
+      radial-gradient(ellipse at 82% 10%, #e8dfc033, transparent 48%),
+      url("/images/game-workspace-escape.webp");
+    background-position: left -60px top 130px, right -70px bottom 90px, center, center, center top;
+    background-size: 320px auto, 350px auto, cover, cover, cover;
+    background-repeat: no-repeat;
+    background-blend-mode: normal, normal, normal, normal, luminosity;
+    background-attachment: scroll, scroll, scroll, scroll, fixed;
+  }
+
+  /* Explicitly selected management cards, never result tables, portraits,
+     sponsor art or a card's alert/status colours. Decoration cannot take focus. */
+  & [data-christmas-office-card] {
+    position: relative;
+    isolation: isolate;
+  }
+  & [data-christmas-office-card]::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    right: 3px;
+    bottom: 3px;
+    width: 116px;
+    height: 84px;
+    background: url("/images/christmas-office-sprig.svg") center / contain no-repeat;
+    opacity: .8;
+    transform: rotate(180deg);
+    pointer-events: none;
+  }
+  @media (max-width: 640px) {
+    & .game-workspace-background {
+      background-position: left -86px top 190px, right -90px bottom 110px, center, center, 34% center;
+      background-size: 220px auto, 240px auto, cover, cover, cover;
+    }
+    & [data-christmas-office-card]::after {
+      width: 88px;
+      height: 64px;
+      opacity: .7;
+    }
+  }
+
   & [data-game-header] {
     --game-header-primary: #8b3945 !important;
     --game-header-secondary: #315f43 !important;

@@ -1225,6 +1225,7 @@ function DirectorProfileCard({
   return (
     <article
       data-tutorial-id="dashboard-director-profile"
+      data-christmas-office-card
       className="rounded-[1.35rem] border border-[#315B3E]/20 bg-[#0B302B] p-4 text-[#FFFDF4] shadow-[0_20px_54px_rgba(7,26,23,0.2)] sm:rounded-[1.75rem] sm:p-6"
     >
       <div
@@ -1521,6 +1522,7 @@ function TeamRosterCard({
       href="/jeu/effectif"
       prefetchOnIntent
       data-tutorial-id="dashboard-roster"
+      data-christmas-office-card
       className="group relative isolate flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B302B] p-4 text-[#FFFDF4] shadow-[0_24px_60px_rgba(7,26,23,0.22)] transition hover:-translate-y-0.5 hover:shadow-[0_28px_66px_rgba(7,26,23,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#42B99A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#EAF5F3] sm:p-6"
     >
       <span
@@ -1975,6 +1977,7 @@ function ManagementModuleCard({
         href={href}
         prefetchOnIntent
         data-tutorial-id={tutorialId}
+        data-christmas-office-card
         className={className}
       >
         {content}
@@ -1983,7 +1986,7 @@ function ManagementModuleCard({
   }
 
   return (
-    <article data-tutorial-id={tutorialId} className={className}>
+    <article data-tutorial-id={tutorialId} data-christmas-office-card className={className}>
       {content}
     </article>
   );
