@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { withPageFeedback } from "@/lib/game/filtered-page-paths";
+import { ROSTER_ARBITRATION_HREF } from "@/lib/game/roster-arbitration";
 import { SQUAD_STATUS_OPTIONS } from "@/lib/game/squad-status";
 import type { SquadStatus } from "@/lib/game/squad-status";
 import type { SquadStatusesSaveState } from "@/lib/game/squad-status-editor";
@@ -54,6 +55,45 @@ export async function recoverEmptyTeamRosterAction() {
   redirect(withPageFeedback("/jeu/effectif", "succes", status === "created"
     ? "Vos 7 coureurs de départ ont été créés. Vous pouvez préparer leur entraînement et les inscrire en course."
     : "La relance a déjà été enregistrée. Retrouvez vos coureurs dans l’effectif."));
+}
+
+export async function releaseRosterOverflowAction(formData: FormData) {
+  const parsed = z.object({
+    confirmation: z.literal("release"),
+    riderIds: z.array(z.uuid()).min(1).max(200),
+  }).safeParse({
+    confirmation: formData.get("confirmation"),
+    riderIds: formData.getAll("riderId"),
+  });
+  if (!parsed.success || new Set(parsed.data.riderIds).size !== parsed.data.riderIds.length) {
+    redirect(withPageFeedback(
+      ROSTER_ARBITRATION_HREF, "erreur", "La sélection de coureurs à libérer est invalide.",
+    ));
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data: { user }, error: authenticationError } = await supabase.auth.getUser();
+  if (authenticationError || !user) redirect("/connexion");
+
+  const { data, error } = await supabase.rpc("release_current_team_roster_overflow", {
+    p_rider_ids: parsed.data.riderIds,
+  });
+  if (error || data !== parsed.data.riderIds.length) {
+    redirect(withPageFeedback(
+      ROSTER_ARBITRATION_HREF,
+      "erreur",
+      error?.message.slice(0, 250) ?? "L’arbitrage de l’effectif n’a pas pu être confirmé.",
+    ));
+  }
+
+  revalidatePath("/jeu", "layout");
+  redirect(withPageFeedback(
+    "/jeu/effectif",
+    "succes",
+    data === 1
+      ? "Le coureur est désormais agent libre. Votre équipe peut de nouveau s’inscrire en course."
+      : "Les coureurs sont désormais agents libres. Votre équipe peut de nouveau s’inscrire en course.",
+  ));
 }
 
 export async function updateRiderSquadStatusAction(formData: FormData) {

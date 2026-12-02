@@ -281,6 +281,7 @@ export async function getCurrentDashboardAssistantSummary(
     federationVoteReminder: assistantPayload.federationVoteReminder,
     nationalChampionshipRouteReminder: assistantPayload.nationalChampionshipRouteReminder,
     emptyRosterRecoveryAvailable: assistantPayload.emptyRosterRecoveryAvailable,
+    currentRosterOverflowCount: assistantPayload.currentRosterOverflowCount,
     gameDate: row.game_date,
     minimumForm: row.minimum_form,
     untreatedInjuryCount: row.untreated_injury_count,
@@ -471,6 +472,7 @@ function normalizeAssistantPayload(value: unknown): {
   trainingCapAlerts: DashboardTrainingCapAlert[];
   staffNaturalizationOpportunity: DashboardAssistantSnapshot["staffNaturalizationOpportunity"];
   emptyRosterRecoveryAvailable: boolean;
+  currentRosterOverflowCount: number;
   riderRecruitmentMatchCount: number;
   staffRecruitmentMatchCount: number;
   availableScoutCount: number;
@@ -502,6 +504,7 @@ function normalizeAssistantPayload(value: unknown): {
       trainingCapAlerts: [],
       staffNaturalizationOpportunity: null,
       emptyRosterRecoveryAvailable: false,
+      currentRosterOverflowCount: 0,
       riderRecruitmentMatchCount: 0,
       staffRecruitmentMatchCount: 0,
       availableScoutCount: 0,
@@ -535,6 +538,7 @@ function normalizeAssistantPayload(value: unknown): {
       trainingCapAlerts: [],
       staffNaturalizationOpportunity: null,
       emptyRosterRecoveryAvailable: false,
+      currentRosterOverflowCount: 0,
       riderRecruitmentMatchCount: 0,
       staffRecruitmentMatchCount: 0,
       availableScoutCount: 0,
@@ -593,6 +597,7 @@ function normalizeAssistantPayload(value: unknown): {
     trainingCapAlerts: normalizeTrainingCapAlerts(payload.trainingCapAlerts),
     staffNaturalizationOpportunity: normalizeStaffNaturalizationOpportunity(payload.staffNaturalizationOpportunity),
     emptyRosterRecoveryAvailable: payload.emptyRosterRecoveryAvailable === true,
+    currentRosterOverflowCount: normalizeCount(payload.currentRosterOverflowCount),
     riderRecruitmentMatchCount: normalizeCount(
       payload.riderRecruitmentMatchCount,
     ),

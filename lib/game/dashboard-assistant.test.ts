@@ -880,8 +880,26 @@ describe("dashboard DS assistant", () => {
       }),
     ]);
     expect(groups.alerts[0]?.detail).toContain(
-      "juniors aux moyennes les plus faibles",
+      "il faudra le régulariser pour s’inscrire en course",
     );
+  });
+
+  it.each([
+    [1, "Alerte : libérer un coureur"],
+    [3, "Alerte : libérer 3 coureurs"],
+  ])("prioritizes the registration block for %i excess riders", (count, title) => {
+    const groups = buildDashboardAssistantLines({
+      snapshot: { ...snapshot, currentRosterOverflowCount: count },
+      rewardCount: 0,
+      cashBalance: -5_000,
+    });
+
+    expect(groups.alerts[0]).toMatchObject({
+      id: "current-roster-overflow",
+      metric: String(count),
+      title,
+      href: "/jeu/effectif#arbitrage-effectif",
+    });
   });
 
   it("adds the three actionable sponsoring reminders for the next season", () => {

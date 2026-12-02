@@ -20,6 +20,7 @@ import {
 } from "@/lib/game/infrastructure-specializations";
 import type { DashboardFederationConstructionOpportunity } from "@/services/dashboard-federation-construction";
 import { getFinancialMoralePenalty } from "@/lib/game/financial-morale";
+import { getRosterArbitrationTitle, ROSTER_ARBITRATION_HREF } from "@/lib/game/roster-arbitration";
 
 export const DASHBOARD_ASSISTANT_ENABLED = true;
 
@@ -81,6 +82,7 @@ export type DashboardAssistantSnapshot = {
   halloweenShopEndsAt?: string | null;
   naturalizationAlerts?: DashboardNaturalizationAlert[];
   emptyRosterRecoveryAvailable?: boolean;
+  currentRosterOverflowCount?: number;
   gameDate: string;
   minimumForm: number;
   untreatedInjuryCount: number;
@@ -219,6 +221,7 @@ export type DashboardRaceRegistrationAlert = {
 };
 
 const ALERT_PRIORITY = [
+  "current-roster-overflow",
   "empty-roster-recovery",
   "race-roster-alerts",
   "negative-cash",
@@ -288,6 +291,18 @@ export function buildDashboardAssistantLines({
   now?: Date;
 }): { alerts: DashboardAssistantLine[]; information: DashboardAssistantLine[] } {
   const alerts: DashboardAssistantLine[] = [];
+
+  const overflow = snapshot.currentRosterOverflowCount ?? 0;
+  if (overflow > 0) {
+    alerts.push({
+      id: "current-roster-overflow",
+      tone: "alert",
+      metric: String(overflow),
+      title: getRosterArbitrationTitle(overflow),
+      detail: "Réduisez votre effectif pour débloquer les inscriptions aux courses. Les départs validés dans l’arbitrage sont sans indemnité.",
+      href: ROSTER_ARBITRATION_HREF,
+    });
+  }
 
   if (snapshot.emptyRosterRecoveryAvailable === true) {
     alerts.push({
@@ -747,7 +762,7 @@ export function buildDashboardAssistantLines({
         "place de trop prévue à J1",
         "places de trop prévues à J1",
       ),
-      detail: `${snapshot.nextSeasonRosterProjectedCount} coureurs sont engagés ou promus pour la saison suivante, au-delà de la capacité actuelle de l’équipe. Sans ajustement, les juniors aux moyennes les plus faibles rejoindront les agents libres.`,
+      detail: `${snapshot.nextSeasonRosterProjectedCount} coureurs sont engagés ou promus pour la saison suivante. À J1, les contrats signés sont prioritaires. Si l’effectif dépasse encore le plafond après les promotions, il faudra le régulariser pour s’inscrire en course.`,
       href: "/jeu/centre-de-formation?onglet=ecole",
     });
   }

@@ -30,7 +30,10 @@ import { SeasonRaceDaysBadge } from "@/components/game/season-race-days-badge";
 import { SquadStatusEditor, SquadStatusesBulkEditor } from "@/components/game/squad-status-editor";
 import { TeamContractManagement } from "@/components/game/team-contract-management";
 import { EmptyRosterRecovery } from "@/components/game/empty-roster-recovery";
+import { RosterOverflowArbitration } from "@/components/game/roster-overflow-arbitration";
 import { getCurrentEmptyRosterRecoveryState } from "@/services/empty-roster-recovery";
+import { getCurrentRosterArbitration } from "@/services/roster-arbitration";
+import { releaseRosterOverflowAction } from "./actions";
 import { PotentialStars } from "../../../components/game/potential-stars";
 import {
   createAmateurRiderJersey,
@@ -310,6 +313,7 @@ export default async function TeamRosterPage({
     contractOverview,
     healthOverview,
     rosterTutorialProgress,
+    rosterArbitration,
   ] = await Promise.all([
     headerDataPromise,
     supabase.rpc("get_current_team_roster_with_potential"),
@@ -349,6 +353,7 @@ export default async function TeamRosterPage({
         return null;
       },
     ),
+    getCurrentRosterArbitration(supabase),
   ]);
 
   const teamSponsorIdentity = headerDataResult.data.teamSponsorIdentity;
@@ -394,13 +399,22 @@ export default async function TeamRosterPage({
   }
 
   const riders = (rosterResult.data ?? []) as RiderRow[];
-  // The normal, non-empty roster path makes no additional database request.
+  // Only an empty roster needs the recovery eligibility check.
   const recoveryState = !rosterResult.error && riders.length === 0
     ? await getCurrentEmptyRosterRecoveryState(supabase).catch((error: unknown) => {
         console.error("empty_roster_recovery_state_failed", error);
         return null;
       })
     : null;
+  const eligibleRiderIds = new Set(rosterArbitration?.eligibleRiderIds);
+  const releaseOptions = rosterArbitration ? riders
+    .filter((rider) => eligibleRiderIds.has(rider.rider_id))
+    .map((rider) => ({
+      id: rider.rider_id,
+      name: `${rider.first_name} ${rider.last_name}`,
+      age: rider.age,
+      general: getRiderAverage(rider),
+    })) : [];
   const comparisonOptions: RiderComparisonOption[] = riders.map((rider) => ({
     id: rider.rider_id,
     firstName: rider.first_name,
@@ -576,6 +590,13 @@ export default async function TeamRosterPage({
             </p>
           ) : null}
 
+          {rosterArbitration && !rosterResult.error ? (
+            <RosterOverflowArbitration
+              countToRelease={rosterArbitration.overflowCount}
+              riderOptions={releaseOptions}
+              action={releaseRosterOverflowAction}
+            />
+          ) : null}
           {recoveryState ? <EmptyRosterRecovery state={recoveryState} /> : null}
 
           {activeView === "planning" ? (

@@ -18,6 +18,7 @@ import {
   getWildcardReputationCommitment,
 } from "@/lib/game/reputation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { ROSTER_ARBITRATION_HREF, ROSTER_OVERFLOW_RACE_ERROR_CODE } from "@/lib/game/roster-arbitration";
 
 export async function submitPreRacePressConferenceAction(formData: FormData) {
   const editionId = readFormValue(formData, "editionId");
@@ -126,7 +127,7 @@ export async function registerRaceRosterAction(
   );
 
   if (error) {
-    redirectWithError(`/jeu/courses/${slug}`, error.message);
+    redirectWithError(`/jeu/courses/${slug}`, error.message, error.code);
   }
 
   const registrationStatus = Array.isArray(data)
@@ -199,7 +200,7 @@ export async function updateRaceRosterAction(formData: FormData) {
   );
 
   if (error) {
-    redirectWithError(`/jeu/courses/${slug}#inscription`, error.message);
+    redirectWithError(`/jeu/courses/${slug}#inscription`, error.message, error.code);
   }
 
   revalidateRacePaths(slug);
@@ -462,14 +463,17 @@ export async function completeUnderfilledRaceRosterAction(
   );
 
   if (error) {
-    redirectWithError(`/jeu/courses/${slug}`, error.message);
+    redirectWithError(`/jeu/courses/${slug}`, error.message, error.code);
   }
 
   revalidateRacePaths(slug);
   redirect(`/jeu/courses/${slug}?reinscription=confirmee`);
 }
 
-function redirectWithError(path: string, message: string): never {
+function redirectWithError(path: string, message: string, code?: string): never {
+  if (code === ROSTER_OVERFLOW_RACE_ERROR_CODE) {
+    redirect(ROSTER_ARBITRATION_HREF);
+  }
   const hashIndex = path.indexOf("#");
   const basePath = hashIndex >= 0 ? path.slice(0, hashIndex) : path;
   const fragment = hashIndex >= 0 ? path.slice(hashIndex) : "";

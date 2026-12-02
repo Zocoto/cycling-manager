@@ -95,6 +95,8 @@ import {
 } from "@/services/team-weather-center";
 import { getCurrentTeamRivalries, type TeamRivalry } from "@/services/team-rivalries";
 import { getTeamFanClubRaceBoost } from "@/services/fan-club-race-boost";
+import { ROSTER_ARBITRATION_HREF } from "@/lib/game/roster-arbitration";
+import { getCurrentRosterArbitration } from "@/services/roster-arbitration";
 
 export type RaceProfilePageProps = {
   params: Promise<{
@@ -211,6 +213,7 @@ export async function RaceProfileContent({
     pressResult,
     rivalriesResult,
     fanClubRaceBoostResult,
+    rosterArbitration,
   ] =
     await Promise.all([
       getCurrentRaceUserContext(supabase, user.id, edition.id)
@@ -286,6 +289,10 @@ export async function RaceProfileContent({
             boost: null as FanClubRaceBoost | null,
             error: null,
           }),
+      calendar.gameYear >= 6 && edition.competitionType === "standard" &&
+        edition.stages.some((stage) => getStageLiveState(stage).status === "scheduled")
+        ? getCurrentRosterArbitration(supabase)
+        : null,
     ]);
 
   if (contextResult.context) {
@@ -688,6 +695,7 @@ export async function RaceProfileContent({
                     contextError={contextError}
                     riders={rosterOptions}
                     rosterError={rosterError}
+                    rosterOverflow={Boolean(rosterArbitration)}
                     riderJersey={riderJersey}
                     restrictedAccessDenied={restrictedAccessDenied}
                     publishedLeaderRiderIds={pressConferences
@@ -816,6 +824,7 @@ function RegistrationPanel({
   contextError,
   riders,
   rosterError,
+  rosterOverflow,
   riderJersey,
   restrictedAccessDenied,
   publishedLeaderRiderIds,
@@ -827,6 +836,7 @@ function RegistrationPanel({
   contextError: string | null;
   riders: RaceRosterOption[];
   rosterError: string | null;
+  rosterOverflow: boolean;
   riderJersey: RiderJerseyAppearance;
   restrictedAccessDenied: "local" | "regional" | null;
   publishedLeaderRiderIds: string[];
@@ -982,7 +992,9 @@ function RegistrationPanel({
           départ.
         </p>
 
-        {contextError ? (
+        {rosterOverflow ? (
+          <RosterArbitrationRegistrationNotice />
+        ) : contextError ? (
           <RegistrationNotice tone="error">{contextError}</RegistrationNotice>
         ) : rosterError ? (
           <RegistrationNotice tone="error">{rosterError}</RegistrationNotice>
@@ -1069,6 +1081,8 @@ function RegistrationPanel({
           </details>
         ) : null}
 
+        {canEditRoster && rosterOverflow ? <RosterArbitrationRegistrationNotice /> : null}
+
         {canEditRoster && !contextError && !rosterError &&
         selectedRiders.length === registration.rosterCount ? (
           <details className="group mt-4 rounded-xl border border-emerald-300/25 bg-white/5">
@@ -1100,7 +1114,7 @@ function RegistrationPanel({
                 ))}
                 <RaceRosterSelector
                   gameYear={gameYear}
-                  riders={riders}
+                  riders={rosterOverflow ? selectedRiders : riders}
                   minimum={edition.minimumRosterSize}
                   maximum={edition.maximumRosterSize}
                   jersey={riderJersey}
@@ -1288,6 +1302,8 @@ function RegistrationPanel({
             Cette demande retir&eacute;e ne peut plus &ecirc;tre
             r&eacute;activ&eacute;e apr&egrave;s la cl&ocirc;ture.
           </RegistrationNotice>
+        ) : availability === "open" && rosterOverflow ? (
+          <RosterArbitrationRegistrationNotice />
         ) : availability === "open" ? (
           <form action={registerRaceRosterAction} className="mt-5">
             <input type="hidden" name="editionId" value={edition.id} />
@@ -1399,6 +1415,8 @@ function RegistrationPanel({
           Votre retrait est définitif pour cette course : la startlist du
           créneau est déjà figée.
         </RegistrationNotice>
+      ) : availability === "open" && rosterOverflow ? (
+        <RosterArbitrationRegistrationNotice />
       ) : availability === "open" ? (
         <form action={registerRaceRosterAction} className="mt-5">
           <input type="hidden" name="editionId" value={edition.id} />
@@ -1441,6 +1459,17 @@ function RegistrationPanel({
         </RegistrationNotice>
       )}
     </section>
+  );
+}
+
+function RosterArbitrationRegistrationNotice() {
+  return (
+    <RegistrationNotice tone="warning">
+      <span className="block">Votre effectif dépasse le plafond autorisé. Libérez les coureurs en trop avant d’engager votre équipe.</span>
+      <Link href={ROSTER_ARBITRATION_HREF} className="mt-2 inline-flex font-black underline underline-offset-2">
+        Régulariser l’effectif
+      </Link>
+    </RegistrationNotice>
   );
 }
 
