@@ -1,32 +1,71 @@
 .card {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(230px, .6fr);
+  grid-template-columns: minmax(0, 1fr) 260px;
   align-items: center;
-  gap: 24px;
+  gap: 28px;
   margin-top: 20px;
-  padding: 28px 30px;
-  border: 1px solid #BDA15B;
+  padding: 24px 28px;
+  border: 1px solid #B58A2E;
   border-radius: 20px;
-  background: radial-gradient(ellipse at 15% 0%, #2A5746, transparent 70%), linear-gradient(120deg, #14392F, #0B2520);
-  color: #FFF5D2;
-  box-shadow: 0 5px 20px #123B3022;
-  text-decoration: none;
+  background: radial-gradient(ellipse at 10% 0%, #FFF7D6 0%, transparent 58%), linear-gradient(115deg, #FBE5A0, #EBC465 70%, #D7AA48);
+  color: #30213E;
+  box-shadow: 0 8px 26px #88681E22, inset 0 1px #FFF9DC;
+  isolation: isolate;
 }
-
-.card:hover { border-color: #E9CB7D; }
-.card:focus-visible { outline: 3px solid #B08A30; outline-offset: 4px; }
-.copy, .action { min-width: 0; }
-.eyebrow, .deadline { display: block; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #E9CB7D; }
-.copy h2 { margin: 9px 0; font: 500 clamp(28px, 3vw, 39px)/1.1 Georgia, "Times New Roman", serif; letter-spacing: -.035em; }
-.copy p { margin: 0; max-width: 500px; font-size: 12px; line-height: 1.7; color: #C3D4C8; }
-.copy .liveDate { margin-top: 10px; font-size: 13px; font-weight: 750; color: #F2D99D; }
-.status { display: inline-block; margin-top: 14px; border: 1px solid #E9CB7D40; border-radius: 20px; padding: 5px 9px; font-size: 10px; font-weight: 800; color: #F2D99D; background: #D6BC8010; }
-.action { display: flex; align-items: flex-start; flex-direction: column; gap: 8px; padding-left: 24px; border-left: 1px solid #E9CB7D33; }
-.action strong { font-size: 13px; font-weight: 750; line-height: 1.6; overflow-wrap: anywhere; }
-.button { display: inline-flex; align-items: center; justify-content: space-between; gap: 24px; padding: 11px 14px; margin-top: 8px; border-radius: 7px; background: #E9CB7D; color: #173D34; font-size: 12px; font-weight: 850; }
-
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid #FFF6D56B;
+  border-radius: 14px;
+}
+.program { display: grid; gap: 17px; min-width: 0; color: inherit; text-decoration: none; border-radius: 8px; }
+.program:focus-visible, .host:focus-visible { outline: 3px solid #69429B; outline-offset: 5px; }
+.eyebrow { display: block; font-size: 10px; font-weight: 850; letter-spacing: .12em; text-transform: uppercase; color: #775315; }
+.copy h2 { margin: 7px 0; font: 500 clamp(28px, 3vw, 37px)/1.08 Georgia, "Times New Roman", serif; letter-spacing: -.035em; text-wrap: balance; }
+.copy p { margin: 0; font-size: 12px; line-height: 1.65; color: #6A5132; }
+.copy .liveDate { margin-top: 9px; font-size: 13px; font-weight: 750; color: #44304E; }
+.action { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; min-width: 0; }
+.button { display: inline-flex; align-items: center; justify-content: space-between; gap: 22px; min-height: 44px; padding: 11px 15px; border: 1px solid #30213E; border-radius: 9px; background: #30213E; color: #FFF4CF; font-size: 12px; font-weight: 850; box-shadow: 0 3px 8px #39294018; transition: background .15s, box-shadow .15s; }
+.program:hover .button { background: #50336A; box-shadow: 0 4px 12px #39294030; }
+.deadline { display: grid; gap: 3px; flex: 1 1 190px; min-width: 0; }
+.deadline > span { color: #664818; font-size: 10px; font-weight: 800; }
+.deadline strong { color: #68512E; font-size: 10px; font-weight: 500; line-height: 1.5; }
+.host { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 16px; padding: 22px 18px; min-width: 0; border: 1px solid #8058AC; border-radius: 16px; background: radial-gradient(ellipse at 100% 0%, #76519F55, transparent 70%), linear-gradient(130deg, #4C2D70, #251A3C); color: #FFFAEF; box-shadow: 0 5px 16px #39294030, inset 0 1px #C4A5E126; text-decoration: none; transition: background .15s, border-color .15s; }
+.host:hover { border-color: #D9C2FF; background-color: #4C2D70; }
+.host:focus-visible { outline-color: #30213E; }
+.hostAvatar { width: 72px; height: 72px; object-fit: contain; filter: drop-shadow(0 3px 6px #0005); }
+.hostCopy { min-width: 0; }
+.hostLabel { display: flex; align-items: center; gap: 6px; color: #DDC8F6; font-size: 10px; font-weight: 750; }
+.hostLabel svg { flex-shrink: 0; }
+.hostCopy > strong { display: block; margin-top: 4px; color: #FFF6D8; font-size: 26px; font-weight: 850; line-height: 1.15; letter-spacing: -.035em; }
+.hostAction { display: inline-flex; align-items: center; gap: 12px; margin-top: 10px; color: #FFF9EF; font-size: 11px; font-weight: 800; }
+@media (max-width: 900px) {
+  .card { grid-template-columns: minmax(0, 1fr) 230px; gap: 20px; padding: 22px; }
+  .host { grid-template-columns: 58px minmax(0, 1fr); gap: 12px; padding: 20px 14px; }
+  .hostAvatar { width: 58px; height: 58px; }
+  .hostCopy > strong { font-size: 24px; }
+}
 @media (max-width: 680px) {
-  .card { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 23px 20px; }
-  .action { align-items: stretch; padding: 18px 0 0; border-left: 0; border-top: 1px solid #E9CB7D33; }
-  .button { align-self: flex-start; }
+  .card { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 20px; }
+  .program { gap: 14px; }
+  .copy h2 { font-size: 31px; }
+  .action { gap: 10px; }
+  .deadline { flex-basis: 210px; }
+  .host { grid-template-columns: 56px minmax(0, 1fr); padding: 12px 15px; }
+  .hostAvatar { width: 56px; height: 56px; }
+  .hostCopy { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
+  .hostLabel { grid-column: 1 / -1; }
+  .hostCopy > strong { font-size: 22px; }
+  .hostAction { gap: 6px; margin-top: 4px; font-size: 10px; }
 }
+@media (max-width: 360px) {
+  .card { padding: 16px; gap: 14px; }
+  .eyebrow { font-size: 9px; letter-spacing: .08em; }
+  .copy h2 { font-size: 29px; }
+  .host { padding: 12px; gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .button, .host { transition: none; } }

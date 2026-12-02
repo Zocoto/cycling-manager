@@ -15,6 +15,11 @@ describe("official season-five gala on the DS office", () => {
     expect(html).toContain(SEASON_FIVE_GALA.liveStartsAt);
     expect(html).toContain("Jeudi 3 décembre à 18 h (heure de Paris)");
     expect(html).toContain("Inscrire mon équipe");
+    expect(html).toContain(`href="${SEASON_FIVE_GALA.twitchUrl}"`);
+    expect(html).toContain('target="_blank" rel="noopener noreferrer"');
+    expect(html).toContain(`src="${SEASON_FIVE_GALA.hostAvatar}"`);
+    expect(html.match(/<a\b/g)).toHaveLength(2);
+    expect(html).toContain("Ouvrir Twitch");
   });
 
   it("keeps the programme accessible after registration closes without advertising open registration", () => {
