@@ -370,7 +370,7 @@
       "id": "hotte-doublons",
       "name": "Hotte à double fond",
       "category": "collection",
-      "price": 95,
+      "source": "avent",
       "description": "Échange trois exemplaires Argent en double contre une carte Argent S4 que tu n’as pas.",
       "effect": "Échange 3 doublons Argent de l’album S4 contre 1 carte Argent que tu n’as pas. Tu gardes au moins un exemplaire de chaque carte donnée. La hotte est conservée si les trois doublons ou une carte Argent manquante ne sont pas disponibles.",
       "useKind": "silver-trade",

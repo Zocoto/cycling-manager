@@ -17,6 +17,18 @@ it("renders the authenticated owner and empty server stock without demonstration
   expect(html).not.toContain("collectionneurs sont fictifs");
 });
 
+it("adds the converter to the real album using already loaded stock and the selected edition", () => {
+  const snapshot = createCycloStickersFinalSnapshot(createFinalCycloStickersSourceFixture());
+  const state = createCycloStickersPersistentStateFixture();
+  const html = renderToStaticMarkup(<CycloStickersPersistentAlbum authUserId="test-owner" snapshot={snapshot} initialState={state} initialTab="converter" />);
+  expect(html).toContain('data-album-converter-tab="true"');
+  expect(html).toContain('data-album-converter="true"');
+  expect(html).toContain("Une nouvelle chance pour tes cartes.");
+  expect(html).toContain("Sans grelots");
+  expect(html).toContain("10 Bronze");
+  expect(html).not.toContain("Collectionneur démo");
+});
+
 it("shows published incoming trades and eligible doubles before opening the trade desk", () => {
   const snapshot = createCycloStickersFinalSnapshot(createFinalCycloStickersSourceFixture());
   const state = createCycloStickersPersistentStateFixture();

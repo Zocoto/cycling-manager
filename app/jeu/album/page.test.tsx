@@ -243,4 +243,18 @@ describe("collector album server-side authorization",()=>{
     await Page({searchParams:Promise.resolve({...params,edition:"final-s5"})});
     expect(mocks.publicAlbum).toHaveBeenLastCalledWith({}, "final-s5");
   });
+
+  it("opens the converter for exactly the selected published edition", async () => {
+    mocks.publicReady = true;
+    mocks.auth.mockResolvedValue({data:{user:{id:"another-player"}},error:null});
+    const publishedS5={...publishedS4,editionId:"final-s5",sourceSeason:5,collectionSeason:6};
+    mocks.library.mockResolvedValue([publishedS5,publishedS4]);
+    mocks.publicAlbum.mockImplementation(async (_supabase, edition: string) => ({
+      snapshot:{edition,sourceSeason:edition === "final-s5" ? 5 : 4},state:{directorId:"real-owner"},
+    }));
+    const page=await Page({searchParams:Promise.resolve({edition:"final-s4",onglet:"convertisseur"})});
+    expect(mocks.publicAlbum).toHaveBeenLastCalledWith({},"final-s4");
+    expect(page.props.children[2].props.initialTab).toBe("converter");
+    expect(page.props.children[2].props.snapshot.edition).toBe("final-s4");
+  });
 });

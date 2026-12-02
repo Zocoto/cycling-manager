@@ -25,6 +25,7 @@ export default async function CollectorAlbumPage({searchParams}: {searchParams?:
   const initialTab = params?.onglet === "boosters" ? "boosters"
     : params?.onglet === "succes" ? "achievements"
     : params?.onglet === "echanges" ? "trades"
+    : params?.onglet === "convertisseur" ? "converter"
     : params?.onglet === "doubles" ? "duplicates" : "album";
   // A bare entry opens the shelf. Existing notifications and action links with
   // an onglet still open an album directly, so inbox links keep working.
@@ -93,6 +94,6 @@ export default async function CollectorAlbumPage({searchParams}: {searchParams?:
   if (!legacyS3 && (catalogue.sourceSeason !== 4 || catalogue.ratingsFrozenFromSeason !== 4 || catalogue.cards.length !== 72)) notFound();
   return <main className="min-h-screen bg-[#e8efed] text-[#172d29]">
     <GameHeader simulatorEmail={user.email} displayName={header.displayName} sponsor={header.teamSponsorVisual} maxWidth="wide" collectorAlbumAvailable />
-    <CollectorAlbum snapshot={catalogue} storageOwnerId={user.id} initialTab={initialTab === "duplicates" ? "album" : initialTab} initialIntroduction={!legacyS3&&params?.onglet==="introduction"} />
+    <CollectorAlbum snapshot={catalogue} storageOwnerId={user.id} initialTab={initialTab === "duplicates" || initialTab === "converter" ? "album" : initialTab} initialIntroduction={!legacyS3&&params?.onglet==="introduction"} />
   </main>;
 }

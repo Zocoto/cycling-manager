@@ -22,6 +22,20 @@ describe("Christmas production catalog", () => {
     expect(CHRISTMAS_ALBUM_EDITION).toBe("cyclo-stickers-s5-s4-final-v1");
     expect(christmasInventoryItemHref("personality-reroll")).toBe("/jeu/inventaire");
   });
+  it("keeps the retired sticker exchange gift usable and in Advent, without selling it", () => {
+    expect(getChristmasItem("hotte-doublons")).toMatchObject({
+      source: "avent", useKind: "silver-trade", delivery: { kind: "wallet_item" },
+    });
+    expect(getChristmasItem("hotte-doublons")).not.toHaveProperty("price");
+    expect(CHRISTMAS_ITEMS.filter(item => !item.source).map(item => item.id)).not.toContain("hotte-doublons");
+    expect(CHRISTMAS_ADVENT[16]).toMatchObject({ kind: "item", itemId: "hotte-doublons" });
+    expect(christmasInventoryItemHref("hotte-doublons")).toBe("/jeu/noel#inventaire");
+    const embedded: Record<string, unknown> = {}; embedded.window = embedded;
+    runInNewContext(readFileSync(new URL("../../assets/christmas-production/catalogue.js", import.meta.url), "utf8"), embedded);
+    const production = embedded.noelCatalogue as { items: Array<{ id: string }> };
+    expect(JSON.parse(JSON.stringify(production.items.find(item => item.id === "hotte-doublons"))))
+      .toEqual(getChristmasItem("hotte-doublons"));
+  });
   it("keeps the four contributor prizes distinct from common milestones", () => {
     expect(getChristmasItem("cuissard-quatre-saisons")?.effects).toEqual({ignoreWeatherPenalties:true});
     expect(getChristmasItem("bonnet-course-noel")?.bonuses).toEqual({mountain:2,resistance:2});

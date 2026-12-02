@@ -8,6 +8,7 @@ import { notifyCycloStickersBoostersChanged, notifyCycloStickersTradesChanged } 
 import { getCycloStickersLeaderboard, type StickerAlbumLeaderboard } from "@/lib/game/cyclo-stickers-leaderboard";
 import { getCycloStickersActionRpc, getCycloStickersOpenRpc, toCycloStickersAlbumView } from "@/lib/game/cyclo-stickers-persistent-view";
 import type { CycloStickersMutation, CycloStickersPersistentState } from "@/lib/game/cyclo-stickers-persistence";
+import { getCycloStickersConversionAttempt, parseCycloStickersConversionReceipt, type CycloStickersConversionAttempt } from "@/lib/game/cyclo-stickers-conversion";
 import { isCycloStickersTradeWorkspace } from "@/lib/game/cyclo-stickers-cross-trades";
 import type { WeeklyLoginBoosterProgress } from "@/lib/game/weekly-login-boosters";
 import { CollectorAlbum, type CollectorAlbumTab } from "./collector-album";
@@ -15,6 +16,7 @@ import { CollectorCardFace } from "./collector-card-face";
 import { AlbumBoosterArtwork } from "./collector-album-artwork";
 import { WeeklyLoginBoostersPanel } from "./weekly-login-boosters-panel";
 import { CycloStickersTrades } from "./cyclo-stickers-trades";
+import { CycloStickersConverter } from "./cyclo-stickers-converter";
 import { useCycloStickersPendingIncomingCount } from "./game-header-indicators-provider";
 import styles from "./collector-album-retro.module.css";
 import collection from "./cyclo-stickers-collection.module.css";
@@ -57,6 +59,7 @@ export function CycloStickersPersistentAlbum({
   const pendingIncomingCount = useCycloStickersPendingIncomingCount(incomingCount);
   const locked = useRef(false);
   const refreshingLeaderboard = useRef(false);
+  const conversionAttempt = useRef<CycloStickersConversionAttempt | null>(null);
 
   useEffect(() => {
     if (loginBoosterProgress?.boosterAwardedToday) {
@@ -78,7 +81,7 @@ export function CycloStickersPersistentAlbum({
       refreshingLeaderboard.current = false;
     }
   };
-  const mutate: Mutation = async (name, args, message, onError, onTradeState) => {
+  const mutate: Mutation = async (name, args, message, onError, onTradeState, onConversion) => {
     if (locked.current) return null;
     locked.current = true; setBusy(true); setNotice("");
     setPendingAchievementId(name === "claim_current_cyclo_stickers_achievement" && typeof args.p_achievement_id === "string" ? args.p_achievement_id : null);
@@ -92,6 +95,8 @@ export function CycloStickersPersistentAlbum({
       if (result.error) throw new Error(result.error.message);
       const next = result.data?.state as CycloStickersPersistentState | undefined;
       if (!next || next.edition.id !== state.edition.id || next.directorId !== state.directorId) throw new Error("La réponse du serveur ne correspond pas à ta collection.");
+      const conversion = name === "convert_current_cyclo_stickers_cards"
+        ? parseCycloStickersConversionReceipt(result.data?.conversion, args, snapshot.cards) : null;
       const tradeState = result.data?.tradeState;
       const crossSeasonTrade = name === "propose_cyclo_stickers_cross_season_trade" || name === "respond_cyclo_stickers_cross_season_trade";
       if (crossSeasonTrade && !isCycloStickersTradeWorkspace(tradeState, state.directorId)) throw new Error("La réponse du serveur ne correspond pas à tes échanges.");
@@ -102,6 +107,7 @@ export function CycloStickersPersistentAlbum({
         onTradeState?.(tradeState, { status: result.data.status });
       }
       setState(next);
+      if (conversion) onConversion?.(conversion);
       setNotice(typeof message === "function" ? message(next) : message);
       if (name === "respond_current_cyclo_stickers_trade" && args.p_response !== "cancel") {
         notifyCycloStickersTradesChanged();
@@ -146,6 +152,10 @@ export function CycloStickersPersistentAlbum({
     leaderboard, onViewLeaderboard: () => void refreshLeaderboard(),
     boosters: <PersistentBoosters snapshot={snapshot} state={state} busy={busy} mutate={mutate} loginBoosterProgress={loginBoosterProgress} onPaste={card => send({ type: "paste", card })} />,
     duplicates: onOffer => <PersistentDuplicates snapshot={snapshot} owned={state.owned} busy={busy} onOffer={onOffer} />,
+    converter: <CycloStickersConverter snapshot={snapshot} state={state} busy={busy} mutate={mutate}
+      requests={{ get: intent => (conversionAttempt.current = getCycloStickersConversionAttempt(conversionAttempt.current, intent)),
+        clear: () => { conversionAttempt.current = null; } }}
+      onPaste={card => send({ type: "paste", card })} />,
     achievements: (
       <section className={styles.achievementDesk}>
         <header className={styles.sectionHeading}>

@@ -1,3 +1,5 @@
+import type { CycloStickersConversionReceipt } from "./cyclo-stickers-conversion";
+
 /** JSON contract of the authenticated, transactional album RPCs. */
 export type CycloStickersInventorySource = "login" | "referral" | "edition";
 export type CycloStickersTradeStatus = "pending" | "accepted" | "cancelled" | "declined" | "expired";
@@ -70,4 +72,5 @@ export type CycloStickersMutation = (
   message: string | ((next: CycloStickersPersistentState) => string),
   onError?: (message: string) => void,
   onTradeState?: (workspace: CycloStickersTradeWorkspace, receipt?: { status?: CycloStickersTradeStatus }) => void,
+  onConversion?: (receipt: CycloStickersConversionReceipt) => void,
 ) => Promise<CycloStickersPersistentState | null>;

@@ -39,7 +39,7 @@ function reducer(store: Store, action: StoreAction): Store {
   return {...store, state: updateAlbumPilot(store.state, action, store.cards)};
 }
 
-export type CollectorAlbumTab = "album" | "trades" | "boosters" | "achievements" | "leaderboard" | "duplicates";
+export type CollectorAlbumTab = "album" | "trades" | "boosters" | "achievements" | "leaderboard" | "duplicates" | "converter";
 
 export type CollectorAlbumRuntime = {
   state: AlbumPilotState; ready: boolean; boosterCount: number; pendingIncomingCount: number; ownerName: string;
@@ -47,6 +47,7 @@ export type CollectorAlbumRuntime = {
   notice: string; onAction: (action: AlbumPilotAction) => void;
   boosters: ReactNode; achievements: ReactNode; trades: (requestedCard: number | null, wanted: readonly number[], offeredCard: number | null, onViewBoosters: () => void, inboxRequest: number) => ReactNode;
   duplicates?: (onOffer: (number: number) => void) => ReactNode;
+  converter?: ReactNode;
   leaderboard?: StickerAlbumLeaderboard | null;
   onViewLeaderboard?: () => void;
 };
@@ -307,6 +308,7 @@ export function CollectorAlbum({ snapshot, storageOwnerId, initialTab = "album",
             {duplicateCount > 0 ? <span className={styles.actionCount} aria-hidden="true">{duplicateCount}</span> : null}
           </button>
         )}
+        {runtime?.converter !== undefined && <button type="button" aria-pressed={tab === "converter"} data-album-converter-tab="true" onClick={() => setTab("converter")}>Convertisseur</button>}
         <button type="button" aria-pressed={tab === "boosters"} onClick={() => setTab("boosters")}>Boosters {closedPackCount > 0 ? <span>{closedPackCount}</span> : null}</button>
         <button type="button" aria-pressed={tab === "achievements"} onClick={() => setTab("achievements")}
           className={achievementReadyCount > 0 ? styles.unclaimedTab : undefined}>
@@ -323,7 +325,7 @@ export function CollectorAlbum({ snapshot, storageOwnerId, initialTab = "album",
 
     {tab === "leaderboard" ? (
       leaderboard !== undefined && <CollectorAlbumLeaderboard leaderboard={leaderboard} total={snapshot.cards.length} />
-    ) : tab === "duplicates" ? runtime?.duplicates?.(offerDuplicate) : tab === "album" && !bookOpen ? (
+    ) : tab === "converter" ? runtime?.converter : tab === "duplicates" ? runtime?.duplicates?.(offerDuplicate) : tab === "album" && !bookOpen ? (
       <div className={leaderboard !== undefined ? ranking.closedLayout : undefined}>
         <section className={book.coverStage} aria-label="Couverture de l’album">
           <CollectorAlbumCover

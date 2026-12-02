@@ -117,6 +117,18 @@ check(await scalar('select avatar_key from sporting_directors where auth_user_id
 await db.query('select save_sporting_director_seasonal_cosmetics($1,$2,null,$3,null,false,null,$4::text[])',[id(1),'DS1','director_m_03',[]]);
 check(await scalar('select avatar_key from sporting_directors where auth_user_id=$1',[id(1)]),'director_m_03~halloween~bat','Saving an empty Christmas wardrobe preserves Halloween');
 await gift('fixture-silver','hotte-doublons');await db.query("insert into cyclo_stickers_card_inventory values('cyclo-stickers-s5-s4-final-v1',$1,1,5,true,2)",[id(101)]);
+const retirement=readFileSync(new URL('../supabase/migrations/20261202101000_retire_christmas_sticker_exchange_shop_item.sql',import.meta.url),'utf8');
+const beforeRetirementBalance=await number('select coins from christmas_wallets where user_id=$1',[id(1)]);
+const beforeRetirementCatalogue=await db.query("select id,price,source,effect from christmas_catalog where id<>'hotte-doublons' order by id");
+await db.exec(retirement);
+check(await scalar("select price is null and source='avent' and not effect?'price' and effect->>'source'='avent' from christmas_catalog where id='hotte-doublons'"),true,'Exchange gift is retired in both the SQL and JSON shop catalogues');
+check(await stock('hotte-doublons'),1,'Retirement keeps already owned exchange gifts');
+check(await scalar('select item_id from christmas_advent where day=17'),'hotte-doublons','The free day-17 Advent gift remains available');
+await rejects(()=>action('buy',{item:'hotte-doublons',quantity:1}),/pas proposé/);
+check(await number('select coins from christmas_wallets where user_id=$1',[id(1)]),beforeRetirementBalance,'An old shop client cannot spend Grelots on the retired item');
+check((await db.query("select id,price,source,effect from christmas_catalog where id<>'hotte-doublons' order by id")).rows,beforeRetirementCatalogue.rows,'All other Christmas gifts and prices remain unchanged');
+await db.exec(retirement);
+check(await stock('hotte-doublons'),1,'Retirement is repeatable without consuming inventory');
 await db.exec("insert into cyclo_stickers_cards(edition_id,card_number,card_id,rarity,profile_key)values('cyclo-stickers-s5-s4-final-v1',6,'card-6','silver','climber')");
 await db.query("insert into cyclo_stickers_card_inventory values('cyclo-stickers-s5-s4-final-v1',$1,6,1,true,0)",[id(101)]);
 await rejects(()=>db.exec('update cyclo_stickers_card_inventory set quantity=0 where card_number=6'),/check constraint/);
