@@ -67,5 +67,7 @@
   .eyebrow { font-size: 9px; letter-spacing: .08em; }
   .copy h2 { font-size: 29px; }
   .host { padding: 12px; gap: 10px; }
+  .hostCopy { display: block; }
+  .hostAction { margin-top: 5px; }
 }
 @media (prefers-reduced-motion: reduce) { .button, .host { transition: none; } }
