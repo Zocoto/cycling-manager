@@ -18,7 +18,7 @@
   const rarityLabels = { bronze: "Bronze", silver: "Argent", gold: "Or", holographic: "Hors Série" };
   let state = load(), view = "noel", shopFilter = "tout", toastTimer, currentRunDay = state.day, activeFlight = null;
   let shopNeedsRefresh = false;
-  function fresh() { return {state:"loading",day:1,balance:0,quantities:{},obtained:{},bought:{},equipped:{},runs:{},retryDays:[],deliveries:0,communityLights:0,participants:0,ranking:[],milestones:[],opened:[],log:[],sniperPrepared:false,lastFlight:null}; }
+  function fresh() { return {state:"loading",day:1,balance:0,quantities:{},obtained:{},bought:{},equipped:{},runs:{},retryDays:[],deliveries:0,purchasedLights:0,communityLights:0,participants:0,ranking:[],milestones:[],opened:[],log:[],sniperPrepared:false,lastFlight:null}; }
 
   function load() { return fresh(); }
 
@@ -92,8 +92,8 @@
       find("#advent-progress").textContent = state.opened.length + " sur 24 ouvertes";
       window.noelAdvent.render({ container: find("#advent-grid"), advent, day: state.day, opened: state.opened, itemById });
     }
-    if (view === "boutique") renderShop();
-    if (view === "sapin") window.noelTree.render({ art: find(".tree-art"), panel: find("#tree-progress"), total: totalLights(), personal: state.deliveries, participants: state.participants, contributors: contributors(), claimed: state.milestones, milestones, itemById });
+    if (view === "boutique") { renderShop(); lightShop?.render(); }
+    if (view === "sapin") window.noelTree.render({ art: find(".tree-art"), panel: find("#tree-progress"), total: totalLights(), personal: state.deliveries, purchased: state.purchasedLights, participants: state.participants, contributors: contributors(), claimed: state.milestones, milestones, itemById });
     if (view === "inventaire") renderInventory();
     if (view === "tournee") renderFlight();
     all("[data-profile]").forEach(canvas => window.drawNoelPortrait(canvas, state.equipped));
@@ -327,7 +327,7 @@
   async function action(kind,payload,reportError=notify){
     if(busy)return null;
     if(state.state!=="open"&&!["use","equip","abandon","finish"].includes(kind)){reportError("Le village ouvre le 1er décembre à minuit, heure de Paris.");return null;}
-    busy=true;document.body.setAttribute("aria-busy","true");
+    busy=true;document.body.setAttribute("aria-busy","true");lightShop?.render();
     const id=crypto.randomUUID();
     try{
       let response,body;
@@ -336,7 +336,7 @@
         try{response=await fetch("/api/christmas",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,kind,payload})});body=await response.json();break;}
         catch(error){
           if(!attempt)continue;
-          if(kind==="buy"){
+          if(kind==="buy"||kind==="buy-lights"){
             shopNeedsRefresh=true;
             commit();
             throw Error("Achat à vérifier. Actualise la boutique.");
@@ -346,11 +346,11 @@
       }
       if(!response.ok)throw Error(body.error??"Action indisponible.");
       if(body.state)adopt(body.state);
-      else if(kind==="buy")shopNeedsRefresh=!(await refresh(()=>{}));
+      else if(kind==="buy"||kind==="buy-lights")shopNeedsRefresh=!(await refresh(()=>{}));
       else await refresh();
       commit();return body.result??{};
     }catch(error){reportError(error.message??"Connexion interrompue. Réessaie.");return null;}
-    finally{busy=false;document.body.removeAttribute("aria-busy");}
+    finally{busy=false;document.body.removeAttribute("aria-busy");lightShop?.render();}
   }
   async function finishFlight(){
     if(!activeFlight?.proof||activeFlight.settled)return;
@@ -379,6 +379,7 @@
     find("#reco-riders").innerHTML='<legend>Coureurs</legend>'+(context.riders??[]).filter(rider=>!eligible||eligible.has(rider.id)).map(rider=>'<label><input type="checkbox" value="'+rider.id+'"><span translate="no">'+esc(rider.name)+'</span></label>').join("");
     find("#reco-cost").textContent=race.price?"Tarif indicatif : "+num(race.price)+" €":"Le coût sera vérifié avant la réservation ; aucune consommation si la préparation est impossible.";
   }
+  const lightShop=window.noelLightsShop?.create({root:find("#light-shop"),snapshot:()=>({balance:state.balance,open:state.state==="open",pending:busy,needsRefresh:shopNeedsRefresh}),buy:(quantity,reportError)=>action("buy-lights",{quantity},reportError)});
   const height=()=>window.parent.postMessage({type:"noel:height",height:Math.ceil(document.body.getBoundingClientRect().height)},window.location.origin);
   new ResizeObserver(height).observe(document.body);
   document.addEventListener("change",event=>{if(event.target.id==="reco-race")updateReconnaissance();});

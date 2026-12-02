@@ -35,7 +35,7 @@
     return `<section class="contribution-board" aria-labelledby="contributors-heading">
       <p class="contribution-eyebrow">Les éclaireurs du Peloton</p>
       <h2 id="contributors-heading">Top 10 des contributeurs</h2>
-      <p class="contribution-explainer">Le cumul de toutes les lumières apportées depuis le 1er décembre et jusqu’à la clôture de l’événement, toutes tes tournées récompensées et tous tes Seconds tours compris. Les entraînements sans gains et le score du mini-jeu ne comptent pas. Les ex æquo du top 10 sont tous affichés.</p>
+      <p class="contribution-explainer">Le cumul de toutes les lumières apportées depuis le 1er décembre et jusqu’à la clôture de l’événement, toutes tes tournées récompensées et tous tes Seconds tours compris. Les lumières achetées en boutique comptent aussi. Les entraînements sans gains et le score du mini-jeu ne comptent pas. Les ex æquo du top 10 sont tous affichés.</p>
       <p class="contribution-preview">Exemple de classement · pilote local</p>
       ${leaders.length ? `<table class="contributor-table"><thead><tr><th scope="col">Rang</th><th scope="col">Directeur sportif</th><th scope="col">Lumières</th></tr></thead><tbody>${leaders.map(row).join("")}</tbody>
         ${current && !leaders.some(entry => entry.id === current.id) ? `<table class="contributor-table contributor-personal" aria-label="Ta contribution hors du top 10"><tbody>${row(current)}</tbody></table>` : ""}` : '<p class="contribution-empty">Le sapin attend ses premiers éclaireurs. Livre ton premier cadeau pour rejoindre le classement.</p>'}
@@ -119,15 +119,16 @@
       <text x="280" y="725" fill="#e4d8bb" font-family="system-ui,sans-serif" font-size="12" text-anchor="middle">UN SEUL SAPIN · TOUT LE PELOTON</text>
     </svg>`;
   }
-  function render({ art, panel, total, personal, participants, claimed, milestones, itemById, contributors = [] }) {
+  function render({ art, panel, total, personal, purchased = 0, participants, claimed, milestones, itemById, contributors = [] }) {
     const ceiling = milestones[milestones.length - 1].goal;
     const next = milestones.find(milestone => total < milestone.goal);
     art.innerHTML = draw({ total, milestones });
     panel.innerHTML = `<div class="collective-label"><span class="collective-dot"></span>Progression commune à tous les joueurs</div>
       <div class="tree-metric"><strong>${num(total)}</strong><span> / ${num(ceiling)} lumières</span></div>
       <p class="collective-caption">${num(participants)} DS réunis autour du même sapin. <strong>Chaque palier débloque sa récompense pour chaque joueur du site.</strong></p>
-      <div class="tree-how-it-works"><strong>Réussi : 1 lumière · Super : 2 · Parfait : 3</strong><p>C’est la qualité des cadeaux livrés, validée à la fin de ta tournée, qui allume la guirlande. Les lumières de chaque Second tour s’ajoutent elles aussi et restent acquises.</p><a href="#tournee">Faire grandir la guirlande →</a></div>
+      <div class="tree-how-it-works"><strong>Réussi : 1 lumière · Super : 2 · Parfait : 3</strong><p>C’est la qualité des cadeaux livrés, validée à la fin de ta tournée, qui allume la guirlande. Les lumières de chaque Second tour s’ajoutent elles aussi et restent acquises.</p><a href="#tournee">Faire grandir la guirlande →</a><p>Tu peux aussi contribuer en boutique : 1 Grelot = 1 lumière.</p><a href="#boutique">Acheter des lumières →</a></div>
       <p class="personal-contribution">Ta contribution · <strong>${num(personal)} lumière${personal > 1 ? "s" : ""}</strong> apportée${personal > 1 ? "s" : ""} au sapin</p>
+      ${Number.isSafeInteger(purchased) && purchased > 0 && purchased <= personal ? `<p class="personal-contribution">Dont ${num(purchased)} achetée${purchased > 1 ? "s" : ""} en boutique.</p>` : ""}
       <div class="tree-track" role="progressbar" aria-valuemax="${ceiling}" aria-valuemin="0" aria-valuenow="${Math.min(total, ceiling)}" aria-label="Lumières de tout le peloton"><span style="width:${Math.min(100, total / ceiling * 100)}%"></span></div>
       <p class="next-tree-goal">${next ? `${num(next.goal - total)} lumière${next.goal - total > 1 ? "s" : ""} avant le prochain palier` : "L’étoile brille pour tout le peloton !"}</p>
       <ol class="collective-milestones">${milestones.map((milestone, i) => {

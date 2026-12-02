@@ -17,6 +17,7 @@ const fileTypes = new Map([
   ["flight-physics.js", "text/javascript; charset=utf-8"],
   ["catalogue.js", "text/javascript; charset=utf-8"],
   ["rules.js", "text/javascript; charset=utf-8"],
+  ["tree-light-shop.js", "text/javascript; charset=utf-8"],
   ["album-s4.js", "text/javascript; charset=utf-8"],
   ["avent.js", "text/javascript; charset=utf-8"],
   ["sapin.js", "text/javascript; charset=utf-8"],

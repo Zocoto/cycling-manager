@@ -41,7 +41,7 @@
     return {
       day: 12, balance: 540, opened: [],
       quantities: { "booster-noel": 1, "boussole-polaire": 1, "carnet-eclaireur": 1, "grelot-repechage": 1, "vignette-renne": 1 },
-      bought: {}, equipped: {}, runs: {}, settledRunIds: [], retryDays: [], deliveries: 0,
+      bought: {}, equipped: {}, runs: {}, settledRunIds: [], retryDays: [], deliveries: 0, purchasedLights: 0,
       sniperPrepared: false, sniperConsumedRunIds: [],
       communityLights: 4200, participants: 42, milestones: [], log: [],
       stickers: { 6: 4, 7: 1 }, boosters: 0, scoutingUntil: null, reconnaissances: [], potential: {}, personalities: {}, abilities: {}, riderEquipment: {}, lastFlight: null,
@@ -56,6 +56,8 @@
         const normalized = normalizeFlightDay(run);
         return normalized ? [[day, normalized]] : [];
       }));
+      restored.purchasedLights = Number.isSafeInteger(restored.purchasedLights) && restored.purchasedLights >= 0
+        && restored.purchasedLights <= restored.deliveries ? restored.purchasedLights : 0;
       restored.settledRunIds = [...new Set([
         ...(Array.isArray(restored.settledRunIds) ? restored.settledRunIds : []),
         ...Object.values(restored.runs).flatMap(run => run.history.map(entry => entry.runId)),
@@ -162,8 +164,8 @@
       find("#advent-progress").textContent = state.opened.length + " sur 24 ouvertes";
       window.noelAdvent.render({ container: find("#advent-grid"), advent, day: state.day, opened: state.opened, itemById });
     }
-    if (view === "boutique") renderShop();
-    if (view === "sapin") window.noelTree.render({ art: find(".tree-art"), panel: find("#tree-progress"), total: totalLights(), personal: state.deliveries, participants: state.participants + (state.deliveries > 0 ? 1 : 0), contributors: contributors(), claimed: state.milestones, milestones, itemById });
+    if (view === "boutique") { renderShop(); lightShop?.render(); }
+    if (view === "sapin") window.noelTree.render({ art: find(".tree-art"), panel: find("#tree-progress"), total: totalLights(), personal: state.deliveries, purchased: state.purchasedLights, participants: state.participants + (state.deliveries > 0 ? 1 : 0), contributors: contributors(), claimed: state.milestones, milestones, itemById });
     if (view === "inventaire") renderInventory();
     if (view === "tournee") renderFlight();
     all("[data-profile]").forEach(canvas => window.drawNoelPortrait(canvas, state.equipped));
@@ -474,6 +476,12 @@
       }
     }
   }
+  const lightShop = window.noelLightsShop?.create({ root: find("#light-shop"), snapshot: () => ({ balance: state.balance, open: state.day >= 1 && state.day <= 31 }), buy: count => {
+    if (!window.noelLightsShop.validQuantity(count, window.noelLightsShop.maxPurchase({ balance: state.balance, open: state.day >= 1 && state.day <= 31 }))) return null;
+    state.balance -= count; state.deliveries += count; state.purchasedLights += count;
+    record("Boutique · +" + count + " lumières pour le sapin"); commit();
+    return { quantity: count };
+  } });
   const collectiveControl = document.createElement("label");
   collectiveControl.className = "pilot-collective";
   collectiveControl.innerHTML = 'Sapin (aperçu)<input id="preview-community" type="range" min="0" max="28000" step="100" aria-label="Lumières collectives de l’aperçu"><output id="preview-community-value"></output>';

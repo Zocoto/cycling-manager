@@ -59,6 +59,31 @@ describe("Christmas production boundary",()=>{
     expect((await POST(request("advent",{day:1}))).status).toBe(200);
     expect(mocks.rpc).toHaveBeenCalledWith("christmas_action",{p_auth_user_id:userId,p_request_id:userId,p_kind:"advent",p_payload:{day:1}});
   });
+  it.each([1,10000])("buys %i lights with the authenticated identity and refreshes the tree",async quantity=>{
+    const result={quantity,lights:quantity,cost:quantity};
+    const state={state:"open",balance:20,personalLights:quantity,purchasedLights:quantity,totalLights:627+quantity};
+    mocks.rpc.mockResolvedValue({data:result,error:null});
+    mocks.read.mockResolvedValue({data:state,error:null});
+    const response=await POST(request("buy-lights",{quantity}));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({result,state});
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("christmas_action",{p_auth_user_id:userId,p_request_id:userId,p_kind:"buy-lights",p_payload:{quantity}});
+    expect(mocks.revalidate).toHaveBeenCalledWith("/jeu/noel");
+  });
+  it.each([{}, {quantity:0}, {quantity:10001}, {quantity:1.5}, {quantity:"3"}, {quantity:null}, {quantity:1,price:0}, {quantity:1,lights:100}, {quantity:1,user:userId}])("refuses an invalid or forged light purchase %j",async payload=>{
+    const response=await POST(request("buy-lights",payload));
+    expect(response.status).toBe(400);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("keeps a committed light purchase successful when only the refresh fails",async()=>{
+    const result={quantity:20,lights:20,cost:20};
+    mocks.rpc.mockResolvedValue({data:result,error:null});
+    mocks.read.mockResolvedValue({data:null,error:{message:"temporarily unavailable"}});
+    const response=await POST(request("buy-lights",{quantity:20}));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({result,refreshRequired:true});
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
   it("checks run ownership before CPU validation",async()=>{
     mocks.single.mockResolvedValue({data:null,error:null});
     expect((await POST(request("finish",{runId,proof:{}}))).status).toBe(400);

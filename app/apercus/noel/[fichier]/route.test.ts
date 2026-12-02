@@ -34,7 +34,7 @@ describe("private Christmas preview", () => {
     expect(await home.text()).toContain('data-src="tournee.html"');
 
     expect(await (await request("tournee.html")).text()).toContain('src="tournee.js"');
-    for (const file of ["tournee.js", "flight-physics.js", "avent.js", "rules.js", "sapin.js", "album-s4.js"])
+    for (const file of ["tournee.js", "flight-physics.js", "avent.js", "rules.js", "tree-light-shop.js", "sapin.js", "album-s4.js"])
       expect((await request(file)).headers.get("content-type")).toContain("text/javascript");
     expect((await request("sapin.css")).headers.get("content-type")).toContain("text/css");
     expect((await request("village-hiver.jpg")).headers.get("content-type")).toBe("image/jpeg");
@@ -44,7 +44,7 @@ describe("private Christmas preview", () => {
   it.each([null, "another-authenticated-account"])("explains HTML access and protects assets for %s", async (userId) => {
     mocks.auth.mockResolvedValue({ data: { user: userId ? { id: userId, email: "other@example.test" } : null }, error: null });
     expect(showChristmasPreviewInMenu(userId)).toBe(false);
-    for (const file of ["index.html", "tournee.html", "tournee.js", "flight-physics.js", "avent.js", "rules.js", "sapin.js", "album-s4.js", "sapin.css", "noel.js", "catalogue.js", "noel.css", "village-hiver.jpg", "rudolphe-lanterne-rouge.webp"]) {
+    for (const file of ["index.html", "tournee.html", "tournee.js", "flight-physics.js", "avent.js", "rules.js", "tree-light-shop.js", "sapin.js", "album-s4.js", "sapin.css", "noel.js", "catalogue.js", "noel.css", "village-hiver.jpg", "rudolphe-lanterne-rouge.webp"]) {
       const response = await request(file);
       expect(response.headers.get("cache-control")).toBe("private, no-store");
       if (file.endsWith(".html")) {

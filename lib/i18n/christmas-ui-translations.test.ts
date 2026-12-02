@@ -21,6 +21,12 @@ describe("Christmas experience English labels", () => {
     ["Bonnet de la nuit étoilée", "Starry night hat"],
     ["Hotte à double fond", "Double-bottom gift sack"],
     ["Cuissard Quatre Saisons", "Four Seasons bib shorts"],
+    ["Des lumières pour le sapin", "Lights for the community tree"],
+    ["1 Grelot = 1 lumière.", "1 Jingle Bell = 1 light."],
+    ["Solde disponible : 245 Grelots", "Available balance: 245 Jingle Bells"],
+    ["Achat enregistré · +1 lumière au sapin.", "Purchase complete · +1 light for the tree."],
+    ["Achat enregistré · +20 lumières au sapin.", "Purchase complete · +20 lights for the tree."],
+    ["Dont 20 achetées en boutique.", "Including 20 bought in the shop."],
   ])("translates %s without changing the event values", (source, expected) => {
     expect(translateUiText(source)).toBe(expected);
   });

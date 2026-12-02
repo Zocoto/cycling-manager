@@ -10,14 +10,16 @@ const headers = { "Cache-Control": "no-store" };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const shapes: Record<string, string[]> = {
   join: [], start: ["practice", "retry", "sniper"], abandon: ["runId"], finish: ["runId", "proof"],
-  prepare: ["item", "prepared"], advent: ["day"], buy: ["item", "quantity"], tree: ["goal"], equip: ["slot", "item"],
+  prepare: ["item", "prepared"], advent: ["day"], buy: ["item", "quantity"], "buy-lights": ["quantity"], tree: ["goal"], equip: ["slot", "item"],
   use: ["item", "stageIds", "riderIds", "startDayNumber", "preparerContractId"],
 };
 function validatePayload(kind: string, payload: Record<string, unknown>) {
   if (!Object.hasOwn(shapes, kind) || Object.keys(payload).some(key => !shapes[kind].includes(key))) throw new Error("Demande invalide.");
   for (const key of ["practice", "retry", "sniper", "prepared"]) if (key in payload && typeof payload[key] !== "boolean") throw new Error("Option invalide.");
   for (const key of ["item", "slot"]) if (key in payload && (typeof payload[key] !== "string" || !/^[a-z0-9-]{1,80}$/.test(String(payload[key])))) throw new Error("Objet invalide.");
-  for (const key of ["quantity", "day", "goal", "startDayNumber"]) if (key in payload && (!Number.isSafeInteger(payload[key]) || Number(payload[key]) < 1 || Number(payload[key]) > (key === "goal" ? 28000 : key === "day" ? 24 : key === "quantity" ? 30 : 366))) throw new Error("Quantité ou jour invalide.");
+  if (kind === "buy-lights" && !Object.hasOwn(payload, "quantity")) throw new Error("Quantité ou jour invalide.");
+  const maximumQuantity = kind === "buy-lights" ? 10000 : 30;
+  for (const key of ["quantity", "day", "goal", "startDayNumber"]) if (key in payload && (!Number.isSafeInteger(payload[key]) || Number(payload[key]) < 1 || Number(payload[key]) > (key === "goal" ? 28000 : key === "day" ? 24 : key === "quantity" ? maximumQuantity : 366))) throw new Error("Quantité ou jour invalide.");
   if ((kind === "finish" || kind === "abandon") && !uuid.test(String(payload.runId ?? ""))) throw new Error("Session invalide.");
   for (const key of ["stageIds", "riderIds"]) if (key in payload && (!Array.isArray(payload[key]) || payload[key].length > (key === "stageIds" ? 2 : 100) || payload[key].some(id => typeof id !== "string" || !uuid.test(id)))) throw new Error("Sélection invalide.");
   if (payload.preparerContractId !== undefined && payload.preparerContractId !== null && !uuid.test(String(payload.preparerContractId))) throw new Error("Préparateur invalide.");
@@ -68,7 +70,7 @@ export async function POST(request: Request) {
     }
     // Refresh from the authenticated read-only RPC; no enrollment or reward on GET.
     const snapshot = await server.rpc("get_current_christmas_state");
-    if (["buy", "advent", "tree", "use", "equip"].includes(input.kind)) {
+    if (["buy", "buy-lights", "advent", "tree", "use", "equip"].includes(input.kind)) {
       try {
         for (const path of ["/jeu", "/jeu/inventaire", "/jeu/directeur-sportif", "/jeu/noel", "/jeu/album"]) revalidatePath(path);
       } catch (error) { console.error("Actualisation après Noël indisponible.", error); }
