@@ -16,6 +16,8 @@
 .instructions { margin-top: 16px !important; color: #bdc5b4; font-size: 12px; line-height: 1.8; }
 .deadline { margin-top: 7px !important; color: #e6cb8d; font-size: 12px; line-height: 1.8; }
 .savedProgram { margin-top: 8px !important; color: #b6c7ae; font-size: 12px; }
+.capacity { margin-top: 9px !important; color: #c9d6c1; font-size: 12px; line-height: 1.8; }
+.capacity strong { color: #ead4a6; font-variant-numeric: tabular-nums; }
 .notice { margin-top: 15px !important; padding: 12px; background: #d1b96c14; border: 1px solid #d0af6c55; border-radius: 7px; color: #e5d5ab; font-size: 12px; line-height: 1.8; }
 .courseTabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin: 20px 0; }
 .courseTabs button { padding: 12px; border: 1px solid #6e806153; background: #0d1912; border-radius: 7px; text-align: left; color: #d4dcc9; cursor: pointer; }

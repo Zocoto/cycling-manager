@@ -14,8 +14,15 @@ type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 type MutationResult = { error: { code?: string; message?: string } | null };
 const confirmationMessage = "Confirmation indisponible. Rechargez la page pour vérifier votre inscription avant de réessayer.";
 
+function isCapacityError(error: NonNullable<MutationResult["error"]>): boolean {
+  return /catégorie du gala est complète/i.test(error.message ?? "");
+}
+
 function registrationError(error: NonNullable<MutationResult["error"]>): string {
   const message = error.message ?? "";
+  if (isCapacityError(error)) {
+    return `Cette catégorie est complète (${SEASON_FIVE_GALA.maxTeamsPerProgram} équipes). Votre inscription n’a pas été enregistrée. Les places disponibles ont été actualisées.`;
+  }
   if (/inscriptions.*closes/i.test(message)) return "Les inscriptions du gala sont closes.";
   if (/Retirez d’abord votre inscription actuelle pour changer de programme/i.test(message)) {
     return "Retirez d’abord votre inscription actuelle pour changer de programme.";
@@ -46,7 +53,12 @@ async function executeGalaMutation(
     const { data: { user }, error } = await getAuthenticatedUser(client);
     if (error || !user) return { status: "error", message: "Reconnectez-vous pour gérer votre inscription." };
     const result = await operation(client);
-    if (result.error) return { status: "error", message: registrationError(result.error) };
+    if (result.error) {
+      // Re-render the counters in this action response if another DS took the
+      // last place. Keep the failed composition as a draft, never as confirmed.
+      if (isCapacityError(result.error)) revalidatePath(SEASON_FIVE_GALA.route);
+      return { status: "error", message: registrationError(result.error) };
+    }
     revalidatePath(SEASON_FIVE_GALA.route);
     return { status: "success", message: successMessage };
   } catch {

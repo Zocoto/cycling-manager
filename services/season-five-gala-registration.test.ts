@@ -15,6 +15,7 @@ const rawContext = {
     hills: 70, flat: 70, time_trial: 70, cobbles: 70, sprint: 70, frozen_admission: true,
   }],
   courseCounts: { "pt-zoncolan": 0 },
+  programCapacity: { limit: 22, counts: { "pro-tour": 21, continental: 22 } },
 };
 function clientWith(result: unknown) {
   const abortSignal = vi.fn().mockResolvedValue(result);
@@ -32,6 +33,7 @@ describe("season five gala context read", () => {
     expect(timeout).toHaveBeenCalledExactlyOnceWith(8000);
     expect(abortSignal).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal));
     expect(result.riders[0]).toMatchObject({ mountain: 81.125, continentalAdmitted: true });
+    expect(result.programCapacity).toEqual({ limit: 22, counts: { "pro-tour": 21, continental: 22 } });
   });
 
   it.each([

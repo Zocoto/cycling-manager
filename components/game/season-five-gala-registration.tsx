@@ -7,6 +7,7 @@ import {
 } from "@/app/jeu/gala-saison-5/actions";
 import {
   buildSeasonFiveGalaSelections,
+  getSeasonFiveGalaProgramCapacity,
   initialGalaS5RegistrationState,
   isSeasonFiveGalaContinentalRiderEligible,
   type GalaS5Rider,
@@ -71,6 +72,8 @@ export function SeasonFiveGalaRegistration({ context, program, onRegistrationCha
     return result;
   }, initialGalaS5RegistrationState);
   const pending = saving || withdrawing;
+  const capacity = getSeasonFiveGalaProgramCapacity(context, program);
+  const capacityBlocked = saved.program === null && (capacity.count === null || capacity.isFull);
 
   if (context.unavailable) return <section id="inscriptions-gala-s5" className={styles.panel}>
     <p role="alert">Les inscriptions sont temporairement indisponibles. Rechargez la page dans quelques instants.</p>
@@ -108,7 +111,7 @@ export function SeasonFiveGalaRegistration({ context, program, onRegistrationCha
   function changeSort(key: Rating | "name") {
     setSort(previous => ({ key, descending: previous?.key === key ? !previous.descending : key !== "name" }));
   }
-  const disabled = !context.isOpen || pending;
+  const disabled = !context.isOpen || pending || capacityBlocked;
 
   return <section id="inscriptions-gala-s5" className={`${styles.panel} ${saved.program ? styles.registeredPanel : ""}`} aria-labelledby={`${id}-title`}>
     <header className={styles.heading}>
@@ -117,6 +120,17 @@ export function SeasonFiveGalaRegistration({ context, program, onRegistrationCha
         <span>{context.team.identityReady ? "Identité de saison 6" : "Identité de saison 6 à confirmer"}</span></div>
     </header>
     <p className={styles.deadline}>Clôture : {SEASON_FIVE_GALA.registrationDeadlineLabel}</p>
+    <p className={styles.capacity} role="status" data-gala-program-capacity={program}>
+      {capacity.count !== null ? <><strong>{capacity.count} / {capacity.limit} équipes</strong>
+        {capacity.isFull ? " · Complet" : ` · ${capacity.limit - capacity.count} place(s) disponible(s)`}
+        {saved.program === program ? " · Votre place est réservée ; vos compositions restent modifiables." : null}</>
+        : "Le nombre de places est temporairement indisponible."}
+    </p>
+    {context.isOpen && capacityBlocked ? <p className={styles.notice}>
+      {capacity.isFull
+        ? "Cette catégorie est complète. Aucune nouvelle équipe ne peut s’y inscrire. Vous pouvez consulter l’autre programme."
+        : "Rechargez la page pour vérifier les places disponibles avant de vous inscrire."}
+    </p> : null}
     {saved.program ? <p className={styles.savedProgram}>Programme confirmé : <strong>{programName(saved.program)}</strong> · {Object.values(saved.selections).filter(ids => (ids?.length ?? 0) >= 7).length} / 3 courses.</p> : null}
     {!context.isOpen ? <p role="status" className={styles.notice}>Les inscriptions sont closes. Vos compositions restent consultables.</p> : null}
     <details className={styles.editor} data-gala-own-editor open={editorOpen}

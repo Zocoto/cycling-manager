@@ -5935,5 +5935,19 @@
   "Une opération concernant cet effectif est déjà en cours. Réessayez dans quelques secondes.": "Another roster change is already in progress. Try again in a few seconds.",
   "Un mouvement d’effectif est déjà en cours. Réessayez dans quelques secondes.": "Another roster change is already in progress. Try again in a few seconds.",
   "Votre effectif professionnel dépasse sa capacité. Libérez des places avant d’inscrire des coureurs à une course.": "Your professional roster is over the limit. Free up places before entering riders in a race.",
-  "Le coureur a été libéré lors de la régularisation de l’effectif.": "The rider was released to bring the roster within the limit."
+  "Le coureur a été libéré lors de la régularisation de l’effectif.": "The rider was released to bring the roster within the limit.",
+  "· Votre place est réservée ; vos compositions restent modifiables.": "· Your place is reserved; you can still edit your lineups.",
+  "{{0}} / {{1}} équipes{{2}}": "{{0}} / {{1}} teams{{2}}",
+  "Cette catégorie du gala est complète (22 équipes maximum).": "This gala category is full (22 teams maximum).",
+  "Cette catégorie est complète (": "This category is full (",
+  "Cette catégorie est complète ({{0}} équipes). Votre inscription n’a pas été enregistrée. Les places disponibles ont été actualisées.": "This category is full ({{0}} teams). Your registration was not saved. Available places have been refreshed.",
+  "Cette catégorie est complète. Aucune nouvelle équipe ne peut s’y inscrire. Vous pouvez consulter l’autre programme.": "This category is full. No new teams can enter. You can view the other programme.",
+  "équipes par catégorie.": "teams per category.",
+  "équipes). Votre inscription n’a pas été enregistrée. Les places disponibles ont été actualisées.": "teams). Your registration was not saved. Available places have been refreshed.",
+  "Le contexte du gala S5 est inattendu : capacité non ajoutée.": "The S5 gala context was unexpected: capacity was not added.",
+  "Le nombre de places est temporairement indisponible.": "The number of available places is temporarily unavailable.",
+  "Les places sont limitées en Pro Tour comme en Continental. Les équipes déjà inscrites peuvent modifier leurs compositions jusqu’à la clôture.": "Places are limited in both Pro Tour and Continental. Registered teams can edit their lineups until the deadline.",
+  "Notes sans plafond": "No rating limit",
+  "Rechargez la page pour vérifier les places disponibles avant de vous inscrire.": "Reload the page to check available places before registering.",
+  "Réessayez cette inscription dans une nouvelle transaction READ COMMITTED.": "Retry this registration in a new READ COMMITTED transaction."
 }

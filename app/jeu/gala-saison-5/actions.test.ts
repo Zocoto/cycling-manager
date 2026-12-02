@@ -86,6 +86,17 @@ describe("season five gala official registration actions", () => {
     expect(mocks.path).toHaveBeenCalledExactlyOnceWith("/jeu/gala-saison-5");
   });
 
+  it("reports a lost last place without confirming the save and refreshes the capacity counters", async () => {
+    mocks.abort.mockResolvedValue({ data: null, error: { code: "P0001", message: "Cette catégorie du gala est complète (22 équipes maximum)." } });
+    const state = await saveSeasonFiveGalaRegistrationAction(initialGalaS5RegistrationState, form());
+    expect(state).toEqual({
+      status: "error",
+      message: "Cette catégorie est complète (22 équipes). Votre inscription n’a pas été enregistrée. Les places disponibles ont été actualisées.",
+    });
+    expect(mocks.rpc).toHaveBeenCalledOnce();
+    expect(mocks.path).toHaveBeenCalledExactlyOnceWith("/jeu/gala-saison-5");
+  });
+
   it.each([
     [{ message: "Les inscriptions du gala sont closes." }, "Les inscriptions du gala sont closes."],
     [{ message: "Retirez d’abord votre inscription actuelle pour changer de programme." }, "Retirez d’abord votre inscription actuelle pour changer de programme."],

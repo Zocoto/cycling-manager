@@ -40,6 +40,7 @@ export const SEASON_FIVE_GALA = {
   dateLabel: "Vendredi 4 décembre à 18 h 30 (heure de Paris)",
   minRiders: 7,
   maxRiders: 8,
+  maxTeamsPerProgram: 22,
   continentalCap: 75,
   isRegistrationOpen: true,
   registrationClosesAt: "2026-12-03T17:00:00.000Z",

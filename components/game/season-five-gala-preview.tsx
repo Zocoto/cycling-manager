@@ -13,7 +13,7 @@ import {
   type SeasonFiveGalaProgram,
 } from "@/lib/game/season-five-gala";
 import styles from "./season-five-gala.module.css";
-import type { SeasonFiveGalaContext } from "@/lib/game/season-five-gala-registration";
+import { getSeasonFiveGalaProgramCapacity, type SeasonFiveGalaContext } from "@/lib/game/season-five-gala-registration";
 import type { SeasonFiveGalaPublicStartlists as PublicStartlists } from "@/lib/game/season-five-gala-public-startlists";
 import { SeasonFiveGalaRegistration } from "./season-five-gala-registration";
 import { SeasonFiveGalaPublicStartlists } from "./season-five-gala-public-startlists";
@@ -120,7 +120,9 @@ export function SeasonFiveGalaPreview({ registrationContext, startlists = null }
             <p>Une seule catégorie par DS · {SEASON_FIVE_GALA.minRiders} à {SEASON_FIVE_GALA.maxRiders} coureurs par épreuve</p>
           </div>
           <div className={styles.tabs} role="tablist" aria-label="Programme du gala">
-            {programs.map((value, index) => (
+            {programs.map((value, index) => {
+              const capacity = getSeasonFiveGalaProgramCapacity(registrationContext, value);
+              return (
               <button key={value} type="button" role="tab" id={`${id}-${value}-tab`}
                 ref={(element) => { tabRefs.current[index] = element; }}
                 disabled={registeredProgram !== null && registeredProgram !== value}
@@ -131,9 +133,15 @@ export function SeasonFiveGalaPreview({ registrationContext, startlists = null }
                 onClick={() => setProgram(value)} onKeyDown={(event) => handleTabKey(event, index)}>
                 <span><strong>{value === "pro-tour" ? "Pro Tour" : "Continental"}</strong>
                   <small>{GALA_S5_COURSES.filter(course => course.program === value).map(course => course.profile).join(" · ")}</small></span>
-                <span className={styles.tabRule}>{value === "pro-tour" ? "Sans plafond" : `${SEASON_FIVE_GALA.continentalCap} max.`}</span>
+                <span className={styles.tabMeta}>
+                  <span className={styles.tabRule}>{value === "pro-tour" ? "Notes sans plafond" : `Notes : ${SEASON_FIVE_GALA.continentalCap} max.`}</span>
+                  <span className={styles.tabCapacity} data-full={capacity.isFull}>
+                    {capacity.count !== null ? `${capacity.count} / ${capacity.limit} équipes${capacity.isFull ? " · Complet" : ""}` : "Places indisponibles"}
+                  </span>
+                </span>
               </button>
-            ))}
+              );
+            })}
           </div>
           <p className={styles.programRule}>
             {program === "continental"
@@ -179,7 +187,7 @@ export function SeasonFiveGalaPreview({ registrationContext, startlists = null }
 
         <div className={styles.rules}>
           <div><h2>Une fête hors circuit.</h2><p>Le gala se joue sur PCM26, avec des lots dédiés. Il n’affecte ni la forme, ni le moral, ni la fatigue et n’attribue aucun point UCI.</p></div>
-          <div><h2>Une place pour chaque équipe.</h2><p>Si la capacité d’une course est dépassée, plusieurs groupes seront simulés. Chacun aura son classement et son top 10 récompensé.</p></div>
+          <div><h2>{SEASON_FIVE_GALA.maxTeamsPerProgram} équipes par catégorie.</h2><p>Les places sont limitées en Pro Tour comme en Continental. Les équipes déjà inscrites peuvent modifier leurs compositions jusqu’à la clôture.</p></div>
           <p className={styles.startlistNote}>Les six épreuves disposeront de six startlists PCM distinctes.</p>
         </div>
         <footer className={styles.footer}>Cyclo Stratège · Gala de fin de saison 5</footer>

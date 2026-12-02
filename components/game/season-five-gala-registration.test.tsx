@@ -20,6 +20,7 @@ const context: SeasonFiveGalaContext = {
   isOpen: true, closesAt: SEASON_FIVE_GALA.registrationClosesAt,
   team: { id: "club-a", name: "Club A", futureName: "Club A S6", identityReady: true },
   program: "pro-tour", selections: { "pt-zoncolan": riderIds, "pt-liege": [], "pt-hamburg": [] }, riders,
+  programCapacity: { limit: 22, counts: { "pro-tour": 21, continental: 22 } },
 };
 const team = (name: string, jersey: PublicStartlists["courses"][number]["teams"][number]["jersey"]) => ({
   teamId: name, name, futureName: `${name} S6`, identityReady: true, jersey,
@@ -58,6 +59,17 @@ describe("gala programme lock and compact registration", () => {
     expect(html).toContain("Composer mon équipe");
     expect(html).not.toContain('name="selections"');
     expect(html).not.toContain("Retirer toutes mes inscriptions");
+    expect(html).toContain("21 / 22 équipes");
+    expect(html).toContain("22 / 22 équipes · Complet");
+    expect(html).not.toContain("plusieurs groupes seront simulés");
+  });
+
+  it("does not present missing or failed capacity as zero available registrations", () => {
+    const html = renderToStaticMarkup(<SeasonFiveGalaPreview registrationContext={{ ...context, program: null, selections: {}, programCapacity: undefined }} />);
+    expect(html).toContain("Places indisponibles");
+    expect(html).toContain("Le nombre de places est temporairement indisponible.");
+    expect(html).toContain("Rechargez la page pour vérifier les places disponibles avant de vous inscrire.");
+    expect(html).not.toContain("0 / 22 équipes");
   });
 
   it("never presents a failed public read as an empty startlist", () => {

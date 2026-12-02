@@ -35,8 +35,21 @@ export type SeasonFiveGalaContext = {
   selections: Partial<Record<string, string[]>>;
   riders: GalaS5Rider[];
   courseCounts?: Partial<Record<string, number>>;
+  programCapacity?: {
+    limit: typeof SEASON_FIVE_GALA.maxTeamsPerProgram;
+    counts: Record<SeasonFiveGalaProgram, number>;
+  };
   unavailable?: boolean;
 };
+
+export function getSeasonFiveGalaProgramCapacity(context: SeasonFiveGalaContext | undefined, program: SeasonFiveGalaProgram) {
+  const count = context?.programCapacity?.counts[program] ?? null;
+  return {
+    count,
+    limit: SEASON_FIVE_GALA.maxTeamsPerProgram,
+    isFull: count !== null && count >= SEASON_FIVE_GALA.maxTeamsPerProgram,
+  };
+}
 
 export type GalaS5RegistrationState = {
   status: "idle" | "success" | "error";
@@ -122,6 +135,15 @@ const galaContextSchema = z.object({
   selections: z.record(courseIdSchema, lineupSchema),
   riders: z.array(contextRiderSchema),
   courseCounts: z.record(courseIdSchema, z.number().int().nonnegative()).optional(),
+  // An older context can still show saved registrations. Unknown capacity must
+  // never be inferred from per-race counts or treated as an empty category.
+  programCapacity: z.object({
+    limit: z.literal(SEASON_FIVE_GALA.maxTeamsPerProgram),
+    counts: z.object({
+      "pro-tour": z.number().int().nonnegative(),
+      continental: z.number().int().nonnegative(),
+    }),
+  }).optional(),
 }).superRefine((input, context) => {
   const validIds = new Set(GALA_S5_COURSES.filter((course) => course.program === input.program).map((course) => course.id));
   if (Object.keys(input.selections).some((id) => !validIds.has(id))) {

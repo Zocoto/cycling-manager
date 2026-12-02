@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildSeasonFiveGalaSelections,
+  getSeasonFiveGalaProgramCapacity,
   isSeasonFiveGalaContinentalRiderEligible,
   parseSeasonFiveGalaContext,
   seasonFiveGalaRegistrationSchema,
@@ -23,6 +24,7 @@ const context = {
   selections,
   riders: [rider],
   courseCounts: { "pt-zoncolan": 1, "ct-fleche": 0 },
+  programCapacity: { limit: 22, counts: { "pro-tour": 21, continental: 22 } },
 };
 
 describe("season five gala compositions", () => {
@@ -80,6 +82,19 @@ describe("season five gala native notes and stored context", () => {
     expect(result?.selections).toEqual(selections);
     expect(result?.riders[0]).toMatchObject({ mountain: 79.125, continentalAdmitted: true });
     expect(result?.team).toMatchObject({ futureName: "Fixture S6", identityReady: true });
+    expect(result?.programCapacity).toEqual({ limit: 22, counts: { "pro-tour": 21, continental: 22 } });
+  });
+
+  it("keeps missing legacy capacity unknown rather than deriving it from incomplete race counts", () => {
+    const result = parseSeasonFiveGalaContext({ ...context, programCapacity: undefined });
+    expect(result).not.toBeNull();
+    expect(getSeasonFiveGalaProgramCapacity(result!, "pro-tour")).toEqual({ count: null, limit: 22, isFull: false });
+  });
+
+  it.each([22, 23])("treats a category with %i entries as full without confusing teams and race lineups", (count) => {
+    const result = parseSeasonFiveGalaContext({ ...context, programCapacity: { limit: 22, counts: { "pro-tour": count, continental: 0 } } });
+    expect(result).not.toBeNull();
+    expect(getSeasonFiveGalaProgramCapacity(result!, "pro-tour")).toEqual({ count, limit: 22, isFull: true });
   });
 
   it.each([
@@ -90,6 +105,10 @@ describe("season five gala native notes and stored context", () => {
     { ...context, riders: [rider, rider] },
     { ...context, courseCounts: { "ct-alpe": -1 } },
     { ...context, courseCounts: { "invented-race": 1 } },
+    { ...context, programCapacity: { limit: 23, counts: { "pro-tour": 21, continental: 22 } } },
+    { ...context, programCapacity: { limit: 22, counts: { "pro-tour": 21 } } },
+    { ...context, programCapacity: { limit: 22, counts: { "pro-tour": -1, continental: 22 } } },
+    { ...context, programCapacity: { limit: 22, counts: { "pro-tour": 21.5, continental: 22 } } },
   ])("rejects malformed server data", (value) => {
     expect(parseSeasonFiveGalaContext(value)).toBeNull();
   });
