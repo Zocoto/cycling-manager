@@ -5976,5 +5976,11 @@
   "Forme au départ indisponible": "Starting fitness unavailable",
   "Voir la forme de": "View fitness for",
   "Voir la forme de {{0}}": "View {{0}}’s fitness",
-  "Touchez ou survolez un coureur pour voir sa forme.": "Tap or hover over a rider to see their fitness."
+  "Touchez ou survolez un coureur pour voir sa forme.": "Tap or hover over a rider to see their fitness.",
+  "Balance sur la saison :": "Season balance:",
+  "Poids cible :": "Target weight:",
+  "Poids minimal pour sortir du sous-poids": "Minimum weight to leave the underweight range",
+  "Poids maximal pour sortir du surpoids": "Maximum weight to leave the overweight range",
+  "à prendre": "to gain",
+  "à perdre": "to lose"
 }

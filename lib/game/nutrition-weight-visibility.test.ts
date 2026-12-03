@@ -16,13 +16,12 @@ const nutritionEditor = readFileSync(
 );
 
 describe("nutrition weight visibility", () => {
-  it("affiche la taille, le poids et son évolution saisonnière sur chaque ligne de coureur", () => {
-    expect(healthPage).toContain('Taille {rider.heightCm.toLocaleString("fr-FR")} cm');
-    expect(healthPage).toContain("Poids {rider.weightKg.toLocaleString");
-    expect(healthPage).toContain("Évolution du poids sur la saison");
-    expect(healthPage).toContain('rider.seasonWeightDeltaKg > 0');
-    expect(healthPage).toContain('text-[#C5483D]');
-    expect(healthPage).toContain('text-[#2F6FB5]');
+  it("transmet le bilan saisonnier déjà agrégé sans afficher une seconde perte par tisane", () => {
+    expect(healthPage).toContain("<NutritionRiderWeightSummary");
+    expect(healthPage).toContain("heightCm={rider.heightCm}");
+    expect(healthPage).toContain("weightKg={rider.weightKg}");
+    expect(healthPage).toContain("seasonWeightDeltaKg={rider.seasonWeightDeltaKg}");
+    expect(healthPage).not.toContain("rider.seasonTeaWeightLossKg");
     expect(healthPage).toContain("riderWeightKg={rider.weightKg}");
   });
 
@@ -32,10 +31,9 @@ describe("nutrition weight visibility", () => {
     expect(nutritionEditor).toContain("getNutritionWeightGainRiskPct");
   });
 
-  it("utilise le même statut de poids que l’assistant et signale le surpoids sans dépendre seulement de la couleur", () => {
+  it("transmet le même statut de poids que l’assistant et conserve le retour depuis son alerte", () => {
     expect(healthPage).toContain("getRiderWeightStatus({");
-    expect(healthPage).toContain('weightStatus?.isOverweight || weightStatus?.isUnderweight ? "font-black text-[#C5483D]"');
-    expect(healthPage).toContain('weightStatus?.isOverweight ? " · Surpoids"');
+    expect(healthPage).toContain("weightStatus={weightStatus}");
     expect(healthPage).toContain('id={`nutrition-rider-${rider.id}`}');
     const actions = readFileSync(join(process.cwd(), "app/jeu/centre-de-soin/actions.ts"), "utf8");
     expect(actions).toContain('revalidatePath("/jeu")');

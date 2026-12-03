@@ -1,14 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), quotes: {} as unknown, rows: {} as Record<string, unknown>, conditionRanges: [] as Array<[number, number]> }));
+const mocks = vi.hoisted(() => ({
+  from: vi.fn(), rpc: vi.fn(), quotes: {} as unknown, rows: {} as Record<string, unknown>,
+  conditionRanges: [] as Array<[number, number]>, weightRanges: [] as Array<[number, number]>,
+  weightOrders: [] as Array<Array<{ key: string; ascending: boolean }>>,
+}));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => ({ from: mocks.from, rpc: mocks.rpc }) }));
 
 import { getCurrentTeamHealthOverview } from "./team-health";
+
+function prepareRiders(riderIds: string[]) {
+  Object.assign(mocks.rows, {
+    rider_contracts: riderIds.map(rider_id => ({ rider_id })),
+    riders: riderIds.map(id => ({ id, country_id: "country", first_name: "Test", last_name: id,
+      height_cm: 180, weight_kg: "75.0", baseline_weight_kg: "75.0", physiology_version: 1 })),
+    rider_season_ratings: [],
+    season_days: [{ id: "day", day_number: 22, calendar_date: "2026-11-30" }],
+    rider_injuries: [], rider_form_camps: [], countries: [],
+    rider_condition_states: [], rider_nutrition_interventions: [], rider_morale_events: [],
+    rider_weight_events: [], halloween_rider_effects: [],
+  });
+}
 
 describe("medical weight-program preservation preview", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.conditionRanges = [];
+    mocks.weightRanges = [];
+    mocks.weightOrders = [];
     mocks.quotes = { nutritionists: [], protocols: [], weightProgramFormPreservationPercentage: 27.5 };
     mocks.rpc.mockImplementation(async (rpc: string) => ({ data: rpc === "get_recent_supplement_use_counts" ? [] : mocks.quotes, error: null }));
     const rows: Record<string, unknown> = mocks.rows = {
@@ -20,8 +39,10 @@ describe("medical weight-program preservation preview", () => {
     mocks.from.mockImplementation((table: string) => {
       if (!(table in rows)) throw new Error(`Unexpected medical query: ${table}`);
       const filters: Array<(row: Record<string, string>) => boolean> = [];
-      const conditionOrder: string[] = [];
-      let conditionRange: [number, number] | null = null;
+      const orders: Array<{ key: string; ascending: boolean }> = [];
+      const paginated = table === "rider_condition_states" || table === "rider_weight_events";
+      if (table === "rider_weight_events") mocks.weightOrders.push(orders);
+      let requestedRange: [number, number] | null = null;
       let page = (rows[table] as Record<string, string>[] | undefined) ?? [];
       const query = {
         select() { return query; },
@@ -30,7 +51,7 @@ describe("medical weight-program preservation preview", () => {
           return query;
         },
         in(key: string, values: string[]) {
-          if (table === "halloween_rider_effects" || table === "rider_condition_states") filters.push(row => values.includes(row[key]));
+          if (table === "halloween_rider_effects" || paginated) filters.push(row => values.includes(row[key]));
           return query;
         },
         gte(key: string, value: string) {
@@ -44,9 +65,9 @@ describe("medical weight-program preservation preview", () => {
         gt() { return query; },
         limit() { return query; },
         range(from: number, to: number) {
-          if (table === "rider_condition_states") {
-            conditionRange = [from, to];
-            mocks.conditionRanges.push(conditionRange);
+          if (paginated) {
+            requestedRange = [from, to];
+            (table === "rider_condition_states" ? mocks.conditionRanges : mocks.weightRanges).push(requestedRange);
             return query;
           }
           page = page.filter(row => filters.every(filter => filter(row))).slice(from, to + 1);
@@ -54,18 +75,21 @@ describe("medical weight-program preservation preview", () => {
         },
         maybeSingle: async () => ({ data: rows[table], error: null }),
         returns: async () => {
-          if (table !== "rider_condition_states") return { data: page, error: null };
+          if (!paginated) return { data: page, error: null };
           const ordered = page.filter(row => filters.every(filter => filter(row))).sort((a, b) => {
-            for (const key of conditionOrder) {
+            for (const { key, ascending } of orders) {
               const compared = String(a[key]).localeCompare(String(b[key]));
-              if (compared) return compared;
+              if (compared) return ascending ? compared : -compared;
             }
             return 0;
           });
-          const [from, to] = conditionRange ?? [0, 999];
+          const [from, to] = requestedRange ?? [0, 999];
           return { data: ordered.slice(from, Math.min(to + 1, from + 1000)), error: null };
         },
-        order(key: string) { if (table === "rider_condition_states") conditionOrder.push(key); return query; },
+        order(key: string, options?: { ascending?: boolean }) {
+          if (paginated) orders.push({ key, ascending: options?.ascending !== false });
+          return query;
+        },
       };
       return query;
     });
@@ -92,9 +116,9 @@ describe("medical weight-program preservation preview", () => {
       rider_injuries: [], rider_form_camps: [], countries: [],
       rider_condition_states: [], rider_nutrition_interventions: [], rider_morale_events: [],
       rider_weight_events: [
-        { rider_id: riderId, season_id: "season", source: "weight_cut", weight_delta_kg: "-0.6",
+        { id: "current-cut", rider_id: riderId, season_id: "season", source: "weight_cut", weight_delta_kg: "-0.6", weight_before_kg: "78.0", weight_after_kg: "77.4",
           applied_at: "2026-11-10T08:00:00Z", game_day_index: 100 },
-        { rider_id: riderId, season_id: "past", source: "supplement", weight_delta_kg: "0.8" },
+        { id: "past-supplement", rider_id: riderId, season_id: "past", source: "supplement", weight_delta_kg: "0.8", weight_before_kg: "77.2", weight_after_kg: "78.0", applied_at: "2026-11-05T08:00:00Z" },
       ],
       halloween_rider_effects: [
         dose, { ...dose, used_at: "2026-11-10T12:00:00Z" },
@@ -113,6 +137,78 @@ describe("medical weight-program preservation preview", () => {
       weightKg: 76, seasonWeightDeltaKg: -2.6, seasonTeaWeightLossKg: 2,
       weightProgramCooldownDays: 0, nextWeightCutGameDayIndex: 105,
     });
+    expect(mocks.weightRanges).toEqual([[0, 999], [0, 999]]);
+    expect(mocks.from.mock.calls.filter(([table]) => table === "rider_weight_events")).toHaveLength(2);
+  });
+
+  it("counts only actual supplement gains at the 120 kg cap", async () => {
+    const riderId = "rider-at-cap";
+    prepareRiders([riderId]);
+    mocks.rows.rider_weight_events = [
+      { id: "capped", rider_id: riderId, season_id: "season", source: "supplement", game_day_index: 133,
+        weight_before_kg: "119.9", weight_delta_kg: "0.3", weight_after_kg: "120.0", applied_at: "2026-11-30T10:00:00Z" },
+      { id: "already-at-cap", rider_id: riderId, season_id: "season", source: "supplement", game_day_index: 132,
+        weight_before_kg: "120.0", weight_delta_kg: "0.3", weight_after_kg: "120.0", applied_at: "2026-11-29T10:00:00Z" },
+      { id: "past", rider_id: riderId, season_id: "past", source: "supplement", game_day_index: 100,
+        weight_before_kg: "118.9", weight_delta_kg: "1.0", weight_after_kg: "119.9", applied_at: "2026-11-05T10:00:00Z" },
+    ];
+
+    const overview = await getCurrentTeamHealthOverview("auth-user", { includeConsumableWeight: true });
+    expect(overview?.riders[0]).toMatchObject({ seasonWeightDeltaKg: 0.1, seasonTeaWeightLossKg: 0 });
+    expect(mocks.weightRanges).toEqual([[0, 999]]);
+    expect(mocks.from.mock.calls.filter(([table]) => table === "rider_weight_events")).toHaveLength(1);
+  });
+
+  it("keeps previous-season weight-program cooldowns without adding them to the new season balance", async () => {
+    const riderId = "rider-across-seasons";
+    prepareRiders([riderId]);
+    Object.assign(mocks.rows, {
+      seasons: { id: "season", name: "Saison 6", game_year: 6, starts_on: "2026-12-04", current_day_number: 1 },
+      season_days: [{ id: "day", day_number: 1, calendar_date: "2026-12-04" }],
+      rider_weight_events: [
+        { id: "new-season", rider_id: riderId, season_id: "season", source: "supplement", game_day_index: 168,
+          weight_before_kg: "74.6", weight_delta_kg: "0.2", weight_after_kg: "74.8", applied_at: "2026-12-04T10:00:00Z" },
+        { id: "previous-team-season", rider_id: riderId, season_id: "past", source: "weight_gain", game_day_index: 166,
+          weight_before_kg: "74.2", weight_delta_kg: "0.4", weight_after_kg: "74.6", applied_at: "2026-12-02T10:00:00Z",
+          season_days: { calendar_date: "2026-12-02" } },
+      ],
+    });
+
+    const overview = await getCurrentTeamHealthOverview("auth-user");
+    expect(overview?.riders[0]).toMatchObject({
+      seasonWeightDeltaKg: 0.2, weightProgramCooldownDays: 3, nextWeightCutGameDayIndex: 171,
+    });
+    expect(mocks.weightRanges).toEqual([[0, 999]]);
+  });
+
+  it("includes every seasonal weight event after 1000 rows and keeps a stable order for tied timestamps", async () => {
+    const riderIds = Array.from({ length: 40 }, (_, index) => `rider-${String(index).padStart(2, "0")}`);
+    prepareRiders(riderIds);
+    const events = Array.from({ length: 26 }, (_, day) => riderIds.map((rider_id, index) => ({
+      id: `event-${String(day).padStart(2, "0")}-${String(index).padStart(2, "0")}`,
+      rider_id, season_id: "season", source: "supplement", game_day_index: 112 + day,
+      weight_before_kg: (70 + day / 10).toFixed(1), weight_delta_kg: "0.1", weight_after_kg: (70 + (day + 1) / 10).toFixed(1),
+      applied_at: `2026-11-${String(day + 3).padStart(2, "0")}T10:00:00Z`,
+    }))).flat();
+    mocks.rows.rider_weight_events = [
+      ...events.reverse(),
+      { id: "past-program", rider_id: riderIds[0], season_id: "past", source: "weight_gain", game_day_index: 100,
+        weight_before_kg: "69.6", weight_delta_kg: "0.4", weight_after_kg: "70.0", applied_at: "2026-11-05T10:00:00Z" },
+      { ...events[0], id: "foreign-rider", rider_id: "not-in-this-roster", weight_delta_kg: "5.0", weight_after_kg: "99.0" },
+    ];
+
+    const overview = await getCurrentTeamHealthOverview("auth-user");
+    expect(overview?.riders).toHaveLength(40);
+    expect(overview?.riders.every(rider => rider.seasonWeightDeltaKg === 2.6)).toBe(true);
+    expect(overview?.riders.find(rider => rider.id === riderIds[0])).toMatchObject({
+      weightProgramCooldownDays: 0, nextWeightCutGameDayIndex: 105,
+    });
+    expect(mocks.weightRanges).toEqual([[0, 999], [1000, 1999]]);
+    expect(mocks.weightOrders).toEqual([
+      [{ key: "applied_at", ascending: false }, { key: "id", ascending: false }],
+      [{ key: "applied_at", ascending: false }, { key: "id", ascending: false }],
+    ]);
+    expect(mocks.from.mock.calls.filter(([table]) => table === "rider_weight_events")).toHaveLength(2);
   });
 
   it("keeps today's form and morale after more than 1000 historical condition rows", async () => {

@@ -1,0 +1,62 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { getRiderWeightStatus } from "@/lib/game/rider-weight-status";
+import type { RiderRatings } from "@/lib/game/rider-profile";
+import { NutritionRiderWeightSummary } from "./nutrition-rider-weight-summary";
+
+const ratings: RiderRatings = {
+  mountain: 50, hills: 50, flat: 50, timeTrial: 50, cobbles: 50,
+  sprint: 50, acceleration: 50, downhill: 50, endurance: 50,
+  resistance: 50, recovery: 50, breakaway: 50, prologue: 50,
+};
+
+function render(heightCm: number | null, weightKg: number | null, seasonWeightDeltaKg: number, profile: RiderRatings = ratings) {
+  const weightStatus = getRiderWeightStatus({ heightCm, weightKg, ratings: profile });
+  return renderToStaticMarkup(<NutritionRiderWeightSummary {...{ heightCm, weightKg, seasonWeightDeltaKg, weightStatus }} />);
+}
+
+describe("nutrition seasonal weight summary", () => {
+  it("shows one signed seasonal balance without splitting or adding consumable losses", () => {
+    const markup = render(170, 61, -2.6, { ...ratings, mountain: 95 });
+    expect(markup.match(/data-nutrition-weight-balance/g)).toHaveLength(1);
+    expect(markup).toContain("Balance sur la saison :");
+    expect(markup).toContain("−2,6 kg");
+    expect(markup).not.toContain("Tisane");
+    expect(render(170, 59, 0.6, { ...ratings, mountain: 95 })).toContain("+0,6 kg");
+    expect(render(170, 59, -0, { ...ratings, mountain: 95 })).toContain("±0,0 kg");
+  });
+
+  it("uses the game's actual upper boundary and a rounded quantity to lose", () => {
+    const profile = { ...ratings, mountain: 95 };
+    const markup = render(170, 61, 0, profile);
+    expect(markup).toContain("Surpoids");
+    expect(markup).toContain("≤ 60,4 kg");
+    expect(markup).toContain("0,6 kg");
+    expect(markup).toContain("à perdre");
+    expect(render(170, 60.4, 0, profile)).not.toContain("data-nutrition-weight-target");
+  });
+
+  it("uses the game's lower boundary for powerful profiles without inventing one for climbers", () => {
+    const profile = { ...ratings, sprint: 95 };
+    const status = getRiderWeightStatus({ heightCm: 181, weightKg: 73, ratings: profile })!;
+    expect(status.minimumWeightKg).toBe(73.8);
+    const markup = render(181, 73, -1.2, profile);
+    expect(markup).toContain("Sous-poids");
+    expect(markup).toContain("≥ 73,8 kg");
+    expect(markup).toContain("0,8 kg");
+    expect(markup).toContain("à prendre");
+    expect(render(181, 73.8, 0, profile)).not.toContain("data-nutrition-weight-target");
+    expect(render(170, 50, 0, { ...ratings, mountain: 95 })).not.toContain("data-nutrition-weight-target");
+  });
+
+  it("does not show missing measurements or a fabricated target", () => {
+    expect(render(null, null, 0)).toBe("");
+    const heightOnly = render(180, null, -1);
+    expect(heightOnly).toContain("Taille 180 cm");
+    expect(heightOnly).not.toContain("data-nutrition-weight-balance");
+    expect(heightOnly).not.toContain("data-nutrition-weight-target");
+    const weightOnly = render(null, 70, 0);
+    expect(weightOnly).toContain("Poids 70,0 kg");
+    expect(weightOnly).not.toContain("data-nutrition-weight-target");
+  });
+});

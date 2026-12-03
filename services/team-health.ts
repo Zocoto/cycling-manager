@@ -552,14 +552,18 @@ export async function getCurrentTeamHealthOverview(
           data: [] as NutritionInterventionRow[],
           error: null,
         }),
-    admin
-      .from("rider_weight_events")
-      .select(
-        "rider_id, season_id, game_day_index, source, weight_before_kg, weight_delta_kg, weight_after_kg, form_cost, applied_at, season_days(calendar_date)",
-      )
-      .in("rider_id", riderIds)
-      .order("applied_at", { ascending: false })
-      .returns<WeightEventRow[]>(),
+    collectPaginatedRows<WeightEventRow, { message: string }>({
+      fetchPage: async (from, to) => admin
+        .from("rider_weight_events")
+        .select(
+          "rider_id, season_id, game_day_index, source, weight_before_kg, weight_delta_kg, weight_after_kg, form_cost, applied_at, season_days(calendar_date)",
+        )
+        .in("rider_id", riderIds)
+        .order("applied_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to)
+        .returns<WeightEventRow[]>(),
+    }),
     includeConsumableWeight
       ? collectPaginatedRows<{ rider_id: string }, { message: string }>({
           fetchPage: async (from, to) => admin
@@ -657,7 +661,9 @@ export async function getCurrentTeamHealthOverview(
       seasonWeightDeltaByRiderId.set(
         event.rider_id,
         (seasonWeightDeltaByRiderId.get(event.rider_id) ?? 0) +
-          toNumber(event.weight_delta_kg),
+          // A supplement can be capped at 120 kg: count the actual change,
+          // rather than its nominal dose, in the season's net balance.
+          (toNumber(event.weight_after_kg) - toNumber(event.weight_before_kg)),
       );
     }
     if (event.source === "weight_cut" || event.source === "weight_gain") {
