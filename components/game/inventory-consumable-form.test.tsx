@@ -96,7 +96,7 @@ describe("InventoryConsumableForm", () => {
         inventoryItemId="33333333-3333-4333-8333-333333333333"
         category="rating_boost"
         availableQuantity={3}
-        effectPayload={{ ratingKey: "sprint", ratingBonus: 2 }}
+        effectPayload={{ ratingKey: "sprint", ratingBonus: 1 }}
         riders={riders.map((rider, index) => ({ ...rider, ratings: { ...rider.ratings, sprint: 89 + index } }))}
       />,
     );
@@ -105,6 +105,23 @@ describe("InventoryConsumableForm", () => {
     expect(markup).toMatch(/<option(?![^>]*disabled)[^>]*>Erik Van Dijk[^<]*SPR 89\/100<\/option>/);
     expect(markup).toMatch(/<option[^>]*disabled[^>]*>Milan De Smet[^<]*SPR 90\/100 · Bonus indisponible<\/option>/);
     expect(markup).not.toContain("Aucun coureur ne peut recevoir ce bonus.");
+  });
+
+  it("autorise la Masterclass à 78 et la bloque à 79 pour préserver le bonus complet", () => {
+    const markup = renderToStaticMarkup(
+      <InventoryConsumableForm
+        inventoryItemId="33333333-3333-4333-8333-333333333333"
+        category="rating_boost"
+        availableQuantity={3}
+        effectPayload={{ ratingKey: "sprint", ratingBonus: 2 }}
+        riders={riders.map((rider, index) => ({ ...rider, ratings: { ...rider.ratings, sprint: 78 + index } }))}
+      />,
+    );
+
+    expect(markup).toContain("Applicable uniquement si le bonus complet ne porte pas la statistique au-delà de 80.");
+    expect(markup).toMatch(/<option(?![^>]*disabled)[^>]*>Erik Van Dijk[^<]*SPR 78\/100<\/option>/);
+    expect(markup).toMatch(/<option[^>]*disabled[^>]*>Milan De Smet[^<]*SPR 79\/100 · Bonus indisponible<\/option>/);
+    expect(markup).toMatch(/<input(?=[^>]*name="quantity")(?=[^>]*type="number")/);
   });
 
   it("désactive le formulaire si tous les coureurs sont à 90 ou plus", () => {

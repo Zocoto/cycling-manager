@@ -154,6 +154,21 @@ describe("DailyRewardTargetFields", () => {
     expect(markup).toMatch(/<input(?=[^>]*name="quantity")(?=[^>]*max="3")/);
   });
 
+  it("applique le plafond de 80 à un cadeau +2 sans plafond explicite et permet le cumul", () => {
+    const markup = renderToStaticMarkup(
+      <DailyRewardTargetFields
+        item={{ ...buildItem("rating_boost"), payload: { amount: 2, statScope: "secondary" }, quantity: 3 }}
+        riders={[{ ...rider, ratings: { ...rider.ratings, acceleration: 79, downhill: 78 } }]}
+        abilities={[]}
+      />,
+    );
+
+    expect(markup).toMatch(/<option(?=[^>]*value="acceleration")(?=[^>]*disabled)[^>]*>[^<]+Bonus indisponible<\/option>/);
+    expect(markup).toMatch(/<option(?![^>]*disabled)[^>]*value="downhill"/);
+    expect(markup).toContain("Applicable uniquement si le bonus complet ne porte pas la statistique au-delà de 80.");
+    expect(markup).toMatch(/<input(?=[^>]*name="quantity")(?=[^>]*type="number")/);
+  });
+
   it("demande la capacité avant de comparer les coureurs", () => {
     const markup = renderToStaticMarkup(
       <DailyRewardTargetFields

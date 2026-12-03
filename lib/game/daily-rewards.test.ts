@@ -146,6 +146,25 @@ describe("daily rewards", () => {
       }),
     ).toBe(false);
   });
+
+  it("exige le bonus complet de +2 même sans plafond indiqué pour le cadeau", () => {
+    const offer = { ...createRatingOffer("secondary"), payload: { amount: 2, statScope: "secondary" } };
+    const canApply = (rating: number, quantity = 1) => canReceiveDailyRewardRatingBoost({
+      offer,
+      rider: createTargetRider({ acceleration: rating }),
+      ratingKey: "acceleration",
+      quantity,
+    });
+
+    expect(getDailyRewardRatingMaximum(offer)).toBe(80);
+    expect(isStackableDailyRewardOffer(offer)).toBe(true);
+    expect(canApply(78)).toBe(true);
+    expect(canApply(79)).toBe(false);
+    expect(canApply(80)).toBe(false);
+    expect(canApply(95)).toBe(false);
+    expect(canApply(76, 2)).toBe(true);
+    expect(canApply(77, 2)).toBe(false);
+  });
 });
 
 function createTargetRider(

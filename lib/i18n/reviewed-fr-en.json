@@ -5961,5 +5961,7 @@
   "+{{0}} sur la note native.": "+{{0}} to the base rating.",
   "sur la note native.": "to the base rating.",
   "Le bonus a été appliqué à la note native.": "The bonus was applied to the base rating.",
-  "Ce consommable ne peut pas porter une statistique native au-delà de 90.": "This consumable cannot raise a base rating above 90."
+  "Ce consommable ne peut pas porter une statistique native au-delà de 90.": "This consumable cannot raise a base rating above 90.",
+  "+2 SPR au coureur sélectionné · maximum 80": "+2 SPR for the selected rider · maximum 80",
+  "Un bonus de +2 exige une statistique native de 78 ou moins et ne peut pas dépasser 80.": "A +2 bonus requires a base rating of 78 or lower and cannot raise it above 80."
 }

@@ -19,17 +19,31 @@ export const ITEM_TARGET_RATING_KEYS = [
 export type ItemTargetRatingKey =
   (typeof ITEM_TARGET_RATING_KEYS)[number];
 
-export const ITEM_RATING_BOOST_MAXIMUM = 90;
+const SINGLE_POINT_ITEM_RATING_MAXIMUM = 90;
+const TWO_POINT_ITEM_RATING_MAXIMUM = 80;
+
+export function getItemRatingBoostMaximum(amount: number, explicitMaximum: number | null = null) {
+  const maximum = amount === 2 ? TWO_POINT_ITEM_RATING_MAXIMUM : SINGLE_POINT_ITEM_RATING_MAXIMUM;
+  return Math.min(maximum, explicitMaximum ?? maximum);
+}
 
 export function getItemRatingBoostQuantityLimit(
   rating: number,
   amount: number,
-  maximum = ITEM_RATING_BOOST_MAXIMUM,
-  requiresFullBonus = false,
+  explicitMaximum: number | null = null,
 ) {
   if (!Number.isFinite(rating) || !Number.isSafeInteger(amount) || amount < 1) return 0;
+  const maximum = getItemRatingBoostMaximum(amount, explicitMaximum);
   const remaining = Math.max(0, maximum - rating);
-  return requiresFullBonus ? Math.floor(remaining / amount) : Math.ceil(remaining / amount);
+  return amount === 2 || explicitMaximum !== null
+    ? Math.floor(remaining / amount)
+    : Math.ceil(remaining / amount);
+}
+
+export function formatItemRatingBoostLimit(maximum: number) {
+  return maximum === SINGLE_POINT_ITEM_RATING_MAXIMUM
+    ? "Les bonus d’objet peuvent porter une note jusqu’à 90."
+    : `Applicable uniquement si le bonus complet ne porte pas la statistique au-delà de ${maximum}.`;
 }
 
 export type ItemTargetRider = {

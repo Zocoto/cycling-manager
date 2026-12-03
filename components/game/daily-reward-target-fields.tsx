@@ -15,6 +15,7 @@ import {
 } from "@/lib/game/daily-rewards";
 import {
   canUseNaturalizationPassport,
+  formatItemRatingBoostLimit,
   formatItemTargetValue,
   readItemTargetRatingKey,
   type ItemTargetValueContext,
@@ -89,9 +90,7 @@ export function DailyRewardTargetFields({
           </SelectField>
           {ratingMaximum !== null ? (
             <p className="rounded-xl border border-[#D6A600]/25 bg-[#FFF9DB] px-3 py-2 text-[11px] font-bold leading-5 text-[#715700]">
-              {hasQuantityField
-                ? "Les bonus d’objet peuvent porter une note jusqu’à 90."
-                : `Applicable uniquement si le bonus complet ne porte pas la statistique au-delà de ${ratingMaximum}.`}
+              {formatItemRatingBoostLimit(ratingMaximum)}
             </p>
           ) : null}
         </>

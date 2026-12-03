@@ -11,9 +11,11 @@ const id = (number) => `00000000-0000-4000-8000-${String(number).padStart(12, "0
 const active = id(1), planned = id(2), history = id(3);
 const director = id(10), user = id(11), team = id(12), teamSeason = id(13), rider = id(30);
 const normalizing = read("supabase/migrations/20261105103000_normalize_ordinary_consumable_duplicates.sql");
-const migration = read("supabase/migrations/20261203123000_cap_permanent_rating_consumables_at_90.sql");
+const migration90 = read("supabase/migrations/20261203123000_cap_permanent_rating_consumables_at_90.sql");
+const migration80 = read("supabase/migrations/20261203132000_cap_two_point_rating_consumables_at_80.sql");
 const baseline = JSON.parse(read("scripts/fixtures/ordinary-consumables-baseline.json"));
 const capError = /Ce consommable ne peut pas porter une statistique native au-delà de 90/;
+const twoPointError = /Un bonus de \+2 exige une statistique native de 78 ou moins et ne peut pas dépasser 80/;
 
 function exactBlock(source, start, end) {
   const first = source.indexOf(start);
@@ -74,7 +76,7 @@ try {
       mountain int default 50,hills int default 50,flat int default 50,time_trial int default 50,cobbles int default 50,sprint int default 50,
       acceleration int default 50,downhill int default 50,endurance int default 50,resistance int default 50,recovery int default 50,
       breakaway int default 50,prologue int default 50,updated_at timestamptz default now(),primary key(rider_id,season_id));
-    create table inventory_catalog_items(id uuid primary key default gen_random_uuid(),item_key text unique,name text,effect_summary text,
+    create table inventory_catalog_items(id uuid primary key default gen_random_uuid(),item_key text unique,name text,description text,effect_summary text,
       category text,effect_payload jsonb,status text default 'active',is_consumable bool default true);
     create table team_item_inventory(id uuid primary key default gen_random_uuid(),team_season_id uuid,inventory_item_id uuid,
       quantity int check(quantity>=0),acquired_at timestamptz default now(),updated_at timestamptz default now(),unique(team_season_id,inventory_item_id));
@@ -98,11 +100,13 @@ try {
     if (row.source === "daily_reward") {
       await db.query("insert into daily_reward_catalog values ($1,$2,$3,$4,true)", [row.key, row.name, row.effect_kind, row.effect_payload]);
     } else {
-      await db.query(`insert into inventory_catalog_items(item_key,name,effect_summary,category,effect_payload) values($1,$2,$3,$4,$5)`,
-        [row.key, row.name, row.effect_summary, row.effect_kind, row.effect_payload]);
+      await db.query(`insert into inventory_catalog_items(item_key,name,description,effect_summary,category,effect_payload) values($1,$2,$3,$4,$5,$6)`,
+        [row.key, row.name, row.description, row.effect_summary, row.effect_kind, row.effect_payload]);
     }
   }
-  await db.exec(`insert into daily_reward_catalog values ('experience','Expérience','rider_experience','{"amount":2}',true)`);
+  await db.exec(`insert into daily_reward_catalog values
+    ('experience','Expérience','rider_experience','{"amount":2}',true),
+    ('test-two-point-gift','Module secondaire','rating_boost','{"amount":2,"statScope":"secondary"}',true)`);
   await db.exec(exactBlock(normalizing, "create or replace function private.inventory_consumable_equivalence(", "$equivalence$;"));
   if (process.argv[3]) {
     const definitions = JSON.parse(readFileSync(process.argv[3], "utf8").replace(/^\uFEFF/, ""));
@@ -117,12 +121,25 @@ try {
     await db.exec(exactBlock(morale, "do $stack_effect$", "$stack_effect$;"));
   }
 
+  const definition = (signature) => value("select pg_get_functiondef($1::regprocedure)", [signature]);
   const untouched = ["public.redeem_current_daily_reward(uuid,uuid,text,text,uuid)",
     "public.redeem_current_daily_rewards(uuid,integer,uuid,text,text,uuid)", "public.use_current_team_inventory_items(uuid,uuid,integer)"];
-  const definitions = () => Promise.all(untouched.map((signature) => value("select pg_get_functiondef($1::regprocedure)", [signature])));
+  const definitions = () => Promise.all(untouched.map(definition));
   const unchanged = await definitions();
-  await db.exec(migration);
+  const hasPriorInventoryCap = (await definition("public.use_current_team_inventory_item(uuid,uuid)")).includes("v_current_value >= 90 then");
+  const hasPriorDailyCap = (await definition("public.redeem_current_daily_reward_without_high_performance_cap(uuid,uuid,text,text,uuid)"))
+    .includes("v_rating_before >= 90 then");
+  assert.equal(hasPriorInventoryCap, hasPriorDailyCap, "Expected a consistent snapshot of the two kernels");
+  if (!hasPriorInventoryCap) await db.exec(migration90);
+
+  const catalogEntry = () => value("select to_jsonb(item) from inventory_catalog_items as item where item_key='sprint-masterclass'");
+  const originalItem = await catalogEntry();
+  await db.exec(migration80);
   assert.deepEqual(await definitions(), unchanged);
+  assert.deepEqual(await catalogEntry(), { ...originalItem, effect_summary: "+2 SPR au coureur sélectionné · maximum 80" });
+  for (const role of ["anon", "authenticated"]) {
+    assert.equal(await value("select has_function_privilege($1, 'private.assert_two_point_rating_consumable_fits(uuid,text)', 'execute')", [role]), false);
+  }
 
   const directPrimary = await stock("mountain-focus", 2);
   await setRatings("mountain", [89, 92, 94]);
@@ -142,18 +159,26 @@ try {
   assert.deepEqual(await getRatings("acceleration"), [90, 90, 95]);
   assert.equal(await quantity(directSecondary), 2);
 
-  const sprint = await stock("sprint-masterclass", 3);
-  await setRatings("sprint", [88, 88, 90]);
-  assert.equal((await useItem(sprint)).ratingBonus, 2);
-  assert.deepEqual(await getRatings("sprint"), [90, 90, 90]);
-  await setRatings("sprint", [89, 89, 91]);
-  const partial = await useItem(sprint);
-  assert.equal(partial.ratingBonus, 1);
-  assert.equal(await value("select rating_bonus from rider_consumable_item_applications where id=$1", [partial.applicationId]), 1);
-  assert.deepEqual(await getRatings("sprint"), [90, 90, 91]);
-  await setRatings("sprint", [94, 89, 91]);
-  await assert.rejects(() => useItem(sprint), capError);
-  assert.deepEqual(await getRatings("sprint"), [94, 89, 91]);
+  const sprint = await stock("sprint-masterclass", 4);
+  const beforeSprint = await journalCount();
+  for (const ratings of [[79, 78, 91], [80, 78, 91], [94, 78, 91], [78, 79, 91]]) {
+    await setRatings("sprint", ratings);
+    await assert.rejects(() => useItem(sprint), twoPointError);
+    assert.deepEqual(await getRatings("sprint"), ratings);
+  }
+  await setRatings("sprint", [77, 77, 91]);
+  await assert.rejects(() => useItems(sprint, 2), twoPointError);
+  assert.deepEqual(await getRatings("sprint"), [77, 77, 91]);
+  assert.equal(await quantity(sprint), 4);
+  assert.equal(await journalCount(), beforeSprint);
+  await setRatings("sprint", [78, 78, 91]);
+  const full = await useItem(sprint);
+  assert.equal(full.ratingBonus, 2);
+  assert.equal(await value("select rating_bonus from rider_consumable_item_applications where id=$1", [full.applicationId]), 2);
+  assert.deepEqual(await getRatings("sprint"), [80, 80, 91]);
+  await setRatings("sprint", [76, 76, 91]);
+  assert.equal((await useItems(sprint, 2)).quantityApplied, 2);
+  assert.deepEqual(await getRatings("sprint"), [80, 80, 91]);
   assert.equal(await quantity(sprint), 1);
 
   const primary = await gift(101, "primary-breakthrough");
@@ -178,6 +203,20 @@ try {
   assert.deepEqual(await getRatings("endurance"), [90, 90, 96]);
   assert.deepEqual(await Promise.all([status(secondary), status(renamed)]), ["used", "used"]);
 
+  const double = await gift(106, "test-two-point-gift");
+  const otherDouble = await gift(107, "test-two-point-gift");
+  await setRatings("resistance", [79, 78, 96]);
+  await assert.rejects(() => redeem(double, "resistance"), twoPointError);
+  assert.deepEqual(await getRatings("resistance"), [79, 78, 96]);
+  await setRatings("resistance", [77, 77, 96]);
+  await assert.rejects(() => redeemBulk(double, 2, "resistance"), twoPointError);
+  assert.deepEqual(await getRatings("resistance"), [77, 77, 96]);
+  assert.deepEqual(await Promise.all([status(double), status(otherDouble)]), ["available", "available"]);
+  await setRatings("resistance", [78, 78, 96]);
+  assert.match((await redeem(double, "resistance")).message, /\+2 en RESISTANCE/);
+  assert.deepEqual(await getRatings("resistance"), [80, 80, 96]);
+  assert.equal(await status(double), "used");
+
   const cell = await gift(104, "high-performance-cell");
   await setRatings("mountain", [78, 79, 94]);
   await assert.rejects(() => redeem(cell, "mountain"), /ne pas dépasser 80/);
@@ -192,7 +231,7 @@ try {
   await redeem(experience, null);
   assert.equal(await value("select career_race_days from riders where id=$1", [rider]), 2);
   assert.equal(await status(experience), "used");
-  console.log("Plafond 90 validé sur PostgreSQL isolé, y compris les lots atomiques et la Cellule plafonnée à 80.");
+  console.log("Plafonds +1 à 90 et +2 à 80 validés sur PostgreSQL isolé, avec les lots atomiques.");
 } catch (error) {
   console.error(error.message, error.where ?? "");
   process.exitCode = 1;

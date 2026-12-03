@@ -5,8 +5,8 @@ import {
   type RiderRatingKey,
 } from "@/lib/game/rider-profile";
 import {
+  getItemRatingBoostMaximum,
   getItemRatingBoostQuantityLimit,
-  ITEM_RATING_BOOST_MAXIMUM,
   type ItemTargetRatingKey,
   type ItemTargetRider,
 } from "@/lib/game/item-target-values";
@@ -178,7 +178,12 @@ export function getDailyRewardRatingMaximum(
   offer: Pick<DailyRewardOffer, "effectKind" | "payload">,
 ) {
   if (offer.effectKind !== "rating_boost") return null;
-  return Math.min(ITEM_RATING_BOOST_MAXIMUM, getExplicitDailyRewardRatingMaximum(offer) ?? ITEM_RATING_BOOST_MAXIMUM);
+  return getItemRatingBoostMaximum(getDailyRewardRatingAmount(offer), getExplicitDailyRewardRatingMaximum(offer));
+}
+
+function getDailyRewardRatingAmount(offer: Pick<DailyRewardOffer, "payload">) {
+  const amount = Number(offer.payload.amount);
+  return Number.isFinite(amount) ? Math.max(1, Math.min(2, Math.floor(amount))) : 1;
 }
 
 function getExplicitDailyRewardRatingMaximum(
@@ -195,24 +200,11 @@ export function getDailyRewardRatingBoostQuantityLimit(
   rider: DailyRewardRider,
   ratingKey: ItemTargetRatingKey,
 ) {
-  const maximum = getDailyRewardRatingMaximum(offer);
-  if (maximum === null) return 0;
-  const amount = Math.max(
-    1,
-    Math.min(
-      2,
-      Math.floor(
-        Number.isFinite(Number(offer.payload.amount))
-          ? Number(offer.payload.amount)
-          : 1,
-      ),
-    ),
-  );
+  if (offer.effectKind !== "rating_boost") return 0;
   return getItemRatingBoostQuantityLimit(
     rider.ratings[ratingKey],
-    amount,
-    maximum,
-    getExplicitDailyRewardRatingMaximum(offer) !== null,
+    getDailyRewardRatingAmount(offer),
+    getExplicitDailyRewardRatingMaximum(offer),
   );
 }
 

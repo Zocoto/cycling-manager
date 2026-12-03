@@ -11,6 +11,8 @@ import {
 } from "@/lib/game/inventory";
 import {
   formatItemTargetValue,
+  formatItemRatingBoostLimit,
+  getItemRatingBoostMaximum,
   getItemRatingBoostQuantityLimit,
   readItemAbilityCode,
   readItemTargetRatingKey,
@@ -112,7 +114,7 @@ export function InventoryConsumableForm({
 
       {isRatingBoost ? (
         <p className="mt-2 text-xs font-bold leading-5 text-[#8A6516]">
-          Les bonus d’objet peuvent porter une note jusqu’à 90.
+          {formatItemRatingBoostLimit(getItemRatingBoostMaximum(ratingAmount))}
           {riders.length > 0 && !hasEligibleTarget ? <> {"Aucun coureur ne peut recevoir ce bonus."}</> : null}
         </p>
       ) : null}
