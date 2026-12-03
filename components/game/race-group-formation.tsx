@@ -1,6 +1,7 @@
 import { useId, type CSSProperties } from "react";
 
 import { SideRaceCyclist } from "@/components/game/race-cyclist-detailed";
+import { RaceRiderConditionTrigger } from "@/components/game/race-rider-condition";
 import {
   getRaceGroupRiderSlots,
   type RaceGroupVisualFormation,
@@ -194,13 +195,15 @@ export function RaceGroupFormation({
                 className={`relative block origin-bottom ${incidentMotionClass}`}
                 style={incidentRider ? incidentStyle : undefined}
               >
-                <SideRaceCyclist
-                  rider={rider}
-                  isMoving={isMoving}
-                  effort={visualEffort}
-                  ridingPose={ridesStanding ? "standing" : "seated"}
-                  className={compact ? "h-10 w-16" : "h-11 w-[4.5rem]"}
-                />
+                <RaceRiderConditionTrigger rider={rider} className="block">
+                  <SideRaceCyclist
+                    rider={rider}
+                    isMoving={isMoving}
+                    effort={visualEffort}
+                    ridingPose={ridesStanding ? "standing" : "seated"}
+                    className={compact ? "h-10 w-16" : "h-11 w-[4.5rem]"}
+                  />
+                </RaceRiderConditionTrigger>
                 {riderIncident &&
                 (riderIncident.type === "crash_individual" ||
                   riderIncident.type === "crash_mass") &&

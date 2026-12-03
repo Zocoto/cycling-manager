@@ -1,21 +1,21 @@
 "use client";
 
-import { useMemo, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 
 import { SideRaceCyclist } from "@/components/game/race-cyclist-detailed";
 import { RaceRoadChalk } from "@/components/game/race-road-chalk";
 import { RaceRoadsideCrowd } from "@/components/game/race-roadside-crowd";
+import { RaceRiderConditionTrigger } from "@/components/game/race-rider-condition";
 import {
   RaceBiotopeForeground,
   RaceSceneryBackdrop,
 } from "@/components/game/race-scenery-detailed";
 import { RaceWeatherOverlay } from "@/components/game/race-weather-overlay";
 import {
-  buildTimeTrialStartSchedule,
   getTimeTrialSplitIndexes,
   getTimeTrialSplitStandings,
   getTimeTrialStartIntervalSeconds,
-  getTimeTrialVisualFrame,
+  type getTimeTrialVisualFrame,
   selectSpacedTimeTrialUnits,
   type TimeTrialVisualUnit,
 } from "@/lib/game/race-time-trial-visual";
@@ -36,7 +36,8 @@ export function RaceTimeTrialScene({
   simulation,
   riderById,
   displayedIndex,
-  segmentProgress,
+  schedule,
+  frame,
   isMoving,
   weather,
   favoriteNames,
@@ -45,7 +46,8 @@ export function RaceTimeTrialScene({
   simulation: StageSimulationResult;
   riderById: Map<string, RiderSimulationInput>;
   displayedIndex: number;
-  segmentProgress: number;
+  schedule: TimeTrialVisualUnit[];
+  frame: ReturnType<typeof getTimeTrialVisualFrame>;
   isMoving: boolean;
   weather: RaceWeather;
   favoriteNames: readonly string[];
@@ -55,23 +57,7 @@ export function RaceTimeTrialScene({
     viewportDistance: 100,
     sceneryDurationSeconds: DEFAULT_RACE_WORLD_FLOW_DURATION_SECONDS,
   });
-  const schedule = useMemo(
-    () => buildTimeTrialStartSchedule({ input, simulation }),
-    [input, simulation],
-  );
-  const raceProgress = Math.max(
-    0,
-    Math.min(
-      1,
-      (displayedIndex + segmentProgress) /
-        Math.max(1, input.segments.length),
-    ),
-  );
-  const frame = getTimeTrialVisualFrame(
-    schedule,
-    raceProgress,
-    simulation.timeline,
-  );
+  const isAtStart = frame.raceElapsedSeconds === 0;
   const interval = getTimeTrialStartIntervalSeconds(
     schedule.length,
     input.stageType,
@@ -112,7 +98,7 @@ export function RaceTimeTrialScene({
         >
           <div
             dir="ltr"
-            data-time-trial-initial-empty={raceProgress === 0 ? "true" : undefined}
+            data-time-trial-initial-empty={isAtStart ? "true" : undefined}
             className="relative h-80 min-w-[58rem] overflow-hidden rounded-3xl border border-white/10 bg-[linear-gradient(#8EC9D7_0_42%,#7FAB72_42%_100%)] shadow-inner shadow-black/30 lg:min-w-0"
           >
             <RaceSceneryBackdrop
@@ -250,7 +236,6 @@ export function RaceTimeTrialScene({
                       isTeamTimeTrial ? 49 + (unitIndex % 3) * 8 : 55
                     }%, 0)`,
                   }}
-                  title={`${unit.label} · départ n°${unit.startOrder}`}
                 >
                   <div className="pointer-events-auto absolute left-0 top-0 -translate-x-1/2">
                   <div className={isTeamTimeTrial ? "relative h-14 w-28" : "relative h-14 w-24"}>
@@ -264,13 +249,15 @@ export function RaceTimeTrialScene({
                           zIndex: riders.length - riderIndex,
                         }}
                       >
-                        <SideRaceCyclist
-                          rider={rider}
-                          isMoving={isMoving}
-                          className="h-11 w-[4.5rem]"
-                          timeTrial
-                          rearDiscWheel={hasDiscWheel(rider.id)}
-                        />
+                        <RaceRiderConditionTrigger rider={rider} className="block">
+                          <SideRaceCyclist
+                            rider={rider}
+                            isMoving={isMoving}
+                            className="h-11 w-[4.5rem]"
+                            timeTrial
+                            rearDiscWheel={hasDiscWheel(rider.id)}
+                          />
+                        </RaceRiderConditionTrigger>
                       </div>
                     ))}
                   </div>
@@ -285,7 +272,7 @@ export function RaceTimeTrialScene({
               );
             })}
 
-            {raceProgress === 0 ? (
+            {isAtStart ? (
               <div className="absolute inset-x-0 bottom-5 z-20 text-center text-[10px] font-black uppercase tracking-widest text-white/65">
                 Route libre · premier coureur sur la rampe
               </div>

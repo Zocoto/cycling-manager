@@ -19,6 +19,10 @@ import { RaceFavoritesPanel } from "@/components/game/race-favorites-panel";
 import { RaceMediaConvoy } from "@/components/game/race-media-convoy";
 import { RaceRoadChalk } from "@/components/game/race-road-chalk";
 import { RaceRoadsideCrowd } from "@/components/game/race-roadside-crowd";
+import {
+  RaceRiderConditionProvider,
+  RaceRiderConditionTrigger,
+} from "@/components/game/race-rider-condition";
 import { RaceTimeTrialScene } from "@/components/game/race-time-trial-scene";
 import { FinishRoadsideInfrastructure } from "@/components/game/race-scenery";
 import {
@@ -60,6 +64,11 @@ import {
 } from "@/lib/game/race-favorites";
 import { buildRaceGapLine } from "@/lib/game/race-gap-line";
 import { prioritizeOwnRaceGroupRiders } from "@/lib/game/race-group-display";
+import { getRiderEnergyAtDistance } from "@/lib/game/race-rider-condition";
+import {
+  buildTimeTrialStartSchedule,
+  getTimeTrialVisualFrame,
+} from "@/lib/game/race-time-trial-visual";
 import {
   getIntermediateSprintVisualProgress,
   getRareClimbSprinterSupporterRun,
@@ -246,6 +255,12 @@ export function RaceLiveLab({
         buildOfficialStageRaceStandings(previousRuns).general,
     };
   }, [edition.raceFormat, edition.stages, input, lockedSimulations, stage.id]);
+  const timeTrialSchedule = useMemo(
+    () => input.stageType === "road"
+      ? []
+      : buildTimeTrialStartSchedule({ input: timeTrialInput, simulation }),
+    [input.stageType, timeTrialInput, simulation],
+  );
   const raceWeather =
     input.weather ??
     getRaceWeather(
@@ -434,6 +449,32 @@ export function RaceLiveLab({
   );
   const displayedSegmentProgress =
     mode === "live" ? liveSegmentProgress : replaySegmentProgress;
+  const timeTrialProgress = (displayedIndex + displayedSegmentProgress) /
+    Math.max(1, timeTrialInput.segments.length);
+  const timeTrialFrame = isRoad ? null : getTimeTrialVisualFrame(
+    timeTrialSchedule,
+    timeTrialProgress,
+    simulation.timeline,
+  );
+  const courseDistanceKm = simulation.timeline.at(-1)?.completedDistanceKm ?? distance;
+  const roadDistanceKm = isFinal
+    ? courseDistanceKm - displayedFinalMeters / 1_000
+    : visualSnapshot.completedDistanceKm;
+
+  function getRiderEnergy(riderId: string) {
+    if (!timeTrialFrame) {
+      return getRiderEnergyAtDistance(simulation, riderId, roadDistanceKm);
+    }
+
+    const active = timeTrialFrame.active.find((unit) => unit.riderIds.includes(riderId));
+    if (active) {
+      return getRiderEnergyAtDistance(simulation, riderId, active.progress * courseDistanceKm);
+    }
+    if (timeTrialFrame.finished.some((unit) => unit.riderIds.includes(riderId))) {
+      return getRiderEnergyAtDistance(simulation, riderId, courseDistanceKm);
+    }
+    return undefined;
+  }
   const activePrimeResult =
     edition.raceFormat === "stage_race" && !isFinal
       ? simulation.primes.find(
@@ -519,7 +560,7 @@ export function RaceLiveLab({
     });
   }
 
-  return (
+  const raceContent = (
     <section
       data-tutorial-id="race-live-lab"
       className="overflow-hidden rounded-[2rem] border border-[#1D5145]/20 bg-[#071A17] text-[#FFFDF4] shadow-[0_30px_80px_rgba(7,26,23,0.22)]"
@@ -702,17 +743,18 @@ export function RaceLiveLab({
               ) : null}
             </div>
             <p className="text-[11px] font-semibold text-[#7E9B8F]">
-              Survolez un groupe ou un coureur pour l’identifier.
+              Touchez ou survolez un coureur pour voir sa forme.
             </p>
           </div>
 
-          {!isRoad ? (
+          {timeTrialFrame ? (
             <RaceTimeTrialScene
               input={timeTrialInput}
               simulation={simulation}
               riderById={riderById}
               displayedIndex={displayedIndex}
-              segmentProgress={displayedSegmentProgress}
+              schedule={timeTrialSchedule}
+              frame={timeTrialFrame}
               isMoving={mode === "live" || isPlaying}
               weather={raceWeather}
               favoriteNames={chalkFavoriteNames}
@@ -799,6 +841,12 @@ export function RaceLiveLab({
         />
       ) : null}
     </section>
+  );
+
+  return (
+    <RaceRiderConditionProvider riderById={riderById} getRiderEnergy={getRiderEnergy}>
+      {raceContent}
+    </RaceRiderConditionProvider>
   );
 }
 
@@ -2371,20 +2419,21 @@ function SprintLaneView({
               }%, 0)`,
               opacity: frame.opacity,
             }}
-            title={`${riderHasFinished ? `${result.rank}. ` : ""}${rider.name} · ${rider.teamName}`}
           >
             <div className="pointer-events-auto absolute left-0 top-0">
-            <TopRaceCyclist
-              rider={rider}
-              isMoving={!raceComplete}
-              celebrating={
-                result.riderId === winnerResult?.riderId &&
-                shouldWinnerCelebrate({
-                  metersRemaining,
-                  isPhotoFinish,
-                })
-              }
-            />
+            <RaceRiderConditionTrigger rider={rider} className="block">
+              <TopRaceCyclist
+                rider={rider}
+                isMoving={!raceComplete}
+                celebrating={
+                  result.riderId === winnerResult?.riderId &&
+                  shouldWinnerCelebrate({
+                    metersRemaining,
+                    isPhotoFinish,
+                  })
+                }
+              />
+            </RaceRiderConditionTrigger>
             {frame.opacity > 0.15 ? (
               <span
                 className={`absolute left-1/2 top-10 -translate-x-1/2 whitespace-nowrap rounded-full border px-2 py-1 text-[8px] font-black shadow-lg ${
@@ -2781,28 +2830,29 @@ function FinishBattleView({
               transform: `translate3d(${left}%, ${(roadY / 320) * 100}%, 0)`,
               zIndex: 30 + Math.round(finishLaneOffsetY),
             }}
-            title={`${riderHasFinished ? `${result.rank}. ` : ""}${rider.name} · ${rider.teamName}`}
           >
             <div className="pointer-events-auto absolute left-0 top-0 -translate-x-1/2 -translate-y-full">
-            <SideRaceCyclist
-              rider={rider}
-              isMoving={!raceComplete}
-              ridingPose={
-                segment.terrain === "climb" &&
-                !riderHasFinished &&
-                finalIndex % 3 === 0
-                  ? "standing"
-                  : "seated"
-              }
-              celebrating={
-                result.riderId === winnerResult?.riderId &&
-                shouldWinnerCelebrate({
-                  metersRemaining,
-                  isPhotoFinish,
-                })
-              }
-              className="h-11 w-20"
-            />
+            <RaceRiderConditionTrigger rider={rider} className="block">
+              <SideRaceCyclist
+                rider={rider}
+                isMoving={!raceComplete}
+                ridingPose={
+                  segment.terrain === "climb" &&
+                  !riderHasFinished &&
+                  finalIndex % 3 === 0
+                    ? "standing"
+                    : "seated"
+                }
+                celebrating={
+                  result.riderId === winnerResult?.riderId &&
+                  shouldWinnerCelebrate({
+                    metersRemaining,
+                    isPhotoFinish,
+                  })
+                }
+                className="h-11 w-20"
+              />
+            </RaceRiderConditionTrigger>
             <div className={`absolute left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-lg border px-1.5 py-1 text-center shadow-lg backdrop-blur-sm ${formationIndex % 2 === 0 ? "-top-8" : "top-12"} ${result.rank === 1 && riderHasFinished ? "border-[#F2C94C] bg-[#071A17]/96" : "border-white/20 bg-[#071A17]/90"}`}>
               <span className="flex items-center gap-1 text-[9px] font-black text-white">
                 <span
@@ -3201,27 +3251,27 @@ function RaceGroupCard({
               key={id}
               data-race-group-rider={id}
               data-race-group-own-rider={ownRiderIds.has(id) ? "true" : undefined}
-              className="flex items-center gap-2"
-              title={`${rider.name} · ${rider.teamName}`}
             >
-              <span
-                aria-hidden="true"
-                className="h-2.5 w-2.5 shrink-0 rounded-full border"
-                style={{
-                  backgroundColor: rider.teamPrimaryColor,
-                  borderColor: rider.teamSecondaryColor,
-                }}
-              />
-              <span className={`min-w-0 truncate ${ownRiderIds.has(id) ? "font-black text-[#FFF4C4]" : ""}`}>{rider.name}</span>
-              <span
-                className="shrink-0 text-[9px] font-black uppercase text-[#78978A]"
-                title={rider.teamName}
+              <RaceRiderConditionTrigger
+                rider={rider}
+                className="flex w-full items-center gap-2 rounded-md py-1 text-left hover:bg-white/10"
               >
-                {getTeamMonogram(rider.teamName)}
-              </span>
-              <span className="ml-auto text-[9px] font-black uppercase text-[#6F8C80]">
-                {RACE_ROLE_LABELS[rider.role]}
-              </span>
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-2.5 shrink-0 rounded-full border"
+                  style={{
+                    backgroundColor: rider.teamPrimaryColor,
+                    borderColor: rider.teamSecondaryColor,
+                  }}
+                />
+                <span className={`min-w-0 truncate ${ownRiderIds.has(id) ? "font-black text-[#FFF4C4]" : ""}`}>{rider.name}</span>
+                <span className="shrink-0 text-[9px] font-black uppercase text-[#78978A]">
+                  {getTeamMonogram(rider.teamName)}
+                </span>
+                <span className="ml-auto text-[9px] font-black uppercase text-[#6F8C80]">
+                  {RACE_ROLE_LABELS[rider.role]}
+                </span>
+              </RaceRiderConditionTrigger>
             </li>
           );
         })}
@@ -3330,6 +3380,7 @@ function LiveClassification({
   officialResults: StageSimulationResult["results"];
   isRaceFinished: boolean;
 }) {
+  const [showAllRiders, setShowAllRiders] = useState(false);
   const rows = buildLiveClassificationRows({
     snapshot,
     officialResults,
@@ -3365,12 +3416,16 @@ function LiveClassification({
             <tr><th className="px-4 py-3">Position</th><th className="px-4 py-3">Coureur</th><th className="px-4 py-3">Groupe</th><th className="px-4 py-3 text-right">Écart</th></tr>
           </thead>
           <tbody className="divide-y divide-white/10">
-            {rows.slice(0, 20).map(({ riderId, group, position, gapToLeaderSeconds }) => {
+            {(showAllRiders ? rows : rows.slice(0, 20)).map(({ riderId, group, position, gapToLeaderSeconds }) => {
               const rider = riderById.get(riderId)!;
               return (
                 <tr key={riderId} className="bg-white/[0.025] text-sm font-semibold">
                   <td className="px-4 py-3 font-black text-[#F2C94C]">{position}</td>
-                  <td className="px-4 py-3">{rider.name}</td>
+                  <td className="px-4 py-3">
+                    <RaceRiderConditionTrigger rider={rider} className="text-left hover:underline">
+                      {rider.name}
+                    </RaceRiderConditionTrigger>
+                  </td>
                   <td className="px-4 py-3 text-[#94ADA2]">
                     {getRaceGroupDisplayLabel({
                       type: group.type,
@@ -3388,7 +3443,11 @@ function LiveClassification({
               return (
                 <tr key={abandonment.riderId} className="bg-[#EF5B65]/[0.07] text-sm font-semibold">
                   <td className="px-4 py-3 font-black text-[#FF9EA6]">—</td>
-                  <td className="px-4 py-3">{rider.name}</td>
+                  <td className="px-4 py-3">
+                    <RaceRiderConditionTrigger rider={rider} className="text-left hover:underline">
+                      {rider.name}
+                    </RaceRiderConditionTrigger>
+                  </td>
                   <td className="px-4 py-3 text-[#FF9EA6]">
                     Abandon · {abandonment.injury.label}
                   </td>
@@ -3398,6 +3457,16 @@ function LiveClassification({
             })}
           </tbody>
         </table>
+        {rows.length > 20 ? (
+          <button
+            type="button"
+            aria-expanded={showAllRiders}
+            onClick={() => setShowAllRiders(!showAllRiders)}
+            className="w-full border-t border-white/10 px-4 py-3 text-xs font-bold text-[#9BE0CA] hover:bg-white/5"
+          >
+            {showAllRiders ? "Afficher les 20 premiers" : `Afficher les ${rows.length} coureurs`}
+          </button>
+        ) : null}
       </div>
     </div>
   );
@@ -3486,13 +3555,13 @@ function Classification({
                     {outsideTimeLimit ? "HT" : result.rank ?? "—"}
                   </td>
                   <td className="px-4 py-3">
-                    <span className="flex items-center gap-2">
+                    <RaceRiderConditionTrigger rider={rider} className="flex items-center gap-2 text-left hover:underline">
                       <span
                         className="h-3 w-3 rounded-full border"
                         style={{ backgroundColor: rider.teamPrimaryColor, borderColor: rider.teamSecondaryColor }}
                       />
                       {rider.name}
-                    </span>
+                    </RaceRiderConditionTrigger>
                   </td>
                   <td className="hidden px-4 py-3 text-[#94ADA2] md:table-cell">{rider.teamName}</td>
                   <td className="px-4 py-3 text-right font-black">

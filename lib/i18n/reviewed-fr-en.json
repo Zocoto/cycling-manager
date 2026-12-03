@@ -5966,5 +5966,15 @@
   "Un bonus de +2 exige une statistique native de 78 ou moins et ne peut pas dépasser 80.": "A +2 bonus requires a base rating of 78 or lower and cannot raise it above 80.",
   "Limite de 12 appareils actifs atteinte pour les notifications.": "The limit of 12 active devices for notifications has been reached.",
   "Destination push non autorisée.": "This push notification destination is not allowed.",
-  "Origine de la requête refusée.": "Request origin rejected."
+  "Origine de la requête refusée.": "Request origin rejected.",
+  "Afficher les {{0}} coureurs": "Show all {{0}} riders",
+  "Afficher les 20 premiers": "Show the first 20",
+  "Au dernier pointage": "At the last checkpoint",
+  "Énergie restante": "Remaining energy",
+  "Fermer la fiche du coureur": "Close rider details",
+  "Forme au départ": "Starting fitness",
+  "Forme au départ indisponible": "Starting fitness unavailable",
+  "Voir la forme de": "View fitness for",
+  "Voir la forme de {{0}}": "View {{0}}’s fitness",
+  "Touchez ou survolez un coureur pour voir sa forme.": "Tap or hover over a rider to see their fitness."
 }

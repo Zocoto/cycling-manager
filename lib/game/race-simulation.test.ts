@@ -1927,6 +1927,43 @@ describe("simulateRaceStage", () => {
     expect(simulateRaceStage(input)).toEqual(simulateRaceStage(input));
   });
 
+  it.each(["road", "individual_time_trial", "prologue", "team_time_trial"] as const)(
+    "enregistre les énergies individuelles à chaque pointage (%s)",
+    (stageType) => {
+      const input = createDemoSimulationInput("sprint-littoral", 12);
+      const simulation = simulateRaceStage({ ...input, stageType });
+      const riderIndexes = new Map(
+        simulation.resolvedRiders.map((rider, index) => [rider.id, index]),
+      );
+
+      for (const snapshot of simulation.timeline) {
+        const energies = snapshot.riderEnergies ?? [];
+        expect(energies).toHaveLength(riderIndexes.size);
+        expect(energies.every(
+          (energy) => Number.isInteger(energy) && energy >= 0 && energy <= 100,
+        )).toBe(true);
+        for (const group of snapshot.groups) {
+          const groupTotal = group.riderIds.reduce(
+            (total, riderId) => total + energies[riderIndexes.get(riderId)!],
+            0,
+          );
+          expect(Math.abs(
+            groupTotal / group.riderIds.length - group.averageEnergy,
+          )).toBeLessThanOrEqual(0.55);
+        }
+      }
+
+      const finalEnergies = simulation.timeline.at(-1)?.riderEnergies ?? [];
+      for (const result of simulation.results) {
+        const energy = finalEnergies[riderIndexes.get(result.riderId)!];
+        expect(Math.abs(energy - result.energyAfter)).toBeLessThanOrEqual(0.55);
+      }
+      expect(simulation.visualTimeline?.some(
+        (frame) => "riderEnergies" in frame,
+      )).not.toBe(true);
+    },
+  );
+
   it("garde chaque groupe attardé derrière le peloton sur la Classic du Pacifique", () => {
     const base = createDemoSimulationInput("sprint-littoral", 1);
     const simulation = simulateRaceStage({

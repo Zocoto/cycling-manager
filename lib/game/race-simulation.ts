@@ -415,6 +415,8 @@ export type RaceTimelineSnapshot = {
   segmentNumber: number;
   completedDistanceKm: number;
   groups: RaceGroupSnapshot[];
+  /** Whole-percent energy at the checkpoint, in resolvedRiders order. */
+  riderEnergies?: number[];
   incidents: RaceIncident[];
   abandonments: RaceAbandonment[];
   commentary: string[];
@@ -4168,7 +4170,10 @@ function simulateRoadStage(input: StageSimulationInput): StageSimulationResult {
             finalSnapshot: officialSnapshot,
           })
         : intermediateVisualFrames;
-    timeline.push(officialSnapshot);
+    timeline.push({
+      ...officialSnapshot,
+      riderEnergies: snapshotRiderEnergies(states),
+    });
     visualTimeline.push(
       ...progressiveVisualFrames.slice(0, -1),
       toRaceVisualFrame(
@@ -4525,6 +4530,7 @@ function simulateIndividualTimeTrial(
     timeline.push({
       segmentNumber: segment.segmentNumber,
       completedDistanceKm: round(completedDistanceKm, 1),
+      riderEnergies: snapshotRiderEnergies(states),
       groups: ordered.map((state, index) => ({
         id: `chrono-${state.rider.id}`,
         label:
@@ -4938,6 +4944,7 @@ function simulateTeamTimeTrial(
     timeline.push({
       segmentNumber: segment.segmentNumber,
       completedDistanceKm: round(completedDistanceKm, 1),
+      riderEnergies: snapshotRiderEnergies(states),
       groups: orderedGroups.map((group, index) => ({
         ...group,
         label: index === 0 ? `${group.label} · meilleur temps` : group.label,
@@ -5028,6 +5035,10 @@ function normalizeRelaySharesAfterSheltering({
         : plannedRelayShares[rider.id] / contributingTotal,
     ]),
   );
+}
+
+function snapshotRiderEnergies(states: ReadonlyMap<string, RiderState>) {
+  return Array.from(states.values(), (state) => Math.round(state.energy));
 }
 
 function buildTimedResult(
