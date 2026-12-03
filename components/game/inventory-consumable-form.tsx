@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+
 import { useInventoryItemAction } from "@/app/jeu/inventaire/actions";
 import { InventoryUseSubmitButton } from "@/components/game/inventory-use-submit-button";
 import type { InventoryRiderOption } from "@/components/game/inventory-equipment-form";
@@ -7,6 +11,7 @@ import {
 } from "@/lib/game/inventory";
 import {
   formatItemTargetValue,
+  getItemRatingBoostQuantityLimit,
   readItemAbilityCode,
   readItemTargetRatingKey,
   type ItemTargetValueContext,
@@ -32,10 +37,23 @@ export function InventoryConsumableForm({
   riders,
   returnPath,
 }: InventoryConsumableFormProps) {
-  const canUse = availableQuantity > 0 && riders.length > 0;
+  const [riderId, setRiderId] = useState("");
   const selectId = `inventory-consumable-rider-${inventoryItemId}`;
   const quantityId = `inventory-consumable-quantity-${inventoryItemId}`;
   const targetContext = getInventoryTargetContext(category, effectPayload);
+  const isRatingBoost = targetContext.kind === "rating";
+  const ratingKey = isRatingBoost ? targetContext.ratingKey : null;
+  const ratingAmount = Number(effectPayload.ratingBonus ?? 1);
+  const targets = riders.map((rider) => ({
+    rider,
+    limit: isRatingBoost
+      ? ratingKey ? getItemRatingBoostQuantityLimit(rider.ratings[ratingKey], ratingAmount) : 0
+      : availableQuantity,
+  }));
+  const selectedTarget = targets.find((target) => target.rider.id === riderId && target.limit > 0);
+  const quantityMaximum = Math.min(availableQuantity, selectedTarget?.limit ?? availableQuantity);
+  const hasEligibleTarget = targets.some((target) => target.limit > 0);
+  const canUse = availableQuantity > 0 && hasEligibleTarget;
   const stackable = isStackableInventoryCategory(category);
   const specialAbility =
     category === "special_ability"
@@ -75,7 +93,8 @@ export function InventoryConsumableForm({
         name="riderId"
         required
         disabled={!canUse}
-        defaultValue=""
+        value={selectedTarget?.rider.id ?? ""}
+        onChange={(event) => setRiderId(event.target.value)}
         className="mt-2 min-h-11 w-full rounded-xl border border-[#315B3E]/20 bg-[#F8FBF9] px-3 text-sm font-bold text-[#183F37] outline-none transition focus:border-[#176951] focus:ring-2 focus:ring-[#42B99A]/25 disabled:cursor-not-allowed disabled:bg-[#EEF1ED] disabled:text-[#78947D]"
       >
         <option value="">
@@ -83,12 +102,20 @@ export function InventoryConsumableForm({
             ? "Choisir un coureur"
             : "Aucun coureur dans l’effectif"}
         </option>
-        {riders.map((rider) => (
-          <option key={rider.id} value={rider.id}>
+        {targets.map(({ rider, limit }) => (
+          <option key={rider.id} value={rider.id} disabled={isRatingBoost && limit === 0}>
             {rider.name} {"\u00b7"} {formatItemTargetValue(rider, targetContext)}
+            {isRatingBoost && limit === 0 ? " · Bonus indisponible" : ""}
           </option>
         ))}
       </select>
+
+      {isRatingBoost ? (
+        <p className="mt-2 text-xs font-bold leading-5 text-[#8A6516]">
+          Les bonus d’objet peuvent porter une note jusqu’à 90.
+          {riders.length > 0 && !hasEligibleTarget ? <> {"Aucun coureur ne peut recevoir ce bonus."}</> : null}
+        </p>
+      ) : null}
 
       {stackable ? (
         <label
@@ -101,7 +128,7 @@ export function InventoryConsumableForm({
             type="number"
             name="quantity"
             min={1}
-            max={availableQuantity}
+            max={quantityMaximum}
             defaultValue={1}
             required
             disabled={!canUse}
@@ -111,6 +138,11 @@ export function InventoryConsumableForm({
             {availableQuantity} disponible{availableQuantity > 1 ? "s" : ""} ·
             l’effet sera cumulé
           </span>
+          {isRatingBoost && quantityMaximum < availableQuantity ? (
+            <span className="mt-1 block text-[11px] normal-case tracking-normal text-[#8A6516]" role="status">
+              {`Maximum pour ce coureur · ${quantityMaximum}`}
+            </span>
+          ) : null}
         </label>
       ) : (
         <input type="hidden" name="quantity" value="1" />

@@ -5949,5 +5949,17 @@
   "Les places sont limitées en Pro Tour comme en Continental. Les équipes déjà inscrites peuvent modifier leurs compositions jusqu’à la clôture.": "Places are limited in both Pro Tour and Continental. Registered teams can edit their lineups until the deadline.",
   "Notes sans plafond": "No rating limit",
   "Rechargez la page pour vérifier les places disponibles avant de vous inscrire.": "Reload the page to check available places before registering.",
-  "Réessayez cette inscription dans une nouvelle transaction READ COMMITTED.": "Retry this registration in a new READ COMMITTED transaction."
+  "Réessayez cette inscription dans une nouvelle transaction READ COMMITTED.": "Retry this registration in a new READ COMMITTED transaction.",
+  "Les bonus d’objet peuvent porter une note jusqu’à 90.": "Item bonuses can raise a base rating up to 90.",
+  "· Bonus indisponible": "· Bonus unavailable",
+  "Bonus indisponible": "Bonus unavailable",
+  "Aucun coureur ne peut recevoir ce bonus.": "No riders can receive this bonus.",
+  "Aucune statistique admissible pour cet objet.": "No eligible ratings for this item.",
+  "Maximum pour ce coureur ·": "Maximum for this rider ·",
+  "Maximum pour ce coureur · {{0}}": "Maximum for this rider · {{0}}",
+  "Applicable uniquement si le bonus complet ne porte pas la statistique au-delà de {{0}}.": "The full bonus must keep the rating at or below {{0}}.",
+  "+{{0}} sur la note native.": "+{{0}} to the base rating.",
+  "sur la note native.": "to the base rating.",
+  "Le bonus a été appliqué à la note native.": "The bonus was applied to the base rating.",
+  "Ce consommable ne peut pas porter une statistique native au-delà de 90.": "This consumable cannot raise a base rating above 90."
 }

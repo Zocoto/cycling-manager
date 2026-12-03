@@ -19,6 +19,19 @@ export const ITEM_TARGET_RATING_KEYS = [
 export type ItemTargetRatingKey =
   (typeof ITEM_TARGET_RATING_KEYS)[number];
 
+export const ITEM_RATING_BOOST_MAXIMUM = 90;
+
+export function getItemRatingBoostQuantityLimit(
+  rating: number,
+  amount: number,
+  maximum = ITEM_RATING_BOOST_MAXIMUM,
+  requiresFullBonus = false,
+) {
+  if (!Number.isFinite(rating) || !Number.isSafeInteger(amount) || amount < 1) return 0;
+  const remaining = Math.max(0, maximum - rating);
+  return requiresFullBonus ? Math.floor(remaining / amount) : Math.ceil(remaining / amount);
+}
+
 export type ItemTargetRider = {
   id: string;
   firstName: string;

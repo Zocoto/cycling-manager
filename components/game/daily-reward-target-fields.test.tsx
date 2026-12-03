@@ -136,6 +136,22 @@ describe("DailyRewardTargetFields", () => {
     expect(markup).toContain(
       "Applicable uniquement si le bonus complet ne porte pas la statistique au-delà de 80.",
     );
+    expect(markup).not.toContain('name="quantity"');
+  });
+
+  it("signale la statistique bloquée dès la liste des notes", () => {
+    const markup = renderToStaticMarkup(
+      <DailyRewardTargetFields
+        item={{ ...buildItem("rating_boost"), quantity: 3 }}
+        riders={[{ ...rider, ratings: { ...rider.ratings, acceleration: 90, downhill: 89 } }]}
+        abilities={[]}
+      />,
+    );
+
+    expect(markup).toMatch(/<option(?=[^>]*value="acceleration")(?=[^>]*disabled)[^>]*>[^<]+Bonus indisponible<\/option>/);
+    expect(markup).toMatch(/<option(?![^>]*disabled)[^>]*value="downhill"/);
+    expect(markup).toContain("Les bonus d’objet peuvent porter une note jusqu’à 90.");
+    expect(markup).toMatch(/<input(?=[^>]*name="quantity")(?=[^>]*max="3")/);
   });
 
   it("demande la capacité avant de comparer les coureurs", () => {

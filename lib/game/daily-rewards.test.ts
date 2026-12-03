@@ -7,7 +7,9 @@ import {
   getNextDailyRewardCycleDay,
   getRatingOptionsForOffer,
   groupDailyRewardInventoryItems,
+  hasDailyRewardRatingTarget,
   isStackableDailyReward,
+  isStackableDailyRewardOffer,
   type DailyRewardInventoryItem,
   type DailyRewardOffer,
   type DailyRewardRider,
@@ -85,6 +87,24 @@ describe("daily rewards", () => {
     expect(isStackableDailyReward("naturalization")).toBe(false);
   });
 
+  it.each([["primary", "mountain"], ["secondary", "acceleration"]] as const)(
+    "applique le plafond de 90 et préserve le cumul pour une note %s",
+    (scope, ratingKey) => {
+      const offer = createRatingOffer(scope);
+      const allCapped = Object.fromEntries(getRatingOptionsForOffer(offer).map(({ databaseKey }) => [databaseKey, 90]));
+      const riderAt89 = createTargetRider({ ...allCapped, [ratingKey]: 89 });
+      const riderAt90 = createTargetRider(allCapped);
+      expect(getDailyRewardRatingMaximum(offer)).toBe(90);
+      expect(isStackableDailyRewardOffer(offer)).toBe(true);
+      expect(hasDailyRewardRatingTarget(offer, [riderAt89])).toBe(true);
+      expect(hasDailyRewardRatingTarget(offer, [riderAt90])).toBe(false);
+      expect(canReceiveDailyRewardRatingBoost({ offer, rider: riderAt89, ratingKey })).toBe(true);
+      expect(canReceiveDailyRewardRatingBoost({ offer, rider: riderAt89, ratingKey, quantity: 2 })).toBe(false);
+      expect(canReceiveDailyRewardRatingBoost({ offer, rider: createTargetRider({ [ratingKey]: 88 }), ratingKey, quantity: 2 })).toBe(true);
+      expect(canReceiveDailyRewardRatingBoost({ offer, rider: createTargetRider({ [ratingKey]: 95 }), ratingKey })).toBe(false);
+    },
+  );
+
   it("plafonne la Cellule haute performance à 80 sans tronquer son bonus", () => {
     const offer = {
       ...createRatingOffer("primary"),
@@ -94,6 +114,7 @@ describe("daily rewards", () => {
     const rider = createTargetRider({ mountain: 78, hills: 79 });
 
     expect(getDailyRewardRatingMaximum(offer)).toBe(80);
+    expect(isStackableDailyRewardOffer(offer)).toBe(false);
     expect(
       canReceiveDailyRewardRatingBoost({
         offer,

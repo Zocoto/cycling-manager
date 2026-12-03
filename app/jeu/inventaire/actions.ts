@@ -19,6 +19,7 @@ type InventoryApplicationResult = {
   itemName?: unknown;
   effectSummary?: unknown;
   quantityApplied?: unknown;
+  ratingBonus?: unknown;
 };
 
 type EquipmentSaleResult = {
@@ -65,7 +66,13 @@ export async function useInventoryItemAction(formData: FormData) {
   if (error) redirectWithError(returnPath, error.message);
 
   const result = normalizeApplicationResult(data, category);
-  const successMessage = `${result.quantityApplied > 1 ? `${result.quantityApplied} × ` : ""}${result.itemName} ${result.quantityApplied > 1 ? "ont été attribués" : "a été attribué"} : ${result.effectSummary} L’effet est permanent.`;
+  let effectSummary = result.effectSummary;
+  if (result.category === "rating_boost") {
+    effectSummary = result.quantityApplied === 1 && result.ratingBonus !== null
+      ? `+${result.ratingBonus} sur la note native.`
+      : "Le bonus a été appliqué à la note native.";
+  }
+  const successMessage = `${result.quantityApplied > 1 ? `${result.quantityApplied} × ` : ""}${result.itemName} ${result.quantityApplied > 1 ? "ont été attribués" : "a été attribué"} : ${effectSummary} L’effet est permanent.`;
 
   revalidatePath("/jeu/inventaire");
   revalidatePath("/jeu/effectif");
@@ -206,6 +213,7 @@ function normalizeApplicationResult(
         ? result.effectSummary.trim()
         : "le bonus a été appliqué au coureur.",
     quantityApplied: readResultPositiveInteger(result.quantityApplied),
+    ratingBonus: typeof result.ratingBonus === "number" ? result.ratingBonus : null,
   };
 }
 

@@ -89,4 +89,37 @@ describe("InventoryConsumableForm", () => {
     expect(markup).not.toContain("Débloque Panache.");
     expect(markup).toContain('name="quantity" value="1"');
   });
+
+  it("identifie les coureurs bloqués en gardant un bénéficiaire à 89", () => {
+    const markup = renderToStaticMarkup(
+      <InventoryConsumableForm
+        inventoryItemId="33333333-3333-4333-8333-333333333333"
+        category="rating_boost"
+        availableQuantity={3}
+        effectPayload={{ ratingKey: "sprint", ratingBonus: 2 }}
+        riders={riders.map((rider, index) => ({ ...rider, ratings: { ...rider.ratings, sprint: 89 + index } }))}
+      />,
+    );
+
+    expect(markup).toContain("Les bonus d’objet peuvent porter une note jusqu’à 90.");
+    expect(markup).toMatch(/<option(?![^>]*disabled)[^>]*>Erik Van Dijk[^<]*SPR 89\/100<\/option>/);
+    expect(markup).toMatch(/<option[^>]*disabled[^>]*>Milan De Smet[^<]*SPR 90\/100 · Bonus indisponible<\/option>/);
+    expect(markup).not.toContain("Aucun coureur ne peut recevoir ce bonus.");
+  });
+
+  it("désactive le formulaire si tous les coureurs sont à 90 ou plus", () => {
+    const markup = renderToStaticMarkup(
+      <InventoryConsumableForm
+        inventoryItemId="33333333-3333-4333-8333-333333333333"
+        category="rating_boost"
+        availableQuantity={3}
+        effectPayload={{ ratingKey: "acceleration", ratingBonus: 1 }}
+        riders={riders.map((rider, index) => ({ ...rider, ratings: { ...rider.ratings, acceleration: 90 + index } }))}
+      />,
+    );
+
+    expect(markup).toContain("Aucun coureur ne peut recevoir ce bonus.");
+    expect(markup).toMatch(/<select[^>]*\sdisabled=""/);
+    expect(markup).toMatch(/<button[^>]*\sdisabled=""/);
+  });
 });

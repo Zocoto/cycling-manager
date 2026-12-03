@@ -4,8 +4,10 @@ import { useState } from "react";
 
 import {
   canReceiveDailyRewardRatingBoost,
+  getDailyRewardRatingBoostQuantityLimit,
   getDailyRewardRatingMaximum,
   getRatingOptionsForOffer,
+  isStackableDailyRewardOffer,
   requiresRiderTarget,
   type DailyRewardAbility,
   type DailyRewardInventoryItem,
@@ -28,29 +30,35 @@ export function DailyRewardTargetFields({
   riders: DailyRewardRider[];
   abilities: DailyRewardAbility[];
 }) {
-  const ratingOptions = getRatingOptionsForOffer(item);
-  const [ratingKey, setRatingKey] = useState("");
+  const isRatingBoost = item.effectKind === "rating_boost";
+  const ratingOptions = isRatingBoost ? getRatingOptionsForOffer(item).map((option) => ({
+    ...option,
+    available: riders.some((rider) => canReceiveDailyRewardRatingBoost({
+      offer: item,
+      rider,
+      ratingKey: option.databaseKey,
+    })),
+  })) : [];
+  const hasEligibleRating = ratingOptions.some((option) => option.available);
+  const [ratingChoice, setRatingChoice] = useState("");
   const [abilityCode, setAbilityCode] = useState("");
   const [riderId, setRiderId] = useState("");
+  const ratingKey = ratingOptions.find((option) => option.databaseKey === ratingChoice && option.available)?.databaseKey;
   const needsRider = requiresRiderTarget(item.effectKind);
   const riderSelectionDisabled =
-    (item.effectKind === "rating_boost" && !ratingKey) ||
+    (isRatingBoost && (!ratingKey || item.quantity < 1)) ||
     (item.effectKind === "special_ability" && !abilityCode);
-  const context = getTargetContext(item, ratingKey, abilityCode);
-  const selectedRatingKey = readItemTargetRatingKey(ratingKey);
+  const context = getTargetContext(item, ratingKey ?? "", abilityCode);
   const ratingMaximum = getDailyRewardRatingMaximum(item);
-  const targetRiders =
-    item.effectKind === "rating_boost" && selectedRatingKey
-      ? riders.filter((rider) =>
-          canReceiveDailyRewardRatingBoost({
-            offer: item,
-            rider,
-            ratingKey: selectedRatingKey,
-          }),
-        )
-      : item.effectKind === "naturalization"
-        ? riders.filter(canUseNaturalizationPassport)
-        : riders;
+  const hasQuantityField = isRatingBoost && isStackableDailyRewardOffer(item);
+  const targetRiders = (item.effectKind === "naturalization"
+    ? riders.filter(canUseNaturalizationPassport)
+    : riders).map((rider) => ({
+    rider,
+    limit: ratingKey ? getDailyRewardRatingBoostQuantityLimit(item, rider, ratingKey) : null,
+  }));
+  const selectedTarget = targetRiders.find(({ rider, limit }) => rider.id === riderId && limit !== 0);
+  const quantityMaximum = Math.min(item.quantity, selectedTarget?.limit ?? item.quantity);
   const selectedAbility = abilities.find(
     (ability) => ability.code === abilityCode,
   );
@@ -58,29 +66,32 @@ export function DailyRewardTargetFields({
 
   return (
     <>
-      {item.effectKind === "rating_boost" ? (
+      {isRatingBoost ? (
         <>
           <SelectField
             name="ratingKey"
             label="Statistique"
             required
-            value={ratingKey}
+            value={ratingKey ?? ""}
+            disabled={!hasEligibleRating || item.quantity < 1}
             onChange={(value) => {
-              setRatingKey(value);
+              setRatingChoice(value);
               setRiderId("");
             }}
           >
             <option value="">Choisir une statistique</option>
             {ratingOptions.map((option) => (
-              <option key={option.databaseKey} value={option.databaseKey}>
+              <option key={option.databaseKey} value={option.databaseKey} disabled={!option.available}>
                 {option.shortLabel} · {option.label}
+                {!option.available ? " · Bonus indisponible" : ""}
               </option>
             ))}
           </SelectField>
           {ratingMaximum !== null ? (
             <p className="rounded-xl border border-[#D6A600]/25 bg-[#FFF9DB] px-3 py-2 text-[11px] font-bold leading-5 text-[#715700]">
-              Applicable uniquement si le bonus complet ne porte pas la
-              statistique au-delà de {ratingMaximum}.
+              {hasQuantityField
+                ? "Les bonus d’objet peuvent porter une note jusqu’à 90."
+                : `Applicable uniquement si le bonus complet ne porte pas la statistique au-delà de ${ratingMaximum}.`}
             </p>
           ) : null}
         </>
@@ -136,7 +147,7 @@ export function DailyRewardTargetFields({
           }
           required
           disabled={riderSelectionDisabled || targetRiders.length === 0}
-          value={riderId}
+          value={selectedTarget?.rider.id ?? ""}
           onChange={setRiderId}
         >
           <option value="">
@@ -145,22 +156,46 @@ export function DailyRewardTargetFields({
                 ? "Aucune blessure compatible"
                 : item.effectKind === "naturalization"
                   ? "Aucun coureur éligible à la naturalisation"
-                  : item.effectKind === "rating_boost" && selectedRatingKey
-                    ? "Aucun coureur compatible avec cette limite"
-                    : "Aucun coureur disponible"
+                  : "Aucun coureur disponible"
               : riderSelectionDisabled
-                ? item.effectKind === "rating_boost"
+                ? isRatingBoost
                   ? "Choisir d’abord une statistique"
                   : "Choisir d’abord une capacité"
                 : "Choisir un coureur"}
           </option>
-          {targetRiders.map((rider) => (
-            <option key={rider.id} value={rider.id}>
+          {targetRiders.map(({ rider, limit }) => (
+            <option key={rider.id} value={rider.id} disabled={limit === 0}>
               {rider.name}
               {context ? ` · ${formatItemTargetValue(rider, context)}` : ""}
+              {limit === 0 ? " · Bonus indisponible" : ""}
             </option>
           ))}
         </SelectField>
+      ) : null}
+
+      {hasQuantityField ? (
+        <label className="block text-xs font-black text-[#315B3E]">
+          Quantité à utiliser
+          <input
+            type="number"
+            name="quantity"
+            min={1}
+            max={quantityMaximum}
+            defaultValue={1}
+            required
+            disabled={!hasEligibleRating || item.quantity < 1}
+            className="mt-1.5 min-h-11 w-full rounded-xl border border-[#315B3E]/18 bg-white px-3 text-sm font-bold text-[#183F37] outline-none focus:border-[#278B70] focus:ring-2 focus:ring-[#42B99A]/20 disabled:cursor-not-allowed disabled:bg-[#EEF1ED]"
+          />
+          <span className="mt-1.5 block text-[11px] font-semibold text-[#789087]">
+            {item.quantity} disponible{item.quantity > 1 ? "s" : ""} · les
+            effets seront cumulés
+          </span>
+          {quantityMaximum < item.quantity ? (
+            <span className="mt-1 block text-[11px] font-semibold text-[#8A6516]" role="status">
+              {`Maximum pour ce coureur · ${quantityMaximum}`}
+            </span>
+          ) : null}
+        </label>
       ) : null}
     </>
   );

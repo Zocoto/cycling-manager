@@ -4,9 +4,11 @@ import {
   RIDER_SECONDARY_RATING_KEYS,
   type RiderRatingKey,
 } from "@/lib/game/rider-profile";
-import type {
-  ItemTargetRatingKey,
-  ItemTargetRider,
+import {
+  getItemRatingBoostQuantityLimit,
+  ITEM_RATING_BOOST_MAXIMUM,
+  type ItemTargetRatingKey,
+  type ItemTargetRider,
 } from "@/lib/game/item-target-values";
 import type { ScoutingSupervisionStatus } from "@/lib/game/scouting-supervision";
 import type { WeeklyLoginBoosterProgress } from "@/lib/game/weekly-login-boosters";
@@ -176,25 +178,25 @@ export function getDailyRewardRatingMaximum(
   offer: Pick<DailyRewardOffer, "effectKind" | "payload">,
 ) {
   if (offer.effectKind !== "rating_boost") return null;
+  return Math.min(ITEM_RATING_BOOST_MAXIMUM, getExplicitDailyRewardRatingMaximum(offer) ?? ITEM_RATING_BOOST_MAXIMUM);
+}
+
+function getExplicitDailyRewardRatingMaximum(
+  offer: Pick<DailyRewardOffer, "effectKind" | "payload">,
+) {
+  if (offer.payload.maximumRating == null || offer.payload.maximumRating === "") return null;
   const maximum = Number(offer.payload.maximumRating);
   if (!Number.isFinite(maximum)) return null;
   return Math.max(1, Math.min(100, Math.floor(maximum)));
 }
 
-export function canReceiveDailyRewardRatingBoost({
-  offer,
-  rider,
-  ratingKey,
-  quantity = 1,
-}: {
-  offer: Pick<DailyRewardOffer, "effectKind" | "payload">;
-  rider: DailyRewardRider;
-  ratingKey: keyof DailyRewardRider["ratings"];
-  quantity?: number;
-}) {
-  if (offer.effectKind !== "rating_boost") return true;
+export function getDailyRewardRatingBoostQuantityLimit(
+  offer: Pick<DailyRewardOffer, "effectKind" | "payload">,
+  rider: DailyRewardRider,
+  ratingKey: ItemTargetRatingKey,
+) {
   const maximum = getDailyRewardRatingMaximum(offer);
-  if (maximum === null) return true;
+  if (maximum === null) return 0;
   const amount = Math.max(
     1,
     Math.min(
@@ -206,8 +208,27 @@ export function canReceiveDailyRewardRatingBoost({
       ),
     ),
   );
-  const safeQuantity = Math.max(1, Math.floor(quantity));
-  return rider.ratings[ratingKey] + amount * safeQuantity <= maximum;
+  return getItemRatingBoostQuantityLimit(
+    rider.ratings[ratingKey],
+    amount,
+    maximum,
+    getExplicitDailyRewardRatingMaximum(offer) !== null,
+  );
+}
+
+export function canReceiveDailyRewardRatingBoost({
+  offer,
+  rider,
+  ratingKey,
+  quantity = 1,
+}: {
+  offer: Pick<DailyRewardOffer, "effectKind" | "payload">;
+  rider: DailyRewardRider;
+  ratingKey: ItemTargetRatingKey;
+  quantity?: number;
+}) {
+  if (offer.effectKind !== "rating_boost") return true;
+  return Math.max(1, Math.floor(quantity)) <= getDailyRewardRatingBoostQuantityLimit(offer, rider, ratingKey);
 }
 
 export function hasDailyRewardRatingTarget(
@@ -246,6 +267,11 @@ export function isStackableDailyReward(kind: DailyRewardEffectKind) {
     "rating_boost",
     "scouting_boost",
   ].includes(kind);
+}
+
+export function isStackableDailyRewardOffer(offer: Pick<DailyRewardOffer, "effectKind" | "payload">) {
+  return isStackableDailyReward(offer.effectKind) &&
+    (offer.effectKind !== "rating_boost" || getExplicitDailyRewardRatingMaximum(offer) === null);
 }
 
 export function groupDailyRewardInventoryItems(

@@ -1,9 +1,8 @@
 import { redeemDailyRewardAction } from "@/app/jeu/objectifs/actions";
 import { DailyRewardTargetFields } from "@/components/game/daily-reward-target-fields";
 import {
-  getDailyRewardRatingMaximum,
   hasDailyRewardRatingTarget,
-  isStackableDailyReward,
+  isStackableDailyRewardOffer,
   requiresRiderTarget,
   type DailyRewardAbility,
   type DailyRewardAcademyRider,
@@ -58,12 +57,10 @@ export function DailyRewardRedemptionForm({
         ? riders.filter(canUseNaturalizationPassport)
         : riders;
   const needsRider = requiresRiderTarget(item.effectKind);
-  const stackable =
-    isStackableDailyReward(item.effectKind) &&
-    getDailyRewardRatingMaximum(item) === null;
+  const isRatingBoost = item.effectKind === "rating_boost";
+  const stackable = isStackableDailyRewardOffer(item);
   const hasCompatibleRatingTarget =
-    item.effectKind !== "rating_boost" ||
-    hasDailyRewardRatingTarget(item, targetRiders);
+    !isRatingBoost || hasDailyRewardRatingTarget(item, targetRiders);
   const scoutingRevealIsActive =
     item.effectKind === "scouting_visibility" &&
     Boolean(scoutingRevealActiveUntil);
@@ -238,7 +235,7 @@ export function DailyRewardRedemptionForm({
         </SelectField>
       ) : null}
 
-      {stackable ? (
+      {stackable && !isRatingBoost ? (
         <label className="block text-xs font-black text-[#315B3E]">
           Quantité à utiliser
           <input
@@ -255,9 +252,9 @@ export function DailyRewardRedemptionForm({
             effets seront cumulés
           </span>
         </label>
-      ) : (
+      ) : !stackable ? (
         <input type="hidden" name="quantity" value="1" />
-      )}
+      ) : null}
 
       <button
         type="submit"
@@ -268,7 +265,9 @@ export function DailyRewardRedemptionForm({
       </button>
       {!canUse ? (
         <p className="text-xs font-bold text-[#9A453D]">
-          Aucun choix compatible n’est disponible actuellement.
+          {!hasCompatibleRatingTarget
+            ? "Aucune statistique admissible pour cet objet."
+            : "Aucun choix compatible n’est disponible actuellement."}
         </p>
       ) : null}
     </form>
