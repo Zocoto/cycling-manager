@@ -30,7 +30,6 @@ import { createVisibleRefreshScheduler } from "@/lib/game/visible-refresh-schedu
 import type { GameStaffRole } from "@/lib/game/game-product-news";
 import { canAccessCollectorAlbum } from "@/lib/game/collector-album-access";
 import { showChristmasPreviewInMenu } from "@/lib/game/christmas-preview";
-import { canAccessDelegatedPcmExport } from "@/lib/game/pcm-export/access";
 
 type SupabaseBrowserClient = ReturnType<
   (typeof import("@/lib/supabase/client"))["createSupabaseBrowserClient"]
@@ -78,7 +77,6 @@ const GameHeaderIndicatorsContext =
     collectorAlbumHasUnopenedBoosters: boolean;
     collectorAlbumPendingTradeCount: number;
     collectorAlbumPendingTradeCountReady: boolean;
-    pcmExportAvailable: boolean;
   }) | null>(null);
 
 export function GameHeaderIndicatorsProvider({
@@ -92,7 +90,6 @@ export function GameHeaderIndicatorsProvider({
     useState<GameHeaderIndicators>(EMPTY_INDICATORS);
   const requestVersionRef = useRef(0);
   const [collectorAlbumAvailable, setCollectorAlbumAvailable] = useState(false);
-  const [pcmExportAvailable, setPcmExportAvailable] = useState(false);
   const [collectorAlbumHasUnopenedBoosters, setCollectorAlbumHasUnopenedBoosters] = useState(false);
   const [collectorAlbumPendingTradeCount, setCollectorAlbumPendingTradeCount] = useState<number | null>(null);
   const [stickerTradeNotification, setStickerTradeNotification] = useState<StickerTradeNotification | null>(null);
@@ -103,8 +100,7 @@ export function GameHeaderIndicatorsProvider({
     collectorAlbumAvailable, collectorAlbumHasUnopenedBoosters,
     collectorAlbumPendingTradeCount: collectorAlbumPendingTradeCount ?? 0,
     collectorAlbumPendingTradeCountReady: collectorAlbumPendingTradeCount !== null,
-    pcmExportAvailable,
-  }), [indicators, quizUnreadUntil, collectorAlbumAvailable, collectorAlbumHasUnopenedBoosters, collectorAlbumPendingTradeCount, pcmExportAvailable]);
+  }), [indicators, quizUnreadUntil, collectorAlbumAvailable, collectorAlbumHasUnopenedBoosters, collectorAlbumPendingTradeCount]);
 
   useEffect(() => {
     let active = true;
@@ -320,7 +316,6 @@ export function GameHeaderIndicatorsProvider({
           }
           authUserId = nextUserId;
           setCollectorAlbumAvailable(canAccessCollectorAlbum(authUserId) || publicAlbumAvailable);
-          setPcmExportAvailable(canAccessDelegatedPcmExport(session?.user.id));
           if (!signedOut && (accountChanged || signedInAgain)) scheduleRefresh(0);
         }
       }).data.subscription;

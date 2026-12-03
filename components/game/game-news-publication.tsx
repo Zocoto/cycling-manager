@@ -20,7 +20,9 @@ export function GameNewsCards({ articles, connected = false, locale = "fr" }: { 
 
 export function GameNewsPublication({ article, connected = false, locale = "fr" }: { article: PublishedGameNews; connected?: boolean; locale?: AppLocale }) {
   const text = localizeGameNews(article.document, locale);
-  const destination = article.document.link_url && isSafeNewsLink(article.document.link_url) ? gameNewsContextHref(article.document.link_url, connected) : null;
+  const link = article.document.link_url;
+  const retiredGalaLink = /^(?:https:\/\/(?:www\.)?cyclostratege\.fr)?\/(?:jeu|apercus)\/gala-saison-4\/?(?:[?#]|$)/iu.test(link);
+  const destination = !retiredGalaLink && isSafeNewsLink(link) ? gameNewsContextHref(link, connected) : null;
   return <article className="overflow-hidden rounded-3xl border border-[#315B3E]/15 bg-white shadow-[0_14px_45px_rgba(19,60,46,0.06)]">
     {article.document.image_path ? <div className="relative h-48 overflow-hidden bg-[#0B302B] sm:h-72"><Image src={article.document.image_path} alt={article.document.image_alt} unoptimized={article.document.image_path.startsWith(GAME_NEWS_IMAGE_PREFIX)} fill sizes="(max-width:1024px) 100vw, 1000px" className="object-cover" /></div> : null}
     <div className="p-5 sm:p-9">

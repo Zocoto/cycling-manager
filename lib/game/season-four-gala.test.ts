@@ -10,14 +10,6 @@ describe("private S4 gala rehearsal", () => {
     expect(canAccessSeasonFourGala("58140add-54c6-40af-9528-f823d0051d0f")).toBe(true);
     for (const identity of [null,undefined,"Zocoto","owner","game_staff","paul.leblanc22@gmail.com","another-player"]) expect(canAccessSeasonFourGala(identity)).toBe(false);
   });
-  it("authenticates the public game page and separately restricts exports", () => {
-    const page=readFileSync(join(process.cwd(),"app/jeu/gala-saison-4/page.tsx"),"utf8");
-    expect(page).not.toContain('notFound()');
-    expect(page.indexOf('if (error || !user) redirect("/connexion")')).toBeLessThan(page.indexOf('getGameHeaderData(supabase, user.id)'));
-    expect(page).toContain('canExportSeasonFourGala(user.id)');
-    expect(page).toContain('index: false, follow: false');
-    expect(page).not.toContain('searchParams');
-  });
   it('allows only Zocoto and the active Gouille account to download gala startlists',()=>{
     expect(canExportSeasonFourGala('58140add-54c6-40af-9528-f823d0051d0f')).toBe(true);
     expect(canExportSeasonFourGala('ee244935-5722-4626-a28f-dc3cf63aa6f4')).toBe(true);
@@ -62,9 +54,6 @@ describe("private S4 gala rehearsal", () => {
     expect(GALA_PODIUM_PROPOSAL.map(prize=>prize.rank)).toEqual([1,2,3]);
     expect(GALA_PODIUM_PROPOSAL[0].slot).toBe('bib_shorts');
     for(const item of [...GALA_PODIUM_PROPOSAL,{image:SEASON_FOUR_GALA.hostAvatar}]) expect(existsSync(join(process.cwd(),'public',item.image))).toBe(true);
-    const page=readFileSync(join(process.cwd(),"components/game/season-four-gala-preview.tsx"),"utf8");
-    expect(page).not.toMatch(/\.rpc\(|fetch\(|localStorage|sessionStorage/);
-    expect(page).toContain('aucune inscription réelle');
   });
   it("reuses the atmospheric peloton as a non-interactive golden watermark",()=>{
     const css=readFileSync(join(process.cwd(),'components/game/season-four-gala.module.css'),'utf8');

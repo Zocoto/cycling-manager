@@ -76,7 +76,6 @@ export function GameNavigationMenu({viewerEmail,federationCountryCode,showJersey
         <p className="text-[10px] font-black uppercase tracking-wider text-[#9BE0CA]">Administration</p>
         <div className="flex flex-wrap gap-2">
           <Link href="/jeu/suivi-joueurs" prefetchOnIntent showPendingIndicator={false} onNavigate={closeMenu} className="rounded-xl border border-[#F2C94C]/25 px-3 py-2.5 text-xs font-bold text-[#FFFDF4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--game-header-accent)]">{english?"Player tracking":"Suivi des joueurs"} →</Link>
-          <Link href="/jeu/export-pcm" prefetchOnIntent showPendingIndicator={false} onNavigate={closeMenu} className="rounded-xl border border-[#9BE0CA]/25 px-3 py-2.5 text-xs font-bold text-[#FFFDF4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--game-header-accent)]">{english?"PCM26 export":"Export PCM26"} →</Link>
         </div>
       </div>:null}
     </div>

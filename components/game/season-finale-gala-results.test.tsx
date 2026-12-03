@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { SEASON_FINALE_GALA_RESULTS, SEASON_FINALE_GALA_RESULTS_VIDEO_IDS } from "@/lib/game/season-finale-gala-results-data";
 import type { SeasonFinaleGalaPublishedReward } from "@/services/season-finale-gala-results";
 import { SeasonFinaleGalaResults, formatGalaGap } from "./season-finale-gala-results";
-import { SeasonFinaleGalaMenuLink } from "./season-finale-gala-menu-link";
 
 function grantedRewards(): SeasonFinaleGalaPublishedReward[] {
   return SEASON_FINALE_GALA_RESULTS.flatMap((group) => group.rows.filter((row) => row.rank <= 5).map((row) => ({ group_number: group.groupNumber, rank: row.rank, rider_id: row.riderId, rider_name: row.riderName, team_id: row.teamId, team_name: row.teamName, manager_name: `Manager ${row.teamId}`, item_name: `Lot ${group.groupNumber}-${row.rank}`, summary: "+3 VAL", allocated_at: "2026-10-08T17:00:00Z" })));
@@ -67,26 +66,11 @@ describe("publication des résultats du gala", () => {
     expect(html.indexOf("Équipes de la poule 2")).toBeLessThan(html.indexOf("Le film de la poule 2"));
   });
 
-  it("rend l'annonce dorée/noire aussi dans le menu mobile et traduit le statut anglais", () => {
-    const html = renderToStaticMarkup(<SeasonFinaleGalaMenuLink />);
-    expect(html).toContain('bg-[#D2B46B]');
-    expect(html).toContain('text-[#101114]');
-    expect(html).toContain("<strong");
-    expect(html).toContain("Les résultats sont tombés");
-    expect(renderToStaticMarkup(<SeasonFinaleGalaMenuLink isEnglish />)).toContain("The results are in");
-  });
-
-  it("donne accès au gala depuis les résultats et conserve des colonnes responsive sans largeur fixe", () => {
-    const page = readFileSync(join(process.cwd(), "app/jeu/resultats/page.tsx"), "utf8");
-    expect(page).toContain("<DashboardGalaShortcut now={Date.now()} />");
+  it("conserve des colonnes responsive sans largeur fixe pour les résultats historiques", () => {
     const css = readFileSync(join(process.cwd(), "components/game/season-finale-gala.module.css"), "utf8");
     expect(css).toContain("@media (min-width: 1024px)");
     expect(css).toContain("grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr)");
     expect(css).toContain("overflow-y: auto");
-    const galaPage = readFileSync(join(process.cwd(), "app/jeu/gala-fin-de-saison/page.tsx"), "utf8");
-    expect(galaPage).not.toContain("getPcmGalaRegistrationContext");
-    expect(galaPage).not.toContain("PcmGalaRegistrationPanel");
-    expect(galaPage).toContain("SeasonFinaleGalaRewardsAdmin");
   });
 
   it("affiche clairement les écarts sans fabriquer des valeurs", () => {

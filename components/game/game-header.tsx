@@ -26,8 +26,6 @@ import {
   GLOBAL_SEARCH_MAX_LENGTH,
   GLOBAL_SEARCH_MIN_LENGTH,
 } from "@/lib/game/global-search";
-import { canAccessRaceSimulator } from "@/lib/game/race-simulator-access";
-import { useGameHeaderIndicators } from "@/components/game/game-header-indicators-provider";
 
 type GameHeaderProps = {
   displayName?: string;
@@ -62,8 +60,6 @@ export function GameHeader({
   collectorAlbumAvailable = false,
 }: GameHeaderProps) {
   const { locale } = useLocale();
-  const headerIndicators = useGameHeaderIndicators();
-  const gameStaffRole = headerIndicators?.gameStaffRole ?? null;
   const isEnglish = locale === "en";
   const colors = sponsor
     ? { ...sponsor.colors, accent: sponsor.colors.headerAccent ?? sponsor.colors.accent }
@@ -220,12 +216,6 @@ export function GameHeader({
 
             <GlobalChatShortcut chatIsOpen={chatIsOpen} floatingOnMobile />
 
-            {canAccessRaceSimulator(simulatorEmail) || gameStaffRole ? (
-              <span className="hidden sm:contents">
-                <RaceSimulatorShortcut isEnglish={isEnglish} />
-              </span>
-            ) : null}
-
             <CyclogazetteShortcut gazetteIsOpen={gazetteIsOpen} />
 
           </div>
@@ -237,7 +227,6 @@ export function GameHeader({
             <MobilePageRefreshControl isEnglish={isEnglish} />
             <GameUserMenu
               displayName={displayName}
-              viewerEmail={simulatorEmail}
               collectorAlbumAvailable={collectorAlbumAvailable}
             />
             <LogoutButton isEnglish={isEnglish} />
@@ -397,29 +386,5 @@ function HeaderMenuLink({
     >
       {children}
     </Link>
-  );
-}
-
-function RaceSimulatorShortcut({ isEnglish }: { isEnglish: boolean }) {
-  return (
-    <HeaderMenuLink
-      href="/jeu/simulateur-course"
-      label={isEnglish ? "Simulator" : "Simulateur"}
-      description={isEnglish ? "Test a race" : "Tester une course"}
-    >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 20 20"
-        fill="none"
-        className="h-5 w-5"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M4 16h12M6 16l1-9h6l1 9" />
-        <path d="M8 7V4h4v3M8 11h4" />
-      </svg>
-    </HeaderMenuLink>
   );
 }

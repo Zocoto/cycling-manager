@@ -60,10 +60,10 @@ describe("header game staff shortcuts", () => {
     const preview = renderToStaticMarkup(<GameHeader displayName="Zocoto" collectorAlbumAvailable />);
     expect(preview).toContain('data-album-opt-in="true"');
   });
-  it.each(["owner", "game_staff"] as const)("affiche le laboratoire à %s sans adresse privilégiée", (role) => {
+  it.each(["owner", "game_staff"] as const)("masque le laboratoire retiré pour %s", (role) => {
     indicators.role = role;
     const html = renderToStaticMarkup(<GameHeader displayName="Staff" simulatorEmail="delivery@example.test" />);
-    expect(html).toContain('href="/jeu/simulateur-course"');
+    expect(html).not.toContain('href="/jeu/simulateur-course"');
     expect(html).toContain('data-header-user-menu="true"');
     expect(html).toContain('data-mobile-game-navigation="true"');
   });

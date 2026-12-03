@@ -11,8 +11,7 @@ import { DeferredDashboardValue } from "@/components/game/deferred-dashboard-val
 import { DashboardEligibleRaces, getOpenEligibleDashboardRaces } from "../../components/game/dashboard-eligible-races";
 import { DashboardInventoryShortcut } from "../../components/game/dashboard-inventory-shortcut";
 import { CycloStickersShortcut } from "../../components/game/cyclo-stickers-shortcut";
-import { DashboardGalaShortcut } from "../../components/game/dashboard-gala-shortcut";
-import { DashboardSeasonFourGalaEvents } from "@/components/game/dashboard-season-four-gala-events";
+import { DashboardHalloweenShortcut } from "@/components/game/dashboard-halloween-shortcut";
 import { DashboardSeasonFiveGala } from "@/components/game/dashboard-season-five-gala";
 import { DashboardDraftShortcut } from "@/components/game/dashboard-draft-shortcut";
 import { DashboardChristmasShortcut } from "@/components/game/dashboard-christmas-shortcut";
@@ -731,12 +730,11 @@ export default async function GamePage() {
           <div className="mt-4"><Suspense fallback={<DashboardNewsTicker items={[]} />}><DashboardNewsTickerLoader /></Suspense></div>
 
           {/* eslint-disable-next-line react-hooks/purity -- Dynamic server request clock for the gala's fixed expiry. */}
-          <DashboardGalaShortcut now={Date.now()} />
           {/* eslint-disable-next-line react-hooks/purity -- Request-time status for the gala's registration deadline. */}
           <DashboardSeasonFiveGala now={Date.now()} />
           <Suspense fallback={null}><DashboardDraftShortcut summaryPromise={fastSummaryPromise} /></Suspense>
           <DashboardChristmasShortcut />
-          <Suspense fallback={null}><DashboardSeasonFourGalaEvents userId={user.id} /></Suspense>
+          <Suspense fallback={null}><DashboardHalloweenShortcut /></Suspense>
           <DashboardReferralInvite inviteUrl={referralInviteUrl} showBoosters={showReferralBoosters} />
 
           {!sportingDirector ? <ProfileErrorMessage /> : null}

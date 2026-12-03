@@ -13,7 +13,7 @@ describe("Christmas public entry",()=>{
     const now=new Date("2026-11-30T23:00:00Z");
     expect(renderToStaticMarkup(<DashboardChristmasShortcut now={now}/>)).toContain('href="/jeu/noel"');
     expect(getGameNavigationEvents("en",now)).toContainEqual(["Christmas in the peloton","/jeu/noel"]);
-    expect(getGameNavigationEvents("fr",now)).toContainEqual(["Le Grand Gala · Saison 4","/jeu/gala-saison-4"]);
+    expect(getGameNavigationEvents("fr",now)).toContainEqual(["Le Gala des Lumières","/jeu/gala-saison-5"]);
   });
   it("hides the limited-time entry at the end of December",()=>{
     const now=new Date("2026-12-31T23:00:00Z");

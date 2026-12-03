@@ -12,9 +12,10 @@ import { GameNavigationMenu } from "./game-navigation-menu";
 import { PLAYER_TRACKING_ADMIN_EMAIL } from "@/lib/game/player-tracking-access";
 
 describe("GameNavigationMenu", () => {
-  it("retire le gala du menu du jeu", () => {
+  it("retire les anciens galas du menu du jeu", () => {
     const markup = renderToStaticMarkup(<GameNavigationMenu viewerEmail="membre@example.com" />);
     expect(markup).not.toContain('href="/jeu/gala-fin-de-saison"');
+    expect(markup).not.toContain('href="/jeu/gala-saison-4"');
     expect(markup).not.toContain("Grand Gala de fin de saison");
   });
   it("ne révèle jamais le simulateur dans le menu", () => {
@@ -74,9 +75,9 @@ describe("GameNavigationMenu", () => {
     expect(markup.indexOf('href="/jeu"')).toBeLessThan(markup.indexOf('data-navigation-group="team"'));
     for(const href of ["/jeu/preparation-course","/jeu/materiel/equiper","/jeu/materiel/laboratoire","/jeu/championnats-nationaux"])expect(markup).toContain(`href="${href}"`);
   });
-  it("keeps the public S4 gala separate from permanent management",()=>{
+  it("keeps the current gala separate from permanent management",()=>{
     const markup=renderToStaticMarkup(<GameNavigationMenu/>);
-    expect(markup).toContain('href="/jeu/gala-saison-4"');
+    expect(markup).toContain('href="/jeu/gala-saison-5"');
     expect(markup).toContain("Événements");
     expect(markup).not.toContain('href="/jeu/album"');
   });
@@ -111,21 +112,18 @@ describe("GameNavigationMenu", () => {
 
     expect(markup).toContain('href="/jeu/suivi-joueurs"');
     expect(markup).toContain("Suivi des joueurs");
-    expect(markup).toContain('href="/jeu/export-pcm"');
-    expect(markup).toContain("Export PCM26");
+    expect(markup).not.toContain('href="/jeu/export-pcm"');
+    expect(markup).not.toContain("Export PCM26");
   });
 
-  it("conserve le raccourci privilégié dans le bandeau supérieur", () => {
+  it("conserve l’accès fédération dans le bandeau supérieur sans raccourci simulateur", () => {
     const headerSource = readFileSync(
       resolve(process.cwd(), "components/game/game-header.tsx"),
       "utf8",
     ).replace(/\r\n/g, "\n");
 
     expect(headerSource).toContain("federationCountryCode={federationCountryCode}");
-    expect(headerSource).toContain(
-      "canAccessRaceSimulator(simulatorEmail) || gameStaffRole ? (",
-    );
-    expect(headerSource).toContain("<RaceSimulatorShortcut isEnglish={isEnglish} />");
+    expect(headerSource).not.toContain("RaceSimulatorShortcut");
     expect(headerSource).not.toContain("showRaceSimulator");
   });
 });

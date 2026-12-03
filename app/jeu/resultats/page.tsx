@@ -3,7 +3,6 @@ import NextLink from "next/link";
 import { redirect } from "next/navigation";
 
 import { GameHeader } from "@/components/game/game-header";
-import { DashboardGalaShortcut } from "@/components/game/dashboard-gala-shortcut";
 import {
   NationalChampionshipResultsDirectory,
   buildNationalChampionshipGroups,
@@ -206,7 +205,6 @@ export default async function RaceResultsPage({
         </div>
 
         {/* eslint-disable-next-line react-hooks/purity -- Dynamic server request clock for the gala's fixed expiry. */}
-        <DashboardGalaShortcut now={Date.now()} />
 
         <div className="mt-8">
           {calendar && spectatorCalendar ? (

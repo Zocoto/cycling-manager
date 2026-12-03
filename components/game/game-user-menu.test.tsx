@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameStaffRole } from "@/lib/game/game-product-news";
 
 const indicators = vi.hoisted(() => ({
-  role: null as GameStaffRole, pcmExportAvailable: false, collectorAlbumAvailable: false, collectorAlbumHasUnopenedBoosters: false,
+  role: null as GameStaffRole, collectorAlbumAvailable: false, collectorAlbumHasUnopenedBoosters: false,
   collectorAlbumPendingTradeCount: 0,
   christmasPreviewAvailable: false,
 }));
@@ -11,7 +11,6 @@ vi.mock("./game-header-indicators-provider", () => ({
   useGameHeaderIndicators: () => ({
     gameStaffRole: indicators.role,
     christmasPreviewAvailable: indicators.christmasPreviewAvailable,
-    pcmExportAvailable: indicators.pcmExportAvailable,
     collectorAlbumAvailable: indicators.collectorAlbumAvailable,
     collectorAlbumHasUnopenedBoosters: indicators.collectorAlbumHasUnopenedBoosters,
     collectorAlbumPendingTradeCount: indicators.collectorAlbumPendingTradeCount,
@@ -29,7 +28,6 @@ import { CycloStickersShortcut } from "./cyclo-stickers-shortcut";
 beforeEach(() => {
   indicators.role = null;
   indicators.christmasPreviewAvailable = false;
-  indicators.pcmExportAvailable = false;
   indicators.collectorAlbumAvailable = false;
   indicators.collectorAlbumHasUnopenedBoosters = false;
   indicators.collectorAlbumPendingTradeCount = 0;
@@ -98,14 +96,6 @@ describe("GameUserMenu", () => {
     expect(renderToStaticMarkup(<CycloStickersShortcut />)).not.toContain("data-cyclo-stickers-trade-badge");
   });
 
-  it("shows the delegated PCM download without granting any other staff tool", () => {
-    indicators.pcmExportAvailable = true;
-    const markup = renderToStaticMarkup(<GameUserMenu displayName="gouilleTW" />);
-    expect(markup).toContain('href="/jeu/export-pcm"');
-    for (const path of ["/jeu/simulateur-course", "/jeu/administration/actualites", "/jeu/administration/equipe"])
-      expect(markup).not.toContain(`href="${path}"`);
-    expect(markup).not.toContain('data-game-staff-badge="true"');
-  });
   it("regroupe les préférences du joueur dans un menu unique", () => {
     const markup = renderToStaticMarkup(
       <GameUserMenu displayName="Paul Leblanc" />,
@@ -135,11 +125,11 @@ describe("GameUserMenu", () => {
     expect(markup).not.toContain('href="/jeu/export-pcm"');
   });
 
-  it.each(["game_staff", "owner"] as const)("donne les trois outils à %s sans dépendre de son adresse e-mail", (role) => {
+  it.each(["game_staff", "owner"] as const)("garde les outils éditoriaux pour %s et masque les outils retirés", (role) => {
     indicators.role = role;
-    const markup = renderToStaticMarkup(<GameUserMenu displayName="Membre du staff" viewerEmail="delivery@example.test" />);
-    expect(markup).toContain('href="/jeu/export-pcm"');
-    expect(markup).toContain('href="/jeu/simulateur-course"');
+    const markup = renderToStaticMarkup(<GameUserMenu displayName="Membre du staff" />);
+    expect(markup).not.toContain('href="/jeu/export-pcm"');
+    expect(markup).not.toContain('href="/jeu/simulateur-course"');
     expect(markup).toContain('href="/jeu/administration/actualites"');
     expect(markup).toContain("Gérer les actualités");
     expect(markup).toContain('data-game-staff-badge="true"');
@@ -149,7 +139,7 @@ describe("GameUserMenu", () => {
   });
 
   it("masque les outils réservés tant qu’aucun rôle serveur n’est connu", () => {
-    const markup = renderToStaticMarkup(<GameUserMenu displayName="Joueur" viewerEmail="player@example.test" />);
+    const markup = renderToStaticMarkup(<GameUserMenu displayName="Joueur" />);
     expect(markup).not.toContain('href="/jeu/export-pcm"');
     expect(markup).not.toContain('href="/jeu/simulateur-course"');
     expect(markup).not.toContain('href="/jeu/administration/actualites"');
@@ -157,9 +147,9 @@ describe("GameUserMenu", () => {
     expect(markup).not.toContain('data-game-staff-badge="true"');
   });
 
-  it.each([null, "game_staff", "owner"] as const)("réserve la gestion des admins au rôle Fondateur, pas au nom ni à l’e-mail : %s", (role) => {
+  it.each([null, "game_staff", "owner"] as const)("réserve la gestion des admins au rôle Fondateur : %s", (role) => {
     indicators.role = role;
-    const markup = renderToStaticMarkup(<GameUserMenu displayName="Zocoto" viewerEmail="paul.leblanc22@gmail.com" />);
+    const markup = renderToStaticMarkup(<GameUserMenu displayName="Zocoto" />);
     if (role === "owner") {
       expect(markup).toContain('href="/jeu/administration/equipe"');
       expect(markup).toContain("Gérer les admins");
@@ -180,25 +170,4 @@ describe("GameUserMenu", () => {
     expect(markup).toContain("focus-visible:ring-2");
   });
 
-  it("affiche l’export PCM26 uniquement au compte administrateur autorisé", () => {
-    const authorizedMarkup = renderToStaticMarkup(
-      <GameUserMenu
-        displayName="Roger Letesteur"
-        viewerEmail="paul.leblanc22@gmail.com"
-      />,
-    );
-    const unauthorizedMarkup = renderToStaticMarkup(
-      <GameUserMenu
-        displayName="Autre directeur"
-        viewerEmail="manager@example.com"
-      />,
-    );
-
-    expect(authorizedMarkup).toContain('href="/jeu/export-pcm"');
-    expect(authorizedMarkup).toContain("Export PCM26");
-    expect(authorizedMarkup).toContain(
-      "Générez la base et le pack d’installation",
-    );
-    expect(unauthorizedMarkup).not.toContain('href="/jeu/export-pcm"');
-  });
 });

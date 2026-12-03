@@ -60,6 +60,15 @@ describe("GameNewsPublication", () => {
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
   });
+  it("preserves an archived Gala announcement while dropping its retired destination", () => {
+    const archived = {
+      ...article,
+      document: { ...article.document, link_url: "/jeu/gala-saison-4#inscriptions-gala" },
+    };
+    const html = renderToStaticMarkup(<GameNewsPublication article={archived} />);
+    expect(html).toContain(archived.document.title);
+    expect(html).not.toContain('href="/jeu/gala-saison-4');
+  });
   it("omits the update indicator when the publication has never been modified", () => {
     const html = renderToStaticMarkup(<GameNewsPublication article={{ ...article, updatedAt: article.publishedAt }} />);
     expect(html).not.toContain("Mis à jour");

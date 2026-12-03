@@ -86,7 +86,7 @@ const bundle = await build({
     }));
     builder.onLoad({filter:/[\\/]components[\\/]game[\\/]game-header-indicators-provider\.tsx$/},()=>({
       loader:"tsx",contents:`export function useGameHeaderIndicators(){return {gameStaffRole:'game_staff',
-        pcmExportAvailable:false,collectorAlbumAvailable:false,collectorAlbumHasUnopenedBoosters:false,
+        collectorAlbumAvailable:false,collectorAlbumHasUnopenedBoosters:false,
         collectorAlbumPendingTradeCount:0,christmasPreviewAvailable:false};}
         export function GameHeaderIndicatorsProvider({children}){return children;}`,
     }));

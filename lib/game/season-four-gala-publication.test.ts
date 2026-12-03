@@ -14,9 +14,4 @@ describe('public gala delivery',()=>{
  it.each([7,8])('accepts %s riders in each of exactly three matching profiles',count=>{
   for(const [program,third] of [['world-tour','cobbles'],['continental','sprint']]) expect(galaRegistrationSchema.safeParse({program,selections:{mountain:ids.slice(0,count),hills:ids.slice(0,count),[third]:ids.slice(0,count)}}).success).toBe(true);
  });
- it('does not pull the validator into the lineup client bundle',()=>{
-  const component=readFileSync('components/game/season-four-gala-registration.tsx','utf8');
-  expect(component).toContain('import type { GalaRegistrationState, SeasonFourGalaContext }');
-  expect(component).not.toContain('initialGalaRegistrationState');
- });
 });

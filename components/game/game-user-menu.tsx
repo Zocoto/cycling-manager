@@ -7,7 +7,6 @@ import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { PushNotificationControl } from "@/components/pwa/push-notification-control";
 import Link from "@/components/ui/app-link";
 import { CYCLO_STICKERS_SHOW_BOOSTERS_EVENT } from "@/lib/game/cyclo-stickers-booster-sync";
-import { canAccessPcmExport } from "@/lib/game/pcm-export/access";
 import { CHRISTMAS_PREVIEW_HREF } from "@/lib/game/christmas-preview";
 import { CycloStickersBoosterBadge, CycloStickersStickerIcon } from "./cyclo-stickers-shortcut";
 import { MarketingEmailPreferenceControl } from "./marketing-email-preference-control";
@@ -16,11 +15,9 @@ import { GameStaffBadge } from "./game-staff-badge";
 
 export function GameUserMenu({
   displayName,
-  viewerEmail,
   collectorAlbumAvailable = false,
 }: {
   displayName?: string;
-  viewerEmail?: string | null;
   collectorAlbumAvailable?: boolean;
 }) {
   const { locale } = useLocale();
@@ -62,7 +59,6 @@ export function GameUserMenu({
 
   const menuLabel = isEnglish ? "User menu" : "Menu utilisateur";
   const accountLabel = displayName?.trim() || (isEnglish ? "My account" : "Mon compte");
-  const showPcmExport = canAccessPcmExport(viewerEmail) || indicators?.pcmExportAvailable === true || gameStaffRole !== null;
 
   return (
     <div ref={rootRef} data-game-user-menu="true" className="relative shrink-0">
@@ -173,19 +169,6 @@ export function GameUserMenu({
             icon={<ReferralIcon />}
           />
 
-          {showPcmExport ? (
-            <UserMenuLink
-              href="/jeu/export-pcm"
-              label={isEnglish ? "PCM26 export" : "Export PCM26"}
-              description={
-                isEnglish
-                  ? "Generate the database and installation pack"
-                  : "Générez la base et le pack d’installation"
-              }
-              icon={<DatabaseExportIcon />}
-            />
-          ) : null}
-
           {indicators?.christmasPreviewAvailable ? (
             <UserMenuLink
               href={CHRISTMAS_PREVIEW_HREF}
@@ -196,10 +179,9 @@ export function GameUserMenu({
             />
           ) : null}
 
-          {gameStaffRole ? <>
-            <UserMenuLink href="/jeu/simulateur-course" label={isEnglish ? "Race laboratory" : "Laboratoire de course"} description={isEnglish ? "Run isolated test races" : "Testez des courses sans modifier la saison"} icon={<DatabaseExportIcon />} />
+          {gameStaffRole ? (
             <UserMenuLink href="/jeu/administration/actualites" label={isEnglish ? "Manage game news" : "Gérer les actualités"} description={isEnglish ? "Draft, publish and update announcements" : "Rédigez, publiez et modifiez les annonces"} icon={<GuideIcon />} />
-          </> : null}
+          ) : null}
 
           {gameStaffRole === "owner" ? <UserMenuLink
             href="/jeu/administration/equipe"
@@ -346,26 +328,6 @@ function ReferralIcon() {
       <circle cx="14" cy="8" r="2" />
       <path d="M2 16c.4-3 2-4.5 4.5-4.5S10.6 13 11 16M11.5 12.5c2.8-.5 4.8.8 5.5 3.5" />
       <path d="m14.5 2 .7 1.3 1.5.2-1.1 1 .3 1.5-1.4-.7-1.3.7.2-1.5-1-1 1.5-.2Z" />
-    </svg>
-  );
-}
-
-function DatabaseExportIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 20 20"
-      fill="none"
-      className="h-5 w-5"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <ellipse cx="8" cy="5" rx="4.5" ry="2" />
-      <path d="M3.5 5v4c0 1.1 2 2 4.5 2m4.5-6v3" />
-      <path d="M3.5 9v4c0 1.1 2 2 4.5 2h1" />
-      <path d="M13 10v6m0 0-2.5-2.5M13 16l2.5-2.5" />
     </svg>
   );
 }
