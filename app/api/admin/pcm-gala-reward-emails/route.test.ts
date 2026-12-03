@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), access: vi.fn(), send: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => ({}) }));
 vi.mock("@/lib/supabase/authenticated-user", () => ({ getAuthenticatedUser: mocks.auth }));
-vi.mock("@/lib/game/private-admin-access", () => ({ canAccessPrivateAdmin: mocks.access }));
+vi.mock("@/services/game-staff-access", () => ({ hasPrivateOwnerAccess: mocks.access }));
 vi.mock("@/services/season-finale-gala-email", () => ({ sendSeasonFinaleGalaRewardEmails: mocks.send }));
 
 import { POST } from "./route";
@@ -24,7 +24,7 @@ describe("API administrative d'envoi des récompenses du gala", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.auth.mockResolvedValue({ data: { user: { id: "admin-user", email: "admin@test.invalid" } }, error: null });
-    mocks.access.mockReturnValue(true);
+    mocks.access.mockResolvedValue(true);
     mocks.send.mockResolvedValue({ claimed: 2, sent: 2, failed: 0, uncertain: 0 });
   });
 
@@ -34,7 +34,7 @@ describe("API administrative d'envoi des récompenses du gala", () => {
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await response.json()).toEqual({ claimed: 2, sent: 2, failed: 0, uncertain: 0 });
     expect(mocks.send).toHaveBeenCalledExactlyOnceWith();
-    expect(mocks.access).toHaveBeenCalledWith("admin@test.invalid");
+    expect(mocks.access).toHaveBeenCalledWith({}, "admin@test.invalid");
   });
 
   it.each([false, true])("refuse l'absence de session ou une erreur de session avant l'envoi (error=%s)", async (withError) => {
@@ -47,10 +47,16 @@ describe("API administrative d'envoi des récompenses du gala", () => {
   });
 
   it("cache la ressource aux joueurs ordinaires même avec des en-têtes administrateur forgés", async () => {
-    mocks.access.mockReturnValue(false);
+    mocks.access.mockResolvedValue(false);
     const response = await POST(request());
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: "Ressource introuvable." });
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("n’envoie aucun e-mail si la vérification des droits est indisponible", async () => {
+    mocks.access.mockRejectedValueOnce(new Error("Droits indisponibles"));
+    expect((await POST(request())).status).toBe(503);
     expect(mocks.send).not.toHaveBeenCalled();
   });
 

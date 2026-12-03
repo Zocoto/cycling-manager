@@ -2,7 +2,11 @@ import "server-only";
 
 import webPush from "web-push";
 
+import { isAllowedWebPushEndpoint } from "@/lib/security/web-push-endpoint";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+
+const PUSH_DELIVERY_TIMEOUT_MS = 4_000;
+const MAX_CONCURRENT_PUSH_DELIVERIES = 4;
 
 type ClaimedPushNotification = {
   notification_id: string;
@@ -162,11 +166,11 @@ export async function dispatchDuePushNotifications({
       icon: "/pwa/icon-192.png",
       badge: "/pwa/icon-192.png",
     });
-    const results = await Promise.all(
-      subscriptions.map((subscription) =>
-        deliverToSubscription(subscription, payload),
-      ),
-    );
+    const results: DeliveryResult[] = [];
+    for (let offset = 0; offset < subscriptions.length; offset += MAX_CONCURRENT_PUSH_DELIVERIES) {
+      const batch = subscriptions.slice(offset, offset + MAX_CONCURRENT_PUSH_DELIVERIES);
+      results.push(...await Promise.all(batch.map(subscription => deliverToSubscription(subscription, payload))));
+    }
     const delivered = results.some((result) => result.delivered);
 
     if (delivered) {
@@ -217,6 +221,15 @@ async function deliverToSubscription(
   subscription: StoredPushSubscription,
   payload: string,
 ): Promise<DeliveryResult> {
+  if (!isAllowedWebPushEndpoint(subscription.endpoint)) {
+    return {
+      subscriptionId: subscription.id,
+      delivered: false,
+      permanentFailure: true,
+      error: "Destination push non autorisée.",
+    };
+  }
+
   const admin = createSupabaseAdminClient();
   try {
     await webPush.sendNotification(
@@ -231,6 +244,7 @@ async function deliverToSubscription(
       {
         TTL: 6 * 60 * 60,
         urgency: "normal",
+        timeout: PUSH_DELIVERY_TIMEOUT_MS,
       },
     );
 

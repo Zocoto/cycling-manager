@@ -1,3 +1,4 @@
+import { isAllowedWebPushEndpoint } from "@/lib/security/web-push-endpoint";
 import { getAuthenticatedUser } from "@/lib/supabase/authenticated-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -10,6 +11,9 @@ type PushSubscriptionRequest = {
 };
 
 export async function POST(request: Request) {
+  if (!hasTrustedOrigin(request)) {
+    return Response.json({ error: "Origine de la requête refusée." }, { status: 403 });
+  }
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: authError } =
     await getAuthenticatedUser(supabase);
@@ -30,13 +34,19 @@ export async function POST(request: Request) {
     p_user_agent: request.headers.get("user-agent"),
   });
   if (result.error) {
-    return Response.json({ error: result.error.message }, { status: 400 });
+    if (result.error.code === "PT429") {
+      return Response.json({ error: "Limite de 12 appareils actifs atteinte pour les notifications." }, { status: 429 });
+    }
+    return Response.json({ error: "Abonnement push invalide." }, { status: 400 });
   }
 
   return Response.json({ enabled: true });
 }
 
 export async function DELETE(request: Request) {
+  if (!hasTrustedOrigin(request)) {
+    return Response.json({ error: "Origine de la requête refusée." }, { status: 403 });
+  }
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: authError } =
     await getAuthenticatedUser(supabase);
@@ -61,7 +71,7 @@ export async function DELETE(request: Request) {
     p_endpoint: endpoint,
   });
   if (result.error) {
-    return Response.json({ error: result.error.message }, { status: 400 });
+    return Response.json({ error: "Abonnement push invalide." }, { status: 400 });
   }
 
   return Response.json({ enabled: false });
@@ -75,13 +85,16 @@ async function readJson(request: Request): Promise<unknown> {
   }
 }
 
+function hasTrustedOrigin(request: Request) {
+  return request.headers.get("origin") === new URL(request.url).origin &&
+    request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() === "application/json";
+}
+
 function parseSubscription(payload: unknown) {
   if (!payload || typeof payload !== "object") return null;
   const candidate = payload as PushSubscriptionRequest;
   if (
-    typeof candidate.endpoint !== "string"
-    || !candidate.endpoint.startsWith("https://")
-    || candidate.endpoint.length > 2048
+    !isAllowedWebPushEndpoint(candidate.endpoint)
     || !candidate.keys
     || typeof candidate.keys.p256dh !== "string"
     || candidate.keys.p256dh.length > 512

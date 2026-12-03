@@ -3,13 +3,27 @@ import {beforeEach, describe, expect, it, vi} from "vitest";
 const mocks = vi.hoisted(() => ({admin:vi.fn(),rpc:vi.fn(),abort:vi.fn()}));
 vi.mock("next/cache",()=>({unstable_cache:(callback:unknown)=>callback}));
 vi.mock("@/lib/supabase/admin",()=>({createSupabaseAdminClient:mocks.admin}));
-import {getCurrentGameStaffRole,getGameStaffDirectorIds} from "./game-staff-access";
+import { getCurrentGameStaffRole, getGameStaffDirectorIds, hasPrivateOwnerAccess } from "./game-staff-access";
+import { PRIVATE_ADMIN_EMAIL } from "@/lib/game/private-admin-access";
 
 beforeEach(()=>{
   vi.clearAllMocks();
   mocks.rpc.mockReturnValue({abortSignal:mocks.abort});
   mocks.abort.mockResolvedValue({data:null,error:null});
   mocks.admin.mockReturnValue({rpc:mocks.rpc});
+});
+
+describe("private owner access", () => {
+  it("requires the verified email and the persisted owner role", async () => {
+    const client = { rpc: mocks.rpc } as never;
+    await expect(hasPrivateOwnerAccess(client, "other@example.invalid")).resolves.toBe(false);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+
+    mocks.abort.mockResolvedValueOnce({ data: "game_staff", error: null });
+    await expect(hasPrivateOwnerAccess(client, PRIVATE_ADMIN_EMAIL)).resolves.toBe(false);
+    mocks.abort.mockResolvedValueOnce({ data: "owner", error: null });
+    await expect(hasPrivateOwnerAccess(client, PRIVATE_ADMIN_EMAIL)).resolves.toBe(true);
+  });
 });
 
 describe("fresh game staff authorisation",()=>{

@@ -24,9 +24,10 @@ describe("real user performance monitoring", () => {
       "utf8",
     );
 
-    expect(route).toContain("rawBody.length > 16_000");
+    expect(route).toContain("MAX_BODY_BYTES = 16_000");
+    expect(route).toContain("request.body?.getReader()");
     expect(route).toContain("rawMetrics.length > 10");
-    expect(route).toContain("after(() => persistPerformanceSamples(samples))");
+    expect(route).toContain("after(() => persistPerformanceSamples(samples, clientHash))");
     expect(route).toContain('request.headers.get("origin")');
     expect(route).not.toContain("user-agent");
     expect(route).not.toContain("createSupabaseAdminClient");

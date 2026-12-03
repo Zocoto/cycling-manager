@@ -1,6 +1,17 @@
 import type { NextConfig } from "next";
 
 const christmasPreviewCsp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'";
+const scriptSources = ["'self'", "'unsafe-inline'", "https://va.vercel-scripts.com"];
+if (process.env.NODE_ENV === "development") scriptSources.push("'unsafe-eval'");
+const siteCsp = [
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  `script-src ${scriptSources.join(" ")}`,
+  "script-src-attr 'none'",
+  "worker-src 'self' blob:",
+  "form-action 'self'",
+].join("; ");
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["cdb-converter", "sql.js"],
@@ -44,7 +55,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Content-Security-Policy",
-            value: "base-uri 'self'; frame-ancestors 'none'; object-src 'none'",
+            value: siteCsp,
           },
           {
             key: "Permissions-Policy",
