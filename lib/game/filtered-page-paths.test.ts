@@ -43,6 +43,15 @@ describe("filtered page return paths", () => {
     ).toBe("/jeu/transferts?onglet=offres");
   });
 
+  it("revient aux offres envoyées sans transporter un autre onglet ou une destination externe", () => {
+    const sent = "/jeu/transferts?onglet=offres&vue=envoyees";
+    expect(buildTransferMarketReturnPath("offres", { offerView: "sent" })).toBe(sent);
+    expect(sanitizeTransferMarketReturnPath(`${sent}&succes=ancien&redirect=https://example.com`)).toBe(sent);
+    expect(sanitizeTransferMarketReturnPath("/jeu/transferts?onglet=offres&vue=inconnue")).toBe("/jeu/transferts?onglet=offres");
+    expect(buildTransferMarketReturnPath("directeurs", { offerView: "sent" })).toBe("/jeu/transferts?onglet=directeurs");
+    expect(sanitizeTransferMarketReturnPath("https://example.com/jeu/transferts?onglet=offres&vue=envoyees")).toBe("/jeu/transferts?onglet=quotidiennes");
+  });
+
   it("ne transporte aucun filtre vers une autre page", () => {
     expect(
       sanitizeTransferMarketReturnPath(

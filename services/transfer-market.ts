@@ -296,6 +296,7 @@ export type TransferMarketOverview = {
   countries: Array<{ name: string; code: string }>;
   roster: TransferRosterCandidate[];
   directOffers: DirectTransferOffer[];
+  sentDirectOffers?: DirectTransferOffer[];
   scheduledTransfers?: Array<DirectTransferOffer & { direction: "arrival" | "departure"; counterpartTeamName: string }>;
 };
 
@@ -309,6 +310,8 @@ export type DirectTransferOffer = {
   respondedAt: string | null;
   buyerTeamId: string;
   buyerTeamName: string;
+  sellerTeamId?: string;
+  sellerTeamName?: string;
   rider: TransferRosterRider;
   offeredRider: (TransferRosterRider & { salaryPerSeason: number }) | null;
   effectiveSeasonYear?: number | null;
@@ -421,6 +424,11 @@ export async function getTransferMarketOverview(
   const recentlyEndedCutoff = new Date(
     Date.now() - 36 * 60 * 60 * 1000,
   ).toISOString();
+  const pendingDirectOfferFields =
+    "id, season_id, rider_id, buyer_team_id, seller_team_id, offered_amount, salary_per_season, offered_rider_id, offered_rider_salary_per_season, currency_code, status, created_at, responded_at" +
+    (options.includeDirectOffers
+      ? ", effective_season_id, effective_season:seasons!effective_season_id(game_year)"
+      : "");
   const [
     listingsResult,
     contractsResult,
@@ -495,9 +503,7 @@ export async function getTransferMarketOverview(
       .maybeSingle<{ level: number }>(),
     admin
       .from("direct_transfer_offers")
-      .select(
-        "id, season_id, rider_id, buyer_team_id, seller_team_id, offered_amount, salary_per_season, offered_rider_id, offered_rider_salary_per_season, currency_code, status, created_at, responded_at",
-      )
+      .select(pendingDirectOfferFields)
       .eq("buyer_team_id", context.teamSeason.team_id)
       .eq("season_id", context.season.id)
       .eq("status", "pending")
@@ -573,7 +579,17 @@ export async function getTransferMarketOverview(
   riderSearchRows.forEach((rider) => riderIds.add(rider.rider_id));
   const directOffers = receivedDirectOffersResult.data ?? [];
   const scheduledSentOffers = scheduledSentOffersResult.data ?? [];
-  const visibleDirectOffers = [...directOffers, ...scheduledSentOffers];
+  // The pending outbox is already read for budget reservations. Hydrate its
+  // rider/team presentation only when the offers section is actually opened.
+  const sentDirectOffers = options.includeDirectOffers
+    ? [...(pendingDirectOffersResult.data ?? [])]
+        .filter(offer => offer.status === "pending")
+        .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at)
+          || right.id.localeCompare(left.id))
+    : [];
+  const visibleDirectOffers = options.includeDirectOffers
+    ? [...directOffers, ...scheduledSentOffers, ...sentDirectOffers]
+    : [];
   visibleDirectOffers.forEach((offer) => {
     riderIds.add(offer.rider_id);
     if (offer.offered_rider_id) riderIds.add(offer.offered_rider_id);
@@ -770,6 +786,9 @@ export async function getTransferMarketOverview(
           buyerTeamId: offer.buyer_team_id,
           buyerTeamName:
             teamNames.get(offer.buyer_team_id) ?? "Équipe inconnue",
+          sellerTeamId: offer.seller_team_id,
+          sellerTeamName:
+            teamNames.get(offer.seller_team_id) ?? "Équipe inconnue",
           rider: {
             id: rider.id,
             firstName: rider.firstName,
@@ -831,6 +850,7 @@ export async function getTransferMarketOverview(
       code: country.iso_alpha2,
     })),
     directOffers: directOffers.flatMap(mapDirectOffer),
+    sentDirectOffers: sentDirectOffers.flatMap(mapDirectOffer),
     scheduledTransfers: visibleDirectOffers.filter(offer => offer.status === "accepted" && offer.effective_season_id).flatMap(offer =>
       mapDirectOffer(offer).map(mapped => ({ ...mapped,
         direction: offer.buyer_team_id === context.teamSeason.team_id ? "arrival" as const : "departure" as const,

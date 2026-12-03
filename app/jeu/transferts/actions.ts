@@ -253,9 +253,7 @@ export async function cancelDirectTransferOfferAction(formData: FormData) {
   for (const riderId of [offer.rider_id, offer.offered_rider_id]) {
     if (riderId && isUuid(riderId)) revalidatePath(`/jeu/coureurs/${riderId}`);
   }
-  redirectWithMessage(returnPath, "succes", offer.offered_rider_id
-    ? "Votre offre a été retirée. Le coureur proposé et la somme réservée sont libérés."
-    : "Votre offre a été retirée. La somme réservée est libérée.");
+  redirectWithMessage(returnPath, "succes", "Votre offre a été retirée.");
 }
 
 export async function respondToDirectTransferOfferAction(formData: FormData) {

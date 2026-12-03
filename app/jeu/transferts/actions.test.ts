@@ -200,6 +200,18 @@ describe("direct transfer offers, cash and rider exchange", () => {
     expect(mocks.after).not.toHaveBeenCalled();
   });
 
+  it("returns to sent offers and uses neutral feedback for a pending deferred proposal", async () => {
+    const returnPath = "/jeu/transferts?onglet=offres&vue=envoyees";
+    mocks.single.mockResolvedValue({ data: { rider_id: target, offered_rider_id: outgoing, effective_season_id: "next-season" }, error: null });
+    await expect(cancelDirectTransferOfferAction(form({ offerId, returnPath }))).rejects.toThrow(`${returnPath}&succes=`);
+    const url = new URL(mocks.redirect.mock.calls[0][0], "https://cyclostratege.fr");
+    expect(url.searchParams.get("succes")).toBe("Votre offre a été retirée.");
+    expect(url.searchParams.get("vue")).toBe("envoyees");
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("cancel_current_direct_transfer_offer", { p_offer_id: offerId });
+    expect(mocks.path).toHaveBeenCalledWith("/jeu/finances");
+    expect(mocks.after).not.toHaveBeenCalled();
+  });
+
   it.each(["Offre déjà acceptée.", "Seul l’acheteur peut retirer cette offre."])("does not pretend withdrawal succeeded if the RPC refuses it: %s", async message => {
     mocks.rpc.mockResolvedValue({ error: { message } });
     await expect(cancelDirectTransferOfferAction(form({ offerId }))).rejects.toThrow("erreur=");

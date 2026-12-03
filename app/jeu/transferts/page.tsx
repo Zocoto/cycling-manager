@@ -3,6 +3,7 @@ import Link from "@/components/ui/app-link";
 import { redirect } from "next/navigation";
 import { DirectTransferOfferTerms } from "@/components/game/direct-transfer-offer-terms";
 import { ScheduledDirectTransfers } from "@/components/game/scheduled-direct-transfers";
+import { SentDirectTransferOffers } from "@/components/game/sent-direct-transfer-offers";
 
 import {
   cancelDirectorListingAction,
@@ -78,12 +79,13 @@ const tabs: Array<{ id: TransferTab; label: string; detail?: string }> = [
   { id: "quotidiennes", label: "Enchères" },
   { id: "directeurs", label: "Vente de coureur", detail: "Console vendeur · publication 24 h" },
   { id: "libres", label: "Recherche de coureurs", detail: "Libres ou sous contrat" },
-  { id: "offres", label: "Offres reçues", detail: "Négociations directes · historique" },
+  { id: "offres", label: "Offres", detail: "Reçues et envoyées · historique" },
 ];
 
 export default async function TransferMarketPage({ searchParams }: TransferPageProps) {
   const query = await searchParams;
   const tab = readTab(readQuery(query.onglet));
+  const offerView = readQuery(query.vue) === "envoyees" ? "sent" : "received";
   const filters = readFilters(query);
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: authenticationError } = await getAuthenticatedUser(supabase);
@@ -107,6 +109,7 @@ export default async function TransferMarketPage({ searchParams }: TransferPageP
     ),
   ]);
   if (!overview) redirect("/jeu");
+  const sentDirectOffers = overview.sentDirectOffers ?? [];
 
   const displayedListings =
     tab === "quotidiennes"
@@ -150,7 +153,7 @@ export default async function TransferMarketPage({ searchParams }: TransferPageP
 
   const success = readQuery(query.succes);
   const errorMessage = readQuery(query.erreur);
-  const currentPath = buildTransferMarketReturnPath(tab, filters);
+  const currentPath = buildTransferMarketReturnPath(tab, { ...filters, offerView });
   const currentTransferTutorialRoute =
     tab === "directeurs"
       ? TRANSFER_DIRECTORS_TUTORIAL_ROUTE
@@ -269,8 +272,24 @@ export default async function TransferMarketPage({ searchParams }: TransferPageP
           />
         ) : (
           <>
-            <ScheduledDirectTransfers offers={overview.scheduledTransfers ?? []} />
-            <ReceivedDirectOffers offers={overview.directOffers} returnPath={currentPath} />
+            <nav aria-label="Suivi des offres directes" className="mt-6 inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-[#315B3E]/15 bg-white p-1">
+              <Link href={buildTransferMarketReturnPath("offres")} prefetch={false} aria-current={offerView === "received" ? "page" : undefined}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-4 py-2 text-xs font-black transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#42B99A] ${offerView === "received" ? "bg-[#0B302B] text-white" : "text-[#48665F] hover:bg-[#EEF5F1]"}`}>
+                Reçues <span className="rounded-full bg-current/10 px-2 py-0.5 text-[10px]">{overview.directOffers.filter(offer => offer.status === "pending").length}</span>
+              </Link>
+              <Link href={buildTransferMarketReturnPath("offres", { offerView: "sent" })} prefetch={false} aria-current={offerView === "sent" ? "page" : undefined}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-4 py-2 text-xs font-black transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#42B99A] ${offerView === "sent" ? "bg-[#0B302B] text-white" : "text-[#48665F] hover:bg-[#EEF5F1]"}`}>
+                Envoyées <span className="rounded-full bg-current/10 px-2 py-0.5 text-[10px]">{sentDirectOffers.filter(offer => offer.buyerTeamId === overview.teamId && offer.status === "pending").length}</span>
+              </Link>
+            </nav>
+            {offerView === "sent" ? (
+              <SentDirectTransferOffers offers={sentDirectOffers} teamId={overview.teamId} returnPath={currentPath} />
+            ) : (
+              <>
+                <ScheduledDirectTransfers offers={overview.scheduledTransfers ?? []} />
+                <ReceivedDirectOffers offers={overview.directOffers} returnPath={currentPath} />
+              </>
+            )}
           </>
         )}
       </section>

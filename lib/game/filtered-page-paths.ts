@@ -34,6 +34,7 @@ export type TransferMarketTab =
   | "offres";
 
 export type TransferMarketReturnFilters = {
+  offerView?: "received" | "sent";
   contractStatus?: TransferContractFilter;
   profile?: TransferRiderProfileFilter;
   country?: string;
@@ -50,6 +51,7 @@ export function buildTransferMarketReturnPath(
   filters: TransferMarketReturnFilters = {},
 ) {
   const params = new URLSearchParams({ onglet: tab });
+  if (tab === "offres" && filters.offerView === "sent") params.set("vue", "envoyees");
 
   if (tab === "libres") {
     setOptionalParam(params, "contrat", normalizeTransferContract(filters.contractStatus));
@@ -77,6 +79,7 @@ export function sanitizeTransferMarketReturnPath(value: string) {
   if (!url) return buildTransferMarketReturnPath("quotidiennes");
 
   return buildTransferMarketReturnPath(readTransferTab(url.searchParams.get("onglet")), {
+    offerView: url.searchParams.get("vue") === "envoyees" ? "sent" : "received",
     contractStatus: normalizeTransferContract(url.searchParams.get("contrat")),
     profile: readTransferProfile(url.searchParams.get("profil")),
     country: normalizeCountryCode(url.searchParams.get("pays")),
