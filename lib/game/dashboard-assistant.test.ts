@@ -880,7 +880,10 @@ describe("dashboard DS assistant", () => {
       }),
     ]);
     expect(groups.alerts[0]?.detail).toContain(
-      "il faudra le régulariser pour s’inscrire en course",
+      "toutes les promotions programmées seront appliquées",
+    );
+    expect(groups.alerts[0]?.detail).toContain(
+      "vous choisirez les coureurs à libérer avant de pouvoir inscrire votre équipe en course",
     );
   });
 

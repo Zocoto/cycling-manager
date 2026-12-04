@@ -145,7 +145,113 @@ try {
   await rejectsCapacity(inMarkedContext(nested, [id(53), id(7), "direct_offer"]));
   await rejectsCapacity(inMarkedContext(nested, [id(53), id(6), "renewal"]));
   assert.deepEqual(await statuses(6), ["active", "active", "planned"]);
-  console.log("Overflow contract activation at rollover passed in isolated PostgreSQL.");
+
+  // Exercise the real historical junior block with the later capacity and
+  // voluntary-departure changes, without setting up unrelated season jobs.
+  const legacy = source("20260903130000_arbitrate_youth_promotions_at_roster_limit.sql");
+  const dismissed = source("20260905120000_repair_legacy_youth_dismissals.sql");
+  const literal = (text, declaration, delimiter) => {
+    const opening = `${declaration} constant text := ${delimiter}`;
+    return extract(text, opening, delimiter.concat(";")).slice(opening.length, -delimiter.length - 1);
+  };
+  const juniorBlock = literal(legacy, "v_new_block", "$block$")
+    .replace("35 - coalesce(firm.rider_count, 0)", "public.get_team_roster_limit(candidate.team_id) - coalesce(firm.rider_count, 0)")
+    .replaceAll("and v_target.game_year - academy.birth_game_year > 18)",
+      "and v_target.game_year - academy.birth_game_year > 18)\n      or academy.status = 'release_pending'")
+    .replace(literal(dismissed, "v_old_insert", "$old$"), literal(dismissed, "v_new_insert", "$new$"));
+  const stats = ["mountain", "hills", "flat", "time_trial", "cobbles", "sprint", "acceleration", "downhill",
+    "endurance", "resistance", "recovery", "breakaway", "prologue"];
+  await db.exec(`
+    alter table public.riders alter column id set default gen_random_uuid(),
+      add country_id uuid, add first_name text, add last_name text, add potential_steps int;
+    alter table public.rider_contracts alter column id set default gen_random_uuid(),
+      add salary_per_season numeric, add currency text, add currency_code text, add signed_at timestamptz;
+    alter table public.youth_academy_riders add id uuid primary key, add country_id uuid, add first_name text,
+      add last_name text, add status text, add birth_game_year int, add promotion_game_year int,
+      add potential_steps int default 4, add signed_at timestamptz default now(), add updated_at timestamptz,
+      ${stats.map((stat) => `add ${stat} numeric default 4`).join(", ")};
+    create table public.rider_season_ratings (rider_id uuid, season_id uuid, age int,
+      ${stats.map((stat) => `${stat} smallint`).join(", ")});
+    create table public.team_seasons (team_id uuid, season_id uuid, currency text);
+    create table public.youth_development_notifications (team_id uuid, notification_type text, title text,
+      message text, source_reference text, unique(team_id, source_reference));
+
+    create function public.rollover_game_season(p_target_season_id uuid, p_force boolean) returns jsonb
+    language plpgsql security definer set search_path = '' as $$
+    declare
+      v_target public.seasons%rowtype;
+      v_youth record;
+      v_new_rider_id uuid;
+      v_promoted_youth int := 0;
+      v_released_youth int := 0;
+    begin
+      select * into strict v_target from public.seasons where id=p_target_season_id;
+      perform pg_catalog.set_config('cycling_manager.rollover_target_season', v_target.id::text, true);
+      ${juniorBlock}
+      return jsonb_build_object('promoted',v_promoted_youth,'released',v_released_youth);
+    end;
+    $$;
+
+    update public.seasons set status='completed' where id='${id(6)}';
+    update public.seasons set status='active' where id='${id(7)}';
+    insert into public.seasons values ('${id(8)}',8,'planned',1);
+    insert into public.fixture_roster_limits values ('${id(17)}',1);
+    insert into public.team_seasons values ('${id(17)}','${id(7)}','EUR');
+    insert into public.riders(id,status) values ('${id(70)}','active'),('${id(71)}','free_agent'),('${id(72)}','suspended');
+    insert into public.rider_contracts(id,team_id,rider_id,start_season_id,end_season_id,acquisition_type,status)
+      values ('${id(80)}','${id(17)}','${id(70)}','${id(7)}','${id(7)}','renewal','active');
+    insert into public.youth_academy_riders(id,team_id,first_name,last_name,status,birth_game_year,promotion_game_year,promoted_rider_id) values
+      ('${id(91)}','${id(17)}','Scheduled','First','recruited',-11,7,null),
+      ('${id(92)}','${id(17)}','Scheduled','Second','recruited',-11,7,null),
+      ('${id(93)}','${id(17)}','Later','Junior','recruited',-10,8,null),
+      ('${id(94)}','${id(17)}','Old','Junior','active',-12,null,null),
+      ('${id(95)}','${id(17)}','Voluntary','Departure','release_pending',-11,null,'${id(72)}'),
+      ('${id(96)}','${id(17)}','Current','Junior','active',-10,null,null);
+  `);
+
+  const rollbackBaseline = new Error("rollback isolated old-rule scenario");
+  await assert.rejects(db.transaction(async (tx) => {
+    const result = await tx.query("select public.rollover_game_season($1,false) as outcome", [id(7)]);
+    assert.deepEqual(result.rows[0].outcome, { promoted: 0, released: 4 });
+    assert.equal((await tx.query("select count(*)::int from public.youth_development_notifications")).rows[0].count, 2);
+    throw rollbackBaseline;
+  }), (error) => error === rollbackBaseline);
+
+  const juniorMigration = source("20261204072500_preserve_scheduled_junior_promotions_at_rollover.sql");
+  await db.exec(juniorMigration);
+  await db.exec(juniorMigration);
+
+  const academySigning = (academy, rider, start = 7, end = 7, type = "academy", withContext = true) =>
+    db.transaction(async (tx) => {
+      if (withContext) {
+        await tx.query(`select set_config('cycling_manager.rollover_target_season',$1,true),
+          set_config('cycling_manager.rollover_promotion_academy',$2,true),
+          set_config('cycling_manager.rollover_promotion_rider',$3,true)`, [id(7), id(academy), id(71)]);
+      }
+      await tx.query(`insert into public.rider_contracts(team_id,rider_id,start_season_id,end_season_id,acquisition_type,status)
+        values($1,$2,$3,$4,$5,'active')`, [id(17), id(rider), id(start), id(end), type]);
+    });
+  await rejectsCapacity(academySigning(91, 71, 7, 7, "academy", false));
+  await rejectsCapacity(academySigning(91, 72));
+  await rejectsCapacity(academySigning(93, 71));
+  await rejectsCapacity(academySigning(94, 71));
+  await rejectsCapacity(academySigning(95, 71));
+  await rejectsCapacity(academySigning(91, 71, 7, 8));
+  await rejectsCapacity(academySigning(91, 71, 7, 7, "free_agent"));
+  await db.query("update public.seasons set current_day_number=2 where id=$1", [id(7)]);
+  await rejectsCapacity(academySigning(91, 71));
+  await db.query("update public.seasons set current_day_number=1 where id=$1", [id(7)]);
+
+  assert.deepEqual(await scalar("select public.rollover_game_season($1,false)", [id(7)]), { promoted: 2, released: 2 });
+  assert.equal(await commitmentCount(17, 7), 3, "both scheduled riders joined the full club");
+  assert.deepEqual(await scalar("select array_agg(status order by id) from public.youth_academy_riders"),
+    ["promoted", "promoted", "recruited", "free_agent", "free_agent", "active"]);
+  assert.equal(await scalar("select promoted_rider_id from public.youth_academy_riders where id=$1", [id(95)]), id(72),
+    "voluntary departure retains the existing professional identity");
+  assert.equal(await scalar("select count(*)::int from public.youth_development_notifications"), 0);
+  assert.equal(await scalar("select current_setting('cycling_manager.rollover_promotion_academy',true)"), "");
+  assert.equal(await scalar("select current_setting('cycling_manager.rollover_promotion_rider',true)"), "");
+  console.log("Isolated PostgreSQL passed planned contract activation and scheduled junior promotions above the club limit.");
 } finally {
   await db.close();
 }

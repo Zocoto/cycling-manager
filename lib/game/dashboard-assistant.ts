@@ -762,7 +762,7 @@ export function buildDashboardAssistantLines({
         "place de trop prévue à J1",
         "places de trop prévues à J1",
       ),
-      detail: `${snapshot.nextSeasonRosterProjectedCount} coureurs sont engagés ou promus pour la saison suivante. À J1, les contrats signés sont prioritaires. Si l’effectif dépasse encore le plafond après les promotions, il faudra le régulariser pour s’inscrire en course.`,
+      detail: `${snapshot.nextSeasonRosterProjectedCount} coureurs sont prévus pour la saison suivante. À J1, toutes les promotions programmées seront appliquées. Si l’effectif dépasse le plafond, vous choisirez les coureurs à libérer avant de pouvoir inscrire votre équipe en course.`,
       href: "/jeu/centre-de-formation?onglet=ecole",
     });
   }
