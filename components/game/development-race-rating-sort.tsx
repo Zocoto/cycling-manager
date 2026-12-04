@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
+import { useLocale } from "@/components/i18n/locale-provider";
 import { RIDER_RATING_AXES, type RiderRatingKey } from "@/lib/game/rider-profile";
 import type { DevelopmentRider } from "@/services/development-team";
 
@@ -12,6 +13,8 @@ export function DevelopmentRaceRatingSort({
   riders: readonly DevelopmentRider[];
   children: (rider: DevelopmentRider) => ReactNode;
 }) {
+  const { locale } = useLocale();
+  const isEnglish = locale === "en";
   const [ratingKey, setRatingKey] = useState<RiderRatingKey | "roster">("roster");
   const [descending, setDescending] = useState(true);
   const sortedRiders =
@@ -38,7 +41,7 @@ export function DevelopmentRaceRatingSort({
             <option value="roster">Ordre de l’effectif</option>
             {RIDER_RATING_AXES.map((axis) => (
               <option key={axis.key} value={axis.key}>
-                {axis.label} ({axis.shortLabel})
+                {isEnglish ? axis.labelEn : axis.label} ({isEnglish ? axis.shortLabelEn : axis.shortLabel})
               </option>
             ))}
           </select>

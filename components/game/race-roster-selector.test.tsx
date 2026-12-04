@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { LocaleProvider } from "@/components/i18n/locale-provider";
 import { RIDER_PERSONALITIES } from "@/lib/game/rider-personalities";
 import { getRaceLoadRuleDescription } from "@/lib/game/rider-race-load";
 import { FREE_AGENT_RIDER_JERSEY } from "@/lib/rider-jersey";
@@ -83,15 +84,51 @@ describe("RaceRosterSelector", () => {
     expect(markup).toContain(`>${RIDER_PERSONALITIES.metronome.label}</span>`);
     expect(markup).toContain(`>${RIDER_PERSONALITIES.metronome.description}</span>`);
     expect(markup).toContain("MON 78 · VAL 76 · PLA 69");
+    expect(markup).toContain("Sélectionnez 1 à 1 coureurs");
     expect(markup).toContain("CLM 66 · PAV 63 · SPR 61 · BAR 73");
     expect(markup).toContain("Trier par");
     expect(markup).toContain("Jours de course disputés (JDC)");
+    expect(markup).toContain("Vallons (VAL)");
     expect(markup).toContain("Baroudeur (BAR)");
     expect(markup).toContain("Masquer les coureurs déjà engagés");
     expect(markup).toContain("+ Soleil");
     expect(markup).toContain("− Pluie");
     expect(markup).toContain("bonus de 1,5 point");
     expect(markup).toContain("malus de 1,25 point");
+  });
+
+  it("affiche les noms et abréviations anglais dans le tri et les notes sans changer les valeurs des champs", () => {
+    const markup = renderToStaticMarkup(
+      <LocaleProvider initialLocale="en">
+        <form>
+          <RaceRosterSelector
+            riders={[rider]}
+            minimum={1}
+            maximum={1}
+            jersey={FREE_AGENT_RIDER_JERSEY}
+            isStageRace={false}
+          />
+        </form>
+      </LocaleProvider>,
+    );
+
+    expect(markup).toContain("24 years · MO 78 · HIL 76 · FL 69 · TT 66 · COB 63 · SP 61 · FTR 73");
+    expect(markup).toContain("Select 1 to 1 riders");
+    for (const [value, label] of [
+      ["mountain", "Mountain (MO)"],
+      ["hills", "Hills (HIL)"],
+      ["flat", "Flat (FL)"],
+      ["timeTrial", "Time Trial (TT)"],
+      ["cobbles", "Cobblestones (COB)"],
+      ["sprint", "Sprint (SP)"],
+      ["breakaway", "Fighter (FTR)"],
+    ]) {
+      expect(markup).toContain(`<option value="${value}" class="bg-[#102A25] text-white">${label}</option>`);
+    }
+    expect(markup).not.toContain("Baroudeur (BAR)");
+    expect(markup).not.toContain("Vallons (VAL)");
+    expect(markup).not.toContain("BAR 73");
+    expect(markup).toContain(`name="riderIds" value="${rider.riderId}"`);
   });
 
   it("signale le dépassement du seuil pour les coureurs soumis au malus de moral", () => {

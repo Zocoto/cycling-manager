@@ -92,7 +92,7 @@ describe("French to English UI catalog", () => {
       "Centre de soin": "Medical centre",
       "Centre de formation": "Youth development centre",
       "Fanclub / Boutique": "Fan Club / Shop",
-      Pavés: "Cobblestones",
+      Pavés: "Cobbles",
       "Contre-la-montre": "Time trial",
       "Affinités météo": "Weather affinities",
       "Trier par": "Sort by",

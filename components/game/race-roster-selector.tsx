@@ -4,6 +4,7 @@ import Link from "@/components/ui/app-link";
 import { useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 
+import { useLocale } from "@/components/i18n/locale-provider";
 import { RiderAvatar } from "@/components/game/rider-avatar";
 import { RiderPersonalityBadge } from "@/components/game/rider-personality";
 import { RaceRoleGuide } from "@/components/game/race-role-guide";
@@ -18,6 +19,7 @@ import {
 } from "@/components/game/rider-climate-profile-card";
 import { isRosterSelectionValid } from "@/lib/game/race-calendar";
 import { getRaceLoadRuleDescription } from "@/lib/game/rider-race-load";
+import { RIDER_RATING_AXES } from "@/lib/game/rider-profile";
 import type { RiderClimateProfile } from "@/lib/game/race-weather";
 import {
   isRaceProtectedRiderRole,
@@ -83,6 +85,13 @@ const RACE_ROSTER_SORT_OPTIONS: ReadonlyArray<{
   { value: "sprint", label: "Sprint (SPR)" },
   { value: "breakaway", label: "Baroudeur (BAR)" },
 ];
+
+const RACE_ROSTER_SUMMARY_RATINGS = [
+  "mountain", "hills", "flat", "timeTrial", "cobbles", "sprint", "breakaway",
+] as const;
+const RACE_ROSTER_RATING_LABELS = new Map(
+  RIDER_RATING_AXES.map((axis) => [axis.key as string, axis]),
+);
 
 const RACE_ROSTER_SORT_ACCESSORS: Record<
   Exclude<RaceRosterSortKey, "roster">,
@@ -200,6 +209,8 @@ export function RaceRosterSelector({
   warnOnRaceLoad = true,
   tutorialIds,
 }: RaceRosterSelectorProps) {
+  const { locale } = useLocale();
+  const isEnglish = locale === "en";
   const initiallySelectedIds = useMemo(
     () => riders.filter((rider) => rider.isSelected).map((rider) => rider.riderId),
     [riders]
@@ -300,7 +311,9 @@ export function RaceRosterSelector({
     >
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs font-bold text-[#BFD1C6]">
-          Sélectionnez {minimum} à {maximum} coureurs
+          {isEnglish
+            ? `Select ${minimum} to ${maximum} riders`
+            : `Sélectionnez ${minimum} à ${maximum} coureurs`}
         </p>
         <span
           className={`rounded-full px-3 py-1 text-xs font-black ${
@@ -332,15 +345,20 @@ export function RaceRosterSelector({
             }}
             className="min-w-0 flex-1 bg-transparent py-2 text-xs font-bold text-white outline-none"
           >
-            {RACE_ROSTER_SORT_OPTIONS.map((option) => (
-              <option
-                key={option.value}
-                value={option.value}
-                className="bg-[#102A25] text-white"
-              >
-                {option.label}
-              </option>
-            ))}
+            {RACE_ROSTER_SORT_OPTIONS.map((option) => {
+              const axis = RACE_ROSTER_RATING_LABELS.get(option.value);
+              return (
+                <option
+                  key={option.value}
+                  value={option.value}
+                  className="bg-[#102A25] text-white"
+                >
+                  {isEnglish && axis
+                    ? `${axis.labelEn} (${axis.shortLabelEn})`
+                    : option.label}
+                </option>
+              );
+            })}
           </select>
         </label>
 
@@ -505,7 +523,10 @@ export function RaceRosterSelector({
                       <RiderWeatherAffinities profile={rider.climateProfile} />
                     </span>
                     <span className="mt-1 block text-[11px] font-semibold text-[#9FB5A8]">
-                      {rider.age} ans · MON {rider.mountain} · VAL {rider.hills} · PLA {rider.flat} · CLM {rider.timeTrial} · PAV {rider.cobbles} · SPR {rider.sprint} · BAR {rider.breakaway}
+                      {rider.age} {isEnglish ? "years" : "ans"} · {RACE_ROSTER_SUMMARY_RATINGS.map((key) => {
+                        const axis = RACE_ROSTER_RATING_LABELS.get(key)!;
+                        return `${isEnglish ? axis.shortLabelEn : axis.shortLabel} ${rider[key]}`;
+                      }).join(" · ")}
                     </span>
                     {isSelected && rider.personalityKey ? (
                       <span className="mt-1.5 block text-[#B9CFC2]">
