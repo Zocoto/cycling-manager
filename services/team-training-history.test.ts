@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadTeamTrainingHistory } from "./team-training-history";
 
-type Row = { id: string; rider_id: string; season_id: string; is_contract_eligible: boolean; processed_at: string };
+type Row = { id: string; rider_id: string; season_id: string; team_id?: string; is_contract_eligible: boolean; processed_at: string };
 function fixture(rows: Row[], failAt = -1) {
   const requests: Array<{ filters: Record<string, unknown>; from: number; to: number; order: string[]; selected: string }> = [];
   let inFlight = 0, peak = 0;
@@ -26,6 +26,7 @@ function fixture(rows: Row[], failAt = -1) {
         if (requestIndex === failAt) return { data: null, error: { message: "statement timeout" } };
         return { error: null, data: rows.filter(row => row.season_id === filters.season_id
           && row.is_contract_eligible === filters.is_contract_eligible
+          && (filters.team_id === undefined || row.team_id === filters.team_id)
           && (filters.rider_id as string[]).includes(row.rider_id))
           .sort((a, b) => a.rider_id.localeCompare(b.rider_id) || b.processed_at.localeCompare(a.processed_at) || b.id.localeCompare(a.id))
           .slice(start, end + 1) };
@@ -62,6 +63,15 @@ describe("bounded training history", () => {
     const test = fixture([]);
     expect(await loadTeamTrainingHistory(test.client, "s4", [])).toEqual({ data: [], error: null });
     expect(test.requests).toEqual([]);
+  });
+  it("can confine a rider's sessions to the team that trained them", async () => {
+    const session = { id: "home", rider_id: "r1", season_id: "s4", team_id: "t1",
+      is_contract_eligible: true, processed_at: "2026-10-17T06:00:00Z" };
+    const test = fixture([session, { ...session, id: "old-team", team_id: "t2" }]);
+    expect(await loadTeamTrainingHistory(test.client, "s4", ["r1"], "t1")).toEqual({
+      data: [session], error: null,
+    });
+    expect(test.requests[0].filters.team_id).toBe("t1");
   });
   it("never reports a truncated season as complete after a page fails", async () => {
     const rows = Array.from({ length: 600 }, (_, i) => ({ id: String(i), rider_id: "r1",

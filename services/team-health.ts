@@ -255,6 +255,7 @@ export type TeamHealthRider = {
   morale: number;
   seasonRaceDays?: number;
   hasEtapovore?: boolean;
+  abilityCodes?: string[];
   moraleEvents: RiderMoraleEvent[];
   injury: RiderMedicalInjury | null;
   formCamp: RiderFormCamp | null;
@@ -323,7 +324,10 @@ export type TeamHealthOverview = {
 
 export async function getCurrentTeamHealthOverview(
   authUserId: string,
-  { includeConsumableWeight = false }: { includeConsumableWeight?: boolean } = {},
+  {
+    includeConsumableWeight = false,
+    includeAllAbilities = false,
+  }: { includeConsumableWeight?: boolean; includeAllAbilities?: boolean } = {},
 ): Promise<TeamHealthOverview | null> {
   const admin = createSupabaseAdminClient();
 
@@ -439,16 +443,19 @@ export async function getCurrentTeamHealthOverview(
     };
   }
 
+  const ridersQuery = admin
+    .from("riders")
+    .select(
+      "id, country_id, first_name, last_name, avatar_profile_key, avatar_seed, height_cm, weight_kg, baseline_weight_kg, physiology_version, personality_key, rider_special_abilities(ability_code)",
+    )
+    .in("id", riderIds);
+  if (!includeAllAbilities) {
+    ridersQuery.eq("rider_special_abilities.ability_code", "etapovore");
+  }
+
   const [ridersResult, ratingsResult, daysResult, injuriesResult, campsResult] =
     await Promise.all([
-      admin
-        .from("riders")
-        .select(
-          "id, country_id, first_name, last_name, avatar_profile_key, avatar_seed, height_cm, weight_kg, baseline_weight_kg, physiology_version, personality_key, rider_special_abilities(ability_code)",
-        )
-        .in("id", riderIds)
-        .eq("rider_special_abilities.ability_code", "etapovore")
-        .returns<RiderRow[]>(),
+      ridersQuery.returns<RiderRow[]>(),
       admin
         .from("rider_season_ratings")
         .select([
@@ -729,6 +736,7 @@ export async function getCurrentTeamHealthOverview(
         const camp = campByRiderId.get(rider.id);
         const rating = ratingByRiderId.get(rider.id);
         const ratings = toRiderRatings(rating);
+        const abilityCodes = (rider.rider_special_abilities ?? []).map((ability) => ability.ability_code);
         const seasonTeaWeightLossKg = seasonTeaWeightLossByRiderId.get(rider.id) ?? 0;
 
         return {
@@ -771,7 +779,8 @@ export async function getCurrentTeamHealthOverview(
           fatigue: condition?.fatigue ?? 0,
           morale: toNumber(condition?.morale ?? 60),
           seasonRaceDays: rating?.season_race_days,
-          hasEtapovore: Boolean(rider.rider_special_abilities?.length),
+          hasEtapovore: abilityCodes.includes("etapovore"),
+          ...(includeAllAbilities ? { abilityCodes } : {}),
           moraleEvents: moraleEventsByRiderId.get(rider.id) ?? [],
           injury: injury
             ? {

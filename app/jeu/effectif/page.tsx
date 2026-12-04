@@ -7,6 +7,7 @@ import { SponsorProjectSlot } from "@/components/game/sponsor-project-slot";
 
 import { BackToOfficeLink } from "@/components/game/back-to-office-link";
 import { CollapsibleMobileRiderRatings } from "@/components/game/collapsible-mobile-rider-ratings";
+import { GameExportMenu } from "@/components/game/game-export-menu";
 import { MobileRosterSummary } from "@/components/game/mobile-roster-summary";
 import { MobileRosterViewSwitch } from "@/components/game/mobile-roster-view-switch";
 import {
@@ -63,6 +64,9 @@ import {
 import type { RiderComparisonOption } from "@/lib/game/rider-comparison";
 import type { RiderMoraleEvent } from "@/lib/game/rider-morale";
 import { RACE_LOAD_START_GAME_YEAR } from "@/lib/game/rider-race-load";
+import { createRosterExport } from "@/lib/game/roster-export";
+import { normalizePotentialSteps } from "@/lib/game/training";
+import { getRequestLocale } from "@/lib/i18n/server";
 import { getRiderRatingColorClasses } from "../../../lib/game/rider-rating-colors";
 import {
   getNextRosterSortDirection,
@@ -314,6 +318,7 @@ export default async function TeamRosterPage({
     healthOverview,
     rosterTutorialProgress,
     rosterArbitration,
+    locale,
   ] = await Promise.all([
     headerDataPromise,
     supabase.rpc("get_current_team_roster_with_potential"),
@@ -337,7 +342,7 @@ export default async function TeamRosterPage({
           return null;
         })
       : Promise.resolve(null),
-    getCurrentTeamHealthOverview(user.id).catch((error: unknown) => {
+    getCurrentTeamHealthOverview(user.id, { includeAllAbilities: true }).catch((error: unknown) => {
       console.error(
         "Impossible de récupérer les indisponibilités médicales :",
         error,
@@ -354,6 +359,7 @@ export default async function TeamRosterPage({
       },
     ),
     getCurrentRosterArbitration(supabase),
+    getRequestLocale(),
   ]);
 
   const teamSponsorIdentity = headerDataResult.data.teamSponsorIdentity;
@@ -372,19 +378,7 @@ export default async function TeamRosterPage({
       : null;
 
   const healthByRiderId = new Map(
-    (healthOverview?.riders ?? []).map((rider) => [
-      rider.id,
-      {
-        form: rider.form,
-        morale: rider.morale,
-        personalityKey: rider.personalityKey,
-        seasonRaceDays: rider.seasonRaceDays,
-        hasEtapovore: rider.hasEtapovore,
-        moraleEvents: rider.moraleEvents,
-        injury: rider.injury,
-        formCamp: rider.formCamp,
-      },
-    ]),
+    (healthOverview?.riders ?? []).map((rider) => [rider.id, rider]),
   );
   const gameYear = healthOverview?.gameYear ?? 5;
   const warnOnOverload = (healthOverview?.gameYear ?? 0) >= RACE_LOAD_START_GAME_YEAR;
@@ -507,6 +501,30 @@ export default async function TeamRosterPage({
     teamSponsorIdentity?.teamName ??
     teamAmateurIdentity?.amateurName ??
     "Votre équipe";
+  const rosterExport = !rosterResult.error && sortedRiders.length
+    ? createRosterExport({
+        locale,
+        teamName: healthOverview?.teamName ?? commercialTeamName,
+        gameYear: healthOverview?.gameYear ?? null,
+        dayNumber: healthOverview?.currentDayNumber ?? null,
+        riders: sortedRiders.map((rider) => ({
+          id: rider.rider_id,
+          firstName: rider.first_name,
+          lastName: rider.last_name,
+          countryCode: rider.country_iso_alpha2,
+          countryName: rider.country_name,
+          age: rider.age,
+          potentialStars: normalizePotentialSteps(rider.potential_steps) / 2,
+          average: getRiderAverage(rider),
+          ratings: toRiderRatings(rider),
+          squadStatus: rider.squad_status,
+          protectedLeaderId: rider.squad_protected_leader_id,
+        })),
+        conditions: healthByRiderId,
+        equipmentBonuses: equipmentRatingBonusesByRiderId,
+        championships: activeChampionshipTitles,
+      })
+    : null;
   const riderJersey = teamSponsorIdentity
     ? createSponsoredRiderJersey({
         colors: teamSponsorIdentity.sponsor.colors,
@@ -568,6 +586,11 @@ export default async function TeamRosterPage({
                 </p>
               </div>
             </header>
+            {rosterExport ? (
+              <div className="ml-auto shrink-0">
+                <GameExportMenu data={rosterExport} />
+              </div>
+            ) : null}
           </div>
 
           {teamSponsorIdentityError ? (

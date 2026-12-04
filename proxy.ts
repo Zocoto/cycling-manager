@@ -32,6 +32,7 @@ export async function proxy(request: NextRequest) {
 
   if (
     pathname === "/jeu" || pathname.startsWith("/jeu/") ||
+    pathname === "/impression/calendrier" ||
     pathname === "/connexion" || pathname === "/inscription"
   ) {
     const authenticationLocale = pathname === "/connexion" || pathname === "/inscription"
@@ -64,6 +65,7 @@ export const config = {
     "/confidentialite",
     "/conditions-utilisation",
     "/jeu/:path*",
+    "/impression/calendrier",
     "/connexion",
     "/inscription",
   ],

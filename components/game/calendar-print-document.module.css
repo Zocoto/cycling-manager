@@ -1,0 +1,133 @@
+.document {
+  box-sizing: border-box;
+  max-width: 297mm;
+  margin: auto;
+  padding: 18px;
+  color: #172a26;
+  font-family: Arial, sans-serif;
+  background: white;
+  overflow: auto;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.toolbar a { text-decoration: underline; }
+
+.printButton {
+  padding: 8px 13px;
+  min-height: 40px;
+  cursor: pointer;
+  border: 1px solid #163f32;
+  border-radius: 6px;
+  background: #eaf5ee;
+  color: #163f32;
+}
+
+.page {
+  padding: 12px 0;
+  border-bottom: 2px solid #d5e0dc;
+}
+
+.heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 11px;
+}
+
+.heading h1 { margin: 0; font-size: 17px; font-weight: bold; }
+
+.tableViewport { overflow-x: auto; }
+
+.grid {
+  width: 100%;
+  min-width: 680px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 10px;
+}
+
+.timeColumn { width: 48px; }
+
+.grid th, .grid td { border: 1px solid #8a9b94; }
+.grid th { padding: 5px 3px; text-align: center; }
+.grid thead th { background: #173a32; color: white; }
+.grid tbody th { background: #e5eeea; vertical-align: middle; }
+.grid td { padding: 3px; vertical-align: top; }
+.grid .empty { padding: 12px; text-align: center; }
+
+.card {
+  padding: 3px 4px;
+  margin-bottom: 3px;
+  border: 1px solid #aebdb6;
+  border-radius: 3px;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+}
+
+.card:last-child { margin-bottom: 0; }
+.event { border-style: dashed; background: #f3f6f5; }
+.objective { border: 1px solid #715608; background: #fff5d6; }
+.name { font-weight: bold; }
+
+.category {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 2px;
+  border: 1px solid #6f7a75;
+  border-radius: 2px;
+  font-size: 0.83em;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.country { margin-right: 4px; font-size: 0.9em; white-space: nowrap; }
+.details, .objectiveLabel { margin: 2px 0 0; font-size: 0.92em; }
+.objectiveLabel { font-weight: bold; color: #513e07; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 9px; }
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+@page calendar { size: A4 landscape; margin: 9mm; }
+
+@media print {
+  :global(body):has(.document) { margin: 0; background: white; }
+  :global(body):has(.document) *:not(:has(.document)):not(.document, .document *) { display: none !important; }
+
+  .document {
+    page: calendar;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .toolbar { display: none; }
+  .page { padding: 0; border: 0; break-after: page; }
+  .page:last-child { break-after: auto; }
+  .heading, .card, .grid tr, .legend { break-inside: avoid; }
+  .tableViewport { overflow: visible; }
+  .grid { min-width: 0; font-size: 7.5pt; }
+  .card { padding: 2px 3px; margin-bottom: 2px; }
+  .details, .objectiveLabel { margin-top: 1px; }
+}

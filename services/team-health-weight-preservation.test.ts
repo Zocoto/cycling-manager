@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   from: vi.fn(), rpc: vi.fn(), quotes: {} as unknown, rows: {} as Record<string, unknown>,
   conditionRanges: [] as Array<[number, number]>, weightRanges: [] as Array<[number, number]>,
   weightOrders: [] as Array<Array<{ key: string; ascending: boolean }>>,
+  riderAbilityFilters: [] as string[],
 }));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => ({ from: mocks.from, rpc: mocks.rpc }) }));
 
@@ -28,6 +29,7 @@ describe("medical weight-program preservation preview", () => {
     mocks.conditionRanges = [];
     mocks.weightRanges = [];
     mocks.weightOrders = [];
+    mocks.riderAbilityFilters = [];
     mocks.quotes = { nutritionists: [], protocols: [], weightProgramFormPreservationPercentage: 27.5 };
     mocks.rpc.mockImplementation(async (rpc: string) => ({ data: rpc === "get_recent_supplement_use_counts" ? [] : mocks.quotes, error: null }));
     const rows: Record<string, unknown> = mocks.rows = {
@@ -48,6 +50,9 @@ describe("medical weight-program preservation preview", () => {
         select() { return query; },
         eq(key: string, value: string) {
           if (table === "halloween_rider_effects") filters.push(row => row[key] === value);
+          if (table === "riders" && key === "rider_special_abilities.ability_code") {
+            mocks.riderAbilityFilters.push(value);
+          }
           return query;
         },
         in(key: string, values: string[]) {
@@ -102,6 +107,24 @@ describe("medical weight-program preservation preview", () => {
       "sporting_directors", "team_manager_assignments", "seasons", "team_seasons",
       "rider_contracts", "medical_protocol_catalog", "staff_contracts",
     ]);
+  });
+
+  it("only requests all special ability codes for the roster export", async () => {
+    prepareRiders(["rider"]);
+    Object.assign((mocks.rows.riders as object[])[0], {
+      rider_special_abilities: [{ ability_code: "etapovore" }, { ability_code: "panache" }],
+    });
+
+    const defaultOverview = await getCurrentTeamHealthOverview("auth-user");
+    const rosterOverview = await getCurrentTeamHealthOverview("auth-user", { includeAllAbilities: true });
+
+    expect(mocks.riderAbilityFilters).toEqual(["etapovore"]);
+    expect(defaultOverview?.riders[0]).toMatchObject({ hasEtapovore: true });
+    expect(defaultOverview?.riders[0]?.abilityCodes).toBeUndefined();
+    expect(rosterOverview?.riders[0]).toMatchObject({
+      hasEtapovore: true,
+      abilityCodes: ["etapovore", "panache"],
+    });
   });
 
   it("includes each successful tea dose in the seasonal total only for Nutrition", async () => {

@@ -3,6 +3,7 @@ import Link from "@/components/ui/app-link";
 import { redirect } from "next/navigation";
 
 import { BackToOfficeLink } from "@/components/game/back-to-office-link";
+import { GameExportMenu } from "@/components/game/game-export-menu";
 import { GameHeader } from "@/components/game/game-header";
 import {
   GameSectionTabLink,
@@ -172,7 +173,10 @@ export default async function TrainingPage({
       <section className="mx-auto max-w-[1500px] px-5 py-8 sm:px-8 sm:py-11">
         <div className="flex items-center justify-between gap-4">
           <BackToOfficeLink />
-          <TutorialLaunchButton tutorialKey={TRAINING_TUTORIAL_KEY} iconOnly />
+          <div className="flex items-center gap-2">
+            {activeTab === "training" ? <GameExportMenu loadHref="/api/game/exports/training" /> : null}
+            <TutorialLaunchButton tutorialKey={TRAINING_TUTORIAL_KEY} iconOnly />
+          </div>
         </div>
 
         <div className="mt-6">
