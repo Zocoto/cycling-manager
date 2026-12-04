@@ -430,9 +430,11 @@ export function InternationalYouthCenterMap({
               </p>
             ) : null}
             <InfrastructureSubmitButton disabled={Boolean(blockReason)}>
-              {selected.currentTeamLevel
-                ? "Améliorer ce centre"
-                : "Construire ce centre"}
+              <span className="min-w-0 break-words py-3 text-center">
+                {selected.currentTeamLevel
+                  ? "Améliorer ce centre"
+                  : "Construire ce centre"}{" · "}{selected.name}
+              </span>
             </InfrastructureSubmitButton>
             {blockReason ? (
               <p className="text-xs font-bold text-[#B54242]">

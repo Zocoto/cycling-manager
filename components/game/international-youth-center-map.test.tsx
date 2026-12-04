@@ -47,5 +47,40 @@ describe("InternationalYouthCenterMap", () => {
     expect(markup).toContain("Capacité spéciale");
     expect(markup).toContain("se cumulent sans limite");
     expect(markup).not.toContain("plafond mondial");
+    expect(markup).toContain('name="countryId" value="country-fr"');
+    expect(markup).toMatch(
+      /<button[^>]*type="submit"[^>]*><span[^>]*>Construire ce centre · France<\/span><\/button>/,
+    );
+  });
+
+  it("rappelle le pays réellement sélectionné lors d’une amélioration, même si ce pays n’est pas le premier", () => {
+    const country = {
+      latitude: 46.2,
+      longitude: 2.2,
+      totalQualityStars: 0,
+      networkEffects: getInternationalCenterNetworkEffects(0),
+      currentTeamLevel: 0,
+      centers: [],
+    };
+    const markup = renderToStaticMarkup(
+      <InternationalYouthCenterMap
+        countries={[
+          { ...country, id: "country-be", name: "Belgique", code: "BE" },
+          { ...country, id: "country-fr", name: "France", code: "FR", currentTeamLevel: 1 },
+        ]}
+        architects={[]}
+        activeProjects={[]}
+        directorLevel={50}
+        balance={2_000_000}
+        currency="EUR"
+      />,
+    );
+    expect(markup).toContain('name="countryId" value="country-fr"');
+    expect(markup).toMatch(
+      /<button[^>]*type="submit"[^>]*><span[^>]*>Améliorer ce centre · France<\/span><\/button>/,
+    );
+    expect(markup).not.toMatch(
+      /<button[^>]*type="submit"[^>]*><span[^>]*>[^<]*Belgique/,
+    );
   });
 });
