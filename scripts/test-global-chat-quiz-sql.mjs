@@ -14,6 +14,7 @@ const db = new PGlite({ extensions: { unaccent } });
 const account = (prefix, number) => `${prefix}0000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
 const exact = 'Émile D’Arcy';
 const target = account(4, 1);
+const seasonId = (season) => account(5, season);
 let checks = 0;
 
 function equal(actual, expected, label) {
@@ -43,6 +44,11 @@ const post = (number, message) => withRole('authenticated', number, () => (
 ));
 const publicState = () => withRole('authenticated', 1, () => scalar('select public.get_global_chat_quiz()'));
 const packs = () => scalar("select count(*)::integer from public.cyclo_stickers_boosters where acquisition_source = 'global_chat_quiz'");
+const roundPacks = (round) => rows(`
+  select id, sporting_director_id, collection_season_id, opened_at
+  from public.cyclo_stickers_boosters
+  where acquisition_source = 'global_chat_quiz' and source_reference = $1
+`, [round]);
 const eventCount = () => scalar('select count(*)::integer from public.global_chat_quiz_events');
 const enable = (enabled) => withRole('service_role', null, () => (
   scalar('select public.set_global_chat_quiz_enabled($1)', [enabled])
@@ -223,6 +229,13 @@ try {
   await post(11, exact);
   equal(await packs(), 1, 'subsequent correct answer remains visible without duplicate reward');
   equal(await scalar("select opened_at is null from public.cyclo_stickers_boosters where acquisition_source = 'global_chat_quiz'"), true, 'booster is unopened');
+
+  const legacyPrize = await roundPacks(round);
+  await runFixture('../supabase/migrations/20261204103500_randomize_global_chat_quiz_booster_season.sql');
+  await post(44, exact);
+  equal(await roundPacks(round), legacyPrize, 'settled legacy rounds keep their original unopened S4 prize');
+  equal(await scalar("select has_function_privilege('authenticated', 'private.score_global_chat_quiz_message()', 'EXECUTE')"),
+    false, 'the prize draw remains trigger-only');
 
   await db.exec('select public.quiz_fixture_open_round()');
   await db.exec(`
@@ -470,6 +483,43 @@ try {
   equal((await header()).has_unread_global_chat_quiz, false, 'the winner announcement can be read');
   await db.exec("update public.global_chat_quiz_events set ends_at = now() - interval '16 minutes'");
   equal((await header(2)).global_chat_quiz_unread_until, null, 'unread results expire at the end of their visibility window');
+
+  await db.query(`insert into public.cyclo_stickers_editions values
+    ($1, $2, '{"enabled":true,"publicApproved":false}')`, [seasonId(6), seasonId(5)]);
+  const openPrizeRound = () => scalar('select public.quiz_fixture_open_round()');
+  const configureEdition = (collectionSeason, enabled, publicApproved) => db.query(`
+    update public.cyclo_stickers_editions set configuration = $2::jsonb where collection_season_id = $1
+  `, [seasonId(collectionSeason), JSON.stringify({ enabled, publicApproved })]);
+
+  const pendingAlbumRound = await openPrizeRound();
+  await post(16, exact);
+  equal((await roundPacks(pendingAlbumRound)).map(pack => pack.collection_season_id), [seasonId(5)],
+    'an unapproved S5 album is excluded from the prize draw while S4 remains available');
+
+  const midRound = await openPrizeRound();
+  await configureEdition(5, false, true);
+  await post(17, exact);
+  equal(await roundPacks(midRound), [], 'no eligible album creates no reward');
+  equal((await publicState()).status, 'open', 'no eligible album leaves the round available for another answer');
+  await configureEdition(6, true, true);
+  await post(18, exact);
+  equal((await roundPacks(midRound)).map(pack => [pack.sporting_director_id, pack.collection_season_id, pack.opened_at]),
+    [[account(1, 18), seasonId(6), null]], 'an already-open round awards a newly available S5 booster even when S4 is disabled');
+  await post(19, exact);
+  equal((await roundPacks(midRound)).length, 1, 'a later correct answer cannot award another booster');
+
+  await configureEdition(5, true, true);
+  await db.exec('select setseed(0.625)');
+  const awardedCollections = new Set();
+  for (let index = 0; index < 24; index += 1) {
+    const mixedRound = await openPrizeRound();
+    await post(20 + index, exact);
+    const reward = await roundPacks(mixedRound);
+    equal(reward.length, 1, 'each randomized round awards a single booster');
+    awardedCollections.add(reward[0].collection_season_id);
+  }
+  equal([...awardedCollections].sort(), [seasonId(5), seasonId(6)],
+    'the prize draw reaches both albums with the same prepared collection');
 
   console.log(JSON.stringify({ isolatedPostgresChecks: checks, productionAccess: false }));
 } finally {

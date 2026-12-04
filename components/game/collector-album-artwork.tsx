@@ -1,7 +1,9 @@
 import { useId } from "react";
 import styles from "./collector-album-retro.module.css";
 import { CycloStickersGamesArtwork } from "./cyclo-stickers-games-artwork";
+import { CycloStickersSeasonFiveArtwork } from "./cyclo-stickers-season-five-artwork";
 import games from "./cyclo-stickers-games.module.css";
+import fifth from "./cyclo-stickers-season-five-artwork.module.css";
 
 /** Deliberately drawn as flat spot-colour printing, not generated bitmap artwork. */
 export function VintageCyclingArtwork({ className = "" }: {className?: string}) {
@@ -47,9 +49,19 @@ function PrintedCyclist({jersey, shorts, skin}: {jersey:string; shorts:string; s
 }
 
 export function AlbumBoosterArtwork({ sourceSeason, compact = false, gamesEdition = false, testSourceSeason, provisional = false, additionalRiders = 0 }: {sourceSeason:number; compact?:boolean;gamesEdition?:boolean;testSourceSeason?:number;provisional?:boolean;additionalRiders?:number}) {
-  return <div className={`${styles.pack} ${compact ? styles.compactPack : ""} ${gamesEdition?games.gamesPack:""}`} aria-label={`Sachet fermé de deux cartes, édition saison ${sourceSeason}`} data-games-pack={gamesEdition ? (compact ? "compact" : "regular") : undefined}>
+  const seasonFive = sourceSeason === 5 && !gamesEdition;
+  const themed = gamesEdition || seasonFive;
+  return <div className={`${styles.pack} ${compact ? styles.compactPack : ""} ${gamesEdition ? games.gamesPack : seasonFive ? fifth.pack : ""}`} aria-label={`Sachet fermé de deux cartes, édition saison ${sourceSeason}`} data-games-pack={gamesEdition ? (compact ? "compact" : "regular") : undefined}>
     <div className={styles.packCrimp} />
-    <div className={styles.packPrint}><span className={styles.packPublisher}>CYCLO STRATÈGE · COLLECTION OFFICIELLE</span><strong className={styles.packSeason}>ÉDITION <b>S{sourceSeason}</b></strong><span className={`${styles.packTitle} ${gamesEdition?games.gamesPackTitle:""}`}>{gamesEdition?<>ALBUM DE<br/><em>CYCLO-<br/>STICKERS</em></>:<>LE GRAND<br /><em>PELOTON</em></>}</span>{gamesEdition?<CycloStickersGamesArtwork className={`${styles.packArtwork} ${games.gamesPackArt}`}/>:<VintageCyclingArtwork className={styles.packArtwork} />}<span className={styles.packCaption}>{gamesEdition?"HALLOWEEN · JEUX QUADRIENNAUX":"LES CHAMPIONS DE LA SAISON"} {sourceSeason}</span><span className={styles.packBottom}>2 VIGNETTES · {testSourceSeason?"CARTES DE TEST":provisional?"NOTES":"NOTES FIGÉES"} S{testSourceSeason??sourceSeason} · TOP 50 UCI{additionalRiders>0?` + ${additionalRiders} BAROUDEURS`:null}</span>{gamesEdition?<span className={games.gamesPackFoot}/>:null}</div>
+    <div className={styles.packPrint}>
+      <span className={styles.packPublisher}>CYCLO STRATÈGE · COLLECTION OFFICIELLE</span>
+      <strong className={`${styles.packSeason} ${seasonFive ? fifth.packSeason : ""}`}>ÉDITION <b>S{sourceSeason}</b></strong>
+      <span className={`${styles.packTitle} ${gamesEdition ? games.gamesPackTitle : ""}`}>{themed ? <>ALBUM DE<br/><em>CYCLO-<br/>STICKERS</em></> : <>LE GRAND<br/><em>PELOTON</em></>}</span>
+      {seasonFive ? <CycloStickersSeasonFiveArtwork className={`${styles.packArtwork} ${fifth.packArt}`} /> : gamesEdition ? <CycloStickersGamesArtwork className={`${styles.packArtwork} ${games.gamesPackArt}`} /> : <VintageCyclingArtwork className={styles.packArtwork} />}
+      <span className={styles.packCaption}>{seasonFive ? "CYCL’O QUIZZ · LE TRIPLÉ CUMBRE" : <>{gamesEdition ? "HALLOWEEN · JEUX QUADRIENNAUX" : "LES CHAMPIONS DE LA SAISON"} {sourceSeason}</>}</span>
+      <span className={styles.packBottom}>2 VIGNETTES · {testSourceSeason ? "CARTES DE TEST" : provisional ? "NOTES" : "NOTES FIGÉES"} S{testSourceSeason ?? sourceSeason} · TOP 50 UCI{additionalRiders>0 ? ` + ${additionalRiders} BAROUDEURS` : null}</span>
+      {gamesEdition ? <span className={games.gamesPackFoot} /> : null}
+    </div>
     <div className={styles.packCrimp} />
   </div>;
 }

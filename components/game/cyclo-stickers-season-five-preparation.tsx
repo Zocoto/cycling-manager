@@ -7,15 +7,6 @@ import { CYCLO_STICKERS_S5_PREPARATION, SEASON_FIVE_ALBUM_PAGES, SEASON_FIVE_ALB
 import { CollectorAlbumCover } from "./collector-album-cover";
 import { CycloStickersSeasonFiveArtwork } from "./cyclo-stickers-season-five-artwork";
 import styles from "./cyclo-stickers-season-five-preparation.module.css";
-import book from "./collector-album-book.module.css";
-
-const seasonFiveCoverSkin = {
-  coverClassName: styles.cover, spineClassName: styles.spine, headingClassName: styles.coverTheme,
-  editionClassName: styles.edition, actionsClassName: styles.coverActions,
-  heading: "CYCL’O QUIZZ · LE TRIPLÉ CUMBRE",
-  artwork: <CycloStickersSeasonFiveArtwork className={`${book.coverArt} ${styles.art}`} />,
-  poem: <>Des sommets dans les jambes.<br />Des réponses dans la tête.</>,
-};
 
 /** Read-only editorial mockup. No album inventory, storage or mutation is used. */
 export function CycloStickersSeasonFivePreparation({ ownerName = "Zocoto", initialPage }: {
@@ -35,7 +26,7 @@ export function CycloStickersSeasonFivePreparation({ ownerName = "Zocoto", initi
       <p>Les coureurs, les équipes et les champions seront renseignés à J28. Les 72 cases restent vides : les cartes et leurs résultats détaillés seront préparés à J28.</p>
     </aside>
     {!bookOpen ? <div className={styles.overview}>
-      <div><CollectorAlbumCover season={plan.sourceSeason} count={0} total={SEASON_FIVE_ALBUM_SLOTS.length} skin={seasonFiveCoverSkin} ownerName={ownerName} onOpen={() => setBookOpen(true)} /></div>
+      <div><CollectorAlbumCover season={plan.sourceSeason} count={0} total={SEASON_FIVE_ALBUM_SLOTS.length} ownerName={ownerName} onOpen={() => setBookOpen(true)} /></div>
       <div className={styles.notes}>
         <p className={styles.eyebrow}>Le triplé Cumbre</p>
         <h2>Trois GT. Un maillot.</h2>
@@ -43,7 +34,7 @@ export function CycloStickersSeasonFivePreparation({ ownerName = "Zocoto", initi
         <dl><div><dt>Saison racontée</dt><dd>S5</dd></div><div><dt>Collection prévue</dt><dd>S6</dd></div><div><dt>Emplacements</dt><dd>{SEASON_FIVE_ALBUM_SLOTS.length}</dd></div><div><dt>Cartes créées</dt><dd>0</dd></div></dl>
         <div className={styles.packPreview}>
           <div className={styles.pack} role="img" aria-label="Maquette du sachet S5, sans carte ni booster disponible">
-            <div className={styles.packEdge} /><div className={styles.packBody}><span>CYCLO STRATÈGE · ÉDITION S5</span><strong>ALBUM DE<br />CYCLO-STICKERS</strong><CycloStickersSeasonFiveArtwork /><small>{seasonFiveCoverSkin.heading}</small></div><div className={styles.packEdge} />
+            <div className={styles.packEdge} /><div className={styles.packBody}><span>CYCLO STRATÈGE · ÉDITION S5</span><strong>ALBUM DE<br />CYCLO-STICKERS</strong><CycloStickersSeasonFiveArtwork /><small>CYCL’O QUIZZ · LE TRIPLÉ CUMBRE</small></div><div className={styles.packEdge} />
           </div>
           <p><strong>Le même souvenir, du sachet à l’album.</strong><br />Aperçu graphique uniquement.</p>
         </div>

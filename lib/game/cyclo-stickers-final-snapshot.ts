@@ -61,6 +61,8 @@ export const CYCLO_STICKERS_FINAL_TITLE_SLOTS = [
   "continental_oceania_road", "continental_oceania_time_trial",
   "world_road", "world_time_trial", "quadrennial_road",
 ] as const;
+export const CYCLO_STICKERS_S5_TITLE_SLOTS = CYCLO_STICKERS_FINAL_TITLE_SLOTS.filter(slot => slot !== "quadrennial_road");
+export const CYCLO_STICKERS_S5_EDITION = "cyclo-stickers-s6-s5-final-v1";
 
 /** Bounded, reviewed official rows only. No browser state or current-season rider lookup. */
 export const cycloStickersFinalSourceSchema = z.strictObject({
@@ -93,16 +95,32 @@ export const cycloStickersFinalSourceSchema = z.strictObject({
 });
 
 export type CycloStickersFinalSource = z.infer<typeof cycloStickersFinalSourceSchema>;
+const s5SourceSchema = cycloStickersFinalSourceSchema.extend({
+  season: cycloStickersFinalSourceSchema.shape.season.extend({ gameYear: z.literal(5) }),
+  identityCapture: z.strictObject({
+    kind: z.literal("s5-frozen-identity-evidence"), sourceSeasonId: uuid,
+    capturedAt: instant, capturedUntil: instant, sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  }),
+  championships: z.array(cycloStickersFinalSourceSchema.shape.championships.element.extend({
+    type: z.enum(CYCLO_STICKERS_S5_TITLE_SLOTS),
+  })).length(12),
+  grandTours: z.array(z.strictObject({
+    sourceSeasonId: uuid, raceEditionId: uuid, raceName: text,
+    riderId: uuid, riderName: text, teamId: uuid, teamName: text,
+  })).length(3),
+});
+export type CycloStickersS5FinalSource = z.infer<typeof s5SourceSchema>;
+type CompletedSource = CycloStickersFinalSource | CycloStickersS5FinalSource;
 const preparedSourceSchema = cycloStickersFinalSourceSchema.extend({
   season: cycloStickersFinalSourceSchema.shape.season.extend({ status: z.literal("active") }),
 });
-type CycloStickersS4Source = CycloStickersFinalSource | z.infer<typeof preparedSourceSchema>;
-export type CycloStickersFinalSnapshot = CollectorAlbumSnapshot & {
-  provenance: { schemaVersion: 1; source: CycloStickersFinalSource };
+type AlbumSource = CompletedSource | z.infer<typeof preparedSourceSchema>;
+export type CycloStickersFinalSnapshot<Source extends CompletedSource = CompletedSource> = CollectorAlbumSnapshot & {
+  provenance: { schemaVersion: 1; source: Source };
 };
 
 function requireCondition(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(`Final S4 snapshot: ${message}`);
+  if (!condition) throw new Error(`Final album snapshot: ${message}`);
 }
 function unique(values: readonly string[], label: string) {
   requireCondition(new Set(values).size === values.length, `duplicate ${label}`);
@@ -111,21 +129,22 @@ function parisDate(value: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
 }
 
-function parseSource(input: unknown): CycloStickersFinalSource {
-  const source = cycloStickersFinalSourceSchema.parse(input);
-  return validateSource(source);
-}
-function validateSource<T extends CycloStickersS4Source>(source: T): T {
+function validateSource<T extends AlbumSource>(source: T): T {
   const { season } = source;
   requireCondition(Date.parse(season.endsOn) - Date.parse(season.startsOn) === 27 * 86_400_000, "season must contain 28 calendar days");
   requireCondition(season.status === "completed" ? parisDate(source.capturedAt) >= season.endsOn
     : parisDate(source.capturedAt) >= season.startsOn && parisDate(source.capturedAt) <= season.endsOn,
   "capture does not match the source season window");
-  const fromS4 = (id: string) => requireCondition(id === season.id, "mixed source seasons");
+  const fromSourceSeason = (id: string) => requireCondition(id === season.id, "mixed source seasons");
   if (source.identityCapture) {
     const evidence = source.identityCapture;
-    fromS4(evidence.sourceSeasonId);
-    requireCondition([evidence.capturedAt, evidence.capturedUntil].every(value => parisDate(value) >= season.startsOn && parisDate(value) <= season.endsOn), "identity evidence was not captured during S4");
+    fromSourceSeason(evidence.sourceSeasonId);
+    const datedDuringSeason = (value: string) => parisDate(value) >= season.startsOn && parisDate(value) <= season.endsOn;
+    // S5 rider identities were frozen at J28. Jersey evidence can also be
+    // harvested later from immutable completed contracts for that season.
+    requireCondition(datedDuringSeason(evidence.capturedAt)
+      && (evidence.kind === "s5-frozen-identity-evidence" || datedDuringSeason(evidence.capturedUntil)),
+    `identity evidence was not captured during S${season.gameYear}`);
     requireCondition(Date.parse(evidence.capturedAt) <= Date.parse(evidence.capturedUntil)
       && Date.parse(evidence.capturedUntil) <= Date.parse(source.capturedAt), "identity evidence capture order is invalid");
   }
@@ -139,24 +158,24 @@ function validateSource<T extends CycloStickersS4Source>(source: T): T {
     rows.forEach((row, index) => {
       requireCondition(row.rank === index + 1, "official rankings must be provided in final rank order");
       requireCondition(index === 0 || row.points <= rows[index - 1].points, "points contradict official rank");
-      fromS4(row.sourceSeasonId);
+      fromSourceSeason(row.sourceSeasonId);
     });
   }
   source.bonusRanking.forEach((row, index) => {
-    fromS4(row.sourceSeasonId);
+    fromSourceSeason(row.sourceSeasonId);
     requireCondition(index === 0 || row.rank > source.bonusRanking[index - 1].rank, "bonus riders must preserve official UCI rank order");
     requireCondition(row.points <= (index === 0 ? source.ranking[49].points : source.bonusRanking[index - 1].points), "bonus points contradict official rank");
   });
   source.teams.forEach(row => {
-    fromS4(row.jerseySeasonId);
-    requireCondition(row.jersey.status === "sponsored" || row.jersey.status === "amateur", "team sticker requires its S4 team jersey");
+    fromSourceSeason(row.jerseySeasonId);
+    requireCondition(row.jersey.status === "sponsored" || row.jersey.status === "amateur", `team sticker requires its S${season.gameYear} team jersey`);
   });
   const expectedRiders = new Set([...source.ranking, ...source.bonusRanking].map(row => row.riderId).concat(source.championships.map(row => row.riderId)));
   requireCondition(source.riders.length === expectedRiders.size && source.riders.every(row => expectedRiders.has(row.id)), "missing or unrelated rider profile");
   const knownRiders = new Set(source.riders.map(row => row.id));
-  source.championships.forEach(row => { fromS4(row.sourceSeasonId); requireCondition(knownRiders.has(row.riderId), "missing champion profile"); });
+  source.championships.forEach(row => { fromSourceSeason(row.sourceSeasonId); requireCondition(knownRiders.has(row.riderId), "missing champion profile"); });
   for (const rider of source.riders) {
-    [rider.sourceSeasonId, rider.ratingsSeasonId, rider.contractSeasonId, rider.jerseySeasonId].forEach(fromS4);
+    [rider.sourceSeasonId, rider.ratingsSeasonId, rider.contractSeasonId, rider.jerseySeasonId].forEach(fromSourceSeason);
     requireCondition(!/sp[eé]cimen|\bd[eé]mo\b/i.test(rider.name), "specimen rider identity");
     const team = source.teams.find(row => row.teamId === rider.teamId);
     if (team) {
@@ -164,7 +183,7 @@ function validateSource<T extends CycloStickersS4Source>(source: T): T {
     }
     unique(rider.honours.map(row => `${row.raceEditionId}:${row.kind}:${row.rank ?? ""}`), "honour");
     rider.honours.forEach(row => {
-      fromS4(row.sourceSeasonId);
+      fromSourceSeason(row.sourceSeasonId);
       requireCondition(row.kind === "race" ? row.count === 1 && row.rank !== undefined : row.rank === undefined, "invalid grouped honour");
     });
   }
@@ -172,6 +191,15 @@ function validateSource<T extends CycloStickersS4Source>(source: T): T {
     const rider = source.riders.find(candidate => candidate.id === row.riderId)!;
     requireCondition(getRiderSportingProfile(rider.ratings).split(" / ")[0] === "Baroudeur", "bonus rider is not a native primary Baroudeur");
   });
+  if ("grandTours" in source) {
+    unique(source.grandTours.map(row => row.raceEditionId), "grand tour");
+    const winner = source.grandTours[0];
+    requireCondition(/\bCumbre\b/i.test(winner.teamName), "the S5 Cumbre memory requires the official winning team");
+    source.grandTours.forEach(row => {
+      fromSourceSeason(row.sourceSeasonId);
+      requireCondition(row.teamId === winner.teamId && row.teamName === winner.teamName, "the S5 Cumbre memory requires three wins by the same team");
+    });
+  }
   return source;
 }
 
@@ -179,7 +207,7 @@ const profileKeys: Record<string, AlbumProfile> = {
   "Coureur de tour": "tours", Grimpeur: "mountain", Puncheur: "hills", Sprinteur: "sprint",
   "Coureur de pavés": "cobbles", Rouleur: "timeTrial", Baroudeur: "breakaway",
 };
-function riderFields(rider: CycloStickersFinalSource["riders"][number], source: CycloStickersS4Source) {
+function riderFields(rider: CycloStickersFinalSource["riders"][number], source: AlbumSource) {
   const profile = getRiderSportingProfile(rider.ratings);
   const profileKey = profileKeys[profile.split(" / ")[0]] ?? "breakaway";
   return {
@@ -190,7 +218,7 @@ function riderFields(rider: CycloStickersFinalSource["riders"][number], source: 
     worldTitles: source.championships.filter(row => row.riderId === rider.id && row.type.startsWith("world_")).map(row => row.type === "world_road" ? "road" as const : "time_trial" as const),
   };
 }
-function assembleCards(source: CycloStickersS4Source): CollectorCard[] {
+function assembleCards(source: AlbumSource): CollectorCard[] {
   const riders = new Map(source.riders.map(row => [row.id, row]));
   const cards: CollectorCard[] = source.ranking.map(row => ({
     ...riderFields(riders.get(row.riderId)!, source), id: row.riderId, number: row.rank,
@@ -208,7 +236,8 @@ function assembleCards(source: CycloStickersS4Source): CollectorCard[] {
     name: row.name, teamName: row.name, jersey: row.jersey, points: row.points,
     stickerTitle: `Top 5 UCI · ${row.rank}${row.rank === 1 ? "er" : "e"}`,
   }));
-  CYCLO_STICKERS_FINAL_TITLE_SLOTS.forEach((slot, index) => {
+  const titleSlots = source.season.gameYear === 5 ? CYCLO_STICKERS_S5_TITLE_SLOTS : CYCLO_STICKERS_FINAL_TITLE_SLOTS;
+  titleSlots.forEach((slot, index) => {
     const title = source.championships.find(row => row.type === slot)!;
     const rider = riders.get(title.riderId)!;
     const type = slot.endsWith("_time_trial") ? "time_trial" : "road";
@@ -226,28 +255,48 @@ function assembleCards(source: CycloStickersS4Source): CollectorCard[] {
         : isWorld ? createWorldChampionRiderJersey({ championshipType: type }) : createQuadrennialChampionRiderJersey({ championshipType: "road" }),
     });
   });
-  cards.push({
-    ...empty, id: "intro:legend:headless-s4", number: 69, kind: "legend", rarityOverride: "holographic",
-    name: "L’Équipier sans tête", stickerTitle: "Les nuits du peloton", teamName: "Halloween · Saison 4", jersey: { ...FREE_AGENT_RIDER_JERSEY },
-  });
+  if ("grandTours" in source) {
+    const cumbre = source.grandTours[0];
+    const winnerJersey = source.teams.find(team => team.teamId === cumbre.teamId)?.jersey;
+    cards.push({
+      ...empty, id: "intro:legend:cyclo-quizz-s5", number: 68, kind: "legend", rarityOverride: "holographic",
+      name: "Cycl’o Quizz", stickerTitle: "Les questions du peloton", teamName: "Cyclostratège · Saison 5", jersey: { ...FREE_AGENT_RIDER_JERSEY },
+    }, {
+      ...empty, id: "intro:legend:cumbre-s5", number: 69, kind: "legend", rarityOverride: "holographic",
+      name: "La saison Cumbre", stickerTitle: "3 Grands Tours · 3 victoires", teamName: cumbre.teamName,
+      jersey: winnerJersey ?? { ...FREE_AGENT_RIDER_JERSEY },
+    });
+  } else {
+    cards.push({
+      ...empty, id: "intro:legend:headless-s4", number: 69, kind: "legend", rarityOverride: "holographic",
+      name: "L’Équipier sans tête", stickerTitle: "Les nuits du peloton", teamName: "Halloween · Saison 4", jersey: { ...FREE_AGENT_RIDER_JERSEY },
+    });
+  }
   source.bonusRanking.forEach((row, index) => cards.push({
     ...riderFields(riders.get(row.riderId)!, source), id: row.riderId, number: 70 + index,
     rank: row.rank, points: row.points, victories: row.victories,
   }));
   return cards;
 }
-function assemble(source: CycloStickersFinalSource): CycloStickersFinalSnapshot {
+function assemble<Source extends CompletedSource>(source: Source): CycloStickersFinalSnapshot<Source> {
+  const sourceSeason = source.season.gameYear;
   return {
-    edition: "cyclo-stickers-s5-s4-final-v1", collectionSeason: 5, sourceSeason: 4,
-    sourceSeasonId: source.season.id, ratingsFrozenFromSeason: 4, capturedAt: source.capturedAt,
-    presentationSeason: 4, launchSeason: 5, gamesEdition: true, sourceSeasonStatus: "completed", cards: assembleCards(source),
+    edition: sourceSeason === 5 ? CYCLO_STICKERS_S5_EDITION : "cyclo-stickers-s5-s4-final-v1",
+    collectionSeason: sourceSeason + 1, sourceSeason,
+    sourceSeasonId: source.season.id, ratingsFrozenFromSeason: sourceSeason, capturedAt: source.capturedAt,
+    presentationSeason: sourceSeason, launchSeason: sourceSeason + 1, gamesEdition: sourceSeason === 4,
+    sourceSeasonStatus: "completed", cards: assembleCards(source),
     provenance: { schemaVersion: 1, source: structuredClone(source) },
   };
 }
 
 /** Pure offline preparation. An active season is rejected; this never freezes a live ranking. */
-export function createCycloStickersFinalSnapshot(input: unknown): CycloStickersFinalSnapshot {
-  return assemble(parseSource(input));
+export function createCycloStickersFinalSnapshot(input: unknown): CycloStickersFinalSnapshot<CycloStickersFinalSource> {
+  return assemble(validateSource(cycloStickersFinalSourceSchema.parse(input)));
+}
+
+export function createCycloStickersS5FinalSnapshot(input: unknown): CycloStickersFinalSnapshot<CycloStickersS5FinalSource> {
+  return assemble(validateSource(s5SourceSchema.parse(input)));
 }
 
 /** Genuine native S4 data only; remains a distinct, explicitly provisional preview. */
@@ -275,6 +324,7 @@ export function assertReviewedCycloStickersFinalSnapshot(snapshot: unknown, sour
   requireCondition(snapshot !== null && typeof snapshot === "object", "snapshot is not an object");
   const candidate = snapshot as Partial<CycloStickersFinalSnapshot>;
   requireCondition(candidate.provenance?.schemaVersion === 1, "reviewed official provenance is required");
-  const rebuilt = createCycloStickersFinalSnapshot(candidate.provenance.source);
-  requireCondition(canonical(snapshot) === canonical(rebuilt), "cards or metadata do not match the reviewed S4 source");
+  const source = candidate.provenance.source;
+  const rebuilt = candidate.sourceSeason === 5 ? createCycloStickersS5FinalSnapshot(source) : createCycloStickersFinalSnapshot(source);
+  requireCondition(canonical(snapshot) === canonical(rebuilt), "cards or metadata do not match the reviewed source");
 }

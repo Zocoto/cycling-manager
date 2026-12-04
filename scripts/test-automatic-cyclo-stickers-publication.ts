@@ -6,8 +6,35 @@ import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import { buildCycloStickersS4CompletedQueries,cycloStickersPrimaryBaroudeurSql } from "./export-cyclo-stickers-s4";
 import { createFinalCycloStickersSourceFixture } from "../lib/game/cyclo-stickers-final-snapshot.fixture";
-import { createCycloStickersFinalSnapshot,serializeCycloStickersSnapshot } from "../lib/game/cyclo-stickers-final-snapshot";
+import { createCycloStickersFinalSnapshot,createCycloStickersS5FinalSnapshot,serializeCycloStickersSnapshot } from "../lib/game/cyclo-stickers-final-snapshot";
 import {getRiderSportingProfile,type RiderRatings} from "../lib/game/rider-profile";
+
+function buildS5Fixture(sourceSeasonId: string) {
+  const source = createFinalCycloStickersSourceFixture();
+  const ranking = source.ranking.map(row => ({...row, sourceSeasonId}));
+  const bonusRanking = source.bonusRanking.map(row => ({...row, sourceSeasonId}));
+  const championships = source.championships.filter(row => row.type !== "quadrennial_road")
+    .map(row => ({...row, sourceSeasonId}));
+  const riderIds = new Set([...ranking, ...bonusRanking, ...championships].map(row => row.riderId));
+  const riders = source.riders.filter(rider => riderIds.has(rider.id)).map(rider => ({
+    ...rider, sourceSeasonId, ratingsSeasonId: sourceSeasonId, contractSeasonId: sourceSeasonId, jerseySeasonId: sourceSeasonId,
+    honours: rider.honours.map(honour => ({...honour, sourceSeasonId})),
+  }));
+  return createCycloStickersS5FinalSnapshot({
+    ...source, ranking, bonusRanking, championships, riders,
+    teams: source.teams.map(team => ({...team, sourceSeasonId, jerseySeasonId: sourceSeasonId})),
+    season: {id: sourceSeasonId, gameYear: 5, status: "completed", startsOn: "2020-01-29", endsOn: "2020-02-25"},
+    capturedAt: "2020-02-26T00:05:00.000Z",
+    identityCapture: {
+      kind: "s5-frozen-identity-evidence", sourceSeasonId, sha256: "b".repeat(64),
+      capturedAt: "2020-02-25T18:00:00.000Z", capturedUntil: "2020-02-25T18:01:00.000Z",
+    },
+    grandTours: ["Giro de recette", "Tour de recette", "Vuelta de recette"].map((raceName, index) => ({
+      sourceSeasonId, raceEditionId: source.riders[index].honours[0].raceEditionId, raceName,
+      riderId: riders[index].id, riderName: riders[index].name, teamId: source.teams[0].teamId, teamName: "Cumbre de recette",
+    })),
+  });
+}
 
 async function main(){
 const modulePath=process.argv[2]??"C:/Dev/tmp/rnd-postgres-validation/node_modules/@electric-sql/pglite/dist/index.js";
@@ -198,6 +225,52 @@ try{
   await admin();await db.exec("update cyclo_stickers_editions set configuration=jsonb_set(configuration,'{enabled}','false')");await db.exec(`set role authenticated;select set_config('request.jwt.claim.sub','${account}',false);`);
   eq((await rows("select * from get_current_game_header_indicators_v4()"))[0].collector_album_available,false,"header respects the edition kill switch after publication");
   await admin();await db.exec("set role anon");await rejects(()=>rows("select * from get_current_game_header_indicators_v4()"),/permission denied/,"anonymous indicator access remains denied");
+
+  await admin();
+  const priorAlbum = await rows("select * from cyclo_stickers_editions where edition_id=$1", [edition]);
+  const priorCards = await rows("select * from cyclo_stickers_cards where edition_id=$1 order by card_number", [edition]);
+  await db.exec(await read("20261204104000_allow_completed_s5_cyclo_stickers_edition"));
+  eq(await scalar("select proacl::text from pg_proc where oid='public.install_cyclo_stickers_edition(text,jsonb,text,jsonb)'::regprocedure"),
+    beforeInstallerAcl, "S5 installer remains service only");
+  eq(await rows("select * from cyclo_stickers_editions where edition_id=$1", [edition]), priorAlbum,
+    "extending the installer leaves an installed S4 album unchanged");
+
+  const s5 = buildS5Fixture(targetId);
+  const s5Sha = createHash("sha256").update(serializeCycloStickersSnapshot(s5)).digest("hex");
+  const collection6 = id(3);
+  const installS5 = (catalogue = s5) => rpc("install_cyclo_stickers_edition", [s5.edition, catalogue, s5Sha, {enabled: true, publicApproved: true}]);
+  await db.query("insert into seasons values($1,6,'planned',1,'2020-02-26','2020-03-24')", [collection6]);
+  await service();
+  await rejects(installS5, /Catalogue final S5/, "S5 cannot be sealed while its sporting season is still active");
+  await admin();
+  await db.exec("update seasons set status=case game_year when 5 then 'completed' when 6 then 'active' else status end");
+  await service();
+  await rejects(() => installS5({...s5, gamesEdition: true}), /preuves de la collection S5/, "S5 is not a Games edition");
+  await rejects(() => installS5({...s5, ratingsFrozenFromSeason: 6}), /Catalogue final S5/, "ratings must come from S5");
+  await rejects(() => installS5({...s5, launchSeason: 7}), /Catalogue final S5/, "the collection belongs to season 6");
+  await rejects(() => installS5({...s5, cards: s5.cards.slice(0, 71)}), /Catalogue final S5/, "S5 requires all 72 slots");
+  const wrongLegend = structuredClone(s5);
+  wrongLegend.cards[67] = {...wrongLegend.cards[67], kind: "legend", id: "intro:legend:headless-s4"};
+  await rejects(() => installS5(wrongLegend), /72 emplacements/, "S5 requires the season-specific artwork cards in their original slots");
+  await installS5();
+  await installS5();
+  await admin();
+  eq(await rows("select * from cyclo_stickers_editions where edition_id=$1", [edition]), priorAlbum, "S5 install does not rewrite S4");
+  eq(await rows("select * from cyclo_stickers_cards where edition_id=$1 order by card_number", [edition]), priorCards, "legacy S4 cards remain identical");
+  eq(await rows("select rarity,count(*)::int count from cyclo_stickers_cards where edition_id=$1 group by rarity order by rarity", [s5.edition]),
+    [{rarity: "bronze", count: 33}, {rarity: "gold", count: 7}, {rarity: "holographic", count: 2}, {rarity: "silver", count: 30}], "S5 installs the four exact rarity pools once");
+  eq(await scalar("select (a->>'target')::int from cyclo_stickers_editions e cross join lateral jsonb_array_elements(e.configuration->'achievements') a where e.edition_id=$1 and a->>'id'='count-50'", [s5.edition]), 72,
+    "S5 retains the 72-sticker final achievement");
+  const s5Pack = await scalar("insert into cyclo_stickers_boosters(sporting_director_id,collection_season_id,acquisition_source,source_reference,awarded_on) values($1,$2,'global_chat_quiz','s5-fixture-win',current_date) returning id", [director, collection6]);
+  const s4Pack = await scalar("select id from cyclo_stickers_boosters where source_reference='existing-real-stock'");
+  await db.exec(`set role authenticated;select set_config('request.jwt.claim.sub','${account}',false);`);
+  await rejects(installS5, /permission denied/, "authenticated players cannot publish an S5 album");
+  await rejects(() => rpc("open_current_cyclo_stickers_booster", [s5.edition, "login", s4Pack]), /ne correspond pas/, "an S4 booster cannot draw S5 cards");
+  const s5Opening = await rpc("open_current_cyclo_stickers_booster", [s5.edition, "login", s5Pack]);
+  eq(s5Opening.cards.length, 2, "the dedicated S5 booster draws two cards");
+  eq(s5Opening.alreadyOpened, false, "the first open consumes the S5 booster once");
+  eq((await rpc("open_current_cyclo_stickers_booster", [s5.edition, "login", s5Pack])).cards, s5Opening.cards, "an S5 booster retry preserves both draws");
+
   console.log(JSON.stringify({isolatedPublicationChecks:checks,productionAccess:false,postRolloverOnly:true,cachedFacts:true,atomicPublication:true,headerExtraRequests:0}));
 }finally{await db.close();}
 }

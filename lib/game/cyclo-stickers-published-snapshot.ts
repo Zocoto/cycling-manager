@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { ALBUM_PROFILES, type CollectorAlbumSnapshot } from "./collector-album";
 import { assertCycloStickersFinalSnapshot } from "./cyclo-stickers-release";
-import { jerseySchema, ratingsSchema } from "./cyclo-stickers-final-snapshot";
+import { CYCLO_STICKERS_S5_EDITION, jerseySchema, ratingsSchema } from "./cyclo-stickers-final-snapshot";
 
 const text = z.string().trim().min(1).max(200);
 const positive = z.number().int().positive();
@@ -52,6 +52,8 @@ export function assertPublishedCycloStickersSnapshot(input: unknown): asserts in
     || snapshot.cards.some((item, index) => item.number !== index + 1)) {
     throw new Error("Le catalogue contient des identités ou des saisons incohérentes.");
   }
-  // Retain the stronger, existing S4 reconstruction guard byte for byte.
-  if (snapshot.sourceSeason === 4) assertCycloStickersFinalSnapshot(input, "completed");
+  // Editions with a reviewed builder can reconstruct every immutable slot.
+  if (snapshot.sourceSeason === 4 || snapshot.edition === CYCLO_STICKERS_S5_EDITION) {
+    assertCycloStickersFinalSnapshot(input, "completed");
+  }
 }

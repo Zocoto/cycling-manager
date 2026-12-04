@@ -58,9 +58,10 @@ const stageMembership=`${stageSource}, ranked as materialized (
     where contract.rider_id=candidate.rider_id and contract.status='active')
 ), members as materialized (select rider_id from ranked union select rider_id from champions union select rider_id from baroudeurs)`;
 
-function readOnlySql(label:string,query:string) {
-  return `-- READ ONLY. Run sequentially, inspect its result, then continue. No fixtures, locks or gameplay mutations.\nbegin read only;\nset local application_name='cyclo-stickers-s4-${label}';\nset local statement_timeout='4s';\nset local lock_timeout='300ms';\nset local idle_in_transaction_session_timeout='8s';\n${query.trim()}\ncommit;\n`;
+export function readCycloStickersFactsSql(label:string,query:string,season:4|5=4) {
+  return `-- READ ONLY. Run sequentially, inspect its result, then continue. No fixtures, locks or gameplay mutations.\nbegin read only;\nset local application_name='cyclo-stickers-s${season}-${label}';\nset local statement_timeout='4s';\nset local lock_timeout='300ms';\nset local idle_in_transaction_session_timeout='8s';\n${query.trim()}\ncommit;\n`;
 }
+const readOnlySql=readCycloStickersFactsSql;
 
 // Aliases team_season and source belong to the enclosing query. The active
 // contract must cover S4. Pending S5 jerseys are deliberately never selected.
@@ -130,27 +131,38 @@ export function buildCycloStickersS4BaroudeurCandidatesQuery(){
     where source.game_year=4 and source.status='active' and summary.uci_rank>50 and ${cycloStickersPrimaryBaroudeurSql()}
     order by summary.uci_rank,summary.rider_id limit 20;`);
 }
-const completedSource=`source as materialized (select id,game_year,status,starts_on,ends_on from public.seasons where game_year=4 and status='completed' limit 1)`;
 const completedBonus=`bonus as materialized (
   select summary.rider_id,summary.uci_rank,coalesce(summary.points,0) points,coalesce(summary.victories,0) victories
   from public.rider_season_summaries summary join source on source.id=summary.season_id
   join public.rider_season_ratings rating on rating.rider_id=summary.rider_id and rating.season_id=source.id
   where summary.uci_rank>50 and ${cycloStickersPrimaryBaroudeurSql()}
   order by summary.uci_rank,summary.rider_id limit 3)`;
-const completedChampions=`champions as materialized (
+export function buildCompletedCycloStickersFactsCtes(season:4|5) {
+  const completedSource=`source as materialized (select id,game_year,status,starts_on,ends_on from public.seasons where game_year=${season} and status='completed' limit 1)`;
+  const slots=CYCLO_STICKERS_FINAL_TITLE_SLOTS.filter(slot=>season===4||slot!=="quadrennial_road").map(slot=>`'${slot}'`).join(",");
+  const completedChampions=`champions as materialized (
   select title.rider_id,title.championship_type,title.race_edition_id,edition.status from public.rider_national_championship_titles title
   join source on source.id=title.season_id join public.race_editions edition on edition.id=title.race_edition_id and edition.season_id=source.id
-  where title.championship_type in (${titleSlots}) order by title.championship_type,title.id limit 14)`;
-const completedMembers=`${completedSource}, ranked as materialized (
+  where title.championship_type in (${slots}) order by title.championship_type,title.id limit ${season===4?14:13})`;
+  const completedMembers=`${completedSource}, ranked as materialized (
   select summary.rider_id,summary.uci_rank from public.rider_season_summaries summary join source on source.id=summary.season_id
   where summary.uci_rank between 1 and 50 order by summary.uci_rank,summary.rider_id limit 51
 ), ${completedChampions},${completedBonus}, members as materialized (select rider_id from ranked union select rider_id from champions union select rider_id from bonus)`;
+  return {completedSource,completedChampions,completedMembers};
+}
 
 /** Final facts use only season-bound S4 rows. No current rider/jersey service. */
 export function buildCycloStickersS4CompletedQueries():Record<string,string>{
+  return buildCompletedCycloStickersQueries(4);
+}
+
+/** Sporting facts use the explicitly requested completed season only. */
+export function buildCompletedCycloStickersQueries(season:4|5):Record<string,string>{
+  const {completedSource,completedChampions,completedMembers}=buildCompletedCycloStickersFactsCtes(season);
+  const readOnlySql=(label:string,query:string)=>readCycloStickersFactsSql(label,query,season);
   return {
     "01-context.sql":readOnlySql("final-context",`select id as "sourceSeasonId",game_year as "sourceSeason",status as "sourceSeasonStatus",
-      starts_on::text as "startsOn",ends_on::text as "endsOn",${sqlInstant} as "capturedAt" from public.seasons where game_year=4 limit 1;`),
+      starts_on::text as "startsOn",ends_on::text as "endsOn",${sqlInstant} as "capturedAt" from public.seasons where game_year=${season} limit 1;`),
     "02-ranking.sql":readOnlySql("final-ranking",`with ${completedSource}
       select source.id as "sourceSeasonId",summary.rider_id as "riderId",summary.uci_rank as rank,coalesce(summary.points,0) as points,coalesce(summary.victories,0) as victories
       from public.rider_season_summaries summary join source on source.id=summary.season_id
@@ -193,8 +205,8 @@ export function buildCycloStickersS4CompletedQueries():Record<string,string>{
     "07-contracts.sql":readOnlySql("final-contracts",`with ${completedMembers}
       select contract.rider_id as "riderId",contract.id as "contractId",contract.team_id as "teamId",starts.game_year as "startGameYear",ends.game_year as "endGameYear",
         contract.status,left_season.game_year as "leftGameYear",contract.left_day_number as "leftDayNumber"
-      from public.rider_contracts contract join members on members.rider_id=contract.rider_id join public.seasons starts on starts.id=contract.start_season_id and starts.game_year<=4
-      join public.seasons ends on ends.id=contract.end_season_id and ends.game_year>=4 left join public.seasons left_season on left_season.id=contract.left_season_id
+      from public.rider_contracts contract join members on members.rider_id=contract.rider_id join public.seasons starts on starts.id=contract.start_season_id and starts.game_year<=${season}
+      join public.seasons ends on ends.id=contract.end_season_id and ends.game_year>=${season} left join public.seasons left_season on left_season.id=contract.left_season_id
       where contract.status in ('active','completed','terminated') order by contract.rider_id,contract.id limit 1001;`),
     "08-naturalizations.sql":readOnlySql("final-nationality",`with ${completedMembers}
       select change.rider_id as "riderId",to_char(change.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "changedAt",change.season_id as "sourceSeasonId",country.name as country,country.iso_alpha2 as "countryCode"

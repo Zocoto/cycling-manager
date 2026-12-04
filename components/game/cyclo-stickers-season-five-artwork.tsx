@@ -10,11 +10,11 @@ const jerseyShape = "M538 311C554 281 578 261 605 267L652 280L688 303L668 340L64
 
 /** Editorial vector plate. The kit follows Cumbre's selected néon jersey;
  * the chat mascot keeps its original face. No card or sporting data is created. */
-export function CycloStickersSeasonFiveArtwork({ className = "" }: { className?: string }) {
+export function CycloStickersSeasonFiveArtwork({ className = "", cumbreCard = false }: { className?: string; cumbreCard?: boolean }) {
   const id = useId().replaceAll(":", "");
-  return <svg className={className} viewBox="0 0 960 660" role="img" aria-labelledby={`${id}-title ${id}-description`}>
-    <title id={`${id}-title`}>Cumbre, trois Grands Tours remportés, et Quizz’o Stratège avec sa carte jaune.</title>
-    <desc id={`${id}-description`}>Un coureur au maillot crème, vert et lime de Cumbre Coca Rush. Trois trophées célèbrent la Corsa delle Regioni, la Boucle des Provinces et la Ruta de las Sierras. Le personnage du Cycl’o Quizz présente sa carte de questions.</desc>
+  return <svg className={className} viewBox={cumbreCard ? "287 167 624 470" : "0 0 960 660"} role="img" aria-labelledby={`${id}-title ${id}-description`}>
+    <title id={`${id}-title`}>{cumbreCard ? "Cumbre, trois Grands Tours remportés." : "Cumbre, trois Grands Tours remportés, et Quizz’o Stratège avec sa carte jaune."}</title>
+    <desc id={`${id}-description`}>Un coureur au maillot crème, vert et lime de Cumbre Coca Rush. Trois trophées célèbrent la Corsa delle Regioni, la Boucle des Provinces et la Ruta de las Sierras. {!cumbreCard ? "Le personnage du Cycl’o Quizz présente sa carte de questions." : null}</desc>
     <defs>
       <clipPath id={`${id}-frame`}><path d="M0 0h960v660H0z" /></clipPath>
       <clipPath id={`${id}-jersey`}><path d={jerseyShape} /></clipPath>
