@@ -121,9 +121,11 @@ export function SeasonDraftPanel({ view, preview = false }: { view: SeasonDraftV
       <ul className="mt-3 list-disc space-y-2 pl-5 leading-6 text-[#526A63]">
         <li>Un choix par équipe humaine active. Les DS inactifs depuis 7 jours sont exclus ; les participants sont figés à l’ouverture.</li>
         <li>Points UCI de la saison précédente croissants, y compris 0 point. À égalité, le joueur inscrit depuis le plus longtemps passe devant. Un nouveau joueur sans classement compte pour 0 point.</li>
-        <li>{edition && edition.gameYear >= 6
-          ? "Les meilleurs agents libres sont retenus selon leur meilleure note MON, VAL, CLM, PAV ou SPR (90 %), puis leur moyenne hors plaine (10 %). Le potentiel départage les égalités ; l’âge n’intervient pas. Au moins 100 places dans le vivier, ou autant que d’équipes si elles sont plus nombreuses, dans la limite des coureurs libres disponibles."
-          : "Les meilleurs agents libres sont retenus selon leur spécialité (60 %), leur potentiel et leur âge (25 %), puis leur moyenne générale (15 %). Au moins 100 places dans le vivier, ou autant que d’équipes si elles sont plus nombreuses, dans la limite des coureurs libres disponibles."}</li>
+        <li>{edition && edition.gameYear >= 7
+          ? "Les agents libres sont classés selon leur meilleure note MON, VAL, CLM, PAV ou SPR (90 %) et leur moyenne hors plaine (10 %). Plus le potentiel est élevé, plus le bonus est important, jusqu’à 8,5 points. À potentiel égal, ce bonus est maximal jusqu’à 20 ans, puis diminue jusqu’à zéro à 32 ans. Au moins 100 places dans le vivier, ou autant que d’équipes si elles sont plus nombreuses, dans la limite des coureurs libres disponibles."
+          : edition && edition.gameYear === 6
+            ? "Les meilleurs agents libres sont retenus selon leur meilleure note MON, VAL, CLM, PAV ou SPR (90 %), puis leur moyenne hors plaine (10 %). Le potentiel départage les égalités ; l’âge n’intervient pas. Au moins 100 places dans le vivier, ou autant que d’équipes si elles sont plus nombreuses, dans la limite des coureurs libres disponibles."
+            : "Les meilleurs agents libres sont retenus selon leur spécialité (60 %), leur potentiel et leur âge (25 %), puis leur moyenne générale (15 %). Au moins 100 places dans le vivier, ou autant que d’équipes si elles sont plus nombreuses, dans la limite des coureurs libres disponibles."}</li>
         <li>Les coureurs du vivier sont réservés dès la bascule de minuit et jusqu’à la clôture de la draft. Toutes leurs notes et tous leurs potentiels sont révélés à l’ouverture, à 8 h.</li>
         <li>Votre liste reste privée. Une liste automatique validée recrute le premier choix disponible et compatible avec votre effectif et votre budget, dès votre tour.</li>
         <li>Vous pouvez modifier et valider votre liste après 14 h, jusqu’à votre recrutement ou à la fin de votre délai de choix.</li>

@@ -119,14 +119,27 @@ describe("page de draft", () => {
     expect(html).not.toContain("leur moyenne hors plaine (10 %)");
   });
 
-  it.each([6, 7])("explains the performance rule only from S%s", (gameYear) => {
+  it("keeps the original performance rule visible for S6", () => {
     const fixture = createDraftFixture();
-    fixture.edition!.gameYear = gameYear;
+    fixture.edition!.gameYear = 6;
     const html = renderToStaticMarkup(<SeasonDraftPanel view={fixture} />);
     expect(html).toContain("MON, VAL, CLM, PAV ou SPR (90 %)");
     expect(html).toContain("leur moyenne hors plaine (10 %)");
     expect(html).toContain("Le potentiel départage les égalités ; l’âge n’intervient pas");
     expect(html).not.toContain("leur potentiel et leur âge (25 %)");
+    expect(html).not.toContain("8,5 points");
+  });
+
+  it.each([7, 10])("explains the youth and potential bonus for S%s", (gameYear) => {
+    const fixture = createDraftFixture();
+    fixture.edition!.gameYear = gameYear;
+    const html = renderToStaticMarkup(<SeasonDraftPanel view={fixture} />);
+    expect(html).toContain("MON, VAL, CLM, PAV ou SPR (90 %)");
+    expect(html).toContain("leur moyenne hors plaine (10 %)");
+    expect(html).toContain("Plus le potentiel est élevé, plus le bonus est important, jusqu’à 8,5 points.");
+    expect(html).toContain("ce bonus est maximal jusqu’à 20 ans, puis diminue jusqu’à zéro à 32 ans.");
+    expect(html).toContain("Au moins 100 places dans le vivier");
+    expect(html).not.toContain("l’âge n’intervient pas");
   });
 
   it("prechecks automatic recruitment for a new preparation", () => {

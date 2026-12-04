@@ -141,16 +141,16 @@ try {
   await db.exec(`update season_draft_editions set status='completed',closed_at=now() where id='${edition5}';
     update seasons set status='completed' where id='${id(5)}';
     insert into seasons values('${id(6)}',6,'S6','active',(clock_timestamp() at time zone 'Europe/Paris')::date,1);`);
-  const futureRider=async(n,age,potential,r)=>{
-    await db.query('insert into riders values($1,$2,$3,$4,\'free_agent\',$5,\'classic\',$6)',[id(n),id(99),'S6','Rider '+n,potential,n]);
-    await db.query(`insert into rider_season_ratings values($1,$2,$3,${stats.map((_,i)=>'$'+(i+4)).join(',')})`,[id(n),id(6),age,...stats.map(k=>r[k])]);
+  const futureRider=async(year,n,age,potential,r)=>{
+    await db.query('insert into riders values($1,$2,$3,$4,\'free_agent\',$5,\'classic\',$6)',[id(n),id(99),'S'+year,'Rider '+n,potential,n]);
+    await db.query(`insert into rider_season_ratings values($1,$2,$3,${stats.map((_,i)=>'$'+(i+4)).join(',')})`,[id(n),id(year),age,...stats.map(k=>r[k])]);
   };
-  for(let n=1;n<=99;n++) await futureRider(10000+n,28,4,rating(40));
-  await futureRider(11001,38,1,rating(50,{mountain:75}));
-  await futureRider(11002,19,8,rating(60,{mountain:70}));
-  await futureRider(11101,42,4,rating(66));
-  await futureRider(11102,18,4,rating(66));
-  await futureRider(11103,42,8,rating(66));
+  for(let n=1;n<=99;n++) await futureRider(6,10000+n,28,4,rating(40));
+  await futureRider(6,11001,38,1,rating(50,{mountain:75}));
+  await futureRider(6,11002,19,8,rating(60,{mountain:70}));
+  await futureRider(6,11101,42,4,rating(66));
+  await futureRider(6,11102,18,4,rating(66));
+  await futureRider(6,11103,42,8,rating(66));
   await db.exec(`insert into season_rollover_settlements values('${id(6)}');`);
   const edition6=await value('select id value from season_draft_editions where game_year=6');
   const frozen6=await pool(edition6);
@@ -173,7 +173,66 @@ try {
   const functionHashes=(await rows(`select
     md5(replace(pg_get_functiondef('public.calculate_season_draft_score_for_edition(jsonb,integer,integer,integer)'::regprocedure),chr(13),'')) helper,
     md5(replace(pg_get_functiondef('public.reserve_season_draft_pool(uuid,integer)'::regprocedure),chr(13),'')) reservation`))[0];
-  console.log(JSON.stringify({checks,functionHashes,isolated:true,productionTouched:false}));
+
+  // Install the S7 scoring rule while a real S6 pick and saved choices exist.
+  await db.query(`insert into team_seasons values($1,$2,$3,'active','Prepared Team',0,1000000)`,[id(4002),id(101),id(6)]);
+  await db.query(`insert into season_draft_participants(edition_id,team_id,sporting_director_id,position,team_name,director_name,previous_points,registered_at,preferences,auto_enabled)
+    values($1,$2,$3,1,'Prepared Team','Prepared DS',0,now(),$4,true)`,[edition6,id(101),id(501),frozen6.slice(0,8).map(r=>r.rider_id)]);
+  await db.query(`update season_draft_editions set status='running',initialized_at=now(),participant_count=1,current_position=1,pick_deadline=now()+interval '10 minutes' where id=$1`,[edition6]);
+  await db.query(`update season_draft_riders set salary_per_season=10000 where edition_id=$1 and rider_id=$2`,[edition6,id(11001)]);
+  check(await value('select public.try_season_draft_pick($1,$2,$3) value',[edition6,id(101),id(11001)]),'picked','S6 has an actual selected rider and contract before the S7 scoring migration');
+
+  const scorerSignature='public.calculate_season_draft_score_for_edition(jsonb,integer,integer,integer)';
+  const scorerProperties=()=>rows('select oid,proacl::text,proconfig,provolatile,prosecdef from pg_proc where oid=$1::regprocedure',[scorerSignature]);
+  const otherDraftFunctions=()=>rows(`select oid,pg_get_functiondef(oid) definition
+    from pg_proc where pronamespace='public'::regnamespace and proname like '%season_draft%'
+    and oid<>$1::regprocedure order by oid`,[scorerSignature]);
+  const currentState=await state();
+  const properties=await scorerProperties();
+  const otherFunctions=await otherDraftFunctions();
+  const historicalScores=await Promise.all([4,5,6].map(year=>Promise.all(scenarios.map(x=>score(x.r,x.p,x.a,year)))));
+  await db.exec(await readFile('supabase/migrations/20261204150000_prioritize_youth_potential_in_future_draft_pools.sql','utf8'));
+  check(await state(),currentState,'install preserves the running S6 edition, its frozen pool, signed pick and preferences');
+  check(await scorerProperties(),properties,'score-only replacement preserves volatility, identity and execution privileges');
+  check(await otherDraftFunctions(),otherFunctions,'reservation and all other draft functions remain unchanged');
+  check(await Promise.all([4,5,6].map(year=>Promise.all(scenarios.map(x=>score(x.r,x.p,x.a,year))))),historicalScores,'old editions keep exactly their own scoring formula');
+
+  const sampleYouth=rating(60);
+  check(await score(sampleYouth,1,20,7),62.5,'youth earns up to 2.5 score points even without extra potential');
+  check(await score(sampleYouth,8,19,7),68.5,'full potential provides another six points for the youngest');
+  check(await score(sampleYouth,8,20,7),68.5,'age 20 keeps the full bonus');
+  check(await score(sampleYouth,8,26,7),64.25,'the youth and potential bonus halves by age 26');
+  check(await score(sampleYouth,8,31,7),60.708,'the last point of the age taper is rounded to three decimals');
+  check(await score(sampleYouth,8,32,7),60,'age 32 returns to performance alone');
+  check(await score(sampleYouth,8,40,7),60,'age above the taper cannot lower performance');
+  check(await score({...sampleYouth,flat:99},8,19,20),68.5,'later drafts keep the new bonus and do not count PLA');
+
+  // One realistic rollover at the 100th-place cutoff, with ineligible standouts.
+  await db.exec(`update season_draft_editions set status='completed',closed_at=now() where id='${edition6}';
+    update seasons set status='completed' where id='${id(6)}';
+    insert into seasons values('${id(7)}',7,'S7','planned',(clock_timestamp() at time zone 'Europe/Paris')::date-1,1);`);
+  for(let n=1;n<=100;n++) await futureRider(7,12000+n,38,2,rating(73));
+  const talent=rating(67,{mountain:70});
+  await futureRider(7,13001,19,8,talent);
+  await futureRider(7,13002,19,1,talent);
+  await futureRider(7,13003,38,8,talent);
+  await futureRider(7,13004,38,1,rating(84));
+  for(const n of [13005,13006,13007]) await futureRider(7,n,19,8,rating(95));
+  await db.query(`insert into rider_contracts(rider_id,team_id,start_season_id,end_season_id,status,acquisition_type) values
+    ($1,$3,$4,$4,'active','initial'),($2,$3,$4,$4,'planned','initial')`,[id(13005),id(13006),id(101),id(7)]);
+  await db.query(`insert into transfer_market_listings(rider_id,status) values($1,'open')`,[id(13007)]);
+  check(await score(talent,8,19,6)<await score(rating(73),2,38,6),true,'old scoring would miss the younger talent at the given S7 cutoff');
+  await db.exec(`update seasons set status='active' where id='${id(7)}';
+    insert into season_rollover_settlements values('${id(7)}');`);
+  const edition7=await value('select id value from season_draft_editions where game_year=7');
+  const frozen7=await pool(edition7);
+  check(frozen7.length,100,'S7 reserves a full candidate pool through the established rollover hook');
+  check(frozen7.slice(0,2).map(r=>r.rider_id),[id(13004),id(13001)],'youth and potential move talent into the pool while retaining the stronger veteran first');
+  check(Number(frozen7[1].score),78.225,'the selected young talent keeps the S7 score in the frozen pool');
+  check(frozen7.filter(r=>[13002,13003,13005,13006,13007].map(id).includes(r.rider_id)),[],'weaker candidates and riders with contracts or listings stay out of the selected pool');
+  check(await pool(edition6),currentState.pool.filter(r=>r.edition_id===edition6),'new edition never replaces any historical S6 pool selection, rank or snapshot');
+  const rebalancedFunctionHash=await value(`select md5(replace(pg_get_functiondef($1::regprocedure),chr(13),'')) value`,[scorerSignature]);
+  console.log(JSON.stringify({checks,functionHashes,rebalancedFunctionHash,isolated:true,productionTouched:false}));
 } catch(error) {
   console.error(JSON.stringify({checks,message:error.message,where:error.where,detail:error.detail,stack:error.name==='AssertionError'?error.stack:undefined},null,2));
   process.exitCode=1;
