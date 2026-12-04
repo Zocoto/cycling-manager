@@ -59,6 +59,7 @@ type TrainingPlanPatch = Partial<Omit<TrainingPlanDraft, "riderId">>;
 
 type TrainingPlansEditorContextValue = {
   plansByRiderId: Record<string, TrainingPlanDraft>;
+  baselineByRiderId: Record<string, TrainingPlanDraft>;
   trainerAssignmentCounts: Record<string, number>;
   failureByRiderId: Record<string, string>;
   updatePlan: (riderId: string, patch: TrainingPlanPatch) => void;
@@ -102,10 +103,10 @@ export function TrainingRosterList({
   }));
   const filteredRows = unscheduledOnly || sector
     ? rows.filter(({ rider }) => {
-        const plan = editor?.plansByRiderId[rider.id];
+        const savedPlan = editor?.baselineByRiderId[rider.id];
         return unscheduledOnly
-          ? (plan?.intensity ?? rider.intensity) === 0
-          : plan?.domain === sector && plan.intensity > 0;
+          ? (savedPlan?.intensity ?? rider.intensity) === 0
+          : savedPlan?.domain === sector && savedPlan.intensity > 0;
       })
     : rows;
   const sortedRows =
@@ -289,8 +290,8 @@ export function TrainingPlansEditor({
     [saveState.failures],
   );
   const editorContext = useMemo(
-    () => ({ plansByRiderId, trainerAssignmentCounts, failureByRiderId, updatePlan }),
-    [plansByRiderId, trainerAssignmentCounts, failureByRiderId, updatePlan],
+    () => ({ plansByRiderId, baselineByRiderId, trainerAssignmentCounts, failureByRiderId, updatePlan }),
+    [plansByRiderId, baselineByRiderId, trainerAssignmentCounts, failureByRiderId, updatePlan],
   );
   const draft = useManagementDraft({
     scope: draftScope,

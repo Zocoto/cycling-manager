@@ -152,6 +152,26 @@ describe("RiderTrainingPlanFields", () => {
     expect(markup).toContain('<option value="puncheur">Vallons · Puncheur</option>');
   });
 
+  it("uses the last confirmed plans for the unscheduled filter when the roster has older values", () => {
+    const markup = renderToStaticMarkup(
+      <TrainingPlansEditor initialPlans={[
+        { riderId: "a", intensity: 50, domain: "climber", trainerContractId: null },
+        { riderId: "b", intensity: 0, domain: "sprinter", trainerContractId: null },
+      ]}>
+        <TrainingRosterList initialUnscheduledOnly riders={[
+          { id: "a", firstName: "Ana", lastName: "Martin", squadStatus: null, intensity: 0 },
+          { id: "b", firstName: "Zoé", lastName: "Bernard", squadStatus: null, intensity: 50 },
+        ]}>
+          <article>Ana Martin</article>
+          <article>Zoé Bernard</article>
+        </TrainingRosterList>
+      </TrainingPlansEditor>,
+    );
+
+    expect(markup).not.toContain("<article>Ana Martin</article>");
+    expect(markup).toContain("<article>Zoé Bernard</article>");
+  });
+
   it("n’envoie jamais un entraîneur périmé dissimulé derrière Sans entraîneur", () => {
     const markup = renderToStaticMarkup(<TrainingPlansEditor
       trainerIds={[trainer.contractId]}

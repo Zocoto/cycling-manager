@@ -147,14 +147,15 @@ export function TeamEquipmentBulkEditor({
   });
   const normalizedSearch = search.trim().toLocaleLowerCase("fr");
   const visibleRiders = riders.filter((rider) => {
-    const equippedCount = SLOT_ORDER.filter(
-      (slot) => valuesByKey[riderSlotKey(rider.id, slot)],
+    // Keep an edited rider in the filtered list until the new assignments are saved.
+    const savedEquippedCount = SLOT_ORDER.filter(
+      (slot) => initialValues[riderSlotKey(rider.id, slot)],
     ).length;
     const matchesStatus =
       statusFilter === "all" ||
       (statusFilter === "complete"
-        ? equippedCount === SLOT_ORDER.length
-        : equippedCount < SLOT_ORDER.length);
+        ? savedEquippedCount === SLOT_ORDER.length
+        : savedEquippedCount < SLOT_ORDER.length);
     const matchesSearch = `${rider.firstName} ${rider.lastName}`
       .toLocaleLowerCase("fr")
       .includes(normalizedSearch);
