@@ -233,6 +233,7 @@ const ALERT_PRIORITY = [
   "infrastructure-construction",
   "federation-infrastructure-construction",
   "infrastructure-orientation",
+  "contract-renewals",
   "low-reputation-registrations",
   "untreated-injuries",
   "physiotherapist-assignments",
@@ -260,7 +261,6 @@ const ALERT_PRIORITY = [
   "training-cap",
   "fan-club-out-of-stock",
   "next-season-roster-overflow",
-  "contract-renewals",
   "youth-alerts",
   "naturalization",
 ] as const;
@@ -775,6 +775,7 @@ export function buildDashboardAssistantLines({
       title: pluralize(snapshot.contractRenewalCount, "contrat à renouveler", "contrats à renouveler"),
       detail: "Aucun engagement n’est prévu pour la saison suivante.",
       href: "/jeu/effectif?vue=contrats",
+      keepVisible: true,
     });
   }
 

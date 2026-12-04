@@ -497,6 +497,7 @@ describe("dashboard DS assistant", () => {
 
     expect(groups.alerts.map((line) => line.id)).toEqual([
       "race-roster-alerts",
+      "contract-renewals",
       "untreated-injuries",
       "junior-manual-training",
       "pending-selections",
@@ -507,10 +508,14 @@ describe("dashboard DS assistant", () => {
       "available-scouts",
       "low-form",
       "zero-training",
-      "contract-renewals",
       "youth-alerts",
     ]);
     expect(groups.alerts.every((line) => line.href)).toBe(true);
+    expect(groups.alerts.find((line) => line.id === "contract-renewals")).toMatchObject({
+      metric: "3",
+      href: "/jeu/effectif?vue=contrats",
+      keepVisible: true,
+    });
     expect(groups.alerts.find((line) => line.id === "staff-recruitment-matches")?.href)
       .toBe("/jeu/staff?onglet=marche&alertes=1");
     expect(groups.alerts.find((line) => line.id === "rider-recruitment-matches")?.href)
