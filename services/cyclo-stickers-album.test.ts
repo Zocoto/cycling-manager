@@ -89,23 +89,23 @@ it("keeps the official S4 provenance reconstruction guard even for a valid repla
 it("reads a future edition through its own server seal and inventory without a hardcoded S4/S5 pair", async () => {
   flags.ready = true;
   const card = createClient().data.snapshot.cards[0];
-  const sourceId = "10000000-0000-4000-8000-000000000005";
+  const sourceId = "10000000-0000-4000-8000-000000000006";
   // Synthetic read-model fixture only; no new edition is installed or published.
   const snapshot = {
-    edition: "cyclo-stickers-s6-s5-final-v1", sourceSeason: 5, collectionSeason: 6,
-    sourceSeasonId: sourceId, ratingsFrozenFromSeason: 5, presentationSeason: 5,
-    launchSeason: 6, gamesEdition: false, sourceSeasonStatus: "completed",
-    capturedAt: "2026-12-04T00:05:00.000Z", cards: [card],
-    provenance: { schemaVersion: 1, source: { season: { id: sourceId, gameYear: 5, status: "completed" } } },
+    edition: "synthetic-s6-reader", sourceSeason: 6, collectionSeason: 7,
+    sourceSeasonId: sourceId, ratingsFrozenFromSeason: 6, presentationSeason: 6,
+    launchSeason: 7, gamesEdition: false, sourceSeasonStatus: "completed",
+    capturedAt: "2027-01-01T00:05:00.000Z", cards: [card],
+    provenance: { schemaVersion: 1, source: { season: { id: sourceId, gameYear: 6, status: "completed" } } },
   };
   const state = createCycloStickersPersistentStateFixture();
-  Object.assign(state.edition, { id: snapshot.edition, sourceSeason: 5, collectionSeason: 6, sourceSeasonId: sourceId });
+  Object.assign(state.edition, { id: snapshot.edition, sourceSeason: 6, collectionSeason: 7, sourceSeasonId: sourceId });
   const rpc = vi.fn().mockResolvedValueOnce({ data: { snapshot, editionId: snapshot.edition,
     sha256: createHash("sha256").update(serializeCycloStickersSnapshot(snapshot)).digest("hex") }, error: null })
     .mockResolvedValueOnce({ data: state, error: null });
   const album = await getPublicCycloStickersAlbum({ rpc } as unknown as SupabaseClient, snapshot.edition);
-  expect(album?.snapshot.sourceSeason).toBe(5);
-  expect(album?.state.edition.collectionSeason).toBe(6);
+  expect(album?.snapshot.sourceSeason).toBe(6);
+  expect(album?.state.edition.collectionSeason).toBe(7);
   expect(rpc).toHaveBeenNthCalledWith(2, "get_current_cyclo_stickers_state", { p_edition: snapshot.edition });
 });
 

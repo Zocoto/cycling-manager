@@ -326,5 +326,7 @@ export function assertReviewedCycloStickersFinalSnapshot(snapshot: unknown, sour
   requireCondition(candidate.provenance?.schemaVersion === 1, "reviewed official provenance is required");
   const source = candidate.provenance.source;
   const rebuilt = candidate.sourceSeason === 5 ? createCycloStickersS5FinalSnapshot(source) : createCycloStickersFinalSnapshot(source);
-  requireCondition(canonical(snapshot) === canonical(rebuilt), "cards or metadata do not match the reviewed source");
+  requireCondition(canonical(snapshot) === canonical(rebuilt), candidate.sourceSeason === 5
+    ? "cards or metadata do not match the reviewed S5 source"
+    : "cards or metadata do not match the reviewed S4 source");
 }
