@@ -613,13 +613,15 @@ export default async function RiderProfilePage({
           <RiderSpecialAbilities abilities={profile.specialAbilities} />
         </div>
 
-        <Suspense fallback={<SidebarManagementSkeleton />}>
-          <RiderManagementCards
-            profile={profile}
-            viewerAuthUserId={user.id}
-            fullName={fullName}
-          />
-        </Suspense>
+        <div id="naturalisation" className="scroll-mt-24">
+          <Suspense fallback={<SidebarManagementSkeleton />}>
+            <RiderManagementCards
+              profile={profile}
+              viewerAuthUserId={user.id}
+              fullName={fullName}
+            />
+          </Suspense>
+        </div>
 
         {profile.canManage && profile.activeSeason ? (
           <DeferredRiderProgression

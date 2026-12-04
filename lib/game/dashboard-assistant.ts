@@ -353,7 +353,7 @@ export function buildDashboardAssistantLines({
       title: `Naturalisation possible · ${target.name}`,
       detail: `${target.currentCountryName} → ${target.targetCountryName} · Ancienneté requise atteinte`,
       href: target.subjectType === "professional"
-        ? `/jeu/coureurs/${target.subjectId}`
+        ? `/jeu/coureurs/${target.subjectId}#naturalisation`
         : `/jeu/centre-de-formation?onglet=ecole#junior-${target.subjectId}`,
       naturalizationTarget: { subjectType: target.subjectType, subjectId: target.subjectId, targetCountryId: target.targetCountryId },
     });

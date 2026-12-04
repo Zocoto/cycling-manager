@@ -55,6 +55,12 @@ describe("mise en page mobile de la fiche coureur", () => {
     );
   });
 
+  it("garde la cible du lien de naturalisation disponible pendant le chargement de la carte", () => {
+    expect(riderPage).toMatch(
+      /id="naturalisation" className="scroll-mt-24">\s*<Suspense[^\n]*>\s*<RiderManagementCards/,
+    );
+  });
+
   it("équilibre les tuiles visibles et place la gestion sous le profil sportif", () => {
     expect(riderPage).toContain(
       'className="mt-6 grid items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(320px,0.75fr)]"',

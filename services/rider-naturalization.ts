@@ -98,7 +98,8 @@ export async function getProfessionalRiderNaturalizationEligibility({
     admin
       .from("rider_national_championship_titles")
       .select("id", { count: "exact", head: true })
-      .eq("rider_id", riderId),
+      .eq("rider_id", riderId)
+      .in("championship_type", ["road", "time_trial"]),
     admin
       .from("team_infrastructures")
       .select("level, efficiency_bonus_percentage")

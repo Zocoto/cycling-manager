@@ -147,7 +147,7 @@ describe("individual naturalization alerts", () => {
     expect(groups.alerts[0].id).toBe("negative-cash");
     const naturalizations = groups.alerts.filter(line => line.id.startsWith("naturalization:"));
     expect(naturalizations).toHaveLength(2);
-    expect(naturalizations[0]).toMatchObject({ title: "Naturalisation possible · Pro Test", href: "/jeu/coureurs/rider-1",
+    expect(naturalizations[0]).toMatchObject({ title: "Naturalisation possible · Pro Test", href: "/jeu/coureurs/rider-1#naturalisation",
       naturalizationTarget: { subjectType: "professional", subjectId: "rider-1", targetCountryId: "be" } });
     expect(naturalizations[1].href).toBe("/jeu/centre-de-formation?onglet=ecole#junior-junior-1");
     expect(naturalizations[1].detail).toContain("France → Belgique");
