@@ -2,10 +2,13 @@
 
 import Link from "@/components/ui/app-link";
 import { useMemo, useState } from "react";
+import { GameExportMenu } from "@/components/game/game-export-menu";
 import { RaceImportanceBadge } from "@/components/game/race-importance-badge";
 import { SponsorObjectiveBadge } from "@/components/game/sponsor-objective-badge";
+import { useLocale } from "@/components/i18n/locale-provider";
 import gamesTile from "./games-tile.module.css";
 
+import { buildCalendarExportData, buildCalendarExportModel, getCalendarPrintHref } from "@/lib/game/calendar-export";
 import { getRaceRegistrationHref } from "@/lib/game/race-navigation";
 import { getInternationalChampionshipDirectoryHref } from "@/lib/game/international-championship-navigation";
 
@@ -125,6 +128,7 @@ export function SeasonCalendar({
   nowIso,
   divisionCode,
 }: SeasonCalendarProps) {
+  const { locale } = useLocale();
   const [scope, setScope] =
     useState<CalendarScope>("team");
   const [view, setView] =
@@ -132,6 +136,10 @@ export function SeasonCalendar({
   const [showPast, setShowPast] = useState(false);
   const [selectedCategories, setSelectedCategories] =
     useState<RaceCategoryCode[]>([]);
+  const exportFilters = useMemo(() => ({ scope, showPast, categories: selectedCategories }), [scope, showPast, selectedCategories]);
+  const exportData = useMemo(() => buildCalendarExportData(buildCalendarExportModel({
+    calendar, filters: exportFilters, reputationPoints, now: new Date(nowIso), locale,
+  })), [calendar, exportFilters, locale, nowIso, reputationPoints]);
   const scopeEditions = useMemo(
     () => {
       const standardEditions = getVisibleCalendarRaceEditions({
@@ -358,6 +366,7 @@ export function SeasonCalendar({
               Liste
             </ViewButton>
           </div>
+          <GameExportMenu data={exportData} printHref={getCalendarPrintHref(exportFilters)} />
         </div>
       </div>
 

@@ -220,7 +220,7 @@ export async function getCurrentTeamTrainingOverview(
 ): Promise<TeamTrainingOverview | null> {
   const admin = createSupabaseAdminClient();
 
-  const context = await loadContext(admin, authUserId);
+  const context = await loadTeamTrainingContext(admin, authUserId);
   if (!context) return null;
 
   const { teamSeason, season } = context;
@@ -769,7 +769,7 @@ export async function getCurrentTeamTrainingOverview(
   };
 }
 
-async function loadContext(
+export async function loadTeamTrainingContext(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   authUserId: string,
 ) {

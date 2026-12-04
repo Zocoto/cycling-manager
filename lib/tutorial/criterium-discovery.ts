@@ -17,9 +17,11 @@ import {
   type RiderSimulationInput,
 } from "@/lib/game/race-simulation";
 import type { TutorialProgressStatus } from "@/types/tutorial";
+import { CRITERIUM_DISCOVERY_SLUG } from "@/lib/tutorial/criterium-discovery-slug";
+
+export { CRITERIUM_DISCOVERY_SLUG };
 
 export const CRITERIUM_DISCOVERY_KEY = "criterium-discovery";
-export const CRITERIUM_DISCOVERY_SLUG = "criterium-de-la-decouverte";
 export const CRITERIUM_DISCOVERY_NAME = "Critérium de la découverte";
 export const CRITERIUM_DISCOVERY_VERSION = 1;
 export const CRITERIUM_DISCOVERY_ROSTER_SIZE = 5;

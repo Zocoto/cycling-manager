@@ -28,6 +28,7 @@ export function loadTeamTrainingHistory(
   admin: SupabaseClient,
   seasonId: string,
   riderIds: string[],
+  teamId?: string,
 ) {
   return collectChunkedPaginatedRows<TrainingHistoryRow, { message: string }, string>({
     values: [...new Set(riderIds)],
@@ -35,17 +36,22 @@ export function loadTeamTrainingHistory(
     pageSize: 500,
     // Reports contain JSON payloads: never fan out all chunks into the database.
     maxConcurrency: 1,
-    fetchPage: async (chunk, from, to) => admin
-      .from("rider_training_sessions")
-      .select("rider_id,season_day_id,status,intensity,domain,minimum_form,trainer_level,trainer_specialty,trainer_country_match,physiotherapist_level,form_before,form_delta,form_after,progress_milli,decline_milli,rating_changes,processed_at,personality_bonus_percentage")
-      .eq("season_id", seasonId)
-      .eq("is_contract_eligible", true)
-      .in("rider_id", chunk)
-      // A unique tie-breaker keeps pagination deterministic after batch settlement.
-      .order("rider_id")
-      .order("processed_at", { ascending: false })
-      .order("id", { ascending: false })
-      .range(from, to)
-      .returns<TrainingHistoryRow[]>(),
+    fetchPage: async (chunk, from, to) => {
+      const query = admin
+        .from("rider_training_sessions")
+        .select("rider_id,season_day_id,status,intensity,domain,minimum_form,trainer_level,trainer_specialty,trainer_country_match,physiotherapist_level,form_before,form_delta,form_after,progress_milli,decline_milli,rating_changes,processed_at,personality_bonus_percentage")
+        .eq("season_id", seasonId)
+        .eq("is_contract_eligible", true)
+        .in("rider_id", chunk);
+      if (teamId) query.eq("team_id", teamId);
+
+      return query
+        // A unique tie-breaker keeps pagination deterministic after batch settlement.
+        .order("rider_id")
+        .order("processed_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to)
+        .returns<TrainingHistoryRow[]>();
+    },
   });
 }
