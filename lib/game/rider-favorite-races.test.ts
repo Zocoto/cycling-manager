@@ -80,7 +80,7 @@ describe("seasonal favorite race snapshots", () => {
     expect(migration).toContain("race_option.mountain_count * (rider.mountain + rider.endurance)");
     expect(migration).toContain("history.appearances >= 2");
     expect(migration).toContain("history.victories");
-    expect(maintenance.indexOf('"refresh_due_rider_favorite_races"')).toBeGreaterThan(
+    expect(maintenance.indexOf('"refresh_pending_rider_favorite_races"')).toBeGreaterThan(
       maintenance.indexOf('"settle_due_season_rollovers"'),
     );
   });

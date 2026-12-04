@@ -15,7 +15,7 @@ const MAINTENANCE_TASKS = [
   "settle_due_development_races",
   "settle_due_national_federation_race_votes",
   "settle_due_season_rollovers",
-  "refresh_due_rider_favorite_races",
+  "refresh_pending_rider_favorite_races",
   "settle_due_rider_morale",
   "settle_due_team_financial_morale",
   "settle_due_youth_rider_morale",

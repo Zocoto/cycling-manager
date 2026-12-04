@@ -27,6 +27,15 @@ it("publishes only after the rollover call finishes and continues all existing m
   expect(mocks.events.at(-1)).toBe("purge_expired_director_messages"); expect(mocks.cleanup).toHaveBeenCalledOnce();
   expect(mocks.mediaCleanup).toHaveBeenCalledOnce();
 });
+it("refreshes a bounded favorite-race batch after rollover and before morale settlement", async () => {
+  const result = await GET(new Request("https://example.test/api/cron/game-maintenance"));
+  expect(result.status).toBe(200);
+  const refreshIndex = mocks.events.indexOf("refresh_pending_rider_favorite_races");
+  expect(refreshIndex).toBeGreaterThan(mocks.events.indexOf("settle_due_season_rollovers"));
+  expect(refreshIndex).toBeLessThan(mocks.events.indexOf("settle_due_rider_morale"));
+  expect(mocks.rpc).toHaveBeenCalledWith("refresh_pending_rider_favorite_races");
+  expect(mocks.events).not.toContain("refresh_due_rider_favorite_races");
+});
 it("isolates publication failure from the following gameplay maintenance", async () => {
   mocks.publish.mockRejectedValue(new Error("Temporary album error"));
   const result = await GET(new Request("https://example.test/api/cron/game-maintenance"));
