@@ -230,6 +230,7 @@ function normalizeInventoryItem(value: unknown): DailyRewardInventoryItem[] {
       ...offers[0],
       id,
       quantity: 1,
+      ...(row.christmasQuantity === 1 ? { christmasQuantity: 1 } : {}),
       acquiredAt: readString(row.acquiredAt),
       expiresAfterGameYear: readNumber(row.expiresAfterGameYear, 1),
     },

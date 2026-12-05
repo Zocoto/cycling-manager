@@ -50,6 +50,7 @@ export type DailyRewardOffer = {
 export type DailyRewardInventoryItem = DailyRewardOffer & {
   id: string;
   quantity: number;
+  christmasQuantity?: number;
   acquiredAt: string;
   expiresAfterGameYear: number;
 };
@@ -294,9 +295,11 @@ export function groupDailyRewardInventoryItems(
       item.expiresAfterGameYear < existing.expiresAfterGameYear ||
       (item.expiresAfterGameYear === existing.expiresAfterGameYear &&
         item.acquiredAt.localeCompare(existing.acquiredAt) < 0);
+    const christmasQuantity = (existing.christmasQuantity ?? 0) + (item.christmasQuantity ?? 0);
 
     grouped.set(groupKey, {
       ...existing,
+      ...(christmasQuantity ? { christmasQuantity } : {}),
       id: itemExpiresFirst ? item.id : existing.id,
       acquiredAt: itemExpiresFirst ? item.acquiredAt : existing.acquiredAt,
       expiresAfterGameYear: Math.min(

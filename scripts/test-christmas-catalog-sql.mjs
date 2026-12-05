@@ -79,7 +79,7 @@ const halloweenAvatarSource=readFileSync(new URL('../supabase/migrations/2026100
 await db.exec(halloweenAvatarSource.slice(halloweenAvatarSource.indexOf('create function public.apply_halloween_avatar()'),halloweenAvatarSource.indexOf('-- Patch the current training implementation')));
 const halloweenSaveSource=readFileSync(new URL('../supabase/migrations/20261010180000_halloween_avatar_wardrobe.sql',import.meta.url),'utf8');
 await db.exec(halloweenSaveSource.slice(halloweenSaveSource.indexOf('create function public.save_sporting_director_avatar_cosmetics('),halloweenSaveSource.indexOf("notify pgrst")).replace('create function public.save_','create or replace function public.save_'));
-for(const migration of ['20261127190000_create_christmas_event.sql','20261127191000_connect_christmas_rewards_and_avatars.sql'])await db.exec(readFileSync(new URL('../supabase/migrations/'+migration,import.meta.url),'utf8').replaceAll('clock_timestamp()','private.test_now()'));
+for(const migration of ['20261127190000_create_christmas_event.sql','20261127191000_connect_christmas_rewards_and_avatars.sql','20261202150000_buy_christmas_tree_lights.sql','20261205183000_show_delivered_christmas_consumables.sql'])await db.exec(readFileSync(new URL('../supabase/migrations/'+migration,import.meta.url),'utf8').replaceAll('clock_timestamp()','private.test_now()'));
 await action('join');
 check(await number('select count(*)from christmas_catalog'),34,'All pilot objects and contributor equipment seeded');
 check(await number('select count(*)from christmas_advent'),24,'Advent catalogue seeded');
@@ -94,6 +94,19 @@ check(await number("select count(*)from daily_reward_inventory where expires_aft
 await gift('fixture-packs','booster-noel',2);await gift('fixture-packs','booster-noel',2);
 check(await number('select count(*)from cyclo_stickers_boosters'),2,'Real unopened packs are idempotent');
 check(await scalar('select bool_and(collection_season_id=$1 and opened_at is null)from cyclo_stickers_boosters',[id(500)]),true,'Christmas packs target the S4 collection in S5');
+const christmasState=()=>scalar('select public.get_current_christmas_state()');
+check((await christmasState()).deliveredInventory,{'boussole-polaire':1,'talent-revealed':3,'booster-noel':2},'Existing grants appear in the village');
+check((await christmasState()).purchasedLights,0,'Native stock preserves purchased lights');
+await db.exec("update private.test_time set at='2026-12-05 10:00Z'");
+await action('advent',{day:5});
+check((await christmasState()).deliveredInventory['boussole-polaire'],2,'Opening J5 immediately exposes the native Compass');
+check(await stock('boussole-polaire'),0,'J5 never creates a second consumable in the event wallet');
+await db.exec("update daily_reward_inventory set status='used' where source_christmas_grant_id=(select id from christmas_grants where source='fixture-scouting'); update cyclo_stickers_boosters set opened_at=now() where source_reference='fixture-packs:1';");
+check((await christmasState()).deliveredInventory,{'boussole-polaire':1,'talent-revealed':3,'booster-noel':1},'Consumed gifts no longer count as available');
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id(2)]);
+check((await christmasState()).deliveredInventory,{},'The read model only exposes stock of the authenticated player');
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id(1)]);
+await db.exec("update private.test_time set at='2026-12-01 10:00Z'");
 for(const item of ['cuissard-quatre-saisons','cadre-traineau-renne','bonnet-course-noel','gants-dernier-relais'])await gift('fixture-'+item,item);
 check(await number('select sum(quantity)from team_equipment_inventory'),4,'Four contributor prizes become real rider equipment');
 check(await scalar("select effect_payload->>'ignoreWeatherPenalties'from equipment_catalog_items where catalog_key='christmas-2026-cuissard-quatre-saisons'"),'true','Four Seasons shorts wire the real weather flag');

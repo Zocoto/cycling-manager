@@ -10,6 +10,7 @@ import { DailyRewardRedemptionForm } from "@/components/game/daily-reward-redemp
 import { GameHeader } from "@/components/game/game-header";
 import { TutorialLaunchButton } from "@/components/tutorial/tutorial-launch-button";
 import { TutorialRouteResume } from "@/components/tutorial/tutorial-route-resume";
+import christmasCatalog from "@/data/christmas-2026-catalog.json";
 import {
   InventoryEquipmentForm,
   type InventoryRiderOption,
@@ -64,6 +65,12 @@ export const metadata: Metadata = {
   title: "Inventaire de l’équipe",
   description: "Consultez les objets et le matériel possédés par votre équipe.",
 };
+
+const christmasDailyRewardNames = new Map(
+  christmasCatalog.items.flatMap(({ delivery, name }) =>
+    delivery.kind === "daily_reward" && delivery.key ? [[delivery.key, name]] : [],
+  ),
+);
 
 type InventoryPageProps = {
   searchParams: Promise<{
@@ -441,6 +448,13 @@ function InventoryItemCard({
   const category = getInventoryCategory(item.category);
   const managementReward =
     item.dailyReward ?? buildDailyRewardFromInventory(item);
+  const christmasQuantity = item.dailyReward?.christmasQuantity ?? 0;
+  const christmasName = christmasQuantity > 0 && item.catalogKey
+    ? christmasDailyRewardNames.get(item.catalogKey)
+    : undefined;
+  const christmasAlias = christmasName && christmasName !== item.name ? christmasName : null;
+  const allUnitsFromChristmas = christmasQuantity === item.quantity;
+  const displayName = christmasAlias && allUnitsFromChristmas ? christmasAlias : item.name;
   const itemLevel = getInventoryItemLevel(item.effectPayload);
   const specialAbility =
     item.category === "special_ability"
@@ -449,12 +463,13 @@ function InventoryItemCard({
 
   return (
     <article
+      id={item.catalogKey ?? undefined}
       data-tutorial-id={
         item.catalogKey === EQUIPMENT_TUTORIAL_GLASSES_CATALOG_KEY
           ? "equipment-welcome-gift"
           : undefined
       }
-      className="overflow-hidden rounded-[2rem] border border-[#315B3E]/12 bg-white shadow-[0_16px_42px_rgba(19,60,46,0.09)]"
+      className="scroll-mt-24 overflow-hidden rounded-[2rem] border border-[#315B3E]/12 bg-white shadow-[0_16px_42px_rgba(19,60,46,0.09)] target:ring-4 target:ring-[#F2C94C]/60"
     >
       {item.imagePath ? (
         <div className="relative aspect-[16/7] overflow-hidden bg-[#071A17]">
@@ -474,7 +489,7 @@ function InventoryItemCard({
         </div>
       ) : item.isConsumable ? (
         <InventoryItemIllustration
-          name={item.name}
+          name={displayName}
           iconKey={item.iconKey}
           category={item.category}
           effectKind={String(item.effectPayload?.effectKind ?? "")}
@@ -494,8 +509,13 @@ function InventoryItemCard({
               {category.shortLabel}
             </p>
             <h3 className="mt-1 text-xl font-black text-[#183F37]">
-              {item.name}
+              {displayName}
             </h3>
+            {christmasAlias ? (
+              <p className="mt-1 text-xs font-semibold text-[#60756E]">
+                {allUnitsFromChristmas ? item.name : `Dont ${christmasQuantity} × ${christmasAlias}`}
+              </p>
+            ) : null}
           </div>
           <span className={rarityClassName(item.rarity)}>
             {itemLevel ? `Niv. ${itemLevel} · ` : ""}

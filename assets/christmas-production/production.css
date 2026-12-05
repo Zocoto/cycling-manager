@@ -74,3 +74,11 @@ body[aria-busy="true"] .shop-purchase button[type="submit"] {
 .shop-feedback:empty {
   display: none;
 }
+.inventory-card-link {
+  grid-column: 2;
+  justify-self: start;
+  max-width: 100%;
+  min-height: 44px;
+  text-align: center;
+  white-space: normal;
+}

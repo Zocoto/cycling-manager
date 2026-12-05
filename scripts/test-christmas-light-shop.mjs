@@ -139,6 +139,39 @@ async function browser({ preview = false, seed = {}, request } = {}) {
   eq(p.element("[data-light-quantity]").disabled, false, "Controls unlock after another wallet action finishes");
 }
 {
+  let compassStock = 0;
+  const p = await browser({
+    seed: { day: 21, opened: [21], quantities: { "grelot-repechage": 1 }, obtained: { "personality-reroll": 1 } },
+    request: ({ body, current, setCurrent }) => {
+      if (!body) return { state: { ...current, deliveredInventory: { "boussole-polaire": compassStock, "booster-noel": 1 } } };
+      compassStock = 2;
+      const state = { ...current, opened: [5, 21], deliveredInventory: { "boussole-polaire": compassStock, "booster-noel": 1 } };
+      setCurrent(state);
+      return { result: { message: "Cadeau de l’Avent récupéré." }, state };
+    },
+  });
+  p.navigate("#avent");
+  await p.click("advent", "5");
+  check(!p.element("#dialog-body").innerHTML.includes("#scouting-week-20"), "The unopened case offers the claim first");
+  await p.click("claim-advent", "5");
+  check(p.element("#dialog-body").innerHTML.includes('href="/jeu/inventaire#scouting-week-20" target="_top"'), "The claim offers a direct route to its native inventory item");
+  check(p.element("#dialog-body").innerHTML.includes("Réseau prioritaire"), "The Advent case explains the DS label of the compass");
+  await p.click("advent", "21");
+  check(p.element("#dialog-body").innerHTML.includes('href="/jeu/album?edition=cyclo-stickers-s5-s4-final-v1&amp;onglet=boosters"'), "The booster case links to the correct album and tab");
+  p.navigate("#inventaire");
+  const card = art => p.element("#inventory-grid").innerHTML
+    .split('<article class="inventory-card">').find(html => html.includes(`data-art="${art}"`)) ?? "";
+  check(card("boussole-polaire").includes("Quantité disponible · 2"), "The Christmas inventory uses real native compass stock immediately after claim");
+  check(!card("boussole-polaire").includes("data-action"), "The compass uses the native action instead of the Christmas wallet flow");
+  check(card("grelot-repechage").includes('data-action="inventory-item"'), "Christmas-only items retain their wallet action");
+  check(card("personality-reroll").includes("Cadeau livré") && !card("personality-reroll").includes("Quantité disponible"), "A shared inventory item has a destination without an invented stock count");
+  compassStock = 0;
+  await p.reload();
+  check(!card("boussole-polaire"), "Consumed compass units disappear from available stock on reload");
+  await p.click("advent", "5");
+  check(p.element("#dialog-body").innerHTML.includes("Déjà récupéré") && p.element("#dialog-body").innerHTML.includes("#scouting-week-20"), "A previously delivered gift still links to its destination after use");
+}
+{
   let retry = 0;
   const p = await browser({ request: async ({ body, current }) => {
     if (!body) return { state: current };

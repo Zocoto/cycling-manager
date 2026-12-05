@@ -27,6 +27,8 @@ describe("Christmas experience English labels", () => {
     ["Achat enregistré · +1 lumière au sapin.", "Purchase complete · +1 light for the tree."],
     ["Achat enregistré · +20 lumières au sapin.", "Purchase complete · +20 lights for the tree."],
     ["Dont 20 achetées en boutique.", "Including 20 bought in the shop."],
+    ["Quantité disponible · 1", "Available quantity · 1"],
+    ["Ouvrir l’inventaire de Noël", "Open Christmas inventory"],
   ])("translates %s without changing the event values", (source, expected) => {
     expect(translateUiText(source)).toBe(expected);
   });

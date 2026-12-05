@@ -18,14 +18,31 @@
   const rarityLabels = { bronze: "Bronze", silver: "Argent", gold: "Or", holographic: "Hors Série" };
   let state = load(), view = "noel", shopFilter = "tout", toastTimer, currentRunDay = state.day, activeFlight = null;
   let shopNeedsRefresh = false;
-  function fresh() { return {state:"loading",day:1,balance:0,quantities:{},obtained:{},bought:{},equipped:{},runs:{},retryDays:[],deliveries:0,purchasedLights:0,communityLights:0,participants:0,ranking:[],milestones:[],opened:[],log:[],sniperPrepared:false,lastFlight:null}; }
+  function fresh() { return {state:"loading",day:1,balance:0,quantities:{},deliveredInventory:{},obtained:{},bought:{},equipped:{},runs:{},retryDays:[],deliveries:0,purchasedLights:0,communityLights:0,participants:0,ranking:[],milestones:[],opened:[],log:[],sniperPrepared:false,lastFlight:null}; }
 
   function load() { return fresh(); }
 
   function save() { /* All balances and rewards are authoritative on the server. */ }
 
   function quantity(id) { return state.quantities[id] ?? 0; }
-  function owns(item) { return quantity(item.id) > 0; }
+  function deliveredQuantity(id) { return state.deliveredInventory[id] ?? 0; }
+  function linkedInventory(item) {
+    const { kind, key, editionId } = item.delivery;
+    if (kind === "collector_booster") {
+      return { href: `/jeu/album?edition=${encodeURIComponent(editionId)}&onglet=boosters`, label: "Ouvrir mes boosters", tracked: true };
+    }
+    if (kind === "daily_reward" || kind === "inventory_item" || kind === "equipment") {
+      return { href: `/jeu/inventaire#${encodeURIComponent(key)}`, label: "Ouvrir l’inventaire de l’équipe", tracked: kind === "daily_reward" };
+    }
+    return null;
+  }
+  function linkedInventoryAction(destination, style) {
+    return `<a class="button ${style}" href="${esc(destination.href)}" target="_top">${esc(destination.label)}</a>`;
+  }
+  function linkedInventoryDetails(item, destination) {
+    if (item.id === "boussole-polaire") return "<p>Répertoriée aussi sous « Réseau prioritaire » dans l’inventaire de l’équipe.</p>";
+    return destination.tracked ? "" : "<p>Cadeau livré dans l’inventaire de l’équipe.</p>";
+  }
   function isUnique(item) { return item.category === "portrait"; }
   function price(item, count = 1) { return num(item.price * count) + " Grelots"; }
   function dayLabel(day) { return day === 1 ? "1er décembre" : day + " décembre"; }
@@ -103,10 +120,15 @@
     if (!entry || (day > state.day && !state.opened.includes(day))) return;
     const item = entry.kind === "item" ? itemById.get(entry.itemId) : null;
     const claimed = state.opened.includes(day);
+    const destination = item ? linkedInventory(item) : null;
     openDialog(`<p class="dialog-kicker">${dayLabel(day)}</p><h2 id="dialog-heading">${esc(entry.title)}</h2>
       ${item ? `<canvas class="reward-art" width="300" height="150" data-art="${item.art}"></canvas>` : ""}
       <p>${esc(entry.description)}</p><p><strong>${esc(item?.name ?? entry.amount + " Grelots")}</strong></p>
-      <div class="dialog-actions">${claimed ? "<span>Déjà récupéré</span>" : `<button class="button button-dark" data-action="claim-advent" data-id="${day}">Récupérer le cadeau</button>`}</div>`);
+      ${claimed && destination ? linkedInventoryDetails(item, destination) : ""}
+      <div class="dialog-actions">${claimed ? "<span>Déjà récupéré</span>" : `<button class="button button-dark" data-action="claim-advent" data-id="${day}">Récupérer le cadeau</button>`}
+        ${claimed && destination ? linkedInventoryAction(destination, "button-dark") : ""}
+        ${claimed && item && !destination ? '<button class="button button-outline" data-action="open-christmas-inventory">Ouvrir l’inventaire de Noël</button>' : ""}
+      </div>`);
   }
   async function claimAdvent(day) { const reply=await action("advent",{day});if(reply){showAdvent(day);notify(reply.message??"Cadeau de l’Avent récupéré.");} }
 
@@ -195,9 +217,28 @@
 
   function renderInventory() {
     find("#portrait-slots").innerHTML=Object.entries(slots).map(([slot,label])=>'<div><span>'+label+'</span><strong>'+esc(itemById.get(state.equipped[slot])?.name??"—")+'</strong></div>').join("");
-    find("#inventory-grid").innerHTML=items.filter(owns).map(item=>'<article class="inventory-card"><canvas width="128" height="128" data-art="'+item.art+'"></canvas><div><h3>'+esc(item.name)+'</h3><p>Quantité · '+quantity(item.id)+'</p>'+(item.id===sniperItemId&&state.sniperPrepared?'<p>Lunette prête pour la prochaine tournée.</p>':'')+'</div><button class="button button-outline" data-action="inventory-item" data-id="'+item.id+'">'+(item.slot?(state.equipped[item.slot]===item.id?"Retirer":"Équiper"):item.id==="vignette-renne"?"Ouvrir":"Utiliser")+'</button></article>').join("")||'<p class="empty-state">Ton inventaire de Noël est vide.</p>';
-    find("#activity-log").innerHTML='<div class="log"><h2>Les cadeaux de ton équipe</h2><p>Les boosters, équipements et consommables habituels sont livrés directement dans l’inventaire de ton équipe. Les cosmétiques sont aussi disponibles dans ton éditeur d’avatar.</p><a class="button button-dark" href="/jeu/inventaire" target="_top">Ouvrir l’inventaire de l’équipe</a></div>';
+    find("#inventory-grid").innerHTML=items.map(renderInventoryItem).join("")||'<p class="empty-state">Ton inventaire de Noël est vide.</p>';
+    find("#activity-log").innerHTML='<div class="log"><h2>Les cadeaux de ton équipe</h2><p>Les consommables et équipements de l’équipe s’utilisent dans son inventaire. Les boosters s’ouvrent dans l’album Cyclo-Stickers.</p><a class="button button-dark" href="/jeu/inventaire" target="_top">Ouvrir l’inventaire de l’équipe</a></div>';
     drawItems(find("#inventory-grid"));
+  }
+
+  function renderInventoryItem(item) {
+    const destination = linkedInventory(item);
+    const count = destination ? deliveredQuantity(item.id) : quantity(item.id);
+    const deliveredToSharedStock = destination && !destination.tracked && state.obtained[item.id] > 0;
+    if (count < 1 && !deliveredToSharedStock) return "";
+    const walletAction = item.slot ? (state.equipped[item.slot] === item.id ? "Retirer" : "Équiper") : item.id === "vignette-renne" ? "Ouvrir" : "Utiliser";
+    return `<article class="inventory-card">
+      <canvas width="128" height="128" data-art="${esc(item.art)}"></canvas>
+      <div><h3>${esc(item.name)}</h3>
+        ${count > 0 ? `<p>Quantité disponible · ${num(count)}</p>` : ""}
+        ${destination ? linkedInventoryDetails(item, destination) : ""}
+        ${item.id === sniperItemId && state.sniperPrepared ? "<p>Lunette prête pour la prochaine tournée.</p>" : ""}
+      </div>
+      ${destination
+        ? linkedInventoryAction(destination, "button-outline inventory-card-link")
+        : `<button class="button button-outline" data-action="inventory-item" data-id="${esc(item.id)}">${walletAction}</button>`}
+    </article>`;
   }
 
   async function showUseDialog(item) {
@@ -299,6 +340,7 @@
       case "filter":shopFilter=id;renderShop();find('[data-action="filter"][data-id="'+id+'"]')?.focus({preventScroll:true});break;
       case "advent":showAdvent(Number(id));break;
       case "claim-advent":await claimAdvent(Number(id));break;
+      case "open-christmas-inventory":dialog.close();window.location.hash="#inventaire";break;
       case "inventory-item":await inventoryAction(item);break;
       case "use-item":await applyItem(item);break;
       case "claim-tree":await action("tree",{goal:Number(id)});break;

@@ -78,6 +78,27 @@ describe("daily rewards", () => {
     });
   });
 
+  it("identifie les boussoles de Noël dans le stock partagé de scouting", () => {
+    const scout = {
+      ...createInventoryReward("normal", 1, "2026-12-01T08:00:00Z"),
+      key: "scouting-week-20",
+      effectKind: "scouting_boost",
+      payload: { percentage: 20, durationDays: 7 },
+    } satisfies DailyRewardInventoryItem;
+    const christmasCompass = {
+      ...scout,
+      id: "compass",
+      christmasQuantity: 1,
+      expiresAfterGameYear: 2147483647,
+    };
+
+    const grouped = groupDailyRewardInventoryItems([christmasCompass, scout]);
+
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]).toMatchObject({ id: scout.id, quantity: 2, christmasQuantity: 1 });
+    expect(groupDailyRewardInventoryItems(grouped)).toEqual(grouped);
+  });
+
   it("réserve le cumul aux cadeaux dont l’effet peut réellement s’additionner", () => {
     expect(isStackableDailyReward("form_boost")).toBe(true);
     expect(isStackableDailyReward("rider_experience")).toBe(true);
