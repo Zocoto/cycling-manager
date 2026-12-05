@@ -169,6 +169,8 @@ export const SPONSOR_AMBASSADOR_AVATAR_OUTFIT_KEY = "ambassador";
 export const PATRON_HAT_AVATAR_OUTFIT_KEY = "patron-hat";
 export const INVETERATE_PLAYER_AVATAR_OUTFIT_KEY = "poker-chips";
 export const EL_PRESIDENTE_AVATAR_OUTFIT_KEY = "el-presidente";
+export const GALA_MC_AVATAR_OUTFIT_KEY = "gala-micro-mc";
+const GALA_AVATAR_FRAME_TOKEN = "gala-lights";
 
 const STANDARD_AVATAR_GLASSES_STYLES = [
   { key: "none", label: "Sans lunettes" },
@@ -248,6 +250,7 @@ export const AVATAR_OUTFITS = [
     jacket: "#172A3A",
     shirt: "#FFF8E8",
   },
+  { key: GALA_MC_AVATAR_OUTFIT_KEY, label: "Micro du MC", jacket: "#203E36", shirt: "#FCF3D9" },
 ] as const;
 
 const RANDOM_AVATAR_OUTFITS = AVATAR_OUTFITS.filter(
@@ -259,7 +262,8 @@ const RANDOM_AVATAR_OUTFITS = AVATAR_OUTFITS.filter(
     key !== AMBULANCIER_AVATAR_OUTFIT_KEY &&
     key !== EMERGENCY_DOCTOR_AVATAR_OUTFIT_KEY &&
     key !== INVETERATE_PLAYER_AVATAR_OUTFIT_KEY &&
-    key !== EL_PRESIDENTE_AVATAR_OUTFIT_KEY,
+    key !== EL_PRESIDENTE_AVATAR_OUTFIT_KEY &&
+    key !== GALA_MC_AVATAR_OUTFIT_KEY,
 ) as readonly (typeof AVATAR_OUTFITS)[number][];
 
 export const AVATAR_BACKGROUNDS = [
@@ -303,11 +307,13 @@ export type SportingDirectorAvatarConfig = {
   glasses: OptionKey<typeof AVATAR_GLASSES_STYLES>;
   outfit: OptionKey<typeof AVATAR_OUTFITS>;
   background: OptionKey<typeof AVATAR_BACKGROUNDS> | NationalFlagAvatarBackground;
+  galaFrame?: boolean;
 };
 
 const CUSTOM_AVATAR_PREFIX = "director_custom_v1:";
+type BaseAvatarField = Exclude<keyof SportingDirectorAvatarConfig, "galaFrame">;
 
-const avatarConfigFields: readonly (keyof SportingDirectorAvatarConfig)[] = [
+const avatarConfigFields: readonly BaseAvatarField[] = [
   "skinTone",
   "faceShape",
   "hairStyle",
@@ -361,7 +367,7 @@ const legacyAvatarConfigs: Record<
   director_f_06: { ...DEFAULT_SPORTING_DIRECTOR_AVATAR, skinTone: "ebony", faceShape: "oval", hairStyle: "braids", hairColor: "black", eyebrowStyle: "bold", eyeShape: "relaxed", eyeColor: "dark", noseShape: "wide", mouthShape: "smile", earShape: "small", cheekStyle: "soft", outfit: "teal", background: "mint" },
 };
 
-const optionSets: Record<keyof SportingDirectorAvatarConfig, ReadonlySet<string>> = {
+const optionSets: Record<BaseAvatarField, ReadonlySet<string>> = {
   skinTone: new Set(AVATAR_SKIN_TONES.map(({ key }) => key)),
   faceShape: new Set(AVATAR_FACE_SHAPES.map(({ key }) => key)),
   hairStyle: new Set(AVATAR_HAIR_STYLES.map(({ key }) => key)),
@@ -384,7 +390,7 @@ export function encodeSportingDirectorAvatar(
 ): string {
   return `${CUSTOM_AVATAR_PREFIX}${avatarConfigFields
     .map((field) => config[field])
-    .join(".")}`;
+    .join(".")}${config.galaFrame ? `.${GALA_AVATAR_FRAME_TOKEN}` : ""}`;
 }
 
 export function decodeCustomSportingDirectorAvatar(
@@ -396,11 +402,12 @@ export function decodeCustomSportingDirectorAvatar(
 
   const parts = value.slice(CUSTOM_AVATAR_PREFIX.length).split(".");
 
-  if (parts.length !== avatarConfigFields.length) {
+  const galaFrame = parts.length === avatarConfigFields.length + 1 && parts.at(-1) === GALA_AVATAR_FRAME_TOKEN;
+  if (parts.length !== avatarConfigFields.length && !galaFrame) {
     return null;
   }
 
-  const config = {} as Record<keyof SportingDirectorAvatarConfig, string>;
+  const config = {} as Record<BaseAvatarField, string>;
 
   for (const [index, field] of avatarConfigFields.entries()) {
     const part = parts[index];
@@ -412,7 +419,7 @@ export function decodeCustomSportingDirectorAvatar(
     config[field] = part;
   }
 
-  return config as SportingDirectorAvatarConfig;
+  return { ...config, ...(galaFrame ? { galaFrame: true } : {}) } as SportingDirectorAvatarConfig;
 }
 
 export function resolveSportingDirectorAvatar(

@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SEASON_FIVE_GALA } from "@/lib/game/season-five-gala";
+import { GALA_S5_REPLAY_URL, getSeasonFiveGalaReplayEmbedUrl } from "@/lib/game/season-five-gala-replay";
+import nextConfig from "@/next.config";
 
 const mocks = vi.hoisted(() => ({
   client: vi.fn(),
@@ -36,6 +39,7 @@ const allowedUsers = [
 ] as const;
 const loginPath = "/connexion?returnTo=%2Fjeu%2Fgala-saison-5";
 const client = { from: mocks.from, rpc: mocks.rpc };
+const archivedProgram = { searchParams: Promise.resolve({ vue: "programme" }) };
 
 function expectNoGameReads() {
   expect(mocks.from).not.toHaveBeenCalled();
@@ -67,7 +71,7 @@ describe("official season-five gala page access", () => {
   it.each(allowedUsers)("renders the gala for the authenticated %s account", async (_name, id) => {
     mocks.auth.mockResolvedValue({ data: { user: { id, email: "unrelated@example.test" } }, error: null });
 
-    const html = renderToStaticMarkup(await SeasonFiveGalaPreviewPage());
+    const html = renderToStaticMarkup(await SeasonFiveGalaPreviewPage(archivedProgram));
 
     expect(html).toContain("data-gala-s5-preview");
     expect(mocks.preview).toHaveBeenCalledOnce();
@@ -97,7 +101,7 @@ describe("official season-five gala page access", () => {
     mocks.auth.mockResolvedValue({ data: { user: {
       id: "ordinary-ds", email: "player@example.test", user_metadata: { username: "A player" },
     } }, error: null });
-    const html = renderToStaticMarkup(await SeasonFiveGalaPreviewPage());
+    const html = renderToStaticMarkup(await SeasonFiveGalaPreviewPage(archivedProgram));
     expect(html).toContain("data-gala-s5-preview");
     expect(mocks.notFound).not.toHaveBeenCalled();
     expect(mocks.redirect).not.toHaveBeenCalled();
@@ -147,7 +151,7 @@ describe("official season-five gala page access", () => {
   it("keeps the gala visible with an unavailable registration panel when its personal read fails", async () => {
     mocks.auth.mockResolvedValue({ data: { user: { id: allowedUsers[0][1] } }, error: null });
     mocks.context.mockRejectedValue(new Error("Database unavailable"));
-    const html = renderToStaticMarkup(await SeasonFiveGalaPreviewPage());
+    const html = renderToStaticMarkup(await SeasonFiveGalaPreviewPage(archivedProgram));
     expect(html).toContain("data-gala-s5-preview");
     expect(mocks.preview.mock.calls.at(-1)?.[0]).toMatchObject({ registrationContext: { unavailable: true, isOpen: false } });
     expectNoGameReads();
@@ -156,7 +160,7 @@ describe("official season-five gala page access", () => {
   it("keeps personal editing available when the independent public startlist read fails", async () => {
     mocks.auth.mockResolvedValue({ data: { user: { id: allowedUsers[0][1] } }, error: null });
     mocks.startlists.mockRejectedValue(new Error("Public lineups unavailable"));
-    renderToStaticMarkup(await SeasonFiveGalaPreviewPage());
+    renderToStaticMarkup(await SeasonFiveGalaPreviewPage(archivedProgram));
     expect(mocks.preview.mock.calls.at(-1)?.[0]).toMatchObject({
       registrationContext: { isOpen: true }, startlists: null,
     });
@@ -166,8 +170,41 @@ describe("official season-five gala page access", () => {
     mocks.auth.mockResolvedValue({ data: { user: { id: allowedUsers[0][1] } }, error: null });
     const publicLineups = { editionId: "s5", sourceSeason: 5, targetGameYear: 6, courses: [] };
     mocks.startlists.mockResolvedValue(publicLineups);
-    renderToStaticMarkup(await SeasonFiveGalaPreviewPage());
+    renderToStaticMarkup(await SeasonFiveGalaPreviewPage(archivedProgram));
     expect(mocks.preview.mock.calls.at(-1)?.[0].startlists).toBe(publicLineups);
     expect(mocks.startlists).toHaveBeenCalledExactlyOnceWith(client);
+  });
+});
+
+describe("completed Gala des Lumières", () => {
+  it("serves all six top 20s and a direct replay link without starting Twitch or reading registrations", async () => {
+    mocks.auth.mockResolvedValue({ data: { user: { id: allowedUsers[0][1] } }, error: null });
+    const html = renderToStaticMarkup(await SeasonFiveGalaPreviewPage());
+    expect(html).toContain("data-gala-s5-results");
+    expect(html.match(/data-gala-place="\d+"/g)).toHaveLength(120);
+    expect(html.match(/data-gala-place="20"/g)).toHaveLength(6);
+    expect(html).toContain(`href="${GALA_S5_REPLAY_URL}" target="_blank" rel="noopener noreferrer"`);
+    expect(html).not.toContain("<iframe");
+    expect(html).toContain("?vue=programme");
+    expect(mocks.context).not.toHaveBeenCalled();
+    expect(mocks.startlists).not.toHaveBeenCalled();
+    expectNoGameReads();
+  });
+
+  it("keeps the new results in the race directory and retires the office tile", () => {
+    expect(readFileSync("app/jeu/page.tsx", "utf8")).not.toContain("DashboardSeasonFiveGala");
+    expect(readFileSync("app/jeu/resultats/page.tsx", "utf8")).toContain("href={SEASON_FIVE_GALA.route}");
+  });
+
+  it("constrains the embed to the exact VOD and supported secure parents", async () => {
+    const embed = new URL(getSeasonFiveGalaReplayEmbedUrl("cyclostratege.fr")!);
+    expect(embed.origin).toBe("https://player.twitch.tv");
+    expect(Object.fromEntries(embed.searchParams)).toEqual({ video: "v2949053042", parent: "cyclostratege.fr", autoplay: "false" });
+    expect(getSeasonFiveGalaReplayEmbedUrl("www.cyclostratege.fr")).toContain("parent=www.cyclostratege.fr");
+    expect(getSeasonFiveGalaReplayEmbedUrl("cyclostratege.fr.example.com")).toBeNull();
+    expect(getSeasonFiveGalaReplayEmbedUrl("localhost")).toBeNull();
+    const rules = await nextConfig.headers!();
+    const twitchFrameRules = rules.filter(rule => rule.headers.some(header => header.value.includes("frame-src https://player.twitch.tv")));
+    expect(twitchFrameRules.map(rule => rule.source)).toEqual([SEASON_FIVE_GALA.route]);
   });
 });

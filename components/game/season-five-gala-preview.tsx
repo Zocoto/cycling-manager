@@ -21,9 +21,10 @@ import { SeasonFiveGalaHero } from "./season-five-gala-hero";
 
 const programs: readonly SeasonFiveGalaProgram[] = ["pro-tour", "continental"];
 
-export function SeasonFiveGalaPreview({ registrationContext, startlists = null }: {
+export function SeasonFiveGalaPreview({ registrationContext, startlists = null, archived = false }: {
   registrationContext?: SeasonFiveGalaContext;
   startlists?: PublicStartlists | null;
+  archived?: boolean;
 }) {
   const router = useRouter();
   const [program, setProgram] = useState<SeasonFiveGalaProgram>(registrationContext?.program ?? "pro-tour");
@@ -61,7 +62,11 @@ export function SeasonFiveGalaPreview({ registrationContext, startlists = null }
       <div className={styles.shell}>
         <nav className={styles.topbar} aria-label="Navigation du gala">
           <span><Image src="/logo-cyclo-stratege.png" width={30} height={30} alt="" unoptimized />Cyclo Stratège</span>
-          <a href="/jeu">Retour au bureau <span aria-hidden="true">↗</span></a>
+          {archived ? (
+            <a href={SEASON_FIVE_GALA.route}>Résultats du gala <span aria-hidden="true">↗</span></a>
+          ) : (
+            <a href="/jeu">Retour au bureau <span aria-hidden="true">↗</span></a>
+          )}
         </nav>
         <header className={styles.hero}>
           <div className={styles.heroCopy}>

@@ -4,6 +4,7 @@ import Link from "@/components/ui/app-link";
 import { redirect } from "next/navigation";
 
 import { getAuthenticatedUser } from "@/lib/supabase/authenticated-user";
+import { GALA_GOLD_TROPHY_KEYS, GALA_MC_TROPHY_KEY } from "@/lib/game/season-five-gala-awards";
 import {
   AMBULANCIER_TROPHY_KEY,
   EMERGENCY_DOCTOR_TROPHY_KEY,
@@ -220,6 +221,8 @@ export default async function SportingDirectorProfilePage() {
             INVETERATE_PLAYER_TROPHY_KEY,
             NIGHT_AUCTION_TROPHY_KEY,
             EL_PRESIDENTE_TROPHY_KEY,
+            GALA_MC_TROPHY_KEY,
+            ...GALA_GOLD_TROPHY_KEYS,
           ])
           .not("claimed_at", "is", null)
           .returns<Array<{ trophy_key: string }>>(),
@@ -444,6 +447,8 @@ export default async function SportingDirectorProfilePage() {
                     }
                     nightAuctionSkinUnlocked={hasNightAuctionTrophy}
                     elPresidenteOutfitUnlocked={hasElPresidenteTrophy}
+                    galaFrameUnlocked={GALA_GOLD_TROPHY_KEYS.some(key => careerTrophyKeys.has(key))}
+                    galaMicrophoneUnlocked={careerTrophyKeys.has(GALA_MC_TROPHY_KEY)}
                     nationalFlagCountryCode={careerTrophyKeys.has(PATRIOT_TROPHY_KEY) ? selectedCountry?.isoAlpha2 : null}
                     unlockedCareerOutfits={[
                       ...(careerTrophyKeys.has("journey_shopkeeper") ? ["career-shopkeeper"] : []),

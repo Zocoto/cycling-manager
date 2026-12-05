@@ -12,7 +12,6 @@ import { DashboardEligibleRaces, getOpenEligibleDashboardRaces } from "../../com
 import { DashboardInventoryShortcut } from "../../components/game/dashboard-inventory-shortcut";
 import { CycloStickersShortcut } from "../../components/game/cyclo-stickers-shortcut";
 import { DashboardHalloweenShortcut } from "@/components/game/dashboard-halloween-shortcut";
-import { DashboardSeasonFiveGala } from "@/components/game/dashboard-season-five-gala";
 import { DashboardDraftShortcut } from "@/components/game/dashboard-draft-shortcut";
 import { DashboardChristmasShortcut } from "@/components/game/dashboard-christmas-shortcut";
 import { DashboardReferralInvite } from "../../components/game/dashboard-referral-invite";
@@ -729,9 +728,6 @@ export default async function GamePage() {
 
           <div className="mt-4"><Suspense fallback={<DashboardNewsTicker items={[]} />}><DashboardNewsTickerLoader /></Suspense></div>
 
-          {/* eslint-disable-next-line react-hooks/purity -- Dynamic server request clock for the gala's fixed expiry. */}
-          {/* eslint-disable-next-line react-hooks/purity -- Request-time status for the gala's registration deadline. */}
-          <DashboardSeasonFiveGala now={Date.now()} />
           <Suspense fallback={null}><DashboardDraftShortcut summaryPromise={fastSummaryPromise} /></Suspense>
           <DashboardChristmasShortcut />
           <Suspense fallback={null}><DashboardHalloweenShortcut /></Suspense>

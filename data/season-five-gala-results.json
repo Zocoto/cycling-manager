@@ -1,0 +1,1112 @@
+{
+  "pt-zoncolan": {
+    "winnerTimeSeconds": 18524,
+    "rows": [
+      {
+        "rank": 1,
+        "riderId": "c71e1d55-a68b-4f52-8732-b69ef373df71",
+        "teamId": "72c9694f-64d0-491e-a79c-68f655ae6a36",
+        "riderName": "José Romero",
+        "teamName": "Jadranska Solana",
+        "gapSeconds": 0,
+        "sameTime": false
+      },
+      {
+        "rank": 2,
+        "riderId": "35257cfc-7ad5-499e-88d1-586d371577b5",
+        "teamId": "b5fd7b9a-a254-4e41-9428-3cd1b2bf90fc",
+        "riderName": "Asadullah Behzad",
+        "teamName": "Lima Maki",
+        "gapSeconds": 4,
+        "sameTime": false
+      },
+      {
+        "rank": 3,
+        "riderId": "2856644f-3612-4e0a-ac73-44df175d4c11",
+        "teamId": "12277621-b716-4b0c-934a-f1a0b52364ba",
+        "riderName": "Gocha Vashadze",
+        "teamName": "Cumbre Coca Rush - Andes Salud",
+        "gapSeconds": 14,
+        "sameTime": false
+      },
+      {
+        "rank": 4,
+        "riderId": "2bf4dcf1-a1b4-4321-8fdb-852e71c8ea16",
+        "teamId": "803e9755-570b-48ba-9b2d-6bbf5d8312d4",
+        "riderName": "Patrick Jespersen",
+        "teamName": "Nova Assurances",
+        "gapSeconds": 78,
+        "sameTime": false
+      },
+      {
+        "rank": 5,
+        "riderId": "3beb50f4-b431-4c16-ad92-89d610c2eefe",
+        "teamId": "12277621-b716-4b0c-934a-f1a0b52364ba",
+        "riderName": "Alexis Thomas",
+        "teamName": "Cumbre Coca Rush - Andes Salud",
+        "gapSeconds": 88,
+        "sameTime": false
+      },
+      {
+        "rank": 6,
+        "riderId": "4140f9ee-687f-4162-9c67-bf6b0dae2042",
+        "teamId": "35061203-aa19-4986-83e1-b227cea4ecb5",
+        "riderName": "Ahmed Kiplagat",
+        "teamName": "Kaffa Origins - Summit",
+        "gapSeconds": 88,
+        "sameTime": true
+      },
+      {
+        "rank": 7,
+        "riderId": "ea8ad20a-b837-492f-95d5-9d3c0bcf9cd1",
+        "teamId": "72c9694f-64d0-491e-a79c-68f655ae6a36",
+        "riderName": "Jacques Kasongo",
+        "teamName": "Jadranska Solana",
+        "gapSeconds": 99,
+        "sameTime": false
+      },
+      {
+        "rank": 8,
+        "riderId": "72d6beb8-cf9a-4d90-a8f1-292eaffe4e27",
+        "teamId": "ac9c6a66-e4ee-404e-bf9d-0665a6515640",
+        "riderName": "Blessing Bwalya",
+        "teamName": "Dodo Blue Finance",
+        "gapSeconds": 117,
+        "sameTime": false
+      },
+      {
+        "rank": 9,
+        "riderId": "0ba36e0d-498b-4a57-80a6-f387289b9476",
+        "teamId": "0ceb562b-737c-4650-8e70-5570a915dc41",
+        "riderName": "Byron Buthelezi",
+        "teamName": "Lilangeni Ingilazi",
+        "gapSeconds": 117,
+        "sameTime": true
+      },
+      {
+        "rank": 10,
+        "riderId": "6e5ace56-87e4-4576-a67b-8e6448a6c15c",
+        "teamId": "f2e292c0-0c9e-41a2-8cd8-ed2a6bf83b57",
+        "riderName": "Mesfin Deng",
+        "teamName": "Abbaye du Lion - Uhuru Baobab Charge",
+        "gapSeconds": 176,
+        "sameTime": false
+      },
+      {
+        "rank": 11,
+        "riderId": "c9a44ff6-4e4d-4cd2-a54e-249a1af501ea",
+        "teamId": "ac3691bf-5539-4243-b0f1-69385f340391",
+        "riderName": "Roshan Bhandari",
+        "teamName": "Raftar Brakes",
+        "gapSeconds": 189,
+        "sameTime": false
+      },
+      {
+        "rank": 12,
+        "riderId": "22e8ef30-9478-4e58-9ad6-2ea2fdc6c575",
+        "teamId": "f2ffb52a-8a36-401d-90a9-ca5270cc8252",
+        "riderName": "Ahror Botiryeva",
+        "teamName": "Nomad Dome Acoustics",
+        "gapSeconds": 203,
+        "sameTime": false
+      },
+      {
+        "rank": 13,
+        "riderId": "bebbc858-c850-4136-a5ad-4044a3398a57",
+        "teamId": "12277621-b716-4b0c-934a-f1a0b52364ba",
+        "riderName": "Ángel Jiménez",
+        "teamName": "Cumbre Coca Rush - Andes Salud",
+        "gapSeconds": 221,
+        "sameTime": false
+      },
+      {
+        "rank": 14,
+        "riderId": "d767816e-08ea-415b-9be0-38004a0160f1",
+        "teamId": "ac9c6a66-e4ee-404e-bf9d-0665a6515640",
+        "riderName": "Karabo Chikowore",
+        "teamName": "Dodo Blue Finance",
+        "gapSeconds": 294,
+        "sameTime": false
+      },
+      {
+        "rank": 15,
+        "riderId": "81878057-a2cb-472e-86c5-6fbbd37808fb",
+        "teamId": "ac9c6a66-e4ee-404e-bf9d-0665a6515640",
+        "riderName": "Thibault Dubois",
+        "teamName": "Dodo Blue Finance",
+        "gapSeconds": 334,
+        "sameTime": false
+      },
+      {
+        "rank": 16,
+        "riderId": "ae49cff5-2f15-4469-837a-3b6a323582db",
+        "teamId": "803e9755-570b-48ba-9b2d-6bbf5d8312d4",
+        "riderName": "Christophe Tessier",
+        "teamName": "Nova Assurances",
+        "gapSeconds": 370,
+        "sameTime": false
+      },
+      {
+        "rank": 17,
+        "riderId": "d9367235-e732-4d63-a9dc-bce86feec2b7",
+        "teamId": "12277621-b716-4b0c-934a-f1a0b52364ba",
+        "riderName": "Hernán Burgos",
+        "teamName": "Cumbre Coca Rush - Andes Salud",
+        "gapSeconds": 371,
+        "sameTime": false
+      },
+      {
+        "rank": 18,
+        "riderId": "06441adf-bb9f-4ba0-8a4a-331d2c3ed0e5",
+        "teamId": "088a7b6b-a8cf-4545-b08b-4bff6c42b476",
+        "riderName": "Farba Tamba",
+        "teamName": "Teranga Océan",
+        "gapSeconds": 377,
+        "sameTime": false
+      },
+      {
+        "rank": 19,
+        "riderId": "3160e39c-b07f-47bb-b349-f98b15a02644",
+        "teamId": "803e9755-570b-48ba-9b2d-6bbf5d8312d4",
+        "riderName": "Titouan Bouvier",
+        "teamName": "Nova Assurances",
+        "gapSeconds": 387,
+        "sameTime": false
+      },
+      {
+        "rank": 20,
+        "riderId": "545c9195-ebb5-494c-937b-87585d4c1134",
+        "teamId": "72c9694f-64d0-491e-a79c-68f655ae6a36",
+        "riderName": "Andris Bergmane",
+        "teamName": "Jadranska Solana",
+        "gapSeconds": 394,
+        "sameTime": false
+      }
+    ]
+  },
+  "pt-liege": {
+    "winnerTimeSeconds": 21629,
+    "rows": [
+      {
+        "rank": 1,
+        "riderId": "4140f9ee-687f-4162-9c67-bf6b0dae2042",
+        "teamId": "35061203-aa19-4986-83e1-b227cea4ecb5",
+        "riderName": "Ahmed Kiplagat",
+        "teamName": "Kaffa Origins - Summit",
+        "gapSeconds": 0,
+        "sameTime": false
+      },
+      {
+        "rank": 2,
+        "riderId": "2856644f-3612-4e0a-ac73-44df175d4c11",
+        "teamId": "12277621-b716-4b0c-934a-f1a0b52364ba",
+        "riderName": "Gocha Vashadze",
+        "teamName": "Cumbre Coca Rush - Andes Salud",
+        "gapSeconds": 8,
+        "sameTime": false
+      },
+      {
+        "rank": 3,
+        "riderId": "d767816e-08ea-415b-9be0-38004a0160f1",
+        "teamId": "ac9c6a66-e4ee-404e-bf9d-0665a6515640",
+        "riderName": "Karabo Chikowore",
+        "teamName": "Dodo Blue Finance",
+        "gapSeconds": 23,
+        "sameTime": false
+      },
+      {
+        "rank": 4,
+        "riderId": "c71e1d55-a68b-4f52-8732-b69ef373df71",
+        "teamId": "72c9694f-64d0-491e-a79c-68f655ae6a36",
+        "riderName": "José Romero",
+        "teamName": "Jadranska Solana",
+        "gapSeconds": 23,
+        "sameTime": true
+      },
+      {
+        "rank": 5,
+        "riderId": "35257cfc-7ad5-499e-88d1-586d371577b5",
+        "teamId": "b5fd7b9a-a254-4e41-9428-3cd1b2bf90fc",
+        "riderName": "Asadullah Behzad",
+        "teamName": "Lima Maki",
+        "gapSeconds": 23,
+        "sameTime": true
+      },
+      {
+        "rank": 6,
+        "riderId": "0ba36e0d-498b-4a57-80a6-f387289b9476",
+        "teamId": "0ceb562b-737c-4650-8e70-5570a915dc41",
+        "riderName": "Byron Buthelezi",
+        "teamName": "Lilangeni Ingilazi",
+        "gapSeconds": 23,
+        "sameTime": true
+      },
+      {
+        "rank": 7,
+        "riderId": "2bf4dcf1-a1b4-4321-8fdb-852e71c8ea16",
+        "teamId": "803e9755-570b-48ba-9b2d-6bbf5d8312d4",
+        "riderName": "Patrick Jespersen",
+        "teamName": "Nova Assurances",
+        "gapSeconds": 23,
+        "sameTime": true
+      },
+      {
+        "rank": 8,
+        "riderId": "22e8ef30-9478-4e58-9ad6-2ea2fdc6c575",
+        "teamId": "f2ffb52a-8a36-401d-90a9-ca5270cc8252",
+        "riderName": "Ahror Botiryeva",
+        "teamName": "Nomad Dome Acoustics",
+        "gapSeconds": 23,
+        "sameTime": true
+      },
+      {
+        "rank": 9,
+        "riderId": "c9a44ff6-4e4d-4cd2-a54e-249a1af501ea",
+        "teamId": "ac3691bf-5539-4243-b0f1-69385f340391",
+        "riderName": "Roshan Bhandari",
+        "teamName": "Raftar Brakes",
+        "gapSeconds": 23,
+        "sameTime": true
+      },
+      {
+        "rank": 10,
+        "riderId": "ea77d31c-c4c5-46f5-ba64-9c5e5d1c9e76",
+        "teamId": "f2e292c0-0c9e-41a2-8cd8-ed2a6bf83b57",
+        "riderName": "Mirko Golob",
+        "teamName": "Abbaye du Lion - Uhuru Baobab Charge",
+        "gapSeconds": 23,
+        "sameTime": true
+      },
+      {
+        "rank": 11,
+        "riderId": "cbfba386-73e3-42a4-b9fc-2e59dc9fd31e",
+        "teamId": "12277621-b716-4b0c-934a-f1a0b52364ba",
+        "riderName": "Mathieu Laurent",
+        "teamName": "Cumbre Coca Rush - Andes Salud",
+        "gapSeconds": 23,
+        "sameTime": true
+      },
+      {
+        "rank": 12,
+        "riderId": "42c32356-3821-4422-9e48-49481210165f",
+        "teamId": "f2e292c0-0c9e-41a2-8cd8-ed2a6bf83b57",
+        "riderName": "Sajid Poudel",
+        "teamName": "Abbaye du Lion - Uhuru Baobab Charge",
+        "gapSeconds": 311,
+        "sameTime": false
+      },
+      {
+        "rank": 13,
+        "riderId": "93b6ec35-b5c6-4850-b4e7-544b244664e9",
+        "teamId": "f2e292c0-0c9e-41a2-8cd8-ed2a6bf83b57",
+        "riderName": "Tariq Sharma",
+        "teamName": "Abbaye du Lion - Uhuru Baobab Charge",
+        "gapSeconds": 345,
+        "sameTime": false
+      },
+      {
+        "rank": 14,
+        "riderId": "c722479d-b734-44e7-a620-e846bbeb43e7",
+        "teamId": "35061203-aa19-4986-83e1-b227cea4ecb5",
+        "riderName": "Arjan Nikolić",
+        "teamName": "Kaffa Origins - Summit",
+        "gapSeconds": 345,
+        "sameTime": true
+      },
+      {
+        "rank": 15,
+        "riderId": "65886cdc-f745-4ff5-8ac8-47c1a48a91b7",
+        "teamId": "12277621-b716-4b0c-934a-f1a0b52364ba",
+        "riderName": "Ruslan Eristavi",
+        "teamName": "Cumbre Coca Rush - Andes Salud",
+        "gapSeconds": 345,
+        "sameTime": true
+      },
+      {
+        "rank": 16,
+        "riderId": "ae49cff5-2f15-4469-837a-3b6a323582db",
+        "teamId": "803e9755-570b-48ba-9b2d-6bbf5d8312d4",
+        "riderName": "Christophe Tessier",
+        "teamName": "Nova Assurances",
+        "gapSeconds": 345,
+        "sameTime": true
+      },
+      {
+        "rank": 17,
+        "riderId": "d9d7dc46-a7aa-4eaa-a3df-86898fb934c7",
+        "teamId": "a81d26fc-5b1f-4267-8c60-073d53389733",
+        "riderName": "Sardar Khattak",
+        "teamName": "Yuzu Sentō",
+        "gapSeconds": 345,
+        "sameTime": true
+      },
+      {
+        "rank": 18,
+        "riderId": "4dda2ae0-a560-4bd4-b1bb-b906ee8a3fc0",
+        "teamId": "35061203-aa19-4986-83e1-b227cea4ecb5",
+        "riderName": "Shamyrat Burkhanov",
+        "teamName": "Kaffa Origins - Summit",
+        "gapSeconds": 345,
+        "sameTime": true
+      },
+      {
+        "rank": 19,
+        "riderId": "cdabfa30-fd80-498f-8edb-ddcffcb21d0f",
+        "teamId": "35061203-aa19-4986-83e1-b227cea4ecb5",
+        "riderName": "Alvar Johnsen",
+        "teamName": "Kaffa Origins - Summit",
+        "gapSeconds": 345,
+        "sameTime": true
+      },
+      {
+        "rank": 20,
+        "riderId": "d681c693-3950-43cc-a1a5-19212b895fca",
+        "teamId": "20bcbcf8-7f09-42b7-b4be-ce77d4aade10",
+        "riderName": "Youssef Lamrani",
+        "teamName": "Glen Durnach",
+        "gapSeconds": 345,
+        "sameTime": true
+      }
+    ]
+  },
+  "pt-hamburg": {
+    "winnerTimeSeconds": 15949,
+    "rows": [
+      {
+        "rank": 1,
+        "riderId": "cbfba386-73e3-42a4-b9fc-2e59dc9fd31e",
+        "teamId": "12277621-b716-4b0c-934a-f1a0b52364ba",
+        "riderName": "Mathieu Laurent",
+        "teamName": "Cumbre Coca Rush - Andes Salud",
+        "gapSeconds": 0,
+        "sameTime": false
+      },
+      {
+        "rank": 2,
+        "riderId": "a1c0d330-7e95-4f05-b4f2-bc4ad9a7fb5f",
+        "teamId": "20bcbcf8-7f09-42b7-b4be-ce77d4aade10",
+        "riderName": "Wahab Amen",
+        "teamName": "Glen Durnach",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 3,
+        "riderId": "29feff6a-c17c-4e19-a9eb-ae2751d0b341",
+        "teamId": "088a7b6b-a8cf-4545-b08b-4bff6c42b476",
+        "riderName": "Yoann Chevalier",
+        "teamName": "Teranga Océan",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 4,
+        "riderId": "48440064-2dac-4aab-a962-bd9ada1360f1",
+        "teamId": "7ba5ff3b-d8cf-46ac-b82b-a53b34fed827",
+        "riderName": "Khalid Bose",
+        "teamName": "Atlas Racing Lab",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 5,
+        "riderId": "b16ac053-e5a5-41bf-851d-9cf653c9a028",
+        "teamId": "ac3691bf-5539-4243-b0f1-69385f340391",
+        "riderName": "Gérard Yala",
+        "teamName": "Raftar Brakes",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 6,
+        "riderId": "43d8cfba-7e4f-4066-9695-853b7e270dbc",
+        "teamId": "f2e292c0-0c9e-41a2-8cd8-ed2a6bf83b57",
+        "riderName": "Zain Miah",
+        "teamName": "Abbaye du Lion - Uhuru Baobab Charge",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 7,
+        "riderId": "451842e8-1929-4c25-8a33-81ce4f5e02c1",
+        "teamId": "b5fd7b9a-a254-4e41-9428-3cd1b2bf90fc",
+        "riderName": "Fernando Huamán",
+        "teamName": "Lima Maki",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 8,
+        "riderId": "4140f9ee-687f-4162-9c67-bf6b0dae2042",
+        "teamId": "35061203-aa19-4986-83e1-b227cea4ecb5",
+        "riderName": "Ahmed Kiplagat",
+        "teamName": "Kaffa Origins - Summit",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 9,
+        "riderId": "91243d71-d0ef-405f-a2f5-b8a22f251489",
+        "teamId": "ac9c6a66-e4ee-404e-bf9d-0665a6515640",
+        "riderName": "Victor Fernandez",
+        "teamName": "Dodo Blue Finance",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 10,
+        "riderId": "5c9adff5-8227-4dc0-aeba-8363a54c303a",
+        "teamId": "a81d26fc-5b1f-4267-8c60-073d53389733",
+        "riderName": "Kaito Yokoyama",
+        "teamName": "Yuzu Sentō",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 11,
+        "riderId": "c9a44ff6-4e4d-4cd2-a54e-249a1af501ea",
+        "teamId": "ac3691bf-5539-4243-b0f1-69385f340391",
+        "riderName": "Roshan Bhandari",
+        "teamName": "Raftar Brakes",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 12,
+        "riderId": "6db13656-0eff-4883-88b7-f1bb1786e198",
+        "teamId": "088a7b6b-a8cf-4545-b08b-4bff6c42b476",
+        "riderName": "Ousmane Sanogo",
+        "teamName": "Teranga Océan",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 13,
+        "riderId": "6381d2f3-cee8-4a73-ab01-08de05d08d2c",
+        "teamId": "7ba5ff3b-d8cf-46ac-b82b-a53b34fed827",
+        "riderName": "Robert Trajkovski",
+        "teamName": "Atlas Racing Lab",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 14,
+        "riderId": "4d440f19-bf62-4193-aade-3d4623483aa5",
+        "teamId": "088a7b6b-a8cf-4545-b08b-4bff6c42b476",
+        "riderName": "Tafadzwa Marais",
+        "teamName": "Teranga Océan",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 15,
+        "riderId": "c43172ba-20ac-4d4a-894b-92fede0989d2",
+        "teamId": "12277621-b716-4b0c-934a-f1a0b52364ba",
+        "riderName": "Zaven Davtyan",
+        "teamName": "Cumbre Coca Rush - Andes Salud",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 16,
+        "riderId": "76ca222c-8e88-437d-9ddd-67b65639f734",
+        "teamId": "803e9755-570b-48ba-9b2d-6bbf5d8312d4",
+        "riderName": "Gunārs Kulmane",
+        "teamName": "Nova Assurances",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 17,
+        "riderId": "fff8f0c4-d1ce-486c-9c6a-9ab707630b74",
+        "teamId": "caea0559-e3a6-408b-9e2f-4a7755859dd6",
+        "riderName": "Alexandros Raptis",
+        "teamName": "Kriti Gea",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 18,
+        "riderId": "34f0d1ab-a777-445e-89ac-e534ddc8fe81",
+        "teamId": "12277621-b716-4b0c-934a-f1a0b52364ba",
+        "riderName": "Kubat Nazarbayev",
+        "teamName": "Cumbre Coca Rush - Andes Salud",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 19,
+        "riderId": "6d75b4f2-36f4-41ec-9354-49e99f726cba",
+        "teamId": "6d6ec2fb-196c-4c7d-8c92-eda2a6786b2d",
+        "riderName": "Clément Schoofs",
+        "teamName": "Brassel Foods",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 20,
+        "riderId": "f929f184-007f-48d4-9bda-bf55647337a8",
+        "teamId": "7ba5ff3b-d8cf-46ac-b82b-a53b34fed827",
+        "riderName": "Akinola Appiah",
+        "teamName": "Atlas Racing Lab",
+        "gapSeconds": 0,
+        "sameTime": true
+      }
+    ]
+  },
+  "ct-alpe": {
+    "winnerTimeSeconds": 16363,
+    "rows": [
+      {
+        "rank": 1,
+        "riderId": "aac4d7d3-49a5-4402-ab8d-0f1ef66d5710",
+        "teamId": "96b66063-c5f7-4115-8be6-807c68a184bf",
+        "riderName": "Nour Al-Faraj",
+        "teamName": "Nordika Glass",
+        "gapSeconds": 0,
+        "sameTime": false
+      },
+      {
+        "rank": 2,
+        "riderId": "e10b04b6-ba5d-4940-8b2b-ff78c4ac1c17",
+        "teamId": "c9db310c-1a90-4df5-9f78-fd48c8147425",
+        "riderName": "Andrés Tipán",
+        "teamName": "Congo Volt Systems",
+        "gapSeconds": 4,
+        "sameTime": false
+      },
+      {
+        "rank": 3,
+        "riderId": "22dc4a9a-50d9-43ba-a157-902ef375593b",
+        "teamId": "96b66063-c5f7-4115-8be6-807c68a184bf",
+        "riderName": "Mansour Al-Humaidan",
+        "teamName": "Nordika Glass",
+        "gapSeconds": 6,
+        "sameTime": false
+      },
+      {
+        "rank": 4,
+        "riderId": "b29e8c15-083c-44e4-9171-882e7483069c",
+        "teamId": "27948dd4-0dac-416d-8f6c-118771bcb6eb",
+        "riderName": "Hashmatullah Rahimi",
+        "teamName": "Mille Collines Tech",
+        "gapSeconds": 15,
+        "sameTime": false
+      },
+      {
+        "rank": 5,
+        "riderId": "7edacbf0-7b25-45a7-8fa8-d311b7abef27",
+        "teamId": "76df78b3-d34c-4e8c-83d0-6e3976ad10b8",
+        "riderName": "Samir Hovhannisyan",
+        "teamName": "Adire",
+        "gapSeconds": 21,
+        "sameTime": false
+      },
+      {
+        "rank": 6,
+        "riderId": "fcaf9271-f996-4e53-bf6b-d7d311b1b9d7",
+        "teamId": "27948dd4-0dac-416d-8f6c-118771bcb6eb",
+        "riderName": "Hemi Grant",
+        "teamName": "Mille Collines Tech",
+        "gapSeconds": 69,
+        "sameTime": false
+      },
+      {
+        "rank": 7,
+        "riderId": "cdded1c2-56a9-42a5-8a62-c0165eb58dbc",
+        "teamId": "9b28ff67-8690-4aed-abd7-ad7518a5fca4",
+        "riderName": "Farhan Rai",
+        "teamName": "Armonia",
+        "gapSeconds": 69,
+        "sameTime": true
+      },
+      {
+        "rank": 8,
+        "riderId": "bf46412b-8164-4064-8587-b97e75427d86",
+        "teamId": "96b66063-c5f7-4115-8be6-807c68a184bf",
+        "riderName": "Khamis Al-Yahya",
+        "teamName": "Nordika Glass",
+        "gapSeconds": 86,
+        "sameTime": false
+      },
+      {
+        "rank": 9,
+        "riderId": "0a230983-fe19-4f99-a360-bf2826606186",
+        "teamId": "bb75529c-52ea-48a5-bd0e-879c97a1f924",
+        "riderName": "Gatluak Bol",
+        "teamName": "Musanze Lava Stoneworks",
+        "gapSeconds": 109,
+        "sameTime": false
+      },
+      {
+        "rank": 10,
+        "riderId": "fd16efdc-9dc4-4857-bc01-f1f104f39457",
+        "teamId": "c7d4f299-3430-4aaf-a029-ac9b97a07ed2",
+        "riderName": "Kees Van Os",
+        "teamName": "Cortiça Nova",
+        "gapSeconds": 109,
+        "sameTime": true
+      },
+      {
+        "rank": 11,
+        "riderId": "324bfc16-d21c-47f8-925a-5c6f53ae8b98",
+        "teamId": "de60b8f0-c3c7-4f8e-bd85-305439b1a482",
+        "riderName": "Tahina Manuel",
+        "teamName": "Covoare Basarabene",
+        "gapSeconds": 109,
+        "sameTime": true
+      },
+      {
+        "rank": 12,
+        "riderId": "cfb2c71c-6c09-47db-80c4-84ac5b8af9c9",
+        "teamId": "89df3cc9-9e81-4c36-8882-c19abb49ea0e",
+        "riderName": "Maciej Marek",
+        "teamName": "Aotearoa BioSecure",
+        "gapSeconds": 109,
+        "sameTime": true
+      },
+      {
+        "rank": 13,
+        "riderId": "3ccd4590-1f5a-4080-88e4-d1880da0c5e4",
+        "teamId": "c4612274-a3ed-4937-b0b7-2395d918edde",
+        "riderName": "Garnet Bosco",
+        "teamName": "Marovo Sunline",
+        "gapSeconds": 109,
+        "sameTime": true
+      },
+      {
+        "rank": 14,
+        "riderId": "ec7b4789-33a1-4b35-aee9-118f61afc09e",
+        "teamId": "bb7c87bd-a474-4260-8f85-f349849683f3",
+        "riderName": "Georg Sommer",
+        "teamName": "AlpenBore Systems",
+        "gapSeconds": 109,
+        "sameTime": true
+      },
+      {
+        "rank": 15,
+        "riderId": "8c46c6b4-c014-46c7-8abd-c5588b4df637",
+        "teamId": "c9db310c-1a90-4df5-9f78-fd48c8147425",
+        "riderName": "Walter Zelaya",
+        "teamName": "Congo Volt Systems",
+        "gapSeconds": 109,
+        "sameTime": true
+      },
+      {
+        "rank": 16,
+        "riderId": "267f8402-ff90-4839-a752-9b37e329fd96",
+        "teamId": "bb75529c-52ea-48a5-bd0e-879c97a1f924",
+        "riderName": "Rino Iosif",
+        "teamName": "Musanze Lava Stoneworks",
+        "gapSeconds": 127,
+        "sameTime": false
+      },
+      {
+        "rank": 17,
+        "riderId": "94bea775-f6bf-4802-ae64-0538335d093d",
+        "teamId": "c9db310c-1a90-4df5-9f78-fd48c8147425",
+        "riderName": "Mateus Claasen",
+        "teamName": "Congo Volt Systems",
+        "gapSeconds": 135,
+        "sameTime": false
+      },
+      {
+        "rank": 18,
+        "riderId": "9cf72d7b-8400-4b29-b89d-840c07e1d9a4",
+        "teamId": "27948dd4-0dac-416d-8f6c-118771bcb6eb",
+        "riderName": "Thorfinn Óskarsson",
+        "teamName": "Mille Collines Tech",
+        "gapSeconds": 158,
+        "sameTime": false
+      },
+      {
+        "rank": 19,
+        "riderId": "c318a568-cec3-4466-a142-738917773f40",
+        "teamId": "c9db310c-1a90-4df5-9f78-fd48c8147425",
+        "riderName": "Darasimi Mogbadunade",
+        "teamName": "Congo Volt Systems",
+        "gapSeconds": 158,
+        "sameTime": true
+      },
+      {
+        "rank": 20,
+        "riderId": "421e7a7d-9d9d-4b11-8d81-054c6f6c6898",
+        "teamId": "cb8d8f3b-65c7-44c5-a3f6-8bf108a4bf2e",
+        "riderName": "Abdul-Yakuni Paintsil",
+        "teamName": "Doce Brisa",
+        "gapSeconds": 158,
+        "sameTime": true
+      }
+    ]
+  },
+  "ct-fleche": {
+    "winnerTimeSeconds": 15922,
+    "rows": [
+      {
+        "rank": 1,
+        "riderId": "22dc4a9a-50d9-43ba-a157-902ef375593b",
+        "teamId": "96b66063-c5f7-4115-8be6-807c68a184bf",
+        "riderName": "Mansour Al-Humaidan",
+        "teamName": "Nordika Glass",
+        "gapSeconds": 0,
+        "sameTime": false
+      },
+      {
+        "rank": 2,
+        "riderId": "91d3216c-00b5-40b9-bac6-f1214c471ec2",
+        "teamId": "27948dd4-0dac-416d-8f6c-118771bcb6eb",
+        "riderName": "Axel Aponte",
+        "teamName": "Mille Collines Tech",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 3,
+        "riderId": "1213ebbb-ea24-4a08-b106-fb116d2144a9",
+        "teamId": "cb8d8f3b-65c7-44c5-a3f6-8bf108a4bf2e",
+        "riderName": "Damião Ramos",
+        "teamName": "Doce Brisa",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 4,
+        "riderId": "a3fe759d-0ef9-42eb-8ee2-210077809806",
+        "teamId": "c9db310c-1a90-4df5-9f78-fd48c8147425",
+        "riderName": "André Fournier",
+        "teamName": "Congo Volt Systems",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 5,
+        "riderId": "6baa64f2-8774-4c0a-9761-8864f210e1ad",
+        "teamId": "27948dd4-0dac-416d-8f6c-118771bcb6eb",
+        "riderName": "Paz Casillas",
+        "teamName": "Mille Collines Tech",
+        "gapSeconds": 8,
+        "sameTime": false
+      },
+      {
+        "rank": 6,
+        "riderId": "7d8890a3-9e93-4ec6-b16d-5f1cdaec31da",
+        "teamId": "96b66063-c5f7-4115-8be6-807c68a184bf",
+        "riderName": "Jesús Angulo",
+        "teamName": "Nordika Glass",
+        "gapSeconds": 8,
+        "sameTime": true
+      },
+      {
+        "rank": 7,
+        "riderId": "4961f23d-f2d4-4a7f-a817-1ce59e29994e",
+        "teamId": "69b20e97-b88b-4c8c-b98b-b0fd28939913",
+        "riderName": "Jayden Douglas",
+        "teamName": "Gaborone Diamond Exchange",
+        "gapSeconds": 8,
+        "sameTime": true
+      },
+      {
+        "rank": 8,
+        "riderId": "1d853d7e-f7a3-4370-9694-62df8067c2d9",
+        "teamId": "c9db310c-1a90-4df5-9f78-fd48c8147425",
+        "riderName": "Murod Rashidova",
+        "teamName": "Congo Volt Systems",
+        "gapSeconds": 8,
+        "sameTime": true
+      },
+      {
+        "rank": 9,
+        "riderId": "8c74c5a9-55b6-4966-845b-0a0d738790f8",
+        "teamId": "de60b8f0-c3c7-4f8e-bd85-305439b1a482",
+        "riderName": "Valeriu Kraule",
+        "teamName": "Covoare Basarabene",
+        "gapSeconds": 8,
+        "sameTime": true
+      },
+      {
+        "rank": 10,
+        "riderId": "bc56b686-b101-42ef-8842-3732cb24a0bb",
+        "teamId": "27948dd4-0dac-416d-8f6c-118771bcb6eb",
+        "riderName": "Amani Abebe",
+        "teamName": "Mille Collines Tech",
+        "gapSeconds": 8,
+        "sameTime": true
+      },
+      {
+        "rank": 11,
+        "riderId": "1b6e73dc-6f6a-426f-b7fb-52aef2a9be0f",
+        "teamId": "c9db310c-1a90-4df5-9f78-fd48c8147425",
+        "riderName": "Suppanyu Ayutthaya",
+        "teamName": "Congo Volt Systems",
+        "gapSeconds": 8,
+        "sameTime": true
+      },
+      {
+        "rank": 12,
+        "riderId": "77cbdb1d-922e-49c4-ba70-37e96b5b6c24",
+        "teamId": "89df3cc9-9e81-4c36-8882-c19abb49ea0e",
+        "riderName": "Sarit Kamsing",
+        "teamName": "Aotearoa BioSecure",
+        "gapSeconds": 8,
+        "sameTime": true
+      },
+      {
+        "rank": 13,
+        "riderId": "66973644-24c0-41eb-a9c4-6da6605917f2",
+        "teamId": "cb8d8f3b-65c7-44c5-a3f6-8bf108a4bf2e",
+        "riderName": "Rubén Francis",
+        "teamName": "Doce Brisa",
+        "gapSeconds": 8,
+        "sameTime": true
+      },
+      {
+        "rank": 14,
+        "riderId": "b59c2eb0-8f9e-4efe-8d43-01eeaf8b4a19",
+        "teamId": "c9db310c-1a90-4df5-9f78-fd48c8147425",
+        "riderName": "Rija Masire",
+        "teamName": "Congo Volt Systems",
+        "gapSeconds": 8,
+        "sameTime": true
+      },
+      {
+        "rank": 15,
+        "riderId": "6d485587-836a-42cf-ac1f-70e98e089f15",
+        "teamId": "bb7c87bd-a474-4260-8f85-f349849683f3",
+        "riderName": "Akin Ampofo",
+        "teamName": "AlpenBore Systems",
+        "gapSeconds": 8,
+        "sameTime": true
+      },
+      {
+        "rank": 16,
+        "riderId": "50c3fa44-c3ce-4b42-9bb1-6cbdfa6ffc06",
+        "teamId": "89df3cc9-9e81-4c36-8882-c19abb49ea0e",
+        "riderName": "Birgir Kristófersson",
+        "teamName": "Aotearoa BioSecure",
+        "gapSeconds": 8,
+        "sameTime": true
+      },
+      {
+        "rank": 17,
+        "riderId": "94bea775-f6bf-4802-ae64-0538335d093d",
+        "teamId": "c9db310c-1a90-4df5-9f78-fd48c8147425",
+        "riderName": "Mateus Claasen",
+        "teamName": "Congo Volt Systems",
+        "gapSeconds": 8,
+        "sameTime": true
+      },
+      {
+        "rank": 18,
+        "riderId": "62266d25-b043-40ab-b431-40d7e8938eee",
+        "teamId": "1559096d-c142-49c8-b4bc-5cd5cc9830ed",
+        "riderName": "Vasco Paulo",
+        "teamName": "Apricot Crown",
+        "gapSeconds": 8,
+        "sameTime": true
+      },
+      {
+        "rank": 19,
+        "riderId": "a88413f4-82a3-42b4-9aa3-873409c9a5e6",
+        "teamId": "cb8d8f3b-65c7-44c5-a3f6-8bf108a4bf2e",
+        "riderName": "Ehab Aït Ahmed",
+        "teamName": "Doce Brisa",
+        "gapSeconds": 8,
+        "sameTime": true
+      },
+      {
+        "rank": 20,
+        "riderId": "b9895ac0-8f12-4243-8803-4e3cc2ae72a9",
+        "teamId": "52cf9278-cb70-4ed1-9c76-ae7263be8d70",
+        "riderName": "Chrysole Blanc",
+        "teamName": "Terroirs Unis",
+        "gapSeconds": 8,
+        "sameTime": true
+      }
+    ]
+  },
+  "ct-flanders": {
+    "winnerTimeSeconds": 22704,
+    "rows": [
+      {
+        "rank": 1,
+        "riderId": "02253cae-09b8-456a-b0c0-d0b62e67365f",
+        "teamId": "27948dd4-0dac-416d-8f6c-118771bcb6eb",
+        "riderName": "Rajesh Mulenga",
+        "teamName": "Mille Collines Tech",
+        "gapSeconds": 0,
+        "sameTime": false
+      },
+      {
+        "rank": 2,
+        "riderId": "5af544dd-3dc2-4236-b429-5c009cf01d11",
+        "teamId": "bb75529c-52ea-48a5-bd0e-879c97a1f924",
+        "riderName": "Alexis Lusamba",
+        "teamName": "Musanze Lava Stoneworks",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 3,
+        "riderId": "1b6e73dc-6f6a-426f-b7fb-52aef2a9be0f",
+        "teamId": "c9db310c-1a90-4df5-9f78-fd48c8147425",
+        "riderName": "Suppanyu Ayutthaya",
+        "teamName": "Congo Volt Systems",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 4,
+        "riderId": "52845250-8158-483d-8468-1af1aefef431",
+        "teamId": "1559096d-c142-49c8-b4bc-5cd5cc9830ed",
+        "riderName": "Michel Bodian",
+        "teamName": "Apricot Crown",
+        "gapSeconds": 0,
+        "sameTime": true
+      },
+      {
+        "rank": 5,
+        "riderId": "47a83e83-1f6b-4f65-860b-f84f55587a64",
+        "teamId": "c9db310c-1a90-4df5-9f78-fd48c8147425",
+        "riderName": "Joan Clement",
+        "teamName": "Congo Volt Systems",
+        "gapSeconds": 14,
+        "sameTime": false
+      },
+      {
+        "rank": 6,
+        "riderId": "8c74c5a9-55b6-4966-845b-0a0d738790f8",
+        "teamId": "de60b8f0-c3c7-4f8e-bd85-305439b1a482",
+        "riderName": "Valeriu Kraule",
+        "teamName": "Covoare Basarabene",
+        "gapSeconds": 26,
+        "sameTime": false
+      },
+      {
+        "rank": 7,
+        "riderId": "37005770-d967-4a5a-bd68-a883d9c36dcc",
+        "teamId": "96b66063-c5f7-4115-8be6-807c68a184bf",
+        "riderName": "Cheikh Sangaré",
+        "teamName": "Nordika Glass",
+        "gapSeconds": 26,
+        "sameTime": true
+      },
+      {
+        "rank": 8,
+        "riderId": "0abb0df2-dca9-4f32-bcde-15374c9441ec",
+        "teamId": "69b20e97-b88b-4c8c-b98b-b0fd28939913",
+        "riderName": "Lucas Lambrechts",
+        "teamName": "Gaborone Diamond Exchange",
+        "gapSeconds": 26,
+        "sameTime": true
+      },
+      {
+        "rank": 9,
+        "riderId": "2472f824-7cd4-4f11-bb8d-d480481c4bd8",
+        "teamId": "89df3cc9-9e81-4c36-8882-c19abb49ea0e",
+        "riderName": "Rudi Flores",
+        "teamName": "Aotearoa BioSecure",
+        "gapSeconds": 26,
+        "sameTime": true
+      },
+      {
+        "rank": 10,
+        "riderId": "bf0a6f0c-4b30-42f0-a581-0288218981d3",
+        "teamId": "52cf9278-cb70-4ed1-9c76-ae7263be8d70",
+        "riderName": "Janek Albert",
+        "teamName": "Terroirs Unis",
+        "gapSeconds": 26,
+        "sameTime": true
+      },
+      {
+        "rank": 11,
+        "riderId": "fc0ef304-3587-40df-a5a7-bac8e3eb1272",
+        "teamId": "717c6861-163f-4cb1-b556-cbed104a000e",
+        "riderName": "Aubrey Franecki",
+        "teamName": "Savonnerie Calanque",
+        "gapSeconds": 26,
+        "sameTime": true
+      },
+      {
+        "rank": 12,
+        "riderId": "5a9dd612-b561-419d-b866-14798787957f",
+        "teamId": "52cf9278-cb70-4ed1-9c76-ae7263be8d70",
+        "riderName": "Sam Sothy",
+        "teamName": "Terroirs Unis",
+        "gapSeconds": 26,
+        "sameTime": true
+      },
+      {
+        "rank": 13,
+        "riderId": "b35da4b1-7464-4a30-a194-c468bcf89a29",
+        "teamId": "61272a34-3070-47ca-9e9b-602c44a2180d",
+        "riderName": "Lucas Bahena",
+        "teamName": "Nyanza Imigongo Works",
+        "gapSeconds": 26,
+        "sameTime": true
+      },
+      {
+        "rank": 14,
+        "riderId": "a9d021f3-756d-4143-9558-a49ec4f102a8",
+        "teamId": "c9db310c-1a90-4df5-9f78-fd48c8147425",
+        "riderName": "Bashar Al-Jaberi",
+        "teamName": "Congo Volt Systems",
+        "gapSeconds": 51,
+        "sameTime": false
+      },
+      {
+        "rank": 15,
+        "riderId": "54d7855b-1585-44ac-87af-def0b5657bde",
+        "teamId": "76df78b3-d34c-4e8c-83d0-6e3976ad10b8",
+        "riderName": "Joseph Gadiaga",
+        "teamName": "Adire",
+        "gapSeconds": 146,
+        "sameTime": false
+      },
+      {
+        "rank": 16,
+        "riderId": "cc65beba-61cc-4cab-8cc8-ba4e104f73a1",
+        "teamId": "bb75529c-52ea-48a5-bd0e-879c97a1f924",
+        "riderName": "Samuel Ibáñez",
+        "teamName": "Musanze Lava Stoneworks",
+        "gapSeconds": 146,
+        "sameTime": true
+      },
+      {
+        "rank": 17,
+        "riderId": "81497cd1-0245-4a92-bd89-1d91946f6d65",
+        "teamId": "52cf9278-cb70-4ed1-9c76-ae7263be8d70",
+        "riderName": "Philippe Soglo",
+        "teamName": "Terroirs Unis",
+        "gapSeconds": 146,
+        "sameTime": true
+      },
+      {
+        "rank": 18,
+        "riderId": "e8539774-e643-4b62-b5e8-947254b0a8f5",
+        "teamId": "61272a34-3070-47ca-9e9b-602c44a2180d",
+        "riderName": "Ismael Rodríguez",
+        "teamName": "Nyanza Imigongo Works",
+        "gapSeconds": 179,
+        "sameTime": false
+      },
+      {
+        "rank": 19,
+        "riderId": "4b51b3fc-a029-462c-8f94-767e5613f729",
+        "teamId": "cb8d8f3b-65c7-44c5-a3f6-8bf108a4bf2e",
+        "riderName": "Júlio Rodrigues",
+        "teamName": "Doce Brisa",
+        "gapSeconds": 179,
+        "sameTime": true
+      },
+      {
+        "rank": 20,
+        "riderId": "ff8fc35d-8ce9-4694-84a1-eadfd8f4fe63",
+        "teamId": "717c6861-163f-4cb1-b556-cbed104a000e",
+        "riderName": "Osama Jan",
+        "teamName": "Savonnerie Calanque",
+        "gapSeconds": 179,
+        "sameTime": true
+      }
+    ]
+  }
+}

@@ -14,6 +14,7 @@ import {
 import { generateInitialRiderIdentities } from "../../../lib/rider-names/generate-rider-identities";
 import { ALPHA_TESTER_TROPHY_KEY } from "../../../lib/game/trophy-gallery";
 import { getCareerOutfitObjective } from "@/lib/game/prospective-achievements";
+import { GALA_GOLD_TROPHY_KEYS, GALA_MC_TROPHY_KEY } from "@/lib/game/season-five-gala-awards";
 import {
   EL_PRESIDENTE_TROPHY_KEY,
   NIGHT_AUCTION_TROPHY_KEY,
@@ -28,6 +29,7 @@ import {
   decodeCustomSportingDirectorAvatar,
   EMERGENCY_DOCTOR_AVATAR_OUTFIT_KEY,
   EL_PRESIDENTE_AVATAR_OUTFIT_KEY,
+  GALA_MC_AVATAR_OUTFIT_KEY,
   HIDDEN_SWITCHBACK_AVATAR_GLASSES_KEY,
   isSportingDirectorAvatarKey,
   NIGHT_AUCTION_AVATAR_CHEEK_KEY,
@@ -341,6 +343,27 @@ export async function updateSportingDirectorProfile(
           ],
         },
       };
+    }
+  }
+
+  const galaMicrophoneSelected = selectedAvatar?.outfit === GALA_MC_AVATAR_OUTFIT_KEY;
+  if (galaMicrophoneSelected || selectedAvatar?.galaFrame) {
+    const galaKeys = [
+      ...(galaMicrophoneSelected ? [GALA_MC_TROPHY_KEY] : []),
+      ...(selectedAvatar?.galaFrame ? GALA_GOLD_TROPHY_KEYS : []),
+    ];
+    const { data: galaTrophies, error: galaTrophiesError } = await supabase
+      .from("sporting_director_trophies")
+      .select("trophy_key")
+      .eq("sporting_director_id", currentProfile.id)
+      .in("trophy_key", galaKeys)
+      .not("claimed_at", "is", null)
+      .returns<Array<{ trophy_key: string }>>();
+    const owned = new Set(galaTrophies?.map(trophy => trophy.trophy_key));
+    if (galaTrophiesError || (galaMicrophoneSelected && !owned.has(GALA_MC_TROPHY_KEY)) ||
+        (selectedAvatar?.galaFrame && !GALA_GOLD_TROPHY_KEYS.some(key => owned.has(key)))) {
+      const message = "Cette distinction du Gala des Lumières n’est pas disponible pour votre avatar.";
+      return { status: "error", message, fieldErrors: { avatarKey: [message] } };
     }
   }
 

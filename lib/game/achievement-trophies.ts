@@ -1,5 +1,6 @@
 import type { TrophyPalette } from "@/lib/game/trophy-gallery";
 import { PATRIOT_OBJECTIVE_KEY, PATRIOT_TROPHY_KEY } from "./patriot-achievement";
+import { GALA_MEDAL_DEFINITIONS } from "./season-five-gala-awards";
 import { PROSPECTIVE_ACHIEVEMENTS, PROSPECTIVE_ACHIEVEMENT_KEYS, type ProspectiveAchievementKey } from "./prospective-achievements";
 
 export type JourneyTrophyVisualVariant = `journey-${ProspectiveAchievementKey}`;
@@ -69,6 +70,7 @@ export const NEWCOMER_JOURNEY_TROPHY_KEY = "premiers_tours_de_roue";
 
 export const ACHIEVEMENT_TROPHY_DEFINITIONS = {
   ...prospectiveTrophies,
+  ...GALA_MEDAL_DEFINITIONS,
   [PATRIOT_TROPHY_KEY]: {
     objectiveKey: PATRIOT_OBJECTIVE_KEY,
     title: "Le Patriote",

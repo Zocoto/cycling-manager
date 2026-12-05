@@ -11,6 +11,7 @@ import {
   ASSIDU_AVATAR_GLASSES_KEY,
   EL_PRESIDENTE_AVATAR_OUTFIT_KEY,
   EMERGENCY_DOCTOR_AVATAR_OUTFIT_KEY,
+  GALA_MC_AVATAR_OUTFIT_KEY,
   HIDDEN_SWITCHBACK_AVATAR_GLASSES_KEY,
   INVETERATE_PLAYER_AVATAR_OUTFIT_KEY,
   NIGHT_AUCTION_AVATAR_CHEEK_KEY,
@@ -70,14 +71,16 @@ export function SportingDirectorAvatar({
     <span
       role="img"
       aria-label={label}
-      data-avatar-frame={frameKey ?? undefined}
+      data-avatar-frame={avatar.galaFrame ? "gala-lights" : frameKey ?? undefined}
       className={[
         "relative inline-flex shrink-0 rounded-full",
         avatarSizeClasses[size],
         className,
       ].join(" ")}
     >
-      {frameKey === ALPHA_TESTER_AVATAR_FRAME_KEY ? (
+      {avatar.galaFrame ? (
+        <span aria-hidden="true" className="pointer-events-none absolute -inset-1 z-20 rounded-full border-[3px] border-[#EBC96E] shadow-[inset_0_0_0_1px_#78501E,0_0_0_1px_#78501E,0_0_9px_#DBA84C80]" />
+      ) : frameKey === ALPHA_TESTER_AVATAR_FRAME_KEY ? (
         <AlphaTesterAvatarFrame />
       ) : null}
       <span className="relative z-10 flex h-full w-full overflow-hidden rounded-full border-2 border-white/80 shadow-md">
@@ -148,12 +151,24 @@ export function SportingDirectorAvatar({
         <AvatarMouth avatar={avatar} />
         <AvatarFacialHair avatar={avatar} color={hair.color} />
         {!christmasArts.includes("lunettes-givre") ? <AvatarGlasses avatar={avatar} /> : null}
+        {avatar.outfit === GALA_MC_AVATAR_OUTFIT_KEY ? <GalaMicrophone /> : null}
         <CareerAchievementAvatarOutfit outfit={avatar.outfit} />
         <HalloweenAvatarOverlay arts={halloweenArts} />
         <ChristmasAvatarOverlay arts={christmasArts} />
         </svg>
       </span>
     </span>
+  );
+}
+
+function GalaMicrophone() {
+  return (
+    <g data-avatar-gala-microphone="" transform="translate(77 80) rotate(-27)">
+      <path d="M-6 7H6L4 27Q0 30-4 27Z" fill="#20332F" stroke="#F2D584" strokeWidth="1.6" />
+      <rect x="-8" y="-6" width="16" height="17" rx="8" fill="#EBC96E" stroke="#614B2C" strokeWidth="1.6" />
+      <path d="M-4-1H4M-5 3H5M-4 7H4" stroke="#725635" strokeWidth="1.1" strokeLinecap="round" />
+      <path d="M-4 15H4" stroke="#CCAF68" strokeWidth="2" />
+    </g>
   );
 }
 

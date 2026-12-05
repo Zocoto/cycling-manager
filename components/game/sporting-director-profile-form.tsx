@@ -34,6 +34,8 @@ type SportingDirectorProfileFormProps = {
   inveteratePlayerOutfitUnlocked?: boolean;
   nightAuctionSkinUnlocked?: boolean;
   elPresidenteOutfitUnlocked?: boolean;
+  galaFrameUnlocked?: boolean;
+  galaMicrophoneUnlocked?: boolean;
   nationalFlagCountryCode?: string | null;
   unlockedCareerOutfits?: string[];
 };
@@ -66,6 +68,8 @@ export function SportingDirectorProfileForm({
   inveteratePlayerOutfitUnlocked = false,
   nightAuctionSkinUnlocked = false,
   elPresidenteOutfitUnlocked = false,
+  galaFrameUnlocked = false,
+  galaMicrophoneUnlocked = false,
   nationalFlagCountryCode = null,
   unlockedCareerOutfits = [],
 }: SportingDirectorProfileFormProps) {
@@ -776,6 +780,8 @@ export function SportingDirectorProfileForm({
               }
               nightAuctionSkinUnlocked={nightAuctionSkinUnlocked}
               elPresidenteOutfitUnlocked={elPresidenteOutfitUnlocked}
+              galaFrameUnlocked={galaFrameUnlocked}
+              galaMicrophoneUnlocked={galaMicrophoneUnlocked}
               nationalFlagCountryCode={nationalFlagCountryCode}
               unlockedCareerOutfits={unlockedCareerOutfits}
             />

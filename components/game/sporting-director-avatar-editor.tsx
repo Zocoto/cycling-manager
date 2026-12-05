@@ -19,6 +19,7 @@ import {
   AVATAR_SKIN_TONES,
   EL_PRESIDENTE_AVATAR_OUTFIT_KEY,
   EMERGENCY_DOCTOR_AVATAR_OUTFIT_KEY,
+  GALA_MC_AVATAR_OUTFIT_KEY,
   INVETERATE_PLAYER_AVATAR_OUTFIT_KEY,
   PATRON_HAT_AVATAR_OUTFIT_KEY,
   SPONSOR_AMBASSADOR_AVATAR_OUTFIT_KEY,
@@ -60,6 +61,8 @@ type SportingDirectorAvatarEditorProps = {
   inveteratePlayerOutfitUnlocked?: boolean;
   nightAuctionSkinUnlocked?: boolean;
   elPresidenteOutfitUnlocked?: boolean;
+  galaFrameUnlocked?: boolean;
+  galaMicrophoneUnlocked?: boolean;
   nationalFlagCountryCode?: string | null;
   unlockedCareerOutfits?: string[];
 };
@@ -97,6 +100,8 @@ export function SportingDirectorAvatarEditor({
   inveteratePlayerOutfitUnlocked = false,
   nightAuctionSkinUnlocked = false,
   elPresidenteOutfitUnlocked = false,
+  galaFrameUnlocked = false,
+  galaMicrophoneUnlocked = false,
   nationalFlagCountryCode = null,
   unlockedCareerOutfits = [],
 }: SportingDirectorAvatarEditorProps) {
@@ -114,7 +119,11 @@ export function SportingDirectorAvatarEditor({
   const initialChristmasItems = selectedChristmasItems.filter(id => ownedChristmasItems.includes(id));
   const [christmasItems, setChristmasItems] = useState(initialChristmasItems);
   const curse = halloweenAvatarArts(avatarKey).find(art => art === "vampire" || art === "mummy");
-  const previewKey = composeChristmasAvatarKey(composeHalloweenAvatarKey(encodeSportingDirectorAvatar(config), halloweenItems, curse), christmasItems);
+  const portraitKey = (galaFrame = config.galaFrame) => composeChristmasAvatarKey(
+    composeHalloweenAvatarKey(encodeSportingDirectorAvatar({ ...config, galaFrame }), halloweenItems, curse),
+    christmasItems,
+  );
+  const previewKey = portraitKey();
   const availableGlassesStyles = getAvailableAvatarGlassesStyles({
     hasAssiduTrophy,
     hasHiddenSwitchbackTrophy,
@@ -137,6 +146,7 @@ export function SportingDirectorAvatarEditor({
       ? null
       : INVETERATE_PLAYER_AVATAR_OUTFIT_KEY,
     elPresidenteOutfitUnlocked ? null : EL_PRESIDENTE_AVATAR_OUTFIT_KEY,
+    galaMicrophoneUnlocked ? null : GALA_MC_AVATAR_OUTFIT_KEY,
   ].filter((key): key is string => key !== null);
 
   function updateField<K extends keyof SportingDirectorAvatarConfig>(
@@ -193,7 +203,7 @@ export function SportingDirectorAvatarEditor({
               <button
                 type="button"
                 onClick={() =>
-                  setConfig(createRandomSportingDirectorAvatar())
+                  setConfig(current => ({ ...createRandomSportingDirectorAvatar(), galaFrame: current.galaFrame }))
                 }
                 className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#278B70]/25 bg-white px-3 py-2 text-xs font-extrabold text-[#176951] transition hover:border-[#278B70] hover:bg-[#DFF4EC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#278B70]"
               >
@@ -348,47 +358,52 @@ export function SportingDirectorAvatarEditor({
                       className={avatarFrameChoiceClass(styleCategory === key)}>{label}</button>
                   ))}
                 </div>
-                {hasAlphaTesterTrophy && styleCategory === "accessories" ? (
+                {(hasAlphaTesterTrophy || galaFrameUnlocked) && styleCategory === "accessories" ? (
                   <fieldset>
                     <legend className="text-sm font-black text-[#183F37]">
                       Liseré du portrait
                     </legend>
-                    <p className="mt-1 text-xs leading-5 text-[#60756E]">
-                      Votre distinction Alphatesteur peut entourer le portrait
-                      sur tous ses affichages publics.
-                    </p>
                     <div className="mt-3 grid grid-cols-2 gap-2">
                       <button
                         type="button"
-                        aria-pressed={selectedFrameKey === null}
-                        onClick={() => setSelectedFrameKey(null)}
+                        aria-pressed={selectedFrameKey === null && !config.galaFrame}
+                        onClick={() => { setSelectedFrameKey(null); updateField("galaFrame", false); }}
                         className={avatarFrameChoiceClass(
-                          selectedFrameKey === null,
+                          selectedFrameKey === null && !config.galaFrame,
                         )}
                       >
                         <SportingDirectorAvatar
-                          avatarKey={previewKey}
+                          avatarKey={portraitKey(false)}
                           size="small"
                           label="Avatar sans liseré"
                         />
                         <span>Sans liseré</span>
                       </button>
-                      <button
+                      {hasAlphaTesterTrophy ? <button
                         type="button"
-                        aria-pressed={selectedFrameKey === "alpha_tester"}
-                        onClick={() => setSelectedFrameKey("alpha_tester")}
+                        aria-pressed={selectedFrameKey === "alpha_tester" && !config.galaFrame}
+                        onClick={() => { setSelectedFrameKey("alpha_tester"); updateField("galaFrame", false); }}
                         className={avatarFrameChoiceClass(
-                          selectedFrameKey === "alpha_tester",
+                          selectedFrameKey === "alpha_tester" && !config.galaFrame,
                         )}
                       >
                         <SportingDirectorAvatar
-                          avatarKey={previewKey}
+                          avatarKey={portraitKey(false)}
                           frameKey="alpha_tester"
                           size="small"
                           label="Avatar avec liseré Alphatesteur"
                         />
                         <span>Alphatesteur</span>
-                      </button>
+                      </button> : null}
+                      {galaFrameUnlocked ? <button
+                        type="button"
+                        aria-pressed={Boolean(config.galaFrame)}
+                        onClick={() => { setSelectedFrameKey(null); updateField("galaFrame", true); }}
+                        className={avatarFrameChoiceClass(Boolean(config.galaFrame))}
+                      >
+                        <SportingDirectorAvatar avatarKey={portraitKey(true)} size="small" label="Avatar avec le cadre du Gala" />
+                        <span>Maître des Lumières</span>
+                      </button> : null}
                     </div>
                   </fieldset>
                 ) : null}

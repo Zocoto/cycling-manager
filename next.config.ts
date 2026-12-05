@@ -74,6 +74,12 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        source: "/jeu/gala-saison-5",
+        headers: [
+          { key: "Content-Security-Policy", value: siteCsp + "; frame-src https://player.twitch.tv" },
+        ],
+      },
+      {
         source: "/apercus/noel/:fichier",
         headers: [
           { key: "Content-Security-Policy", value: christmasPreviewCsp + "; frame-ancestors 'none'" },

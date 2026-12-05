@@ -7,12 +7,12 @@ import SeasonFinaleGalaRedirect from "./page";
 import GalaRegistrationRedirect from "../inscriptions-gala/page";
 
 describe("former Gala routes", () => {
-  it("opens the current gala from the generic and registration links", () => {
+  it("opens the results and archived registration from the respective links", () => {
     SeasonFinaleGalaRedirect();
     GalaRegistrationRedirect();
     expect(mocks.redirect.mock.calls).toEqual([
       ["/jeu/gala-saison-5"],
-      ["/jeu/gala-saison-5"],
+      ["/jeu/gala-saison-5?vue=programme#inscriptions-gala-s5"],
     ]);
   });
 
