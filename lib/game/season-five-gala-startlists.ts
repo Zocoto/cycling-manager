@@ -41,10 +41,9 @@ export function selectSeasonFiveGalaContracts(contracts: ContractRow[], seasons:
       (registeredClubs.get(contract.rider_id) === contract.team_id && (years.get(String(contract.left_season_id)) ?? -Infinity) >= 5)));
   eligible.sort((a, b) => (years.get(b.start_season_id) ?? 0) - (years.get(a.start_season_id) ?? 0) ||
     Number(b.joined_day_number ?? 1) - Number(a.joined_day_number ?? 1) || String(b.signed_at ?? "").localeCompare(String(a.signed_at ?? "")) || a.id.localeCompare(b.id));
-  return [...new Map(eligible.reverse().map(contract => [contract.rider_id, contract])).values()].map(contract => {
-    const team = registeredClubs.get(contract.rider_id);
-    return team && team !== contract.team_id ? { ...contract, team_id: team } : contract;
-  });
+  // An old registration does not prove club ownership after an S5 transfer.
+  // Preserve the actual contract so the export rejects a stale registration.
+  return [...new Map(eligible.reverse().map(contract => [contract.rider_id, contract])).values()];
 }
 
 export function buildSeasonFiveGalaStartlists(source: SeasonFiveGalaExportSource, snapshot: PcmExportSnapshot, databaseSha256: string) {

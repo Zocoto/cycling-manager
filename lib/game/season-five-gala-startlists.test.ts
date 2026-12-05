@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeGalaS5Fixture } from "./__test-fixtures__/season-five-gala";
-import { buildSeasonFiveGalaStartlists, selectSeasonFiveGalaContracts } from "./season-five-gala-startlists";
+import { buildSeasonFiveGalaStartlists, getSeasonFiveGalaRegisteredClubs, selectSeasonFiveGalaContracts } from "./season-five-gala-startlists";
 import { createSeasonFiveGalaStartlistInstaller } from "./season-five-gala-installer";
 
 const hash = "b".repeat(64);
@@ -64,6 +64,60 @@ describe("S5 gala startlists bound to the exact source database", () => {
     const released = { ...expired, status: "terminated", left_season_id: "s6" };
     const selected = selectSeasonFiveGalaContracts([released, future], snapshot.seasons, registered);
     expect(selected).toEqual([released]);
+  });
+  it("keeps Renzo Cabrera's S5 transfer to Samuel and refuses his stale Congo registration", () => {
+    const { source, snapshot } = makeGalaS5Fixture(2, 7, "ct-flanders");
+    const oldContract = snapshot.contracts[0];
+    const congo = source.entries[0].team_id;
+    const samuel = source.entries[1].team_id;
+    const contracts = snapshot.contracts.map(contract => contract === oldContract ? {
+      ...contract,
+      status: "terminated",
+      joined_day_number: 1,
+      left_season_id: "s5",
+      left_day_number: 25,
+      signed_at: "2026-11-06T00:00:00Z",
+    } : contract);
+    contracts.push({
+      ...oldContract,
+      id: "renzo-transfer-to-samuel",
+      team_id: samuel,
+      status: "active",
+      joined_day_number: 25,
+      signed_at: "2026-11-30T12:00:00Z",
+    });
+    const before = structuredClone(contracts);
+    const registeredClubs = getSeasonFiveGalaRegisteredClubs(source);
+    expect(registeredClubs.get(oldContract.rider_id)).toBe(congo);
+
+    snapshot.contracts = selectSeasonFiveGalaContracts(contracts, snapshot.seasons, registeredClubs);
+    expect(snapshot.contracts.find(contract => contract.rider_id === oldContract.rider_id))
+      .toEqual(before.at(-1));
+    expect(contracts).toEqual(before);
+    expect(() => buildSeasonFiveGalaStartlists(source, snapshot, hash))
+      .toThrow("A registered rider is absent from the exact gala database.");
+  });
+  it("keeps the real S5 club when the same rider transfers only in S6", () => {
+    const { source, snapshot } = makeGalaS5Fixture(2, 7, "ct-flanders");
+    const oldContract = snapshot.contracts[0];
+    const contracts = [...snapshot.contracts, {
+      ...oldContract,
+      id: "transfer-in-s6-only",
+      team_id: source.entries[1].team_id,
+      start_season_id: "s6",
+      end_season_id: "s6",
+      status: "active",
+      joined_day_number: 1,
+      signed_at: "2026-11-30T12:00:00Z",
+    }];
+    const before = structuredClone(contracts);
+    snapshot.contracts = selectSeasonFiveGalaContracts(contracts, snapshot.seasons,
+      getSeasonFiveGalaRegisteredClubs(source));
+
+    expect(snapshot.contracts.find(contract => contract.rider_id === oldContract.rider_id))
+      .toEqual(oldContract);
+    expect(contracts).toEqual(before);
+    expect(buildSeasonFiveGalaStartlists(source, snapshot, hash).manifest.events).toHaveLength(1);
   });
   it("ships an edition-aware installer that verifies the database and selected group", () => {
     const script = createSeasonFiveGalaStartlistInstaller();
