@@ -91,10 +91,37 @@ describe("RaceRosterSelector", () => {
     expect(markup).toContain("Vallons (VAL)");
     expect(markup).toContain("Baroudeur (BAR)");
     expect(markup).toContain("Masquer les coureurs déjà engagés");
+    expect(markup).not.toContain("Tout l’effectif");
     expect(markup).toContain("+ Soleil");
     expect(markup).toContain("− Pluie");
     expect(markup).toContain("bonus de 1,5 point");
     expect(markup).toContain("malus de 1,25 point");
+  });
+
+  it("propose uniquement les groupes présents dans le vivier sans cocher leurs membres", () => {
+    const markup = renderToStaticMarkup(
+      <form>
+        <RaceRosterSelector
+          riders={[rider]}
+          riderGroups={[
+            { id: "climbers", name: "Grimpeurs", riderIds: [rider.riderId] },
+            { id: "empty", name: "Groupe vide", riderIds: [] },
+            { id: "unrelated", name: "Ancien effectif", riderIds: ["departed"] },
+          ]}
+          minimum={1}
+          maximum={1}
+          jersey={FREE_AGENT_RIDER_JERSEY}
+          isStageRace={false}
+        />
+      </form>,
+    );
+
+    expect(markup).toContain('selected="">Tout l’effectif</option>');
+    expect(markup).toContain(">Grimpeurs</option>");
+    expect(markup).not.toContain("Groupe vide");
+    expect(markup).not.toContain("Ancien effectif");
+    expect(markup).not.toContain('checked=""');
+    expect(markup).not.toContain("Cocher les disponibles");
   });
 
   it("affiche les noms et abréviations anglais dans le tri et les notes sans changer les valeurs des champs", () => {
@@ -408,6 +435,25 @@ describe("RaceRosterSelector", () => {
         selectedRiderIds: new Set([conflictingRider.riderId]),
       }).map((option) => option.riderId),
     ).toEqual([conflictingRider.riderId, rider.riderId]);
+  });
+
+  it("combine le groupe, le tri et les conflits tout en gardant les coches hors groupe", () => {
+    const selected = { ...rider, riderId: "selected", isSelected: true, mountain: 71 };
+    const conflicting = {
+      ...rider,
+      riderId: "busy",
+      isAvailable: false,
+      conflict: { raceSlug: "autre-course", raceName: "Autre course", startDay: 4, endDay: 4 },
+    };
+
+    expect(sortAndFilterRaceRosterOptions({
+      riders: [selected, rider, conflicting, { ...rider, riderId: "unrelated" }],
+      sortKey: "mountain",
+      sortDirection: "descending",
+      hideConflicting: true,
+      groupRiderIds: new Set([rider.riderId, "busy"]),
+      selectedRiderIds: new Set(["selected"]),
+    }).map(({ riderId }) => riderId)).toEqual([rider.riderId, "selected"]);
   });
 
   it("trie les JDC disputés sans confondre zéro, projections et données manquantes", () => {

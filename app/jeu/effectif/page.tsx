@@ -10,6 +10,7 @@ import { CollapsibleMobileRiderRatings } from "@/components/game/collapsible-mob
 import { GameExportMenu } from "@/components/game/game-export-menu";
 import { MobileRosterSummary } from "@/components/game/mobile-roster-summary";
 import { MobileRosterViewSwitch } from "@/components/game/mobile-roster-view-switch";
+import { RiderGroupManager } from "@/components/game/rider-group-manager";
 import {
   GameSectionTabLink,
   GameSectionTabs,
@@ -35,6 +36,8 @@ import { RosterOverflowArbitration } from "@/components/game/roster-overflow-arb
 import { getCurrentEmptyRosterRecoveryState } from "@/services/empty-roster-recovery";
 import { getCurrentRosterArbitration } from "@/services/roster-arbitration";
 import { releaseRosterOverflowAction } from "./actions";
+import { deleteRiderGroupAction, saveRiderGroupAction } from "./rider-groups-actions";
+import { getCurrentRiderGroups } from "@/lib/game/rider-groups.server";
 import { PotentialStars } from "../../../components/game/potential-stars";
 import {
   createAmateurRiderJersey,
@@ -319,6 +322,7 @@ export default async function TeamRosterPage({
     rosterTutorialProgress,
     rosterArbitration,
     locale,
+    riderGroups,
   ] = await Promise.all([
     headerDataPromise,
     supabase.rpc("get_current_team_roster_with_potential"),
@@ -360,6 +364,9 @@ export default async function TeamRosterPage({
     ),
     getCurrentRosterArbitration(supabase),
     getRequestLocale(),
+    activeView === "statistiques"
+      ? getCurrentRiderGroups().catch(() => null)
+      : Promise.resolve(null),
   ]);
 
   const teamSponsorIdentity = headerDataResult.data.teamSponsorIdentity;
@@ -681,6 +688,17 @@ export default async function TeamRosterPage({
                   <span className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-black text-[#BFD1C6]">
                     {formatRiderCount(riders.length)}
                   </span>
+                  {!rosterResult.error && riders.length > 0 && riderGroups ? (
+                    <RiderGroupManager
+                      initialGroups={riderGroups}
+                      riders={comparisonOptions.map(({ id, firstName, lastName }) => ({
+                        id,
+                        name: `${firstName} ${lastName}`.trim(),
+                      }))}
+                      saveAction={saveRiderGroupAction}
+                      deleteAction={deleteRiderGroupAction}
+                    />
+                  ) : null}
                   <span className="hidden lg:block">
                     <RatingLegend />
                   </span>

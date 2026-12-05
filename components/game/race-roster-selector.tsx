@@ -20,6 +20,7 @@ import {
 import { isRosterSelectionValid } from "@/lib/game/race-calendar";
 import { getRaceLoadRuleDescription } from "@/lib/game/rider-race-load";
 import { RIDER_RATING_AXES } from "@/lib/game/rider-profile";
+import type { RiderGroup } from "@/lib/game/rider-groups";
 import type { RiderClimateProfile } from "@/lib/game/race-weather";
 import {
   isRaceProtectedRiderRole,
@@ -35,6 +36,7 @@ import type { RaceRosterOption } from "@/services/race-calendar";
 type RaceRosterSelectorProps = {
   gameYear?: number;
   riders: RaceRosterOption[];
+  riderGroups?: readonly RiderGroup[];
   minimum: number;
   maximum: number;
   jersey: RiderJerseyAppearance;
@@ -115,20 +117,22 @@ export function sortAndFilterRaceRosterOptions({
   sortDirection,
   hideConflicting,
   selectedRiderIds = new Set<string>(),
+  groupRiderIds,
 }: {
   riders: readonly RaceRosterOption[];
   sortKey: RaceRosterSortKey;
   sortDirection: RaceRosterSortDirection;
   hideConflicting: boolean;
   selectedRiderIds?: ReadonlySet<string>;
+  groupRiderIds?: ReadonlySet<string>;
 }): RaceRosterOption[] {
   const visibleRiders = riders
     .map((rider, originalIndex) => ({ rider, originalIndex }))
     .filter(
       ({ rider }) =>
-        !hideConflicting ||
-        !rider.conflict ||
-        selectedRiderIds.has(rider.riderId),
+        selectedRiderIds.has(rider.riderId) ||
+        ((!groupRiderIds || groupRiderIds.has(rider.riderId)) &&
+          (!hideConflicting || !rider.conflict)),
     );
 
   if (sortKey === "roster") {
@@ -196,6 +200,7 @@ export function toggleRaceRosterSelection({
 export function RaceRosterSelector({
   gameYear = 5,
   riders,
+  riderGroups,
   minimum,
   maximum,
   jersey,
@@ -236,9 +241,20 @@ export function RaceRosterSelector({
   const [sortDirection, setSortDirection] =
     useState<RaceRosterSortDirection>("descending");
   const [hideConflicting, setHideConflicting] = useState(false);
+  const [groupId, setGroupId] = useState("");
   const sortingByRaceDays = sortKey === "seasonRaceDays";
   const ascending = sortDirection === "ascending";
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const relevantGroups = useMemo(() => {
+    if (!riderGroups?.length) return [];
+    const rosterIds = new Set(riders.map(({ riderId }) => riderId));
+    return riderGroups.filter((group) => group.riderIds.some((id) => rosterIds.has(id)));
+  }, [riderGroups, riders]);
+  const activeGroup = relevantGroups.find(({ id }) => id === groupId);
+  const groupRiderIds = useMemo(
+    () => activeGroup ? new Set(activeGroup.riderIds) : undefined,
+    [activeGroup],
+  );
   const conflictingRiderCount = useMemo(
     () =>
       riders.filter(
@@ -254,9 +270,21 @@ export function RaceRosterSelector({
         sortDirection,
         hideConflicting,
         selectedRiderIds: selectedSet,
+        groupRiderIds,
       }),
-    [hideConflicting, riders, selectedSet, sortDirection, sortKey],
+    [groupRiderIds, hideConflicting, riders, selectedSet, sortDirection, sortKey],
   );
+  const groupAdditions = groupRiderIds
+    ? visibleRiders.filter((rider) =>
+        groupRiderIds.has(rider.riderId) &&
+        !selectedSet.has(rider.riderId) &&
+        rider.isAvailable &&
+        !rider.conflict &&
+        !rider.unavailability &&
+        !(selectionOnly && lockedRiderSet.has(rider.riderId)),
+      ).map(({ riderId }) => riderId)
+    : [];
+  const remainingSpots = maximum - selectedIds.length;
   const rosterSizeIsValid = isRosterSelectionValid({
     selectedCount: selectedIds.length,
     minimum,
@@ -302,6 +330,15 @@ export function RaceRosterSelector({
           (selectionOnly && lockedRiderSet.has(riderId)),
       }),
     );
+  }
+
+  function addAvailableGroupRiders() {
+    setSelectedIds((current) => {
+      const additions = groupAdditions.filter((id) => !current.includes(id));
+      return additions.length > 0 && current.length + additions.length <= maximum
+        ? [...current, ...additions]
+        : current;
+    });
   }
 
   return (
@@ -405,6 +442,45 @@ export function RaceRosterSelector({
             {conflictingRiderCount > 0 ? ` (${conflictingRiderCount})` : ""}
           </span>
         </label>
+
+        {relevantGroups.length > 0 ? (
+          <div data-i18n-skip className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2">
+            <label className="flex min-w-0 flex-1 basis-36 items-center gap-2 text-[11px] font-bold text-[#9FB5A8]">
+              <span className="shrink-0">{isEnglish ? "Rider group" : "Groupe"}</span>
+              <select
+                value={activeGroup?.id ?? ""}
+                onChange={(event) => setGroupId(event.target.value)}
+                className="min-h-9 min-w-0 flex-1 truncate rounded bg-transparent pr-1 text-[11px] font-bold text-[#D6DFD2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
+              >
+                <option value="" className="bg-[#102A25] text-white">
+                  {isEnglish ? "All riders" : "Tout l’effectif"}
+                </option>
+                {relevantGroups.map((group) => (
+                  <option key={group.id} value={group.id} translate="no" className="bg-[#102A25] text-white">
+                    {group.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {groupAdditions.length > 0 && groupAdditions.length <= remainingSpots ? (
+              <button
+                type="button"
+                onClick={addAvailableGroupRiders}
+                className="min-h-9 text-left text-[11px] font-bold text-[#9BE0BC] underline-offset-2 hover:underline focus-visible:underline"
+              >
+                {isEnglish
+                  ? `Select available (${groupAdditions.length})`
+                  : `Cocher les disponibles (${groupAdditions.length})`}
+              </button>
+            ) : groupAdditions.length > remainingSpots && remainingSpots > 0 ? (
+              <span className="text-[11px] font-semibold text-[#9FB5A8]">
+                {isEnglish
+                  ? "Choose riders within the remaining spots."
+                  : "Choisissez les coureurs selon les places restantes."}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {warnOnRaceLoad && visibleRiders.some(isSeasonRaceDaysOverloaded) ? (
@@ -486,6 +562,11 @@ export function RaceRosterSelector({
                       <span>
                         {rider.firstName} {rider.lastName}
                       </span>
+                      {groupRiderIds && !groupRiderIds.has(rider.riderId) ? (
+                        <span data-i18n-skip className="text-[10px] font-semibold text-[#9FB5A8]">
+                          {isEnglish ? "Outside group" : "Hors groupe"}
+                        </span>
+                      ) : null}
                       {!isSelected ? (
                         <RiderPersonalityBadge personality={rider.personalityKey} compact />
                       ) : null}
@@ -653,14 +734,21 @@ export function RaceRosterSelector({
           {visibleRiders.length === 0 ? (
             <div className="rounded-xl border border-dashed border-white/15 bg-white/[0.03] px-4 py-6 text-center">
               <p className="text-xs font-bold text-[#BFD1C6]">
-                Tous les coureurs sont déjà engagés sur une autre course.
+                {activeGroup
+                  ? isEnglish
+                    ? "No riders in this group match the current filters."
+                    : "Aucun coureur de ce groupe ne correspond aux filtres."
+                  : "Tous les coureurs sont déjà engagés sur une autre course."}
               </p>
               <button
                 type="button"
-                onClick={() => setHideConflicting(false)}
+                onClick={() => {
+                  setGroupId("");
+                  setHideConflicting(false);
+                }}
                 className="mt-3 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-black text-white transition hover:bg-white/10"
               >
-                Réafficher l’effectif
+                {activeGroup && isEnglish ? "Show all riders" : "Réafficher l’effectif"}
               </button>
             </div>
           ) : null}

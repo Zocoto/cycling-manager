@@ -2,6 +2,7 @@ import { QuadrennialChampionPrize } from "@/components/game/quadrennial-champion
 import { isQuadrennialGamesEdition } from "@/lib/game/quadrennial-games";
 import Link from "@/components/ui/app-link";
 import { notFound, redirect } from "next/navigation";
+import type { ComponentProps } from "react";
 
 import {
   completeUnderfilledRaceRosterAction,
@@ -48,6 +49,7 @@ import {
   getStageLiveState,
 } from "@/lib/game/race-live";
 import { getStageFormCostRange } from "@/lib/game/form-management";
+import { getCurrentRiderGroups } from "@/lib/game/rider-groups.server";
 import type { FanClubRaceBoost } from "@/lib/game/fan-club-race-boost";
 import {
   getRaceStageWeatherSeed,
@@ -816,6 +818,18 @@ function groupRacePastWinners(winners: RacePastWinner[]) {
     }));
 }
 
+async function EntryRosterSelector({
+  competitionType,
+  ...props
+}: ComponentProps<typeof RaceRosterSelector> & {
+  competitionType: RaceCalendarEdition["competitionType"];
+}) {
+  const riderGroups = competitionType === "standard"
+    ? await getCurrentRiderGroups().catch(() => undefined)
+    : undefined;
+  return <RaceRosterSelector {...props} riderGroups={riderGroups} />;
+}
+
 function RegistrationPanel({
   edition,
   currentDayNumber,
@@ -1002,7 +1016,8 @@ function RegistrationPanel({
           <form action={completeUnderfilledRaceRosterAction} className="mt-5">
             <input type="hidden" name="editionId" value={edition.id} />
             <input type="hidden" name="slug" value={edition.slug} />
-            <RaceRosterSelector
+            <EntryRosterSelector
+              competitionType={edition.competitionType}
               gameYear={gameYear}
               riders={riders}
               minimum={edition.minimumRosterSize}
@@ -1112,7 +1127,8 @@ function RegistrationPanel({
                     />
                   </span>
                 ))}
-                <RaceRosterSelector
+                <EntryRosterSelector
+                  competitionType={edition.competitionType}
                   gameYear={gameYear}
                   riders={rosterOverflow ? selectedRiders : riders}
                   minimum={edition.minimumRosterSize}
@@ -1348,7 +1364,8 @@ function RegistrationPanel({
               </fieldset>
             ) : null}
             {riders.length > 0 ? (
-              <RaceRosterSelector
+              <EntryRosterSelector
+                competitionType={edition.competitionType}
                 gameYear={gameYear}
                 riders={riders}
                 minimum={edition.minimumRosterSize}
@@ -1422,7 +1439,8 @@ function RegistrationPanel({
           <input type="hidden" name="editionId" value={edition.id} />
           <input type="hidden" name="slug" value={edition.slug} />
           {riders.length > 0 ? (
-            <RaceRosterSelector
+            <EntryRosterSelector
+              competitionType={edition.competitionType}
               gameYear={gameYear}
               riders={riders}
               minimum={edition.minimumRosterSize}
