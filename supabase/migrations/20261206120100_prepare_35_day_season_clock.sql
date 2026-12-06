@@ -329,8 +329,7 @@ begin
     ('private.apply_team_rivalry_reward(uuid,text,uuid,uuid,integer,numeric,text)', 'coalesce(season.current_day_number, 28)', 'coalesce(season.current_day_number, private.game_season_day_count(season.game_year))', 2),
     ('public.claim_current_game_objective(text)', 'least(28, v_context.current_day_number)', 'least(private.game_season_day_count(v_context.season_id), v_context.current_day_number)', 1),
     ('public.claim_current_cyclo_stickers_achievement(text,text)', 'least(28,v_context.current_day_number)', 'least(private.game_season_day_count(v_context.season_id),v_context.current_day_number)', 1),
-    ('public.claim_current_newcomer_journey_step(text)', 'least(28, coalesce(season.current_day_number, 1))', 'least(private.game_season_day_count(season.game_year), coalesce(season.current_day_number, 1))', 2),
-    ('private.set_initial_career_finance_start()', 'least(28, coalesce(season.current_day_number, 1))', 'least(private.game_season_day_count(season.game_year), coalesce(season.current_day_number, 1))', 1)
+    ('public.claim_current_newcomer_journey_step(text)', 'least(28, coalesce(season.current_day_number, 1))', 'least(private.game_season_day_count(season.game_year), coalesce(season.current_day_number, 1))', 2)
   ) as patches(signature, before_text, after_text, occurrences)
   loop
     v_definition := replace(pg_catalog.pg_get_functiondef(v_patch.signature::regprocedure), chr(13), '');
