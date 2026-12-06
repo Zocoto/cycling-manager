@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import { AcademyRiderCard } from "@/components/game/academy-rider-card";
 import Link from "@/components/ui/app-link";
 import { redirect } from "next/navigation";
@@ -236,7 +237,7 @@ export default async function YouthDevelopmentPage({
                 />
                 <HeroMetric
                   label="Jour"
-                  value={`${overview.currentDayNumber}/28`}
+                  value={`${overview.currentDayNumber}/${gameSeasonDayCount(overview.gameYear)}`}
                 />
               </div>
             ) : null}
@@ -407,6 +408,7 @@ function ScoutingTab({
           countries={overview.countries}
           scouts={overview.scouts}
           currentDayNumber={overview.currentDayNumber}
+          seasonLength={gameSeasonDayCount(overview.gameYear)}
           scoutingSupervision={overview.scoutingSupervision}
           defaultCountryId={defaultCountryId}
           errorMessage={errorMessage}
@@ -537,7 +539,7 @@ function TutorialScoutingDeadlines() {
           <h2 className="mt-2 text-2xl font-black">Départ J12 · rapport J15</h2>
           <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-[#D6DFD2]">
             Le scout reste indisponible pendant toute la mission. Une mission
-            réelle dure de 3 à 7 jours, doit se terminer avant le J28 et révèle
+            réelle dure de 3 à 7 jours, doit se terminer avant la fin de la saison et révèle
             entre 1 et 4 candidats.
           </p>
         </div>

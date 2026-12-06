@@ -1,5 +1,6 @@
 import "server-only";
 
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import type {
   RiderRatingKey,
   RiderRatings,
@@ -241,7 +242,7 @@ function buildProgressionSeason({
   const finalDayNumber =
     season.id === currentSeasonId
       ? Math.max(1, season.current_day_number ?? 1)
-      : 28;
+      : gameSeasonDayCount(season.game_year);
   const lastPoint = points.at(-1);
   if (
     !lastPoint ||

@@ -6,6 +6,7 @@ import { GameExportMenu } from "@/components/game/game-export-menu";
 import { RaceImportanceBadge } from "@/components/game/race-importance-badge";
 import { SponsorObjectiveBadge } from "@/components/game/sponsor-objective-badge";
 import { useLocale } from "@/components/i18n/locale-provider";
+import { FIRST_FIVE_WEEK_SEASON, gameSeasonDayCount } from "@/lib/game/season-clock";
 import gamesTile from "./games-tile.module.css";
 
 import { buildCalendarExportData, buildCalendarExportModel, getCalendarPrintHref } from "@/lib/game/calendar-export";
@@ -211,8 +212,8 @@ export function SeasonCalendar({
     [scopeEditions, selectedCategories]
   );
   const weeks = useMemo(
-    () => buildCalendarWeeks(visibleEditions.filter((edition) => !isNationsCupOverviewEdition(edition))),
-    [visibleEditions]
+    () => buildCalendarWeeks(visibleEditions.filter((edition) => !isNationsCupOverviewEdition(edition)), gameSeasonDayCount(calendar.gameYear)),
+    [visibleEditions, calendar.gameYear]
   );
   const visibleWeeks = useMemo(
     () =>
@@ -273,8 +274,23 @@ export function SeasonCalendar({
       );
     }
 
+    if (calendar.gameYear >= FIRST_FIVE_WEEK_SEASON) {
+      const dayNumber = 18;
+      groupedEvents.set(dayNumber, [
+        ...(groupedEvents.get(dayNumber) ?? []),
+        {
+          id: "midseason-break",
+          dayNumber,
+          eventType: "midseason_break",
+          title: "Pause de mi-saison",
+          description: null,
+          href: null,
+        },
+      ]);
+    }
+
     return groupedEvents;
-  }, [calendar.editions, calendar.events, scopeEditions]);
+  }, [calendar.editions, calendar.events, calendar.gameYear, scopeEditions]);
 
   function toggleCategory(
     categoryCode: RaceCategoryCode

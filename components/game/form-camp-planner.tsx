@@ -105,6 +105,7 @@ export function FormCampPlanner({
       currentRange: range,
       dayNumber,
       currentDayNumber: planning.currentDayNumber,
+      seasonLength: planning.days.length,
     });
     setRange(nextRange);
     setSelectedRiderIds((current) =>

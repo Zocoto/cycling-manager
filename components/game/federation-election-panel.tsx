@@ -1,5 +1,7 @@
 "use client";
 
+import { gameSeasonDayCount, getSeasonNegotiationStartDay } from "@/lib/game/season-clock";
+
 import { useActionState, type ReactNode } from "react";
 
 import {
@@ -142,7 +144,7 @@ export function FederationElectionPanel({
         ) : null}
         {overview.phase === "scheduled" ? (
           <ElectionNotice tone="neutral">
-            L’appel à candidatures s’ouvrira automatiquement à J21. La liste
+            L’appel à candidatures s’ouvrira automatiquement à J{getSeasonNegotiationStartDay(overview.termStartGameYear - 1)}. La liste
             des équipes électrices sera figée à cet instant.
           </ElectionNotice>
         ) : null}
@@ -247,7 +249,7 @@ function ApplicationsPhase({
           <span className="text-xs font-bold text-[#60756E]">
             40 à 800 caractères · {overview.electionType === "exceptional"
               ? formatExceptionalDeadline(overview.applicationsCloseAt)
-              : "clôture J24"}
+              : `clôture J${getSeasonNegotiationStartDay(overview.termStartGameYear - 1) + 3}`}
           </span>
           <button
             type="submit"
@@ -258,7 +260,7 @@ function ApplicationsPhase({
           </button>
         </div>
         {!overview.viewerIsEligible ? (
-          <ActionFeedback status="error" message="Votre équipe ne figure pas sur la liste électorale figée à J21." />
+          <ActionFeedback status="error" message="Votre équipe ne figure pas sur la liste électorale arrêtée à l’ouverture des candidatures." />
         ) : overview.candidacyBlockReason ? (
           <ActionFeedback status="error" message={overview.candidacyBlockReason} />
         ) : (
@@ -305,7 +307,7 @@ function VotingPhase({
             Le choix reste secret jusqu’à la clôture. Vous pouvez le modifier
             {overview.electionType === "exceptional"
               ? ` ${formatExceptionalDeadline(overview.votingCloseAt)}.`
-              : " jusqu’à la fin de J28."}
+              : ` jusqu’à la fin de J${gameSeasonDayCount(overview.termStartGameYear - 1)}.`}
           </p>
         </div>
         <button
@@ -461,8 +463,10 @@ function getPhaseTiming(
   phase: FederationElectionPhase,
 ) {
   if (overview.electionType !== "exceptional") {
-    if (phase === "applications") return "J21–J24";
-    if (phase === "voting") return "J25–J28";
+    const gameYear = overview.termStartGameYear - 1;
+    const first = getSeasonNegotiationStartDay(gameYear);
+    if (phase === "applications") return `J${first}–J${first + 3}`;
+    if (phase === "voting") return `J${first + 4}–J${gameSeasonDayCount(gameYear)}`;
     return "J1";
   }
 

@@ -1,4 +1,5 @@
 import type { RiderPlanningEvent } from "@/lib/game/rider-season-planning";
+import { LEGACY_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
 
 export const FORM_CAMP_MAX_DURATION_DAYS = 3;
 
@@ -11,13 +12,15 @@ export function selectFormCampDayRange({
   currentRange,
   dayNumber,
   currentDayNumber,
+  seasonLength = LEGACY_SEASON_DAY_COUNT,
 }: {
   currentRange: FormCampDayRange | null;
   dayNumber: number;
   currentDayNumber: number;
+  seasonLength?: number;
 }): FormCampDayRange | null {
   const day = Math.trunc(dayNumber);
-  if (day <= currentDayNumber || day < 1 || day > 28) return currentRange;
+  if (day <= currentDayNumber || day < 1 || day > seasonLength) return currentRange;
   if (!currentRange || currentRange.endDay > currentRange.startDay) {
     return { startDay: day, endDay: day };
   }

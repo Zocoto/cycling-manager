@@ -193,7 +193,7 @@ function ContinuingContractNotice({
 
         {!state.jerseySelectionOpen ? (
           <p className="mt-3 text-sm font-black">
-            Le choix du prochain maillot ouvrira au jour 21.
+            Le choix du prochain maillot ouvrira pendant la fenêtre de sponsoring.
           </p>
         ) : contract.pendingJerseySeasonId ? (
           <p className="mt-3 text-sm font-black">
@@ -553,7 +553,7 @@ function FutureSponsorOfferCard({
         {offer.isRenewal && !renewalBudgetIsFinal ? (
           <p className="mt-3 text-xs font-bold leading-5 text-[#60756E]">
             Estimation selon la satisfaction actuelle. Le budget réel de la
-            saison suivante sera recalculé définitivement au jour 28.
+            saison suivante sera recalculé définitivement au dernier jour de la saison.
           </p>
         ) : null}
 
@@ -766,7 +766,7 @@ function FutureJerseySelection({
             {state.isRenewal && !state.renewalBudgetIsFinal ? (
               <p className="mt-3 text-xs font-bold leading-5 text-[#60756E]">
                 Estimation selon la satisfaction actuelle. Le budget réel de
-                la saison suivante sera recalculé définitivement au jour 28.
+                la saison suivante sera recalculé définitivement au dernier jour de la saison.
               </p>
             ) : null}
           </div>
@@ -889,7 +889,7 @@ function FuturePlannedContract({
           {state.isRenewal && !state.renewalBudgetIsFinal ? (
             <p className="mt-3 text-xs font-bold leading-5 text-[#60756E]">
               Estimation selon la satisfaction actuelle. Le budget réel de
-              la saison suivante sera recalculé définitivement au jour 28.
+              la saison suivante sera recalculé définitivement au dernier jour de la saison.
             </p>
           ) : null}
         </div>
@@ -1061,7 +1061,7 @@ function getFutureSectionIntroduction(
     return "Les informations de la saison suivante n’ont pas pu être chargées. Votre situation actuelle reste inchangée.";
   }
   if (state.kind === "locked") {
-    return "Les renouvellements et signatures destinés à la saison suivante sont regroupés entre les jours 21 et 28.";
+    return "Les renouvellements et signatures destinés à la saison suivante sont regroupés en fin de saison.";
   }
 
   if (state.kind === "reputation-locked") {
@@ -1069,7 +1069,7 @@ function getFutureSectionIntroduction(
   }
 
   if (state.kind === "continuing") {
-    return "La durée du contrat en cours couvre déjà la prochaine saison. À partir du jour 21, vous pouvez renégocier son niveau d’ambition et choisir un nouveau maillot.";
+    return "La durée du contrat en cours couvre déjà la prochaine saison. Pendant la fenêtre de sponsoring, vous pouvez renégocier son niveau d’ambition et choisir un nouveau maillot.";
   }
 
   if (state.kind === "offers") {

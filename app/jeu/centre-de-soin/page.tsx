@@ -1,3 +1,4 @@
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import type { Metadata } from "next";
 import { StaffAdditionalSkills, StaffBaseSkills } from "@/components/game/staff-skills";
 import { getRiderWeightStatus } from "@/lib/game/rider-weight-status";
@@ -246,7 +247,7 @@ export default async function HealthCenterPage({
               <p className="mt-4 max-w-3xl text-sm font-semibold leading-7 text-[#D6DFD2]">
                 Soignez les blessures de {overview.teamName}, programmez les
                 remises en forme et anticipez chaque indisponibilité dans une
-                saison de 28 jours.
+                saison de {gameSeasonDayCount(overview.gameYear)} jours.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

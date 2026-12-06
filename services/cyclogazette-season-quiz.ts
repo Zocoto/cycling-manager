@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import type { CyclogazetteEdition } from "@/lib/game/cyclogazette";
+import { getCyclogazetteIssueGameYear, type CyclogazetteEdition } from "@/lib/game/cyclogazette";
 import {
   CYCLOGAZETTE_SEASON_QUIZ_REWARD_PER_ANSWER,
   CYCLOGAZETTE_SEASON_TWO_QUIZ,
@@ -52,7 +52,7 @@ export async function getCyclogazetteSeasonQuizOverview({
 }): Promise<CyclogazetteSeasonQuizOverview | null> {
   if (
     !isCyclogazetteSeasonTwoGalaEdition({
-      gameYear: Math.ceil(edition.issueNumber / 28),
+      gameYear: getCyclogazetteIssueGameYear(edition.issueNumber),
       dayNumber: edition.dayNumber,
     })
   ) {

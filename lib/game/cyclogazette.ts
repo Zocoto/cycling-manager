@@ -1,3 +1,4 @@
+import { FIRST_FIVE_WEEK_SEASON, gameDateFromDayIndex, gameSeasonDayBase, LEGACY_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
 import type { PublicGameNewsItem } from "@/lib/game/public-game-news";
 import type { CyclogazetteJerseyReveal } from "@/lib/game/cyclogazette-jerseys";
 import type { PostRaceInterviewAnswer } from "@/lib/game/post-race-interview";
@@ -276,31 +277,39 @@ export type CyclogazetteArchiveSeason = {
   editions: CyclogazetteArchiveEntry[];
 };
 
-export const CYCLOGAZETTE_ISSUES_PER_SEASON = 28;
-
-export const CYCLOGAZETTE_GRAND_TOUR_DAYS = {
+const LEGACY_GRAND_TOUR_DAYS = {
   italy: { startDay: 2, endDay: 7 },
   france: { startDay: 9, endDay: 15 },
   spain: { startDay: 17, endDay: 22 },
 } as const;
 
-function isGrandTourGazetteDay(
-  dayNumber: number,
-  { startDay, endDay }: { startDay: number; endDay: number },
-) {
+const FIVE_WEEK_GRAND_TOUR_DAYS = {
+  italy: LEGACY_GRAND_TOUR_DAYS.italy,
+  france: { startDay: 11, endDay: 16 },
+  spain: { startDay: 27, endDay: 32 },
+} as const;
+
+export type CyclogazetteGrandTour = keyof typeof LEGACY_GRAND_TOUR_DAYS;
+
+export function getCyclogazetteGrandTourDays(tour: CyclogazetteGrandTour, gameYear: number) {
+  return (gameYear >= FIRST_FIVE_WEEK_SEASON ? FIVE_WEEK_GRAND_TOUR_DAYS : LEGACY_GRAND_TOUR_DAYS)[tour];
+}
+
+function isGrandTourGazetteDay(tour: CyclogazetteGrandTour, dayNumber: number, gameYear: number) {
+  const { startDay, endDay } = getCyclogazetteGrandTourDays(tour, gameYear);
   return Number.isInteger(dayNumber) && dayNumber >= startDay && dayNumber <= endDay;
 }
 
-export function isItalianGrandTourGazetteDay(dayNumber: number) {
-  return isGrandTourGazetteDay(dayNumber, CYCLOGAZETTE_GRAND_TOUR_DAYS.italy);
+export function isItalianGrandTourGazetteDay(dayNumber: number, gameYear = FIRST_FIVE_WEEK_SEASON - 1) {
+  return isGrandTourGazetteDay("italy", dayNumber, gameYear);
 }
 
-export function isFrenchGrandTourGazetteDay(dayNumber: number) {
-  return isGrandTourGazetteDay(dayNumber, CYCLOGAZETTE_GRAND_TOUR_DAYS.france);
+export function isFrenchGrandTourGazetteDay(dayNumber: number, gameYear = FIRST_FIVE_WEEK_SEASON - 1) {
+  return isGrandTourGazetteDay("france", dayNumber, gameYear);
 }
 
-export function isSpanishGrandTourGazetteDay(dayNumber: number) {
-  return isGrandTourGazetteDay(dayNumber, CYCLOGAZETTE_GRAND_TOUR_DAYS.spain);
+export function isSpanishGrandTourGazetteDay(dayNumber: number, gameYear = FIRST_FIVE_WEEK_SEASON - 1) {
+  return isGrandTourGazetteDay("spain", dayNumber, gameYear);
 }
 
 export function sortCyclogazetteStoriesByPrestige<
@@ -495,4 +504,11 @@ function getTourSummaryStageNumber(summary: CyclogazetteTourSummary) {
     /(?:étape|stage)\s+(\d+)/iu,
   )?.[1];
   return Number(hrefStageNumber ?? labelStageNumber ?? 0);
+}
+export function getCyclogazetteIssueNumber(gameYear: number, dayNumber: number) {
+  return Math.max(1, gameSeasonDayBase(gameYear) - LEGACY_SEASON_DAY_COUNT + dayNumber);
+}
+
+export function getCyclogazetteIssueGameYear(issueNumber: number) {
+  return gameDateFromDayIndex(issueNumber + LEGACY_SEASON_DAY_COUNT - 1).gameYear;
 }

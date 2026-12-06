@@ -1,3 +1,4 @@
+import { gameDateFromDayIndex } from "@/lib/game/season-clock";
 export const SCHOOL_CYCLING_PLAN_REQUIRED_DETECTION_NETWORK_LEVEL = 2;
 export const SCHOOL_CYCLING_PLAN_COST = 1_500_000;
 export const SCHOOL_CYCLING_PLAN_DURATION_DAYS = 56;
@@ -9,7 +10,7 @@ export type SchoolCyclingPlanTransferPoints =
 export function getSchoolCyclingPlanDeliveryGameYear(
   completesGameDayIndex: number,
 ): number {
-  return Math.max(1, Math.floor(Math.max(0, completesGameDayIndex) / 28));
+  return Math.max(1, gameDateFromDayIndex(Math.max(0, completesGameDayIndex)).gameYear);
 }
 
 export function getSchoolCyclingPlanTransferPoints({

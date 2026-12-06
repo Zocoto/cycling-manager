@@ -128,7 +128,7 @@ export const rosterTutorialDefinition = {
       targetId: "rider-profile-planning",
       title: "Cadencez toute la saison du coureur",
       content:
-        "Le programme de la saison rassemble courses, stages, reconnaissances, blessures et autres indisponibilités sur les 28 jours. Il permet de visualiser les enchaînements, d’éviter les chevauchements et de préparer les pics de forme.\n\nPlanifiez les objectifs majeurs, puis ménagez assez de temps pour l’entraînement, la récupération et les stages nécessaires.",
+        "Le programme rassemble les courses, stages, reconnaissances, blessures et autres indisponibilités de toute la saison. Il permet de visualiser les enchaînements, d’éviter les chevauchements et de préparer les pics de forme.\n\nPlanifiez les objectifs majeurs, puis ménagez assez de temps pour l’entraînement, la récupération et les stages nécessaires.",
       placement: "top",
       highlightPadding: 8,
     },

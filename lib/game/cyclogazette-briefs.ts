@@ -1,6 +1,8 @@
 import {
-  CYCLOGAZETTE_GRAND_TOUR_DAYS,
-  CYCLOGAZETTE_ISSUES_PER_SEASON,
+  getCyclogazetteGrandTourDays,
+  getCyclogazetteIssueGameYear,
+  getCyclogazetteIssueNumber,
+  type CyclogazetteGrandTour,
   type CyclogazetteEdition,
 } from "./cyclogazette";
 import { frenchGrandTourBriefs } from "./cyclogazette-briefs-france";
@@ -9,7 +11,6 @@ import { spanishGrandTourBriefs } from "./cyclogazette-briefs-spain";
 
 export type GrandTourBrief = { title: string; copy: string };
 export type BilingualGrandTourBrief = { fr: GrandTourBrief; en: GrandTourBrief };
-type GrandTour = keyof typeof CYCLOGAZETTE_GRAND_TOUR_DAYS;
 
 const BRIEFS_PER_ISSUE = 3;
 // Preserve the original texts and reaction positions in already published issues.
@@ -159,7 +160,7 @@ const tours = {
 };
 
 export function getGrandTourBriefs(
-  tour: GrandTour,
+  tour: CyclogazetteGrandTour,
   { issueNumber, dayNumber }: Pick<CyclogazetteEdition, "issueNumber" | "dayNumber">,
   isEnglish: boolean,
 ): GrandTourBrief[] {
@@ -176,14 +177,18 @@ export function getGrandTourBriefs(
     );
   }
 
-  const season = Math.floor((issueNumber - 1) / CYCLOGAZETTE_ISSUES_PER_SEASON);
-  const launchSeason = Math.floor((FIRST_ISSUE_WITH_NEW_BRIEFS - 1) / CYCLOGAZETTE_ISSUES_PER_SEASON);
-  const launchDay = (FIRST_ISSUE_WITH_NEW_BRIEFS - 1) % CYCLOGAZETTE_ISSUES_PER_SEASON + 1;
-  const { startDay, endDay } = CYCLOGAZETTE_GRAND_TOUR_DAYS[tour];
-  const daysPerTour = endDay - startDay + 1;
-  const pastLaunchDays = Math.min(daysPerTour, Math.max(0, launchDay - startDay));
-  // Count this Tour's own issues so off days and other editions leave no gaps in the rotation.
-  const ordinal = (season - launchSeason) * daysPerTour + dayNumber - startDay - pastLaunchDays;
+  const season = getCyclogazetteIssueGameYear(issueNumber);
+  const launchSeason = getCyclogazetteIssueGameYear(FIRST_ISSUE_WITH_NEW_BRIEFS);
+  const launchDay = FIRST_ISSUE_WITH_NEW_BRIEFS - getCyclogazetteIssueNumber(launchSeason, 1) + 1;
+  const { startDay } = getCyclogazetteGrandTourDays(tour, season);
+  let ordinal = dayNumber - startDay;
+  // Only count this Tour's previous editions. Season 6 uses the archived dates.
+  for (let gameYear = launchSeason; gameYear < season; gameYear += 1) {
+    const previous = getCyclogazetteGrandTourDays(tour, gameYear);
+    ordinal += previous.endDay - previous.startDay + 1;
+  }
+  const launchTour = getCyclogazetteGrandTourDays(tour, launchSeason);
+  ordinal -= Math.min(launchTour.endDay - launchTour.startDay + 1, Math.max(0, launchDay - launchTour.startDay));
   const start = (ordinal * BRIEFS_PER_ISSUE) % briefs.length;
   return Array.from({ length: BRIEFS_PER_ISSUE }, (_, offset) =>
     briefs[(start + offset) % briefs.length][language],

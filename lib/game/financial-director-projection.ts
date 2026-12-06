@@ -1,3 +1,4 @@
+import { FIVE_WEEK_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
 export type FinancialDirectorEffectKind =
   | "daily_income"
   | "staff_salary"
@@ -96,7 +97,7 @@ export function buildFinancialDirectorProjection(
     const bonusPercentage = row.bonus_percentage === null ? null : Number(row.bonus_percentage);
     if (!row.source_reference.startsWith("financial-director:")
       || !EFFECTS.has(row.effect)
-      || !Number.isInteger(row.day_number) || row.day_number < 1 || row.day_number > 28
+      || !Number.isInteger(row.day_number) || row.day_number < 1 || row.day_number > FIVE_WEEK_SEASON_DAY_COUNT
       || !Number.isFinite(amount) || amount <= 0
       || (baseAmount !== null && (!Number.isFinite(baseAmount) || baseAmount < 0))
       || (bonusPercentage !== null && (!Number.isFinite(bonusPercentage) || bonusPercentage < 0))) {

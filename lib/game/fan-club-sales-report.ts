@@ -1,3 +1,4 @@
+import { gameDayIndex } from "@/lib/game/season-clock";
 export type FanClubSalesReportLine = {
   id: string;
   productId: string;
@@ -60,7 +61,7 @@ export function buildFanClubSalesReport({
     currentSeason.dayNumber,
   );
   const currentGameDay =
-    currentSeason.gameYear * 28 + currentSeason.dayNumber - 1;
+    gameDayIndex(currentSeason.gameYear, currentSeason.dayNumber);
   const processedToday =
     lastSettledGameDay !== null && lastSettledGameDay >= currentGameDay;
   const reports = new Map<string, FanClubDailySalesReport>();

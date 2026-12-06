@@ -1,3 +1,4 @@
+import { gameDateFromDayIndex } from "@/lib/game/season-clock";
 import type { RiderSimulationRatings } from "./race-simulation";
 import type { RaceProfileType } from "./race-calendar";
 
@@ -79,7 +80,7 @@ export function getStageSeasonGameYear(
     return Math.max(1, Math.trunc(fallback));
   }
 
-  return Math.max(1, Math.floor(stage.gameDayIndex / 28));
+  return Math.max(1, gameDateFromDayIndex(stage.gameDayIndex).gameYear);
 }
 
 export function getRaceWeather(

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import {
   buildFederationRaceCreationScore,
   FEDERATION_RACE_CREATION_START_GAME_YEAR,
@@ -204,7 +205,7 @@ export async function getFederationRaceCreationState({
       voteDeadline: context.data?.vote_deadline ?? null,
       voteWindowOpen,
       targetGameYear: targetSeason.data?.game_year ?? gameYear + 1,
-      calendarStatus: !targetSeason.data ? "pending" : calendar.length === 28 ? "ready" : "unavailable",
+      calendarStatus: !targetSeason.data ? "pending" : calendar.length === gameSeasonDayCount(targetSeason.data.game_year) ? "ready" : "unavailable",
       calendar,
     };
   } catch (error) {

@@ -1,3 +1,4 @@
+import { FIVE_WEEK_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
 import type { RiderRatingKey } from "@/lib/game/rider-profile";
 import type { RiderPersonalityKey } from "@/lib/game/rider-personalities";
 import {
@@ -222,7 +223,7 @@ export function getYouthAutomaticFirstDay({
   currentSeasonId: string;
 }) {
   if (automaticSinceSeasonId !== currentSeasonId) return 1;
-  return Math.min(28, Math.max(1, automaticSinceDayNumber ?? 1));
+  return Math.min(FIVE_WEEK_SEASON_DAY_COUNT, Math.max(1, automaticSinceDayNumber ?? 1));
 }
 
 export function isYouthAutomaticTrainingDue({

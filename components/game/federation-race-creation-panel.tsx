@@ -1,5 +1,7 @@
 "use client";
 
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
+
 import { useActionState, useState } from "react";
 
 import {
@@ -173,7 +175,7 @@ export function FederationRaceCreationPanel({
         <ScoreBreakdown state={state} gameYear={gameYear} />
         {state.viewerIsPresident && state.voteDeadline ? (
           <p className="rounded-xl bg-[#F1F7F4] px-4 py-3 text-sm font-bold text-[#345951]">
-            Ouverture du vote jusqu’au {formatDateTime(state.voteDeadline)} (J27, heure de Paris).
+            Ouverture du vote jusqu’au {formatDateTime(state.voteDeadline)} (heure de Paris).
           </p>
         ) : null}
         {state.project?.status === "rejected" && state.project.decisionError === "schedule_unavailable" ? (
@@ -292,7 +294,7 @@ export function FederationRaceCreationPanel({
                   className={fieldClassName}
                   type="number"
                   min={2}
-                  max={28}
+                  max={gameSeasonDayCount(state.targetGameYear)}
                   value={startDay}
                   onChange={(event) => setStartDay(Number(event.target.value))}
                   required

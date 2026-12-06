@@ -4,6 +4,7 @@ import {
   type RiderRatings,
 } from "@/lib/game/rider-profile";
 import type { BonusBreakdown } from "@/lib/game/bonus-breakdown";
+import { LEGACY_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
 import type { TrainingPersonalityBonus } from "@/lib/game/training-personality-bonus";
 import {
   getSkippedLowFormRecoveryGain,
@@ -170,7 +171,7 @@ export function validateRecognitionCampSchedule({
   targetEditionStartDayNumber,
   targetEditionEndDayNumber,
   durationDays = RECOGNITION_CAMP_DURATION_DAYS,
-  seasonLastDayNumber = 28,
+  seasonLastDayNumber = LEGACY_SEASON_DAY_COUNT,
 }: {
   currentDayNumber: number;
   startDayNumber: number;
@@ -549,9 +550,10 @@ export function getDailyDeclineMilli(
   options?: {
     declineMultiplier?: number;
     hasIronHealth?: boolean;
+    seasonLength?: number;
   },
 ): number {
-  return Math.round((getSeasonDeclinePoints(age, options) * 1_000) / 28);
+  return Math.round((getSeasonDeclinePoints(age, options) * 1_000) / (options?.seasonLength ?? LEGACY_SEASON_DAY_COUNT));
 }
 
 export function calculateDailyTrainingProgressMilli({
@@ -566,6 +568,7 @@ export function calculateDailyTrainingProgressMilli({
   trainerCountryMatch = false,
   hasFirstInClass = false,
   trainingCenterSpecialization = null,
+  seasonLength = LEGACY_SEASON_DAY_COUNT,
 }: {
   intensity: number;
   age: number;
@@ -578,12 +581,13 @@ export function calculateDailyTrainingProgressMilli({
   trainerCountryMatch?: boolean;
   hasFirstInClass?: boolean;
   trainingCenterSpecialization?: TrainingCenterSpecialization | null;
+  seasonLength?: number;
 }): number {
   // Veterans still train to counter natural decline; this is not a rating gain.
   if (age < 32 && rating >= getPotentialStatCap(potentialSteps)) return 0;
   const intensityFactor = Math.min(100, Math.max(0, intensity)) / 100;
   const raw =
-    (10_000 / 28) *
+    (10_000 / seasonLength) *
     intensityFactor *
     getTrainingAgeFactor(age) *
     getPotentialEfficiency(potentialSteps) *

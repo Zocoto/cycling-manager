@@ -1,5 +1,6 @@
 import "server-only";
 
+import { gameDayIndex } from "@/lib/game/season-clock";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getPerformancePreparationPolicy, PERFORMANCE_PREPARATION_TYPES, type PerformancePreparationType as PreparationType } from "@/lib/game/performance-preparation";
 
@@ -83,7 +84,7 @@ export async function getCurrentTeamRiderPreparationOverview(
     .maybeSingle<{ id: string; display_name: string }>();
   if (teamSeason.error || !teamSeason.data) return null;
   const currentGameDayIndex =
-    season.data.game_year * 28 + season.data.current_day_number - 1;
+    gameDayIndex(season.data.game_year, season.data.current_day_number);
   const currentGameYear = season.data.game_year;
   const [infrastructures, contracts, preparations, specializations] = await Promise.all([
     admin

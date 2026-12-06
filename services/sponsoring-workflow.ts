@@ -1,5 +1,6 @@
 import "server-only";
 
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import { SPONSORS } from "@/data/sponsors";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
@@ -1132,7 +1133,7 @@ async function resolveActiveSeason(
   if (
     activeSeason.current_day_number === null ||
     activeSeason.current_day_number < 1 ||
-    activeSeason.current_day_number > 28
+    activeSeason.current_day_number > gameSeasonDayCount(activeSeason.game_year)
   ) {
     throw new Error(
       "Le jour courant de la saison active est invalide."

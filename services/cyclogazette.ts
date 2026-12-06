@@ -1,7 +1,8 @@
 import "server-only";
 
+import { getCyclogazetteIssueNumber } from "@/lib/game/cyclogazette";
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import {
-  CYCLOGAZETTE_ISSUES_PER_SEASON,
   getParisDateKey,
   getParisHour,
   getCyclingHollowTeaserStory,
@@ -223,7 +224,7 @@ export async function publishCyclogazetteEdition(
     };
   }
   const seasonDay = dayResult.data;
-  const isSeasonFinale = dayNumber === 28;
+  const isSeasonFinale = dayNumber === gameSeasonDayCount(season.game_year);
   const isSeasonTwoGala = season.game_year === 2 && isSeasonFinale;
   if (isSeasonFinale) {
     const preparationResult = await admin.rpc(
@@ -447,7 +448,7 @@ export async function publishCyclogazetteEdition(
     ...(nationsCupSpecial ? { nationsCupSpecial } : {}),
   };
   const publishedAt = now.toISOString();
-  const issueNumber = Math.max(1, (season.game_year - 1) * CYCLOGAZETTE_ISSUES_PER_SEASON + dayNumber);
+  const issueNumber = getCyclogazetteIssueNumber(season.game_year, dayNumber);
   const subtitle = isSeasonTwoGala
     ? "Les lauréats de la saison 2 sous les projecteurs — et 100 000 € à décrocher dans le grand quiz"
     : isSeasonFinale
@@ -492,16 +493,17 @@ export async function publishCyclogazetteEdition(
   };
 }
 
-/** Late J28 retries are independent of readers and never republish other days. */
+/** Late final-day retries are independent of readers and never republish other days. */
 export async function recoverCyclogazetteSeasonFinale(now = new Date()): Promise<CyclogazettePublicationResult> {
   if (getParisHour(now) <= 20 || getParisHour(now) > 23) {
-    return { status: "skipped", reason: "La reprise des awards est réservée à la soirée de J28.", edition: null };
+    return { status: "skipped", reason: "La reprise des awards est réservée à la soirée du dernier jour.", edition: null };
   }
   const admin = createSupabaseAdminClient();
-  const result = await admin.from("seasons").select("id").eq("status", "active")
-    .eq("current_day_number", 28).maybeSingle<{ id: string }>();
+  const result = await admin.from("seasons").select("game_year, current_day_number").eq("status", "active")
+    .maybeSingle<Pick<SeasonRow, "game_year" | "current_day_number">>();
   if (result.error) throw new Error(`Impossible de vérifier la reprise des awards : ${result.error.message}`);
-  if (!result.data) return { status: "skipped", reason: "Aucune fin de saison à publier.", edition: null };
+  if (!result.data || result.data.current_day_number !== gameSeasonDayCount(result.data.game_year))
+    return { status: "skipped", reason: "Aucune fin de saison à publier.", edition: null };
   return publishCyclogazetteEdition(now, { force: true });
 }
 

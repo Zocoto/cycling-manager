@@ -16,12 +16,12 @@ import { CyclogazetteCommunityPanel } from "@/components/game/cyclogazette-commu
 import { MediaCenterArticleContent } from "@/components/game/media-center-article-content";
 import { getGrandTourBriefs, type GrandTourBrief } from "@/lib/game/cyclogazette-briefs";
 import {
-  CYCLOGAZETTE_ISSUES_PER_SEASON,
   isFrenchGrandTourGazetteDay,
   isItalianGrandTourGazetteDay,
   isSpanishGrandTourGazetteDay,
 } from "@/lib/game/cyclogazette";
 import { isCyclogazetteSeasonTwoGalaEdition } from "@/lib/game/cyclogazette-season-quiz";
+import { getCyclogazetteIssueGameYear } from "@/lib/game/cyclogazette";
 import type {
   CyclogazetteCommunity,
   CyclogazetteEdition,
@@ -142,15 +142,17 @@ export function CyclogazetteNewspaper({
   ]);
   const isItalianGrandTourEdition = isItalianGrandTourGazetteDay(
     edition.dayNumber,
+    gameYear,
   );
+  const gameYear = getCyclogazetteIssueGameYear(edition.issueNumber);
   const isFrenchGrandTourEdition = isFrenchGrandTourGazetteDay(
-    edition.dayNumber,
+    edition.dayNumber, gameYear,
   );
   const isSpanishGrandTourEdition = isSpanishGrandTourGazetteDay(
-    edition.dayNumber,
+    edition.dayNumber, gameYear,
   );
   const isSeasonTwoGalaEdition = isCyclogazetteSeasonTwoGalaEdition({
-    gameYear: Math.ceil(edition.issueNumber / CYCLOGAZETTE_ISSUES_PER_SEASON),
+    gameYear,
     dayNumber: edition.dayNumber,
   });
   const isNationsCupSpecialEdition = Boolean(nationsCupSpecial);

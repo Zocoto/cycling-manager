@@ -644,7 +644,7 @@ function getInjuryDayRange(injury: InjuryRow, days: DayRow[]) {
   if (overlappingDays.length === 0) return null;
   return {
     startDay: overlappingDays[0]?.day_number ?? 1,
-    endDay: overlappingDays[overlappingDays.length - 1]?.day_number ?? 28,
+    endDay: overlappingDays[overlappingDays.length - 1]!.day_number,
   };
 }
 

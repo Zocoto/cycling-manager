@@ -125,7 +125,8 @@ export default async function TeamFinancesPage({
             message={latestAlert.message}
             penalty={latestAlert.reputationPenalty}
             nextCheckpointDay={getNextFinancialCheckpointDay(
-              latestAlert.checkpointDayNumber
+              latestAlert.checkpointDayNumber,
+              overview.chart.at(-1)?.dayNumber,
             )}
           />
         ) : !overview.canSpend ? (

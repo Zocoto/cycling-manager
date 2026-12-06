@@ -1,5 +1,6 @@
 "use client";
 
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import { useMemo, useState } from "react";
 
 import Link from "@/components/ui/app-link";
@@ -37,7 +38,8 @@ export function RiderProgressionChart({
   const bounds = getProgressionChartBounds(seasons, selectedStats);
   const yRange = Math.max(1, bounds.maximum - bounds.minimum);
   const yTicks = createTicks(bounds.minimum, bounds.maximum, 5);
-  const xTicks = [0, 7, 14, 21, 28];
+  const lastDay = gameSeasonDayCount(Math.max(1, ...seasons.map((season) => season.gameYear)));
+  const xTicks = Array.from({ length: lastDay / 7 + 1 }, (_, index) => index * 7);
   const seriesByKey = new Map(
     RIDER_PROGRESSION_SERIES.map((series) => [series.key, series]),
   );
@@ -51,7 +53,7 @@ export function RiderProgressionChart({
   }
 
   const x = (dayNumber: number) =>
-    padding.left + (Math.max(0, Math.min(28, dayNumber)) / 28) * chartWidth;
+    padding.left + (Math.max(0, Math.min(lastDay, dayNumber)) / lastDay) * chartWidth;
   const y = (value: number) =>
     padding.top +
     ((bounds.maximum -

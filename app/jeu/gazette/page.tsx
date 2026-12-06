@@ -19,7 +19,8 @@ import {
   selectCyclogazetteGalaAwards,
   selectCyclogazetteOpeningAwards,
 } from "@/lib/game/cyclogazette-awards";
-import { isItalianGrandTourGazetteDay } from "@/lib/game/cyclogazette";
+import { getCyclogazetteIssueGameYear, isItalianGrandTourGazetteDay } from "@/lib/game/cyclogazette";
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import {
   readGalaYoutubeVideoId,
 } from "@/lib/game/season-finale-gala";
@@ -107,8 +108,9 @@ export default async function CyclogazettePage({
   const edition = requestedEdition ?? latestEdition;
   const isStickerGiftEdition = edition?.issueDate === "2026-11-07" && edition.issueNumber === 114;
   const isStickerHuntEdition = edition?.issueDate === "2026-11-14" && edition.issueNumber === 121 && edition.dayNumber === 9;
-  const isSeasonFinaleEdition = edition?.dayNumber === 28;
-  const finaleGameYear = isSeasonFinaleEdition && edition ? Math.ceil(edition.issueNumber / 28) : null;
+  const editionGameYear = edition ? getCyclogazetteIssueGameYear(edition.issueNumber) : null;
+  const isSeasonFinaleEdition = editionGameYear !== null && edition?.dayNumber === gameSeasonDayCount(editionGameYear);
+  const finaleGameYear = isSeasonFinaleEdition ? editionGameYear : null;
   // A late first reader may have triggered publication while the parallel
   // awards read was still empty. Re-read only that missing final-season set.
   const resolvedAwards = finaleGameYear && !awards.some((award) => award.gameYear === finaleGameYear)

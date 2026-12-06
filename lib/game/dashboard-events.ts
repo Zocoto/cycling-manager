@@ -1,4 +1,5 @@
 import type { GameObjective } from "@/lib/game/objectives";
+import { getSeasonNegotiationStartDay } from "@/lib/game/season-clock";
 import type { TeamFinanceTransaction } from "@/services/team-finances";
 
 export type DashboardEventCategory =
@@ -71,11 +72,14 @@ export function buildDashboardEventFeed({
 export function buildContractRenewalReminderEvents({
   currentDayNumber,
   riders,
+  gameYear = 6,
 }: {
   currentDayNumber: number;
   riders: DashboardContractReminderRider[];
+  gameYear?: number;
 }): DashboardEvent[] {
-  if (currentDayNumber < 21) return [];
+  const reminderDay = getSeasonNegotiationStartDay(gameYear);
+  if (currentDayNumber < reminderDay) return [];
 
   return riders
     .filter((rider) => !rider.hasNextSeasonContract)
@@ -92,7 +96,7 @@ export function buildContractRenewalReminderEvents({
         href: `/jeu/coureurs/${rider.riderId}`,
         actionLabel: "Voir le contrat",
         badgeLabel: "Contrat",
-        dayNumber: 21,
+        dayNumber: reminderDay,
         happenedAt: null,
       };
     });

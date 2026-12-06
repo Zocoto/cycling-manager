@@ -129,6 +129,7 @@ export async function loadDashboardMonitoringAction(): Promise<DashboardMonitori
         teamId: summary.teamId,
         seasonId: summary.seasonId,
         currentDayNumber: summary.seasonDayNumber,
+        gameYear: dailyRewards?.gameYear,
         riderIds,
       }),
       admin

@@ -44,7 +44,7 @@ export async function startYouthScoutingAction(formData: FormData) {
       "scouting",
       "erreur",
       result.error.message.includes("après la fin de la saison")
-        ? "Mission non lancée : la durée choisie dépasse le J28, dernier jour de la saison. Choisissez une durée plus courte."
+        ? "Mission non lancée : la durée choisie dépasse le dernier jour de la saison. Choisissez une durée plus courte."
         : result.error.message,
     );
   }

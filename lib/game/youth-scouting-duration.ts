@@ -1,6 +1,8 @@
+import { LEGACY_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
+
 export const YOUTH_SCOUTING_MIN_DURATION_DAYS = 3;
 export const YOUTH_SCOUTING_MAX_DURATION_DAYS = 7;
-export const YOUTH_SCOUTING_LAST_SEASON_DAY = 28;
+export const YOUTH_SCOUTING_LAST_SEASON_DAY = LEGACY_SEASON_DAY_COUNT;
 
 export const YOUTH_SCOUTING_DURATION_OPTIONS = Array.from(
   {
@@ -29,12 +31,13 @@ export function getYouthScoutingCompletionDay(
 
 export function getYouthScoutingDurationOptionsForDay(
   currentDayNumber: number,
+  seasonLength = YOUTH_SCOUTING_LAST_SEASON_DAY,
 ) {
   if (!Number.isInteger(currentDayNumber)) return [];
 
   return YOUTH_SCOUTING_DURATION_OPTIONS.filter(
     (durationDays) =>
       getYouthScoutingCompletionDay(currentDayNumber, durationDays) <=
-      YOUTH_SCOUTING_LAST_SEASON_DAY,
+      seasonLength,
   );
 }

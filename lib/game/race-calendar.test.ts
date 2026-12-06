@@ -256,6 +256,16 @@ describe("getEffectiveSeasonDay", () => {
 });
 
 describe("buildCalendarWeeks", () => {
+  it("displays the fifth week and the S7 race days after J28", () => {
+    const championship = createEdition("cm-test", [34], ["early"]);
+    const weeks = buildCalendarWeeks([championship], 35);
+
+    expect(weeks).toHaveLength(5);
+    expect(weeks[4]).toMatchObject({ startDay: 29, endDay: 35, segments: [{ startDay: 34, endDay: 34 }] });
+    expect(getEffectiveSeasonDay({ gameYear: 7, startsOn: "2027-01-01", persistedDayNumber: 28, parisDate: "2027-02-03" })).toBe(34);
+    expect(getEffectiveSeasonDay({ gameYear: 7, startsOn: "2027-01-01", persistedDayNumber: 28, parisDate: "2027-02-05" })).toBe(35);
+  });
+
   it("découpe une course traversant deux semaines", () => {
     const edition = createEdition(
       "tour-test",

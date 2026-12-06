@@ -10,6 +10,7 @@ import {
   type RaceStageSegment,
 } from "@/lib/game/race-profiles";
 import {
+  getFederationSelectionDay,
   getFederationSelectionForecast,
   type FederationSelectionForecast,
   type FederationSelectionOfficialStage,
@@ -151,7 +152,7 @@ export async function getFederationSelectionForecasts({
     hostCountryCode:
       hostCountryCodeByEventType[getSlotEventType(row, targetGameYear)] ??
       row.host_country_code,
-    dayNumber: row.day_number,
+    dayNumber: getFederationSelectionDay(targetGameYear, row.competition_code, row.day_number),
   })) satisfies FederationSelectionWeatherSlot[];
   const officialStages = targetSeasonResult.data?.id
     ? await loadOfficialInternationalStages({

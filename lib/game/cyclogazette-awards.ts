@@ -1,3 +1,5 @@
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
+
 type GazetteEditionReference = {
   id: string;
   dayNumber: number;
@@ -41,12 +43,12 @@ export function selectCyclogazetteGalaAwards<T extends { gameYear: number }>(
   archive: GazetteArchiveSeasonReference[],
   awards: T[],
 ) {
-  if (!edition || edition.dayNumber !== 28) return [];
+  if (!edition) return [];
 
   const editionSeason = archive.find((season) =>
     season.editions.some((entry) => entry.id === edition.id),
   );
-  if (!editionSeason) return [];
+  if (!editionSeason || edition.dayNumber !== gameSeasonDayCount(editionSeason.gameYear)) return [];
 
   return awards.filter((award) => award.gameYear === editionSeason.gameYear);
 }

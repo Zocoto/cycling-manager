@@ -1,5 +1,6 @@
 import "server-only";
 
+import { gameDayIndex } from "@/lib/game/season-clock";
 import {
   FEDERATION_CONSTRUCTION_MINUTES_PER_DAY,
   FEDERATION_INFRASTRUCTURE_CODES,
@@ -450,7 +451,7 @@ export async function getFederationInfrastructureState({
       current.push(contribution);
       contributionsByProject.set(contribution.project_id, current);
     }
-    const currentGameDayIndex = gameYear * 28 + currentDayNumber - 1;
+    const currentGameDayIndex = gameDayIndex(gameYear, currentDayNumber);
     const now = Date.now();
     const viewerDirectorId = assignment.data?.sporting_director_id ?? null;
     const activeProjects = projectRows.flatMap(

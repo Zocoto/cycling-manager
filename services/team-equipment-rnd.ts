@@ -1,4 +1,5 @@
 import "server-only";
+import { gameDayIndex } from "@/lib/game/season-clock";
 import type { EquipmentSlot, EquipmentEffects } from "@/lib/game/equipment";
 import { normalizeEquipmentEffects } from "@/lib/game/equipment";
 import { EQUIPMENT_RND_MAX_BONUS, getEquipmentRndBaseDurationDays, getEquipmentRndBonusTotal, isEquipmentRndSpecialty, isEquipmentRndFocus, type EquipmentRndEngineer, type EquipmentRndFocus } from "@/lib/game/equipment-rnd";
@@ -126,7 +127,7 @@ export async function getCurrentTeamEquipmentRndOverview(authUserId: string, cli
       item.previousEffects = revision?.previousPayload ? normalizeEquipmentEffects(revision.previousPayload) : null;
     }
   }
-  return { teamName: equipment.teamName, currentDayNumber: equipment.currentDayNumber, currentGameDayIndex: season.data.game_year * 28 + season.data.current_day_number - 1,
+  return { teamName: equipment.teamName, currentDayNumber: equipment.currentDayNumber, currentGameDayIndex: gameDayIndex(season.data.game_year, season.data.current_day_number),
     balance: equipment.balance, currency: equipment.currency, labLevel, labEfficiencyBonusPercentage: Number(infra.data?.efficiency_bonus_percentage ?? 0),
     researchableItems, cappedItemCount: eligibleItems.filter(item => item.bonusTotal >= EQUIPMENT_RND_MAX_BONUS).length,
     engineers, availableEngineers: engineers.filter(engineer => !busyEngineerContractIds.has(engineer.contractId)).slice(0, Math.max(0, engineers.length - activeProjects.length)),

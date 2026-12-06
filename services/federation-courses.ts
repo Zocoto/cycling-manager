@@ -3,8 +3,7 @@ import "server-only";
 import {
   calculateFederationHostingAttendance,
   calculateFederationRaceReturn,
-  FEDERATION_HOSTING_APPLICATION_CLOSE_DAY,
-  FEDERATION_HOSTING_DECISION_DAY,
+  getFederationHostingDates,
   FEDERATION_HOSTING_PARTICIPATION_SCENARIOS,
   getFederationHostingCost,
   getFederationHostingEvent,
@@ -280,6 +279,7 @@ export async function getFederationCoursesState({
   viewerTeamId: string | null;
 }): Promise<FederationCoursesState> {
   const targetGameYear = gameYear + 1;
+  const { applicationCloseDay, decisionDay } = getFederationHostingDates(gameYear);
   const hostingEvents = getFederationHostingEventsForGameYear(targetGameYear);
   const fallback: FederationCoursesState = {
     portfolio: [],
@@ -287,8 +287,8 @@ export async function getFederationCoursesState({
     officeLevel: 0,
     hosting: {
       targetGameYear,
-      applicationCloseDay: FEDERATION_HOSTING_APPLICATION_CLOSE_DAY,
-      decisionDay: FEDERATION_HOSTING_DECISION_DAY,
+      applicationCloseDay,
+      decisionDay,
       applicationCloseDate: null,
       decisionDate: null,
       viewerIsPresident: false,
@@ -437,8 +437,8 @@ export async function getFederationCoursesState({
           .select("day_number, calendar_date")
           .eq("season_id", seasonId)
           .in("day_number", [
-            FEDERATION_HOSTING_APPLICATION_CLOSE_DAY,
-            FEDERATION_HOSTING_DECISION_DAY,
+            applicationCloseDay,
+            decisionDay,
           ])
           .returns<HostingDateRow[]>(),
         targetGameYear >= 6
@@ -732,7 +732,7 @@ export async function getFederationCoursesState({
           selectedHostName: selectedCountry?.name ?? null,
           isNeutralHost: decision?.decision === "neutral",
           canApply: unavailableReason == null,
-          canWithdraw: viewerIsPresident && currentDayNumber <= FEDERATION_HOSTING_APPLICATION_CLOSE_DAY &&
+          canWithdraw: viewerIsPresident && currentDayNumber <= applicationCloseDay &&
             candidacy?.status === "pending",
           unavailableReason,
         };
@@ -745,10 +745,10 @@ export async function getFederationCoursesState({
       officeLevel,
       hosting: {
         targetGameYear,
-        applicationCloseDay: FEDERATION_HOSTING_APPLICATION_CLOSE_DAY,
-        decisionDay: FEDERATION_HOSTING_DECISION_DAY,
-        applicationCloseDate: datesByDay.get(FEDERATION_HOSTING_APPLICATION_CLOSE_DAY) ?? null,
-        decisionDate: datesByDay.get(FEDERATION_HOSTING_DECISION_DAY) ?? null,
+        applicationCloseDay,
+        decisionDay,
+        applicationCloseDate: datesByDay.get(applicationCloseDay) ?? null,
+        decisionDate: datesByDay.get(decisionDay) ?? null,
         viewerIsPresident,
         balance,
         reservedAmount,
@@ -946,9 +946,10 @@ function getUnavailableReason({
   hasContinent: boolean;
   eventType: FederationHostingEventType;
 }): string | null {
+  const { applicationCloseDay } = getFederationHostingDates(gameYear);
   if (gameYear < 3) return "Ouverture des candidatures en Saison 3.";
-  if (currentDayNumber > FEDERATION_HOSTING_APPLICATION_CLOSE_DAY)
-    return `Dépôts clos depuis la J${FEDERATION_HOSTING_APPLICATION_CLOSE_DAY}.`;
+  if (currentDayNumber > applicationCloseDay)
+    return `Dépôts clos depuis la J${applicationCloseDay}.`;
   if (!viewerIsPresident) return "Action réservée au président élu.";
   if (eventType.startsWith("continental_championship") && !hasContinent)
     return "Le continent de la fédération doit être renseigné.";

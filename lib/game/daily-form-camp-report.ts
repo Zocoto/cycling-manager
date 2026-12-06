@@ -1,3 +1,4 @@
+import { FIVE_WEEK_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
 export type DailyFormCampRiderReport = {
   riderId: string;
   firstName: string;
@@ -25,7 +26,7 @@ export function parseFormCampReportDay(value: string | string[] | undefined): nu
   const raw = Array.isArray(value) ? value[0] : value;
   if (!raw || !/^\d{1,2}$/.test(raw)) return null;
   const day = Number(raw);
-  return day >= 1 && day <= 28 ? day : null;
+  return day >= 1 && day <= FIVE_WEEK_SEASON_DAY_COUNT ? day : null;
 }
 
 export function normalizeDailyFormCampReport(value: unknown): DailyFormCampReport | null {
@@ -95,7 +96,7 @@ function nonempty(value: unknown): value is string {
 }
 
 function isDay(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 28;
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= FIVE_WEEK_SEASON_DAY_COUNT;
 }
 
 function isForm(value: unknown): value is number {

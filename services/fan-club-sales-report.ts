@@ -1,5 +1,6 @@
 import "server-only";
 
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import {
   buildFanClubSalesReport,
   type FanClubSalesReportSourceRow,
@@ -100,7 +101,7 @@ export async function getFanClubSalesReport({
   );
   const currentDayNumber = Math.max(
     1,
-    Math.min(28, activeSeason.current_day_number ?? 1),
+    Math.min(gameSeasonDayCount(activeSeason.game_year), activeSeason.current_day_number ?? 1),
   );
 
   return buildFanClubSalesReport({

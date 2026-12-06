@@ -9,6 +9,7 @@ import {
   type NationalChampionshipRouteChoice,
 } from "@/lib/game/national-championship-road-route";
 import { getStageDistance } from "@/lib/game/race-profiles";
+import { gameSeasonDayCount, getSeasonFinalWeekStart } from "@/lib/game/season-clock";
 
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
   day: "numeric", month: "long", timeZone: "UTC",
@@ -28,6 +29,7 @@ function NationalChampionshipRouteChoiceForm({ choice }: { choice: NationalChamp
   const canEdit = choice.viewerIsPresident && choice.window === "open";
   const previewPreset = canEdit ? preset : nextPreset;
   const segments = choice.presets[previewPreset];
+  const currentGameYear = choice.targetGameYear - 1;
 
   return (
     <section id="championnat-national" aria-labelledby="national-championship-route-title" className="scroll-mt-24 rounded-2xl border border-[#315B3E]/15 bg-white p-4 sm:p-6">
@@ -35,7 +37,7 @@ function NationalChampionshipRouteChoiceForm({ choice }: { choice: NationalChamp
       <h2 id="national-championship-route-title" className="mt-1 text-xl font-black text-[#183F37]">Parcours du championnat national</h2>
       <p className="mt-2 text-sm font-semibold text-[#60756E]">Saison en cours · {NATIONAL_CHAMPIONSHIP_ROAD_PRESETS[choice.currentPreset]}</p>
       <p className="mt-1 text-sm font-semibold text-[#60756E]">
-        Course en ligne professionnelle. Le président élu choisit du J22 au J28, jusqu’à 23 h 59 (heure de Paris).
+        Course en ligne professionnelle. Le président élu choisit du J{getSeasonFinalWeekStart(currentGameYear)} au J{gameSeasonDayCount(currentGameYear)}, jusqu’à 23 h 59 (heure de Paris).
       </p>
 
       {canEdit ? (

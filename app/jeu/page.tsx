@@ -71,6 +71,7 @@ import { getCurrentHalloweenInventory } from "@/services/halloween-inventory";
 import { summarizeInventory, type TeamInventoryItem } from "@/lib/game/inventory";
 import { getTeamSponsorProject } from "@/services/sponsor-project";
 import { getSponsorDashboardFocus } from "@/lib/game/sponsor-project";
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import { getSportingDirectorReputationBreakdown } from "../../services/sporting-director-reputation";
 import {
   getCurrentDashboardFastSummary,
@@ -661,7 +662,7 @@ export default async function GamePage() {
   const sponsorObjectiveSummaryPromise = Promise.all([sponsorProjectPromise, raceCalendarPromise]).then(([project, calendar]) => {
     if (!project) return null;
     const eligibleEditions = calendar?.seasonId === project.seasonId ? getOpenEligibleDashboardRaces({
-      calendar, reputationPoints, riderCount, divisionCode: financeOverview?.divisionCode, now: new Date(), horizonDays: 28,
+      calendar, reputationPoints, riderCount, divisionCode: financeOverview?.divisionCode, now: new Date(), horizonDays: gameSeasonDayCount(calendar.gameYear),
     }).map(race => race.edition) : [];
     const focus = getSponsorDashboardFocus(project, calendar, eligibleEditions);
     return { completed: project.objectives.filter(objective => objective.status === "completed").length,
@@ -1286,6 +1287,7 @@ function DirectorProfileCard({
               teamSummary={teamSummary}
               teamSponsorIdentity={teamSponsorIdentity}
               teamAmateurIdentity={teamAmateurIdentity}
+              calendarPromise={calendarPromise}
             />
             {financeOverview ? (
               <span className="mt-3 block">
@@ -1446,10 +1448,12 @@ function TeamSponsorInformation({
   teamSummary,
   teamSponsorIdentity,
   teamAmateurIdentity,
+  calendarPromise,
 }: {
   teamSummary: CurrentTeamDashboardSummary | null;
   teamSponsorIdentity: TeamSponsorIdentity | null;
   teamAmateurIdentity: TeamAmateurIdentity | null;
+  calendarPromise: Promise<SeasonRaceCalendar | null>;
 }) {
   const teamName =
     teamSponsorIdentity?.teamName ??
@@ -1486,7 +1490,10 @@ function TeamSponsorInformation({
 
       {teamSummary ? (
         <p className="mt-3 text-xs font-bold uppercase tracking-wide text-[#7CCF9C]">
-          {teamSummary.season_name} · Jour {teamSummary.season_day_number} / 28
+          {teamSummary.season_name} · Jour {teamSummary.season_day_number}
+          <DeferredDashboardValue promise={calendarPromise} fallback={null}>
+            {(calendar) => calendar?.seasonId === teamSummary.season_id ? ` / ${gameSeasonDayCount(calendar.gameYear)}` : null}
+          </DeferredDashboardValue>
         </p>
       ) : null}
     </div>

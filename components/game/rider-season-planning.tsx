@@ -74,6 +74,7 @@ export function RiderSeasonPlanning({
   const activeEvents = events.filter(
     (event) => event.status === "active",
   ).length;
+  const seasonLength = Math.max(...planning.days.map((day) => day.dayNumber), 1);
   const ridersWithEvents = planning.riders.filter(
     (rider) => rider.events.length > 0,
   ).length;
@@ -84,7 +85,7 @@ export function RiderSeasonPlanning({
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#9BE0BC]">
-              {planning.seasonName} · J{planning.currentDayNumber}/28
+              {planning.seasonName} · J{planning.currentDayNumber}/{seasonLength}
             </p>
             <h2 className="mt-2 text-2xl font-black tracking-[-0.03em] sm:text-3xl">
               {variant === "rider"
@@ -119,9 +120,10 @@ export function RiderSeasonPlanning({
       {planning.riders.length ? (
         <>
           <div className="overflow-x-auto">
-            <div className="min-w-[1540px]">
+            <div style={{ minWidth: 250 + seasonLength * 46 }}>
               <PlanningDayHeader
                 days={planning.days}
+                seasonLength={seasonLength}
                 currentDayNumber={planning.currentDayNumber}
               />
               <div className="divide-y divide-[#315B3E]/10">
@@ -130,6 +132,7 @@ export function RiderSeasonPlanning({
                     key={rider.id}
                     rider={rider}
                     jersey={jerseyByRiderId?.get(rider.id) ?? jersey}
+                    seasonLength={seasonLength}
                     currentDayNumber={planning.currentDayNumber}
                   />
                 ))}
@@ -170,9 +173,11 @@ function RiderRaceLoadSummary({ load }: { load: NonNullable<RiderPlanningEntry["
 
 function PlanningDayHeader({
   days,
+  seasonLength,
   currentDayNumber,
 }: {
   days: TeamRiderSeasonPlanning["days"];
+  seasonLength: number;
   currentDayNumber: number;
 }) {
   const dayByNumber = new Map(days.map((day) => [day.dayNumber, day]));
@@ -186,9 +191,9 @@ function PlanningDayHeader({
       </div>
       <div
         className="grid"
-        style={{ gridTemplateColumns: "repeat(28, minmax(46px, 1fr))" }}
+        style={{ gridTemplateColumns: `repeat(${seasonLength}, minmax(46px, 1fr))` }}
       >
-        {Array.from({ length: 28 }, (_, index) => {
+        {Array.from({ length: seasonLength }, (_, index) => {
           const dayNumber = index + 1;
           const day = dayByNumber.get(dayNumber);
           const isCurrent = dayNumber === currentDayNumber;
@@ -222,10 +227,12 @@ function PlanningDayHeader({
 function PlanningRiderRow({
   rider,
   jersey,
+  seasonLength,
   currentDayNumber,
 }: {
   rider: RiderPlanningEntry;
   jersey: RiderJerseyAppearance;
+  seasonLength: number;
   currentDayNumber: number;
 }) {
   const layout = assignRiderPlanningEventLanes(rider.events);
@@ -274,13 +281,14 @@ function PlanningRiderRow({
         aria-label={`Planning de ${rider.firstName} ${rider.lastName}`}
       >
         <TimelineGrid
+          seasonLength={seasonLength}
           currentDayNumber={currentDayNumber}
           rowHeight={rowHeight}
         />
         <div
           className="absolute inset-0 grid content-center gap-y-1 py-2"
           style={{
-            gridTemplateColumns: "repeat(28, minmax(46px, 1fr))",
+            gridTemplateColumns: `repeat(${seasonLength}, minmax(46px, 1fr))`,
             gridTemplateRows: `repeat(${layout.laneCount}, 30px)`,
           }}
         >
@@ -299,9 +307,11 @@ function PlanningRiderRow({
 }
 
 function TimelineGrid({
+  seasonLength,
   currentDayNumber,
   rowHeight,
 }: {
+  seasonLength: number;
   currentDayNumber: number;
   rowHeight: number;
 }) {
@@ -311,10 +321,10 @@ function TimelineGrid({
       className="absolute inset-0 grid"
       style={{
         minHeight: rowHeight,
-        gridTemplateColumns: "repeat(28, minmax(46px, 1fr))",
+        gridTemplateColumns: `repeat(${seasonLength}, minmax(46px, 1fr))`,
       }}
     >
-      {Array.from({ length: 28 }, (_, index) => {
+      {Array.from({ length: seasonLength }, (_, index) => {
         const dayNumber = index + 1;
         return (
           <span

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { isTrainingDomain } from "@/lib/game/training";
+import { FIVE_WEEK_SEASON_DAY_COUNT, LEGACY_SEASON_DAY_COUNT, gameSeasonDayCount } from "@/lib/game/season-clock";
 import { isPerformancePreparationType } from "@/lib/game/performance-preparation";
 import { getInteractiveActionErrorMessage } from "@/lib/game/interactive-action-errors";
 import { getRaceReconnaissanceErrorMessage } from "@/lib/game/race-reconnaissance";
@@ -27,12 +28,12 @@ export async function saveTeamTrainingSettingsAction(formData: FormData) {
 
   revalidateTrainingPaths();
   redirect(
-    `/jeu/entrainement?seuil=confirme&effet=${encodeURIComponent(formatTrainingEffect(Number(data)))}`,
+    `/jeu/entrainement?seuil=confirme&effet=${encodeURIComponent(await formatTrainingEffect(supabase, Number(data)))}`,
   );
 }
 
 const trainingBatchResultSchema = z.object({
-  effective_day: z.number().int().min(1).max(29),
+  effective_day: z.number().int().min(1).max(FIVE_WEEK_SEASON_DAY_COUNT + 1),
   results: z.array(z.object({
     rider_id: z.string().uuid(),
     status: z.enum(["saved", "error"]),
@@ -92,7 +93,7 @@ export async function saveRiderTrainingPlansAction(
   const count = savedPlans.length;
   return {
     status: count ? failures.length ? "partial" : "success" : "error",
-    message: `${count} programme${count > 1 ? "s" : ""} enregistré${count > 1 ? "s" : ""}${count ? ` · effet ${formatTrainingEffect(response.data.effective_day)}` : ""}.${failures.length ? ` ${failures.length} programme${failures.length > 1 ? "s restent" : " reste"} à corriger ; les réglages sont conservés.` : ""}`,
+    message: `${count} programme${count > 1 ? "s" : ""} enregistré${count > 1 ? "s" : ""}${count ? ` · effet ${await formatTrainingEffect(supabase, response.data.effective_day)}` : ""}.${failures.length ? ` ${failures.length} programme${failures.length > 1 ? "s restent" : " reste"} à corriger ; les réglages sont conservés.` : ""}`,
     savedPlans, failures, effectiveDay: response.data.effective_day, submittedPlans: plans,
   };
 }
@@ -290,10 +291,18 @@ function revalidateTrainingPaths() {
   revalidatePath("/jeu");
 }
 
-function formatTrainingEffect(effectiveDayNumber: number) {
-  return effectiveDayNumber === 29
-    ? "\u00e0 la prochaine s\u00e9ance (demain \u00e0 8 h)"
-    : `J${effectiveDayNumber}`;
+async function formatTrainingEffect(
+  supabase: Awaited<ReturnType<typeof requireAuthenticatedClient>>,
+  effectiveDayNumber: number,
+) {
+  const nextSessionLabel = "à la prochaine séance (demain à 8 h)";
+  if (effectiveDayNumber > FIVE_WEEK_SEASON_DAY_COUNT) return nextSessionLabel;
+  if (effectiveDayNumber !== LEGACY_SEASON_DAY_COUNT + 1) return `J${effectiveDayNumber}`;
+  // J29 is either a valid day in a five-week season or the legacy rollover value.
+  const { data } = await supabase.from("seasons").select("game_year").eq("status", "active").maybeSingle();
+  return data && effectiveDayNumber <= gameSeasonDayCount(data.game_year)
+    ? `J${effectiveDayNumber}`
+    : nextSessionLabel;
 }
 
 function redirectWithError(message: string): never {

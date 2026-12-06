@@ -531,7 +531,7 @@ function TeamStaff({ overview }: { overview: TeamStaffOverview }) {
         <SectionHeading
           eyebrow={overview.seasonName}
           title="Les spécialistes de l’équipe"
-          detail="Le salaire saisonnier est réparti sur les jours 7, 14, 21 et 28. Un licenciement règle uniquement les échéances restant dans la saison en cours."
+          detail="Le salaire saisonnier est versé en fin de semaine. Un licenciement règle uniquement les échéances restant dans la saison en cours."
         />
         {overview.teamStaff.length > 0 ? (
           <TeamStaffList members={overview.teamStaff.map((member) => ({

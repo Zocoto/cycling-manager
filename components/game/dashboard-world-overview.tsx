@@ -241,7 +241,7 @@ function UpcomingRacesCard({
         </EmptyOverviewState>
       )}
 
-      <CardFooterLink href="/jeu/calendrier">Voir les 28 jours</CardFooterLink>
+      <CardFooterLink href="/jeu/calendrier">Voir le calendrier</CardFooterLink>
     </article>
   );
 }

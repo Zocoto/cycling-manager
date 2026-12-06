@@ -1,5 +1,7 @@
 import "server-only";
 
+import { getFederationSelectionDay } from "@/lib/game/federation-selection-weather";
+import { FIRST_FIVE_WEEK_SEASON, getSeasonNegotiationStartDay } from "@/lib/game/season-clock";
 import {
   RIDER_INJURY_DIAGNOSES,
   type RiderInjuryDiagnosisCode,
@@ -80,21 +82,33 @@ export async function getCurrentDashboardOperationalEvents({
   seasonId,
   currentDayNumber,
   riderIds,
+  gameYear: currentGameYear,
 }: {
   authUserId: string;
   teamId: string;
   seasonId: string;
   currentDayNumber: number;
   riderIds: string[];
+  gameYear?: number;
 }): Promise<DashboardOperationalEvents> {
   const admin = createSupabaseAdminClient();
+  const gameYear = currentGameYear ?? (await admin.from("seasons").select("game_year")
+    .eq("id", seasonId).maybeSingle<{ game_year: number }>()).data?.game_year ?? 6;
+  const renewalReminderDay = getSeasonNegotiationStartDay(gameYear);
+  const isSelectionDay = gameYear >= FIRST_FIVE_WEEK_SEASON
+    ? [
+        { day: getFederationSelectionDay(gameYear, "continental_championship", 23), leadDays: 3 },
+        { day: getFederationSelectionDay(gameYear, "nations_cup", 24), leadDays: 3 },
+        { day: getFederationSelectionDay(gameYear, "world_championship", 28), leadDays: 4 },
+      ].some(({ day, leadDays }) => currentDayNumber >= day - leadDays && currentDayNumber <= day)
+    : [21, 22, 25, 26].includes(currentDayNumber);
   const [
     youthDevelopmentAlertCount,
     internationalSelections,
     pendingPressConferences,
   ] = await Promise.all([
     getYouthDevelopmentAlertCount(authUserId),
-    [21, 22, 25, 26].includes(currentDayNumber)
+    isSelectionDay
       ? getCurrentDirectorInternationalSelections({
           authUserId,
           processDue: false,
@@ -164,7 +178,7 @@ export async function getCurrentDashboardOperationalEvents({
       .is("report_viewed_at", null)
       .order("report_ready_at", { ascending: false })
       .returns<ScoutingMissionRow[]>(),
-    currentDayNumber >= 21
+    currentDayNumber >= renewalReminderDay
       ? admin
           .from("seasons")
           .select("id, game_year")
@@ -173,7 +187,7 @@ export async function getCurrentDashboardOperationalEvents({
           data: [] as SeasonContractEventRow[],
           error: null,
         }),
-    currentDayNumber >= 21 && riderIds.length > 0
+    currentDayNumber >= renewalReminderDay && riderIds.length > 0
       ? admin
           .from("rider_contracts")
           .select(
@@ -237,6 +251,7 @@ export async function getCurrentDashboardOperationalEvents({
       ...buildContractRenewalReminderEvents({
         currentDayNumber,
         riders: contractReminderRiders,
+        gameYear,
       }),
     ],
     youthDevelopmentAlertCount,

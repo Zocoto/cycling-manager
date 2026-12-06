@@ -1,5 +1,7 @@
 import "server-only";
 
+import { getSeasonNegotiationStartDay } from "@/lib/game/season-clock";
+
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export type FederationElectionPhase =
@@ -211,7 +213,7 @@ export async function getFederationGovernanceOverview({
       viewerTeamId && viewerDirectorId &&
       termResult.data?.governance_mode === "automatic" &&
       !termResult.data.president_director_id &&
-      (season.gameYear < termResult.data.end_game_year || season.currentDayNumber <= 25) &&
+      (season.gameYear < termResult.data.end_game_year || season.currentDayNumber <= getSeasonNegotiationStartDay(season.gameYear) + 4) &&
       !elections.some((item) =>
         (item.status === "applications" || item.status === "voting") &&
         item.term_start_game_year <= season.gameYear && item.term_end_game_year >= season.gameYear,

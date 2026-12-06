@@ -1,5 +1,6 @@
 import type { RaceProfileType, RaceStageType } from "./race-calendar";
 import type { RaceStageSegment } from "./race-profiles";
+import { FIRST_FIVE_WEEK_SEASON } from "./season-clock";
 import {
   getRaceStageWeatherSeed,
   getRaceWeather,
@@ -47,6 +48,24 @@ export type FederationSelectionOfficialStage = {
   profileType: RaceProfileType;
   course?: FederationSelectionCourse;
 };
+
+export function getFederationSelectionDay(
+  gameYear: number,
+  competitionCode: string,
+  templateDay: number,
+): number {
+  if (gameYear < FIRST_FIVE_WEEK_SEASON) return templateDay;
+  switch (competitionCode) {
+    case "continental_championship":
+    case "continental_championship_junior":
+      return 20;
+    case "world_championship":
+    case "world_championship_junior":
+      return 34;
+    default:
+      return templateDay;
+  }
+}
 
 export function getFederationSelectionForecast({
   slot,

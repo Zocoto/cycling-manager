@@ -1,3 +1,4 @@
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -26,7 +27,7 @@ import { annotateSponsorCalendar } from "@/lib/game/sponsor-project";
 export const metadata: Metadata = {
   title: "Calendrier des courses",
   description:
-    "Consultez les 28 jours de la saison et les courses accessibles dans Cyclostratège.",
+    "Consultez le calendrier de la saison et les courses accessibles dans Cyclostratège.",
 };
 
 type RaceCalendarPageProps = {
@@ -184,7 +185,7 @@ export default async function RaceCalendarPage({
             <div className="relative flex flex-wrap items-end justify-between gap-6">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-[0.22em] text-[#A8DEC6]">
-                  Saison de 28 jours
+                  {calendar ? `Saison de ${gameSeasonDayCount(calendar.gameYear)} jours` : "Saison en cours"}
                 </p>
 
                 <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">
@@ -202,7 +203,7 @@ export default async function RaceCalendarPage({
                     {calendar.seasonName}
                   </p>
                   <p className="mt-1 text-2xl font-black text-[#F2C94C]">
-                    J{calendar.currentDayNumber} / 28
+                    J{calendar.currentDayNumber} / {gameSeasonDayCount(calendar.gameYear)}
                   </p>
                 </div>
               ) : null}

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import { SPONSORS } from "@/data/sponsors";
 import {
   GAMEPLAY_RULES,
@@ -669,7 +670,7 @@ async function ensureNextSeason({
 
   if (!season) {
     const startsOn = addDays(activeSeason.endsOn, 1);
-    const endsOn = addDays(startsOn, 27);
+    const endsOn = addDays(startsOn, gameSeasonDayCount(targetGameYear) - 1);
 
     const { data: insertedSeason, error: insertSeasonError } =
       await supabase
@@ -746,7 +747,7 @@ async function ensureSeasonDays({
   supabase: SupabaseAdminClient;
   season: SeasonRow;
 }): Promise<void> {
-  const rows = Array.from({ length: 28 }, (_, index) => ({
+  const rows = Array.from({ length: gameSeasonDayCount(season.game_year) }, (_, index) => ({
     season_id: season.id,
     day_number: index + 1,
     calendar_date: addDays(season.starts_on, index),

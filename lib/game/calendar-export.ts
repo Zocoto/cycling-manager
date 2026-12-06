@@ -87,6 +87,7 @@ const profileLabelsInEnglish: Record<string, string> = {
 };
 const eventLabelsInEnglish: Record<SeasonCalendarEvent["eventType"], string> = {
   season_opening: "Season opening",
+  midseason_break: "Mid-season break",
   sponsor_renewal: "Sponsor renewal",
   national_time_trial_championships: "National time trial championships",
   national_road_championships: "National road championships",

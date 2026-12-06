@@ -1,5 +1,6 @@
 import type { CyclogazetteEdition } from "@/lib/game/cyclogazette";
 import {
+  getCyclogazetteIssueGameYear,
   isFrenchGrandTourGazetteDay,
   isItalianGrandTourGazetteDay,
   isSpanishGrandTourGazetteDay,
@@ -81,11 +82,12 @@ export async function getCyclogazetteArticleReactions(
   for (const article of content.mediaArticles ?? []) {
     addTarget({ kind: "media", id: article.id });
   }
+  const gameYear = getCyclogazetteIssueGameYear(edition.issueNumber);
   const jokeFlavor = isItalianGrandTourGazetteDay(dayNumber)
     ? "italy"
-    : isFrenchGrandTourGazetteDay(dayNumber)
+    : isFrenchGrandTourGazetteDay(dayNumber, gameYear)
       ? "france"
-      : isSpanishGrandTourGazetteDay(dayNumber)
+      : isSpanishGrandTourGazetteDay(dayNumber, gameYear)
         ? "spain"
         : null;
   if (jokeFlavor) {

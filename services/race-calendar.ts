@@ -1,4 +1,5 @@
 import "server-only";
+import { gameDayIndex, gameSeasonDayBase, gameSeasonDayCount } from "@/lib/game/season-clock";
 import { readSprintTrainOrder } from "@/lib/game/sprint-train";
 import { parseQuadrennialChampionshipType } from "@/lib/game/quadrennial-games";
 import { getActiveQuadrennialChampionshipTitlesByDisciplineForRiders, type ActiveQuadrennialChampionshipTitlesByDiscipline } from "@/services/rider-quadrennial-championship-titles";
@@ -2085,6 +2086,7 @@ export async function getActiveSeasonRaceCalendar(
   );
 
   const currentDayNumber = getEffectiveSeasonDay({
+    gameYear: season.game_year,
     startsOn: season.starts_on,
     persistedDayNumber: season.current_day_number,
     parisDate: formatParisDate(now),
@@ -3708,7 +3710,7 @@ function groupStages(
     const stage: RaceCalendarStage = {
       id: row.id,
       dayNumber: day.day_number,
-      gameDayIndex: gameYear * 28 + day.day_number - 1,
+      gameDayIndex: gameDayIndex(gameYear, day.day_number),
       stageNumber: row.stage_number,
       name: row.name,
       stageType: row.stage_type,
@@ -3964,8 +3966,8 @@ async function loadRaceCalendarRiderContext({
 
   // Use the whole requested season, not today's date: past-stage replays and
   // preparations carried over from the previous season need the same bonuses.
-  const minGameDay = gameYear * 28;
-  const maxGameDay = minGameDay + 27;
+  const minGameDay = gameSeasonDayBase(gameYear);
+  const maxGameDay = minGameDay + gameSeasonDayCount(gameYear) - 1;
   const contextResult = await loadCompactRaceCalendarRiderContext(
     admin,
     riderIds,

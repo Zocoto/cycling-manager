@@ -1,4 +1,6 @@
-export const GAME_SEASON_DAY_COUNT = 28;
+import { gameDayIndex, gameSeasonDayCount, LEGACY_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
+
+export const GAME_SEASON_DAY_COUNT = LEGACY_SEASON_DAY_COUNT;
 export const PROFESSIONAL_NATURALIZATION_REQUIRED_DAYS =
   GAME_SEASON_DAY_COUNT * 3;
 export const YOUTH_NATURALIZATION_REQUIRED_DAYS = GAME_SEASON_DAY_COUNT;
@@ -67,9 +69,8 @@ export function calculateInGameTenureDays({
 
   return Math.max(
     0,
-    (currentGameYear - startGameYear) * GAME_SEASON_DAY_COUNT +
-      clampDay(currentDayNumber) -
-      clampDay(startDayNumber),
+    gameDayIndex(currentGameYear, clampDay(currentDayNumber, currentGameYear)) -
+      gameDayIndex(startGameYear, clampDay(startDayNumber, startGameYear)),
   );
 }
 
@@ -106,7 +107,7 @@ export function findContinuousProfessionalTenureStart({
   contracts: ProfessionalContractTenure[];
 }): Pick<ProfessionalContractTenure, "startGameYear" | "joinedDayNumber"> {
   let startGameYear = currentContract.startGameYear;
-  let joinedDayNumber = clampDay(currentContract.joinedDayNumber);
+  let joinedDayNumber = clampDay(currentContract.joinedDayNumber, startGameYear);
 
   while (true) {
     const connectedContracts = contracts.filter(
@@ -124,7 +125,7 @@ export function findContinuousProfessionalTenureStart({
     if (!earliest || earliest.startGameYear >= startGameYear) break;
 
     startGameYear = earliest.startGameYear;
-    joinedDayNumber = clampDay(earliest.joinedDayNumber);
+    joinedDayNumber = clampDay(earliest.joinedDayNumber, startGameYear);
   }
 
   return { startGameYear, joinedDayNumber };
@@ -176,9 +177,9 @@ export function evaluateNaturalizationEligibility({
   };
 }
 
-function clampDay(value: number): number {
+function clampDay(value: number, gameYear: number): number {
   return Math.min(
-    GAME_SEASON_DAY_COUNT,
+    gameSeasonDayCount(gameYear),
     Math.max(1, Math.floor(Number.isFinite(value) ? value : 1)),
   );
 }

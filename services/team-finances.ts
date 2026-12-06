@@ -1,5 +1,6 @@
 import "server-only";
 
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { collectPaginatedRows } from "@/lib/supabase/pagination";
@@ -28,6 +29,7 @@ type AssignmentRow = { team_id: string };
 type SeasonRow = {
   id: string;
   name: string;
+  game_year: number;
   current_day_number: number | null;
 };
 type TeamSeasonRow = {
@@ -153,7 +155,7 @@ export async function getCurrentTeamFinanceOverview(
         .maybeSingle<AssignmentRow>(),
       admin
         .from("seasons")
-        .select("id, name, current_day_number")
+        .select("id, name, game_year, current_day_number")
         .eq("status", "active")
         .maybeSingle<SeasonRow>(),
     ]);
@@ -282,6 +284,7 @@ export async function getCurrentTeamFinanceOverview(
     divisionName,
     chart: buildFinanceProjection({
       currentDayNumber,
+      seasonLength: gameSeasonDayCount(season.game_year),
       openingBalance,
       entries: transactions.map((transaction) => ({
         dayNumber: transaction.dayNumber,

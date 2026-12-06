@@ -1,4 +1,5 @@
 import type { FinanceChartPoint } from "@/lib/game/economy";
+import { getSeasonInstallmentDays, LEGACY_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
 
 const WIDTH = 920;
 const HEIGHT = 330;
@@ -13,6 +14,9 @@ export function FinanceBalanceChart({
   currentDayNumber: number;
   currency: string;
 }) {
+  const seasonLength = points.at(-1)?.dayNumber ?? LEGACY_SEASON_DAY_COUNT;
+  const plotDay = (day: number) => PADDING.left +
+    ((day - 1) / Math.max(1, seasonLength - 1)) * (WIDTH - PADDING.left - PADDING.right);
   const values = points.flatMap((point) => [
     point.projectedBalance,
     point.actualBalance ?? point.projectedBalance,
@@ -33,15 +37,16 @@ export function FinanceBalanceChart({
     maximum - ((maximum - minimum) * index) / 4
   );
 
-  const actualPath = createPath(actualPoints, (point) => point.actualBalance, minimum, maximum);
+  const actualPath = createPath(actualPoints, (point) => point.actualBalance, minimum, maximum, plotDay);
   const forecastPath = createPath(
     forecastPoints,
     (point) => point.projectedBalance,
     minimum,
-    maximum
+    maximum,
+    plotDay,
   );
   const zeroY = yPosition(0, minimum, maximum);
-  const currentX = xPosition(currentDayNumber);
+  const currentX = plotDay(currentDayNumber);
 
   return (
     <div className="overflow-hidden rounded-2xl border border-[#315B3E]/15 bg-[#071A17] p-4 shadow-[0_18px_45px_rgba(7,26,23,0.18)] sm:p-6">
@@ -72,7 +77,7 @@ export function FinanceBalanceChart({
       >
         <title id="finance-chart-title">Évolution du budget de la saison</title>
         <desc id="finance-chart-description">
-          Courbe du solde réel jusqu’au jour {currentDayNumber}, prolongée par le solde prévisionnel jusqu’au jour 28.
+          Courbe du solde réel jusqu’au jour {currentDayNumber}, prolongée par le solde prévisionnel jusqu’au jour {seasonLength}.
         </desc>
 
         {yTicks.map((tick) => {
@@ -101,10 +106,10 @@ export function FinanceBalanceChart({
           );
         })}
 
-        {[1, 7, 14, 21, 28].map((day) => (
+        {[1, ...getSeasonInstallmentDays(seasonLength)].map((day) => (
           <text
             key={day}
-            x={xPosition(day)}
+            x={plotDay(day)}
             y={HEIGHT - 14}
             textAnchor="middle"
             fill="#9FB5A8"
@@ -174,25 +179,19 @@ function createPath<T extends FinanceChartPoint>(
   points: T[],
   getValue: (point: T) => number,
   minimum: number,
-  maximum: number
+  maximum: number,
+  plotDay: (day: number) => number,
 ): string {
   return points
     .map((point, index) => {
       const command = index === 0 ? "M" : "L";
-      return `${command} ${xPosition(point.dayNumber).toFixed(2)} ${yPosition(
+      return `${command} ${plotDay(point.dayNumber).toFixed(2)} ${yPosition(
         getValue(point),
         minimum,
         maximum
       ).toFixed(2)}`;
     })
     .join(" ");
-}
-
-function xPosition(dayNumber: number): number {
-  return (
-    PADDING.left
-    + ((dayNumber - 1) / 27) * (WIDTH - PADDING.left - PADDING.right)
-  );
 }
 
 function yPosition(value: number, minimum: number, maximum: number): number {

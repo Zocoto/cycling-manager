@@ -1,4 +1,5 @@
 import "server-only";
+import { gameDayIndex, gameSeasonDayCount, getSeasonInstallmentDays } from "@/lib/game/season-clock";
 import { getTrainingPersonalityBonus, type TrainingPersonalityBonus } from "@/lib/game/training-personality-bonus";
 
 import { COUNTRY_MAP_COORDINATES } from "@/data/country-map-coordinates";
@@ -1794,7 +1795,7 @@ async function completeMission(admin: AdminClient, mission: MissionRow) {
       (1 + dataRoomQualityBonusPercentage / 100),
   });
   const missionCompletionGameDayIndex =
-    missionSeason.game_year * 28 + mission.completes_day_number - 1;
+    gameDayIndex(missionSeason.game_year, mission.completes_day_number);
   const schoolCyclingPlan = (schoolCyclingPlansResult.data ?? []).find(
     (plan) => plan.starts_game_day_index <= missionCompletionGameDayIndex,
   );
@@ -2246,8 +2247,9 @@ async function scheduleTuition(
   days: Array<{ id: string; day_number: number }>,
 ) {
   const dayId = new Map(days.map((day) => [day.day_number, day.id]));
+  const installmentDays = getSeasonInstallmentDays(gameSeasonDayCount(context.gameYear));
   const transactions = riders.flatMap((rider) =>
-    [7, 14, 21, 28].flatMap((installmentDay, index) => {
+    installmentDays.flatMap((installmentDay, index) => {
       if (
         rider.joined_season_id === context.seasonId &&
         installmentDay < rider.joined_day_number
@@ -2255,13 +2257,17 @@ async function scheduleTuition(
         return [];
       const seasonDayId = dayId.get(installmentDay);
       if (!seasonDayId) return [];
+      const tuitionCents = Math.round(toNumber(rider.tuition_per_season) * 100);
+      const installmentCents = Math.round(tuitionCents / installmentDays.length);
+      const dueCents = index === installmentDays.length - 1
+        ? tuitionCents - installmentCents * index
+        : installmentCents;
       return [
         {
           team_season_id: context.teamSeasonId,
           season_day_id: seasonDayId,
           day_number: installmentDay,
-          amount:
-            -Math.round((toNumber(rider.tuition_per_season) / 4) * 100) / 100,
+          amount: -dueCents / 100,
           category: "training",
           status: "pending",
           description: `Frais de scolarité — ${rider.first_name} ${rider.last_name}`,

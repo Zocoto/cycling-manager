@@ -1,5 +1,9 @@
-export const FEDERATION_HOSTING_APPLICATION_CLOSE_DAY = 20;
-export const FEDERATION_HOSTING_DECISION_DAY = 21;
+import { getSeasonNegotiationStartDay } from "@/lib/game/season-clock";
+
+export function getFederationHostingDates(gameYear: number) {
+  const decisionDay = getSeasonNegotiationStartDay(gameYear);
+  return { applicationCloseDay: decisionDay - 1, decisionDay };
+}
 export const FEDERATION_HOSTING_PARTICIPATION_SCENARIOS = [0.5, 0.95] as const;
 
 export const FEDERATION_HOSTING_EVENTS = [

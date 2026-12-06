@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { CyclogazetteFeatureStory } from "@/lib/game/cyclogazette";
-import { FEDERATION_HOSTING_DECISION_DAY } from "@/lib/game/federation-hosting";
+import { getFederationHostingDates } from "@/lib/game/federation-hosting";
 import type { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const EVENT_LABELS = {
@@ -47,7 +47,7 @@ export async function loadCyclogazetteHostingStories(
   },
 ): Promise<CyclogazetteFeatureStory[]> {
   // A decision after the last closing can appear in J1 of the next season.
-  if (gameYear < 5 || (dayNumber < FEDERATION_HOSTING_DECISION_DAY && dayNumber !== 1)) return [];
+  if (gameYear < 5 || (dayNumber < getFederationHostingDates(gameYear).decisionDay && dayNumber !== 1)) return [];
 
   const result = await admin
     .from("national_federation_hosting_decisions")

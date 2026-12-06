@@ -1,5 +1,6 @@
 "use server";
 
+import { FIVE_WEEK_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -61,7 +62,7 @@ export async function bookFormCampsAction(formData: FormData) {
     !Number.isInteger(startDayNumber) ||
     !Number.isInteger(endDayNumber) ||
     startDayNumber < 1 ||
-    endDayNumber > 28 ||
+    endDayNumber > FIVE_WEEK_SEASON_DAY_COUNT ||
     durationDays < 1 ||
     durationDays > 3
   ) {

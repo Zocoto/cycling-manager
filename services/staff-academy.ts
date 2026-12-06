@@ -1,5 +1,6 @@
 import "server-only";
 
+import { gameDateFromDayIndex, gameDayIndex } from "@/lib/game/season-clock";
 import {
   getFederalStaffAcademyDurationReductionPercentage,
   isFederalStaffInstituteSpecializationCode,
@@ -250,7 +251,7 @@ export async function getStaffAcademyOverview(
   assertQuery(talentsResult.error, "les bonus du staff");
 
   const currentGameDay =
-    context.gameYear * 28 + context.currentDayNumber - 1;
+    gameDayIndex(context.gameYear, context.currentDayNumber);
   const memberById = new Map(
     (membersResult.data ?? []).map((member) => [member.id, member]),
   );
@@ -471,6 +472,7 @@ function toTraining(
       currentGameDay - training.starts_game_day_index,
     ),
   );
+  const completion = gameDateFromDayIndex(training.completes_game_day_index);
   const awardedTalentCode =
     training.awarded_talent_code &&
     isStaffTalentCode(training.awarded_talent_code)
@@ -497,8 +499,8 @@ function toTraining(
       training.status === "active"
         ? Math.max(0, training.completes_game_day_index - currentGameDay)
         : 0,
-    completionGameYear: Math.floor(training.completes_game_day_index / 28),
-    completionDayNumber: (training.completes_game_day_index % 28) + 1,
+    completionGameYear: completion.gameYear,
+    completionDayNumber: completion.dayNumber,
     progressPercentage:
       training.status === "active"
         ? Math.max(4, (elapsedDays / training.duration_days) * 100)

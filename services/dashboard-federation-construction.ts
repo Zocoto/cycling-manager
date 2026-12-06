@@ -1,5 +1,6 @@
 import "server-only";
 
+import { gameDayIndex } from "@/lib/game/season-clock";
 import {
   calculateFederationConstructionPreview,
   FEDERATION_INFRASTRUCTURE_DEFINITIONS,
@@ -76,7 +77,7 @@ export async function getDashboardFederationConstructionOpportunity(
       return null;
     }
 
-    const currentGameDayIndex = gameYear * 28 + currentDayNumber - 1;
+    const currentGameDayIndex = gameDayIndex(gameYear, currentDayNumber);
     const now = Date.now();
     if (country.projects.some((project) =>
       project.completes_at

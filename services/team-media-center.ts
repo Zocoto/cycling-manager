@@ -1,5 +1,6 @@
 import "server-only";
 
+import { gameDayIndex } from "@/lib/game/season-clock";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { parseMediaCenterArticleBlocks, type MediaCenterArticleBlock } from "@/lib/game/media-center-article";
 
@@ -127,7 +128,7 @@ export async function getCurrentTeamMediaCenterOverview(
   const publicationIntervalDays =
     [7, 5, 4, 3, 2][Math.max(1, buildingLevel) - 1] ?? 7;
   const currentGameDayIndex =
-    seasonResult.data.game_year * 28 + seasonResult.data.current_day_number - 1;
+    gameDayIndex(seasonResult.data.game_year, seasonResult.data.current_day_number);
   const lastArticle = articlesResult.data?.[0] ?? null;
   let nextSubmissionInDays = 0;
   if (lastArticle) {
@@ -136,13 +137,10 @@ export async function getCurrentTeamMediaCenterOverview(
       .select("game_year")
       .eq("id", lastArticle.season_id)
       .maybeSingle<{ game_year: number }>();
-    const lastGameDayIndex =
-      Number(
-        articleSeasonResult.data?.game_year ?? seasonResult.data.game_year,
-      ) *
-        28 +
-      lastArticle.day_number -
-      1;
+    const lastGameDayIndex = gameDayIndex(
+      Number(articleSeasonResult.data?.game_year ?? seasonResult.data.game_year),
+      lastArticle.day_number,
+    );
     nextSubmissionInDays = Math.max(
       0,
       publicationIntervalDays - (currentGameDayIndex - lastGameDayIndex),

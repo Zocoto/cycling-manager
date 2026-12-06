@@ -413,8 +413,7 @@ function SponsoringStatusNotice({ state }: { state: SponsoringState }) {
             Le partenariat avec <strong>{state.contract.sponsor.name}</strong>{" "}
             est terminé. Votre équipe a retrouvé son identité amateur. Aucune
             nouvelle signature ne peut activer un sponsor pendant la saison en
-            cours ; les offres pour la saison suivante ouvrent à partir du jour
-            21.
+            cours ; les offres pour la saison suivante ouvrent en fin de saison.
           </p>
         </div>
       </aside>
@@ -1165,8 +1164,7 @@ function TerminatedSponsorSection({
       <ContractObjectivesSection contract={contract} />
 
       <aside className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm leading-7 text-amber-950">
-        Votre équipe évolue désormais sous son identité amateur. À partir du
-        jour 21, de nouvelles propositions pourront être signées uniquement pour
+        Votre équipe évolue désormais sous son identité amateur. En fin de saison, de nouvelles propositions pourront être signées uniquement pour
         la saison suivante. Leur activation restera différée jusqu’au jour 1.
       </aside>
     </section>
@@ -2098,7 +2096,7 @@ function getPageIntroduction(state: SponsoringState | null): string {
   }
 
   if (state?.kind === "amateur-qualified") {
-    return "Le seuil sponsor est atteint : restez amateur cette saison et préparez votre premier partenariat à partir du jour 21.";
+    return "Le seuil sponsor est atteint : restez amateur cette saison et préparez votre premier partenariat en fin de saison.";
   }
 
   if (state?.kind === "jersey-selection") {
@@ -2106,11 +2104,11 @@ function getPageIntroduction(state: SponsoringState | null): string {
   }
 
   if (state?.kind === "active") {
-    return "Consultez votre sponsor principal et préparez, lorsque la fenêtre J21–J28 est ouverte, le partenariat de la saison suivante.";
+    return "Consultez votre sponsor principal et préparez, lorsque la fenêtre de fin de saison est ouverte, le partenariat de la saison suivante.";
   }
 
   if (state?.kind === "terminated") {
-    return "Consultez l’historique du contrat rompu et préparez un nouveau partenaire pour la saison suivante à partir du jour 21.";
+    return "Consultez l’historique du contrat rompu et préparez un nouveau partenaire pour la saison suivante en fin de saison.";
   }
 
   return "Comparez les budgets, les durées de contrat et les objectifs proposés avant de choisir le partenaire principal de votre équipe.";

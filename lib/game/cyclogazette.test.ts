@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  CYCLOGAZETTE_ISSUES_PER_SEASON,
+  getCyclogazetteGrandTourDays,
   CYCLING_HOLLOW_TEASER_STORY_ID,
   formatCyclogazetteStageLabel,
+  getCyclogazetteIssueGameYear,
+  getCyclogazetteIssueNumber,
   getParisDateKey,
   getParisHour,
   includeCyclingHollowTeaserStory,
@@ -17,6 +19,16 @@ import {
   sortCyclogazetteStoriesByPrestige,
 } from "@/lib/game/cyclogazette";
 import { getGrandTourBriefs } from "@/lib/game/cyclogazette-briefs";
+
+it("keeps archived issue numbers and preserves the Gazette sequence through S7", () => {
+  expect(getCyclogazetteIssueNumber(6, 28)).toBe(168);
+  expect(getCyclogazetteIssueNumber(7, 1)).toBe(169);
+  expect(getCyclogazetteIssueNumber(7, 35)).toBe(203);
+  expect(getCyclogazetteIssueNumber(8, 1)).toBe(204);
+  expect([168, 169, 197, 203, 204].map(getCyclogazetteIssueGameYear)).toEqual([6, 7, 7, 7, 8]);
+  expect([10, 11, 16, 17].map((day) => isFrenchGrandTourGazetteDay(day, 7))).toEqual([false, true, true, false]);
+  expect([26, 27, 32, 33].map((day) => isSpanishGrandTourGazetteDay(day, 7))).toEqual([false, true, true, false]);
+});
 
 describe("teaser de l’Équipier sans tête", () => {
   it("l’ajoute le jour de l’annonce puis le conserve dans l’édition archivée", () => {
@@ -92,18 +104,14 @@ describe("édition rouge du Grand Tour espagnol", () => {
 });
 
 describe("rotation des brèves des Grands Tours", () => {
-  it.each([
-    ["italy", 2, 7],
-    ["france", 9, 15],
-    ["spain", 17, 22],
-  ] as const)("épuise les 36 brèves du tour %s avant de recommencer", (tour, startDay, endDay) => {
-    const issues = Array.from({ length: 4 }, (_, seasonOffset) =>
-      Array.from({ length: endDay - startDay + 1 }, (_, dayOffset) => {
+  it.each(["italy", "france", "spain"] as const)("épuise les 36 brèves du tour %s avant de recommencer", (tour) => {
+    const issues = [6, 7, 8, 9].flatMap((gameYear) => {
+      const { startDay, endDay } = getCyclogazetteGrandTourDays(tour, gameYear);
+      return Array.from({ length: endDay - startDay + 1 }, (_, dayOffset) => {
         const dayNumber = startDay + dayOffset;
-        const issueNumber = (5 + seasonOffset) * CYCLOGAZETTE_ISSUES_PER_SEASON + dayNumber;
-        return { issueNumber, dayNumber };
-      }),
-    ).flat().filter((issue) => issue.issueNumber >= 143);
+        return { issueNumber: getCyclogazetteIssueNumber(gameYear, dayNumber), dayNumber };
+      });
+    }).filter((issue) => issue.issueNumber >= 143);
 
     for (const isEnglish of [false, true]) {
       const byIssue = issues.map((issue) => getGrandTourBriefs(tour, issue, isEnglish));

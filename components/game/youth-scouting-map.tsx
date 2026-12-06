@@ -22,6 +22,7 @@ export function YouthScoutingMap({
   countries,
   scouts,
   currentDayNumber,
+  seasonLength = YOUTH_SCOUTING_LAST_SEASON_DAY,
   scoutingSupervision,
   defaultCountryId,
   errorMessage,
@@ -30,6 +31,7 @@ export function YouthScoutingMap({
   countries: YouthCountry[];
   scouts: YouthScout[];
   currentDayNumber: number;
+  seasonLength?: number;
   scoutingSupervision: ScoutingSupervisionStatus;
   defaultCountryId?: string | null;
   errorMessage?: string | null;
@@ -72,6 +74,7 @@ export function YouthScoutingMap({
   const availableScouts = scouts.filter((scout) => !scout.activeMissionId);
   const availableDurationOptions = getYouthScoutingDurationOptionsForDay(
     currentDayNumber,
+    seasonLength,
   );
   const unavailableDurationOptions = YOUTH_SCOUTING_DURATION_OPTIONS.filter(
     (durationDays) => !availableDurationOptions.includes(durationDays),
@@ -303,14 +306,14 @@ export function YouthScoutingMap({
             <span className="text-[10px] font-black uppercase tracking-[0.15em] text-[#60756E]">Durée du scouting</span>
             <select name="durationDays" value={durationDays ?? ""} disabled={durationDays === null} onChange={(event) => setSelectedDurationDays(Number(event.target.value))} className="mt-2 min-h-12 w-full rounded-xl border border-[#315B3E]/15 bg-white px-3 text-sm font-bold text-[#183F37] outline-none focus:border-[#278B70] disabled:cursor-not-allowed disabled:bg-[#EDF1EF]">
               {durationDays === null ? <option value="">Aucune durée disponible</option> : null}
-              {YOUTH_SCOUTING_DURATION_OPTIONS.map((day) => <option key={day} value={day} disabled={!availableDurationOptions.includes(day)}>{day} jours{availableDurationOptions.includes(day) ? "" : " — après J28"}</option>)}
+              {YOUTH_SCOUTING_DURATION_OPTIONS.map((day) => <option key={day} value={day} disabled={!availableDurationOptions.includes(day)}>{day} jours{availableDurationOptions.includes(day) ? "" : ` — après J${seasonLength}`}</option>)}
             </select>
           </label>
           {unavailableDurationOptions.length ? (
             <p role="alert" className="rounded-xl border border-[#D6A600]/30 bg-[#FFF9DB] px-3 py-2.5 text-xs font-bold leading-5 text-[#715700]">
               {availableDurationOptions.length
-                ? `La saison est au J${currentDayNumber} : ${unavailableDurationOptions.length === 1 ? `la durée de ${unavailableDurationOptions[0]} jours dépasserait` : `les durées de ${unavailableDurationOptions.join(", ")} jours dépasseraient`} le J${YOUTH_SCOUTING_LAST_SEASON_DAY} et ${unavailableDurationOptions.length === 1 ? "a été désactivée" : "ont été désactivées"}.`
-                : `La saison est au J${currentDayNumber} : il ne reste plus assez de temps pour terminer une mission de 3 jours d’ici au J${YOUTH_SCOUTING_LAST_SEASON_DAY}.`}
+                ? `La saison est au J${currentDayNumber} : ${unavailableDurationOptions.length === 1 ? `la durée de ${unavailableDurationOptions[0]} jours dépasserait` : `les durées de ${unavailableDurationOptions.join(", ")} jours dépasseraient`} le J${seasonLength} et ${unavailableDurationOptions.length === 1 ? "a été désactivée" : "ont été désactivées"}.`
+                : `La saison est au J${currentDayNumber} : il ne reste plus assez de temps pour terminer une mission de 3 jours d’ici au J${seasonLength}.`}
             </p>
           ) : null}
           {completionDayNumber !== null ? (
@@ -330,7 +333,7 @@ export function YouthScoutingMap({
             seasonBoundaryBlocked={durationDays === null}
             onSeasonBoundaryBlocked={() =>
               setManualDialogMessage(
-                `Mission impossible : au J${currentDayNumber}, une mission de 3 jours minimum finirait après le J${YOUTH_SCOUTING_LAST_SEASON_DAY}, dernier jour de la saison. Le scouting rouvrira à la prochaine saison.`,
+                `Mission impossible : au J${currentDayNumber}, une mission de 3 jours minimum finirait après le J${seasonLength}, dernier jour de la saison. Le scouting rouvrira à la prochaine saison.`,
               )
             }
           />

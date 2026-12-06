@@ -1,5 +1,6 @@
 "use client";
 
+import { gameDateFromDayIndex } from "@/lib/game/season-clock";
 import { useActionState } from "react";
 
 import {
@@ -271,7 +272,8 @@ function getOptionName(
 
 function formatEffectiveDay(gameDayIndex: number | null) {
   if (gameDayIndex == null) return "à la fin de la transition";
-  return `en S${Math.floor(gameDayIndex / 28)}, J${(gameDayIndex % 28) + 1}`;
+  const { gameYear, dayNumber } = gameDateFromDayIndex(gameDayIndex);
+  return `en S${gameYear}, J${dayNumber}`;
 }
 
 function formatMoney(value: number, currency: string) {

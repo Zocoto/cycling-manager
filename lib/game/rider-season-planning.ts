@@ -1,3 +1,4 @@
+import { FIVE_WEEK_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
 import type { RaceCategoryCode } from "@/lib/game/race-calendar";
 import type { RiderSeasonRaceLoad } from "@/lib/game/rider-race-load";
 
@@ -133,7 +134,7 @@ export function countRiderPlannedDays(events: RiderPlanningEvent[]) {
 }
 
 function clampDay(dayNumber: number) {
-  return Math.min(28, Math.max(1, Math.trunc(dayNumber)));
+  return Math.min(FIVE_WEEK_SEASON_DAY_COUNT, Math.max(1, Math.trunc(dayNumber)));
 }
 
 function eventPriority(type: RiderPlanningEventType) {

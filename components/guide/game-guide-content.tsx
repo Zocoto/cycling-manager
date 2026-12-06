@@ -489,7 +489,7 @@ function DaySection() {
       id="journee"
       eyebrow="Horloge de jeu"
       title="Une journée type dans Cyclo Stratège"
-      introduction="La saison dure 28 jours. Chaque journée est divisée en deux demi-journées : AM pour la course de 14 h et PM pour celle de 18 h."
+      introduction="À partir de la saison 7, une saison dure 35 jours. Chaque journée est divisée en deux demi-journées, avec les courses à 14 h et à 18 h."
       tone="mint"
     >
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -1555,7 +1555,7 @@ function SponsoringSection() {
           href="/jeu/sponsoring"
           bullets={[
             "Marché débloqué à 30 points de réputation",
-            "Négociations de J21 à J28 pour la saison suivante",
+            "Négociations en fin de saison pour la saison suivante",
             "Budget saisonnier, identité, philosophie et objectifs",
             "Dès la saison 5, objectifs adaptés à la philosophie du sponsor et au niveau de l’équipe",
             "Satisfaction alimentée par les objectifs, les résultats et les engagements publics",

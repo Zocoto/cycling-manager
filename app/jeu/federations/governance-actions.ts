@@ -1,5 +1,7 @@
 "use server";
 
+import { FIVE_WEEK_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
+
 import { refresh, revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -122,7 +124,7 @@ const raceBlueprintSchema = z
   .object({
     raceFormat: z.enum(["one_day", "stage_race"]),
     categoryCode: z.enum(["continental", "national", "regional"]),
-    startDay: z.number().int().min(2, "La J1 est réservée à la préparation de la saison.").max(28),
+    startDay: z.number().int().min(2, "La J1 est réservée à la préparation de la saison.").max(FIVE_WEEK_SEASON_DAY_COUNT),
     startSlot: z.enum(["early", "late"]),
     stages: z.array(raceStageSchema).min(1).max(8),
   })
@@ -143,11 +145,11 @@ const raceBlueprintSchema = z
     }
     const firstSlot =
       (blueprint.startDay - 1) * 2 + (blueprint.startSlot === "late" ? 1 : 0);
-    if (firstSlot + blueprint.stages.length - 1 > 55) {
+    if (firstSlot + blueprint.stages.length > FIVE_WEEK_SEASON_DAY_COUNT * 2) {
       context.addIssue({
         code: "custom",
         path: ["startDay"],
-        message: "Le parcours dépasse la J28.",
+        message: "Le parcours dépasse la fin de la saison.",
       });
     }
   });

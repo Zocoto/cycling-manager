@@ -1,3 +1,4 @@
+import { gameSeasonDayCount, LEGACY_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
 import type { RaceStageSegment } from "./race-profiles";
 import type { RiderSimulationInput } from "./race-simulation";
 import type { HomeAdvantageProgramSpecialization } from "./federation-infrastructure-effects";
@@ -504,6 +505,7 @@ export type SeasonCalendarEvent = {
   dayNumber: number;
   eventType:
     | "season_opening"
+    | "midseason_break"
     | "sponsor_renewal"
     | "national_time_trial_championships"
     | "national_road_championships"
@@ -700,32 +702,36 @@ export function getEffectiveSeasonDay({
   startsOn,
   persistedDayNumber,
   parisDate,
+  gameYear = 6,
 }: {
   startsOn: string;
   persistedDayNumber: number | null;
   parisDate: string;
+  gameYear?: number;
 }): number {
+  const seasonLength = gameSeasonDayCount(gameYear);
   const startTimestamp = Date.parse(`${startsOn}T00:00:00Z`);
   const currentTimestamp = Date.parse(`${parisDate}T00:00:00Z`);
 
   if (!Number.isFinite(startTimestamp) || !Number.isFinite(currentTimestamp)) {
-    return clampSeasonDay(persistedDayNumber ?? 1);
+    return clampSeasonDay(persistedDayNumber ?? 1, seasonLength);
   }
 
   const elapsedDays = Math.floor(
     (currentTimestamp - startTimestamp) / 86_400_000,
   );
-  const calendarDay = clampSeasonDay(elapsedDays + 1);
+  const calendarDay = clampSeasonDay(elapsedDays + 1, seasonLength);
 
-  return Math.max(calendarDay, clampSeasonDay(persistedDayNumber ?? 1));
+  return Math.max(calendarDay, clampSeasonDay(persistedDayNumber ?? 1, seasonLength));
 }
 
 export function buildCalendarWeeks(
   editions: RaceCalendarEdition[],
+  seasonLength = LEGACY_SEASON_DAY_COUNT,
 ): CalendarWeek[] {
-  return Array.from({ length: 4 }, (_, weekIndex) => {
+  return Array.from({ length: Math.ceil(seasonLength / 7) }, (_, weekIndex) => {
     const startDay = weekIndex * 7 + 1;
-    const endDay = startDay + 6;
+    const endDay = Math.min(startDay + 6, seasonLength);
     const startHalfDayIndex = getSeasonHalfDayIndex(startDay, "early");
     const endHalfDayIndex = getSeasonHalfDayIndex(endDay, "late");
     const rawSegments = editions
@@ -1068,6 +1074,6 @@ function getEditionHalfDayRuns(
   return runs;
 }
 
-function clampSeasonDay(dayNumber: number) {
-  return Math.min(28, Math.max(1, Math.trunc(dayNumber)));
+function clampSeasonDay(dayNumber: number, seasonLength: number) {
+  return Math.min(seasonLength, Math.max(1, Math.trunc(dayNumber)));
 }

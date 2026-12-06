@@ -1,5 +1,6 @@
 import "server-only";
 
+import { FIVE_WEEK_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
 import type {
   DashboardAssistantSnapshot,
   DashboardFederationVoteReminder,
@@ -677,7 +678,7 @@ function normalizeFormCampReportSummary(value: unknown): DashboardFormCampReport
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
   const { dayNumber, riderCount, totalFormGain } = row;
-  if (typeof dayNumber !== "number" || !Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 28 ||
+  if (typeof dayNumber !== "number" || !Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > FIVE_WEEK_SEASON_DAY_COUNT ||
     typeof riderCount !== "number" || !Number.isSafeInteger(riderCount) || riderCount < 1 ||
     typeof totalFormGain !== "number" || !Number.isFinite(totalFormGain) || totalFormGain < 0 || totalFormGain > riderCount * 100) return null;
   return { dayNumber, riderCount, totalFormGain };

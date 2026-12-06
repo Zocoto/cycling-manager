@@ -237,7 +237,7 @@ const onboardingTutorial = {
       key: "calendar",
       route: "/jeu/calendrier",
       targetId: "calendar-races",
-      title: "Planifiez une saison de 28 jours",
+      title: "Planifiez votre saison",
       content:
         "Le calendrier rassemble les courses d’un jour et les tours à étapes. Leur catégorie, leur profil et leur calendrier déterminent leur difficulté, leur prestige et les points disponibles.\n\nVous devrez inscrire votre équipe puis choisir les coureurs adaptés au parcours. Le Critérium de la découverte est disponible depuis le menu Didacticiels et suit exactement ce parcours d’inscription.",
       placement: "top",

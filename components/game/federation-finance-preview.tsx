@@ -8,6 +8,7 @@ import {
 } from "@/app/jeu/federations/finance-actions";
 
 import { initialFederationFinanceActionState } from "@/lib/game/federation-action-states";
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import {
   calculateFederationFinancePreview,
   calculateFederationDivisionGrant,
@@ -56,7 +57,7 @@ export function FederationFinancePreview({
       : Math.max(
           baseline.completedRaceDays,
           Math.round(
-            (baseline.completedRaceDays * 28) /
+            (baseline.completedRaceDays * gameSeasonDayCount(baseline.gameYear)) /
               Math.max(1, baseline.observedThroughDay),
           ),
         ),

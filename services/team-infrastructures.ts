@@ -1,5 +1,6 @@
 import "server-only";
 
+import { gameDateFromDayIndex, gameDayIndex } from "@/lib/game/season-clock";
 import { COUNTRY_MAP_COORDINATES } from "@/data/country-map-coordinates";
 import {
   ARCHITECT_SPECIALTY_LABELS,
@@ -515,7 +516,7 @@ export async function getTeamInfrastructureOverview(
     },
   );
 
-  const currentGameDay = context.gameYear * 28 + context.currentDayNumber - 1;
+  const currentGameDay = gameDayIndex(context.gameYear, context.currentDayNumber);
   const projects = (projectsResult.data ?? []).map((project) =>
     toProject(project, currentGameDay, countryById),
   );
@@ -709,8 +710,8 @@ function toProject(
   currentGameDay: number,
   countryById: Map<string, CountryRow>,
 ): InfrastructureProject {
-  const completionGameYear = Math.floor(project.completes_game_day_index / 28);
-  const completionDayNumber = (project.completes_game_day_index % 28) + 1;
+  const { gameYear: completionGameYear, dayNumber: completionDayNumber } =
+    gameDateFromDayIndex(project.completes_game_day_index);
   const specialty =
     project.architect_specialty &&
     isArchitectSpecialty(project.architect_specialty)

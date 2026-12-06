@@ -1,9 +1,9 @@
 import "server-only";
 
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
-  DAILY_REWARD_SEASON_LENGTH,
   groupDailyRewardInventoryItems,
   type DailyRewardAbility,
   type DailyRewardAcademyRider,
@@ -154,6 +154,7 @@ export async function getCurrentDailyRewardOverview(
     scoutingSupervisionPayload.effects,
   );
   const currentDayNumber = readNumber(raw.currentDayNumber, 1);
+  const seasonLength = gameSeasonDayCount(gameYear);
 
   return {
     seasonId,
@@ -161,7 +162,7 @@ export async function getCurrentDailyRewardOverview(
     gameYear,
     weeklyLogin: gameYear >= WEEKLY_LOGIN_BOOSTER_FIRST_SEASON ? normalizeWeeklyLoginBoosterProgress(raw.weeklyLogin) : null,
     currentDayNumber,
-    seasonLength: DAILY_REWARD_SEASON_LENGTH,
+    seasonLength,
     claimedToday: Boolean(raw.claimedToday),
     availableToday: Boolean(raw.availableToday),
     consecutiveDays: readNumber(raw.consecutiveDays, 0),
@@ -169,7 +170,7 @@ export async function getCurrentDailyRewardOverview(
     importance: readNumber(raw.importance, 1),
     claimedSeasonDays: readArray(raw.claimedSeasonDays)
       .map((value) => readNumber(value, 0))
-      .filter((value) => value >= 1 && value <= DAILY_REWARD_SEASON_LENGTH),
+      .filter((value) => value >= 1 && value <= seasonLength),
     offers: readArray(raw.offers).flatMap(normalizeOffer),
     inventory: groupDailyRewardInventoryItems(
       readArray(raw.inventory)

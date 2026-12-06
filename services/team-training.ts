@@ -1,5 +1,6 @@
 import "server-only";
 
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { collectPaginatedRows } from "@/lib/supabase/pagination";
 import { loadTeamTrainingHistory } from "@/services/team-training-history";
@@ -47,6 +48,7 @@ type AssignmentRow = { team_id: string };
 type SeasonRow = {
   id: string;
   name: string;
+  game_year: number;
   current_day_number: number | null;
 };
 type TeamSeasonRow = {
@@ -206,6 +208,7 @@ export type TeamTrainingOverview = {
   seasonId: string;
   seasonName: string;
   currentDayNumber: number;
+  seasonLength: number;
   minimumForm: number;
   minimumFormEffectiveFromDayNumber: number;
   minimumFormIsPending: boolean;
@@ -570,6 +573,7 @@ export async function getCurrentTeamTrainingOverview(
     seasonId: season.id,
     seasonName: season.name,
     currentDayNumber,
+    seasonLength: gameSeasonDayCount(season.game_year),
     minimumForm: latestSetting?.minimum_form ?? 50,
     minimumFormEffectiveFromDayNumber:
       latestSetting?.effective_from_day_number ?? currentDayNumber,
@@ -792,7 +796,7 @@ export async function loadTeamTrainingContext(
       .maybeSingle<AssignmentRow>(),
     admin
       .from("seasons")
-      .select("id, name, current_day_number")
+      .select("id, name, game_year, current_day_number")
       .eq("status", "active")
       .maybeSingle<SeasonRow>(),
   ]);
