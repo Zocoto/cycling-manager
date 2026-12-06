@@ -4,6 +4,7 @@ import type {
   RaceFormat,
 } from "./race-calendar";
 import { createCalendarSimulationInput } from "./race-simulation-demo";
+import { getEstimatedStageFinishAt } from "./race-live";
 import { buildPersistedGeneralClassification } from "./race-results";
 import { removeOneDayRaceMountainPrimes } from "./race-profiles";
 import { calculateStageRaceTimeBonuses } from "./race-time-bonuses";
@@ -102,7 +103,7 @@ export function buildOfficialStageRaceStandings(
 }
 
 export const OFFICIAL_RACE_ENGINE_VERSION =
-  "2026.11-mountain-itt-balance-v66";
+  "2026.12-medical-stage-continuation-v67";
 
 export type LockedOfficialStageSimulation = {
   stageId: string;
@@ -341,15 +342,51 @@ function decorateStageRaceJerseys({
 export function isUnavailableForFollowingStage(
   result: StageSimulationResult["results"][number],
 ) {
-  return result.status !== "finished" || result.injury !== null;
+  // A classified rider may recover before the next start. Only a sporting
+  // elimination is permanent; medical availability is checked at departure.
+  return result.status !== "finished";
 }
 
 export type RiderUnavailabilityWindow = {
   riderId: string;
+  sourceStageId?: string | null;
   startedAt: string;
   expectedRecoveryAt: string;
   recoveredAt: string | null;
 };
+
+/**
+ * Catch-up can generate several stages before their medical rows are saved.
+ * These temporary windows use the live finish clock and the diagnosis only;
+ * a persisted medical record, including any care, always takes precedence.
+ */
+export function getTransientStageInjuryWindows({
+  stage,
+  simulation,
+  persistedSourceInjuryKeys,
+}: {
+  stage: Pick<RaceCalendarStage, "id" | "departureAt" | "distanceKm">;
+  simulation: Pick<StageSimulationResult, "results">;
+  persistedSourceInjuryKeys?: ReadonlySet<string>;
+}): RiderUnavailabilityWindow[] {
+  const finishedAt = getEstimatedStageFinishAt(stage);
+  if (!finishedAt) return [];
+  const startedTimestamp = Date.parse(finishedAt);
+  const windows = new Map<string, RiderUnavailabilityWindow>();
+  for (const result of simulation.results) {
+    if (result.status !== "finished" || !result.injury ||
+      persistedSourceInjuryKeys?.has(`${stage.id}:${result.riderId}`)) continue;
+    const recoveryHours = result.injury.recoveryHours;
+    if (!Number.isFinite(recoveryHours) || recoveryHours <= 0) continue;
+    windows.set(result.riderId, {
+      riderId: result.riderId, sourceStageId: stage.id,
+      startedAt: finishedAt,
+      expectedRecoveryAt: new Date(startedTimestamp + recoveryHours * 3_600_000).toISOString(),
+      recoveredAt: null,
+    });
+  }
+  return [...windows.values()];
+}
 
 export type PersistedStageRiderUnavailability = {
   raceEditionId: string;
@@ -398,8 +435,8 @@ export function getPersistedUnavailableRiderIdsAtStageDeparture({
 
 /**
  * Les résultats officiels déjà enregistrés restent la source de vérité si un
- * ancien scénario verrouillé a divergé depuis. Toute blessure ou élimination
- * constatée à une étape interdit de reprendre le départ plus tard dans le tour.
+ * ancien scénario verrouillé a divergé depuis. Un abandon, non-départ ou une
+ * élimination interdit de reprendre le départ plus tard dans le tour.
  */
 export function getPersistedStageResultUnavailableRiderIds({
   raceEditionId,
@@ -492,6 +529,7 @@ export function simulateOfficialRaceEdition(
   edition: RaceCalendarEdition,
 ): OfficialStageSimulationRun[] {
   const unavailableRiderIds = new Set<string>();
+  const transientMedicalWindows: RiderUnavailabilityWindow[] = [];
   const orderedStages = [...edition.stages].sort(
     (first, second) =>
       first.stageNumber - second.stageNumber ||
@@ -501,6 +539,9 @@ export function simulateOfficialRaceEdition(
   const runs: OfficialStageSimulationRun[] = [];
 
   for (const stage of orderedStages) {
+    for (const riderId of getPersistedUnavailableRiderIdsAtStageDeparture({
+      departureAt: stage.departureAt, windows: transientMedicalWindows,
+    })) unavailableRiderIds.add(riderId);
     const standingsBeforeStage =
       edition.raceFormat === "stage_race" && runs.length > 0
         ? buildOfficialStageRaceStandings(runs)
@@ -529,6 +570,7 @@ export function simulateOfficialRaceEdition(
         unavailableRiderIds.add(result.riderId);
       }
     }
+    transientMedicalWindows.push(...getTransientStageInjuryWindows({ stage, simulation }));
 
     runs.push({ stage, input, simulation });
   }

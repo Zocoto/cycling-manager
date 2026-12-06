@@ -45,12 +45,12 @@ import {
   type CombativityBreakdown,
 } from "@/lib/game/race-combativity";
 import {
-  isUnavailableForFollowingStage,
   officialStageSimulationCoversRoster,
   sanitizeOfficialStageSimulationForRaceFormat,
   type LockedOfficialRaceSimulationDirectory,
   type LockedOfficialStageSimulation,
 } from "@/lib/game/official-race-simulation";
+import { buildStageSportingUnavailabilityRows } from "@/lib/game/stage-sporting-unavailabilities";
 import {
   getStageAttackParticipants,
   simulateRaceStageResultsOnly,
@@ -394,6 +394,7 @@ async function settleEditionRaceResults({
   }
 
   const rosterByRiderId = await loadRosterContext(admin, edition.id);
+  const editionRosterRiderIds = new Set(rosterByRiderId.keys());
   const firstStage = [...edition.stages].sort(
     (first, second) =>
       first.stageNumber - second.stageNumber || first.id.localeCompare(second.id),
@@ -503,25 +504,26 @@ async function settleEditionRaceResults({
     admin,
     orderedStages.map((stage) => stage.id),
   );
-  const simulationByStageId = new Map(
+  const officialStageById = new Map(
     editionSimulations.map((lockedSimulation) => [
       lockedSimulation.stageId,
       sanitizeOfficialStageSimulationForRaceFormat({
         raceFormat: edition.raceFormat,
         input: lockedSimulation.input,
         simulation: lockedSimulation.simulation,
-      }).simulation,
+      }),
     ]),
   );
 
   for (const stage of orderedStages) {
     if (getStageLiveState(stage, now).status !== "finished") break;
-    const simulation = simulationByStageId.get(stage.id);
-    if (!simulation) {
+    const officialStage = officialStageById.get(stage.id);
+    if (!officialStage) {
       throw new Error(
         `Le scénario officiel de ${edition.name} — étape ${stage.stageNumber} n'est pas verrouillé.`,
       );
     }
+    const simulation = officialStage.simulation;
 
     // Les partants attendus sont les coureurs simulés : les abandonnés et
     // blessés des étapes précédentes ne reprennent pas le départ. Cette liste
@@ -545,6 +547,8 @@ async function settleEditionRaceResults({
         edition,
         stage,
         simulation,
+        unavailableRiderIds: officialStage.input.unavailableRiderIds ?? [],
+        editionRosterRiderIds,
         resultsOnly,
         rosterByRiderId,
       });
@@ -1306,6 +1310,8 @@ async function persistStageResult({
   edition,
   stage,
   simulation,
+  unavailableRiderIds,
+  editionRosterRiderIds,
   resultsOnly,
   rosterByRiderId,
 }: {
@@ -1313,6 +1319,8 @@ async function persistStageResult({
   edition: RaceCalendarEdition;
   stage: RaceCalendarStage;
   simulation: StageSimulationResult;
+  unavailableRiderIds: readonly string[];
+  editionRosterRiderIds: ReadonlySet<string>;
   resultsOnly: boolean;
   rosterByRiderId: Map<string, RosterContext>;
 }) {
@@ -1420,29 +1428,13 @@ async function persistStageResult({
     };
   });
 
-  // Le remplacement est transactionnel côté base : tous les anciens rangs
-  // disparaissent avant l'insertion du nouveau classement, et une erreur
-  // restaure automatiquement l'état précédent.
-  const { error } = await admin.rpc("replace_official_stage_results", {
-    p_stage_id: stage.id,
-    p_rows: rows,
+  // The completed locked scenario already proves these sporting exits.
+  // Record them before homologation: if this write fails, a retry still sees
+  // an unclassified stage; if homologation fails next, this upsert is a no-op.
+  const immutableUnavailabilityRows = buildStageSportingUnavailabilityRows({
+    stageId: stage.id, raceEditionId: edition.id, results: simulation.results,
+    unavailableRiderIds, editionRosterRiderIds, injuryIdByRiderId,
   });
-  assertQuery(error, `l’enregistrement du classement de ${stage.name}`);
-
-  const immutableUnavailabilityRows = simulation.results.flatMap((result) =>
-    isUnavailableForFollowingStage(result)
-      ? [
-          {
-            stage_id: stage.id,
-            race_edition_id: edition.id,
-            rider_id: result.riderId,
-            reason: result.injury ? "injury" : result.status,
-            result_status: result.status,
-            injury_id: injuryIdByRiderId.get(result.riderId) ?? null,
-          },
-        ]
-      : [],
-  );
   if (immutableUnavailabilityRows.length > 0) {
     const { error: unavailabilityError } = await admin
       .from("stage_rider_unavailabilities")
@@ -1455,6 +1447,15 @@ async function persistStageResult({
       `le registre sportif des non-partants de ${stage.name}`,
     );
   }
+
+  // Le remplacement est transactionnel côté base : tous les anciens rangs
+  // disparaissent avant l'insertion du nouveau classement, et une erreur
+  // restaure automatiquement l'état précédent.
+  const { error } = await admin.rpc("replace_official_stage_results", {
+    p_stage_id: stage.id,
+    p_rows: rows,
+  });
+  assertQuery(error, `l’enregistrement du classement de ${stage.name}`);
 
   if (!resultsOnly) {
     const { error: conditionSettlementError } = await admin.rpc(

@@ -5,6 +5,7 @@ import {
   buildOfficialStageRaceStandings,
   getPersistedStageResultUnavailableRiderIds,
   getPersistedUnavailableRiderIdsAtStageDeparture,
+  getTransientStageInjuryWindows,
   isUnavailableForFollowingStage,
   normalizeOfficialStageResultRanks,
   officialStageSimulationCoversRoster,
@@ -113,6 +114,22 @@ describe("isUnavailableForFollowingStage", () => {
     ).toBe(false);
   });
 
+  it("keeps an injured finisher eligible for a medical check at the next start", () => {
+    expect(isUnavailableForFollowingStage({
+      ...createResult("finished"),
+      injury: {
+        riderId: "rider-1", segmentNumber: 1, type: "contusion",
+        diagnosisCode: "hip_contusion", label: "Contusion", severity: "minor",
+        recoveryHours: 48, recoveryDays: 2,
+      },
+    })).toBe(false);
+  });
+
+  it("keeps a real abandonment permanent even after its injury is healed", () => {
+    expect(isUnavailableForFollowingStage(createResult("did_not_finish")))
+      .toBe(true);
+  });
+
   it("removes an outside-time-limit rider from following stages", () => {
     expect(
       isUnavailableForFollowingStage(
@@ -134,6 +151,30 @@ describe("isUnavailableForFollowingStage", () => {
         new Set(["another-rider"]),
       ),
     ).toBe(false);
+  });
+});
+
+describe("unpersisted medical windows during stage catch-up", () => {
+  const stage = { id: "source-stage", departureAt: "2026-10-18T12:00:00Z", distanceKm: 154 };
+  const result = {
+    ...createResult("finished"),
+    injury: { riderId: "rider-1", segmentNumber: 1, type: "contusion", diagnosisCode: "hip_contusion",
+      label: "Contusion", severity: "minor", recoveryHours: 48, recoveryDays: 2 } as const,
+  };
+  it("keeps a fresh 48-hour diagnosis active four hours later but lets it expire", () => {
+    const windows = getTransientStageInjuryWindows({ stage, simulation: { results: [result] } });
+    expect(getPersistedUnavailableRiderIdsAtStageDeparture({
+      departureAt: "2026-10-18T16:00:00Z", windows,
+    })).toEqual(["rider-1"]);
+    expect(getPersistedUnavailableRiderIdsAtStageDeparture({
+      departureAt: "2026-10-21T12:00:00Z", windows,
+    })).toEqual([]);
+  });
+  it("never replaces an already persisted diagnosis or its care", () => {
+    expect(getTransientStageInjuryWindows({
+      stage, simulation: { results: [result] },
+      persistedSourceInjuryKeys: new Set(["source-stage:rider-1"]),
+    })).toEqual([]);
   });
 });
 

@@ -8,6 +8,7 @@ import {
   buildOfficialStageRaceStandings,
   getPersistedStageResultUnavailableRiderIds,
   getPersistedUnavailableRiderIdsAtStageDeparture,
+  getTransientStageInjuryWindows,
   isUnavailableForFollowingStage,
   normalizeOfficialStageResultRanks,
   OFFICIAL_RACE_ENGINE_VERSION,
@@ -44,6 +45,7 @@ type OfficialSimulationClaimRow = {
 
 type RiderInjuryWindowRow = {
   rider_id: string;
+  source_stage_id: string | null;
   started_at: string;
   expected_recovery_at: string;
   recovered_at: string | null;
@@ -68,6 +70,9 @@ const OFFICIAL_SIMULATION_CLAIM_STALE_MS = 120_000;
 const OFFICIAL_SIMULATION_POLL_ATTEMPTS = 20;
 const OFFICIAL_SIMULATION_POLL_DELAY_MS = 75;
 const RECENT_STAGE_RACE_REPAIR_WINDOW_MS = 24 * 60 * 60 * 1_000;
+const PERMANENT_STAGE_EXIT_STATUSES = [
+  "did_not_start", "did_not_finish", "disqualified", "outside_time_limit",
+] as const;
 
 export async function getLockedOfficialRaceSimulations(
   calendar: SeasonRaceCalendar,
@@ -121,6 +126,7 @@ export async function ensureLockedOfficialRaceSimulations(
   const lockedByStageId = new Map(
     data.map((row) => [row.stage_id, toLockedSimulation(row)])
   );
+  const initiallyLockedStageIds = new Set(lockedByStageId.keys());
   const [
     persistedUnavailabilityWindows,
     persistedStageResultUnavailabilities,
@@ -134,10 +140,14 @@ export async function ensureLockedOfficialRaceSimulations(
     ...persistedStageResultUnavailabilities,
     ...persistedCourseUnavailabilities,
   ];
+  const persistedSourceInjuryKeys = new Set(persistedUnavailabilityWindows.flatMap((window) =>
+    window.sourceStageId ? [`${window.sourceStageId}:${window.riderId}`] : [],
+  ));
   const directory: LockedOfficialRaceSimulationDirectory = {};
 
   for (const edition of calendar.editions) {
     const unavailableRiderIds = new Set<string>();
+    const transientMedicalWindows: RiderUnavailabilityWindow[] = [];
     const editionRiderIds = new Set(
       edition.engagedRiders.map((rider) => rider.id),
     );
@@ -158,7 +168,9 @@ export async function ensureLockedOfficialRaceSimulations(
       }
       for (const riderId of getPersistedUnavailableRiderIdsAtStageDeparture({
         departureAt: stage.departureAt,
-        windows: persistedUnavailabilityWindows,
+        windows: transientMedicalWindows.length
+          ? [...persistedUnavailabilityWindows, ...transientMedicalWindows]
+          : persistedUnavailabilityWindows,
       })) {
         // Les fenêtres médicales sont chargées pour tout le lot de courses.
         // Le scénario d'une édition ne conserve que ses propres partants.
@@ -266,10 +278,27 @@ export async function ensureLockedOfficialRaceSimulations(
       }
 
       editionSimulations.push(lockedSimulation);
+      const actualStarterIds = new Set(
+        lockedSimulation.simulation.results.map((result) => result.riderId),
+      );
+      // A missed official start is permanent even when no stage_result was
+      // written for the absent rider and the medical condition later clears.
+      for (const riderId of lockedSimulation.input.unavailableRiderIds ?? []) {
+        if (editionRiderIds.has(riderId) && !actualStarterIds.has(riderId)) {
+          unavailableRiderIds.add(riderId);
+        }
+      }
       for (const result of lockedSimulation.simulation.results) {
         if (isUnavailableForFollowingStage(result)) {
           unavailableRiderIds.add(result.riderId);
         }
+      }
+      // Old official runs use their persisted medical history and any care.
+      // Only a newly generated run needs a temporary diagnosis in this batch.
+      if (!initiallyLockedStageIds.has(stage.id)) {
+        transientMedicalWindows.push(...getTransientStageInjuryWindows({
+          stage, simulation: lockedSimulation.simulation, persistedSourceInjuryKeys,
+        }));
       }
     }
 
@@ -345,6 +374,9 @@ async function loadPersistedCourseUnavailabilities(
         .from("stage_rider_unavailabilities")
         .select("stage_id, rider_id")
         .in("stage_id", chunk)
+        // Legacy ledger rows may describe an injured finisher. That medical
+        // diagnosis alone is not a permanent sporting elimination.
+        .in("result_status", PERMANENT_STAGE_EXIT_STATUSES)
         .order("stage_id", { ascending: true })
         .order("rider_id", { ascending: true })
         .range(from, to)
@@ -402,9 +434,7 @@ async function loadPersistedStageResultUnavailabilities(
           .from("stage_results")
           .select("stage_id, race_roster_id")
           .in("stage_id", chunk)
-          .or(
-            "injury_id.not.is.null,status.in.(did_not_start,did_not_finish,disqualified,outside_time_limit)",
-          )
+          .in("status", PERMANENT_STAGE_EXIT_STATUSES)
           .order("stage_id", { ascending: true })
           .order("race_roster_id", { ascending: true })
           .range(from, to)
@@ -495,7 +525,7 @@ async function loadPersistedRiderUnavailabilityWindows(
       const result = await admin
         .from("rider_injuries")
         .select(
-          "rider_id, started_at, expected_recovery_at, recovered_at",
+          "rider_id, source_stage_id, started_at, expected_recovery_at, recovered_at",
         )
         .in("rider_id", chunk)
         .lte("started_at", latestDepartureAt)
@@ -511,6 +541,7 @@ async function loadPersistedRiderUnavailabilityWindows(
 
   return (data ?? []).map((row) => ({
     riderId: row.rider_id,
+    sourceStageId: row.source_stage_id,
     startedAt: row.started_at,
     expectedRecoveryAt: row.expected_recovery_at,
     recoveredAt: row.recovered_at,

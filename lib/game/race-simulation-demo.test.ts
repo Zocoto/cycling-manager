@@ -1177,7 +1177,7 @@ describe("createCalendarSimulationInput", () => {
     expect(lockedSimulation.primes).toHaveLength(1);
   });
 
-  it("écarte aussi des étapes suivantes un coureur blessé qui a terminé", () => {
+  it("laisse la disponibilité d’un blessé ayant terminé dépendre de sa guérison avant le départ suivant", () => {
     const edition = createEdition({
       slug: "course-blessure",
       riders: [
@@ -1203,7 +1203,7 @@ describe("createCalendarSimulationInput", () => {
           recoveryDays: 4,
         },
       }),
-    ).toBe(true);
+    ).toBe(false);
   });
 });
 

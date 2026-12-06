@@ -1,13 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SeasonRaceCalendar } from "@/lib/game/race-calendar";
 import { createDemoSimulationInput } from "@/lib/game/race-simulation-demo";
+import { simulateRaceStage, type StageSimulationResult } from "@/lib/game/race-simulation";
+import { buildStageSportingUnavailabilityRows } from "@/lib/game/stage-sporting-unavailabilities";
 
 const fixture = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, unknown>[]>,
   writes: [] as string[],
   client: null as unknown,
   snapshotPopularity: vi.fn(),
+  forcedInjuryStageId: null as string | null,
+  forcedInjuryRiderId: null as string | null,
 }));
+vi.mock("@/lib/game/race-simulation", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/game/race-simulation")>();
+  return { ...original, simulateRaceStage: (input: Parameters<typeof original.simulateRaceStage>[0]) => {
+    const simulation = original.simulateRaceStage(input);
+    if (input.id === fixture.forcedInjuryStageId) {
+      simulation.results = simulation.results.map((result, rank) => ({
+        ...result, status: "finished", rank: rank + 1, abandonment: null,
+        injury: result.riderId !== fixture.forcedInjuryRiderId ? null : {
+          riderId: result.riderId, segmentNumber: 1, type: "contusion", diagnosisCode: "hip_contusion",
+          label: "Contusion", severity: "minor", recoveryHours: 48, recoveryDays: 2,
+        },
+      }));
+    }
+    return simulation;
+  } };
+});
 vi.mock("@/services/race-rider-popularity", () => ({ snapshotCrowdSurgePopularity: fixture.snapshotPopularity }));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => fixture.client }));
 vi.mock("@/lib/game/race-favorites", async (importOriginal) => ({
@@ -65,6 +85,8 @@ describe("official simulations across a batch of tours", () => {
     fixture.tables = {};
     fixture.writes = [];
     fixture.client = createClient();
+    fixture.forcedInjuryStageId = null;
+    fixture.forcedInjuryRiderId = null;
     fixture.snapshotPopularity.mockReset().mockImplementation(async input => input);
   });
 
@@ -123,5 +145,129 @@ describe("official simulations across a batch of tours", () => {
     const retry = await ensureLockedOfficialRaceSimulations(calendar, new Date("2026-10-18T13:00:00Z"));
     expect(retry).toEqual(first);
     expect(fixture.snapshotPopularity).toHaveBeenCalledOnce();
+  });
+
+  it("allows care before the next start without reviving a healed abandonment or a missed start", async () => {
+    const sample = createDemoSimulationInput("sprint-littoral", "injury-continuation");
+    const riders = sample.riders.slice(0, 4).map((rider, index) => ({
+      ...rider, id: `medical-${index}`, form: 100, morale: 100,
+    }));
+    const stages = [18, 19, 20].map((day, index) => ({
+      id: `medical-stage-${index + 1}`, stageNumber: index + 1, dayNumber: index + 1,
+      departureAt: `2026-10-${day}T12:00:00Z`, distanceKm: 154,
+      stageType: "road", status: "planned", segments: sample.segments,
+    }));
+    const firstInput = { ...sample, id: stages[0].id, riders, isStageRace: true };
+    const firstSimulation = simulateRaceStage(firstInput);
+    firstSimulation.results = firstSimulation.results.map((result) => ({
+      ...result,
+      status: result.riderId === "medical-1" ? "did_not_finish" : "finished",
+      rank: result.riderId === "medical-1" ? null : result.rank,
+      injury: result.riderId === "medical-3" ? null : {
+        riderId: result.riderId, segmentNumber: 1, type: "contusion",
+        diagnosisCode: "hip_contusion", label: "Contusion", severity: "minor",
+        recoveryHours: 48, recoveryDays: 2,
+      },
+    })) as StageSimulationResult["results"];
+    const firstLocked = {
+      stage_id: stages[0].id, race_edition_id: "medical-edition",
+      engine_version: "historical-engine", seed: "historical-first-stage",
+      input_data: firstInput, simulation_data: firstSimulation,
+    };
+    fixture.tables.official_stage_simulations = [firstLocked];
+    fixture.tables.rider_injuries = [0, 1, 2].map((index) => ({
+      rider_id: `medical-${index}`, source_stage_id: stages[0].id,
+      started_at: "2026-10-18T13:00:00Z",
+      expected_recovery_at: index === 2 ? "2026-10-19T20:00:00Z" : "2026-10-18T20:00:00Z",
+      recovered_at: index === 2 ? "2026-10-19T20:00:00Z" : "2026-10-18T20:00:00Z",
+    }));
+    fixture.tables.race_rosters = riders.map((rider, index) => ({
+      id: `medical-roster-${index}`, rider_id: rider.id,
+    }));
+    fixture.tables.stage_results = [0, 1, 2].map((index) => ({
+      stage_id: stages[0].id, race_roster_id: `medical-roster-${index}`,
+      status: index === 1 ? "did_not_finish" : "finished", injury_id: `injury-${index}`,
+    }));
+    fixture.tables.stage_rider_unavailabilities = [0, 1, 2].map((index) => ({
+      stage_id: stages[0].id, rider_id: `medical-${index}`,
+      result_status: index === 1 ? "did_not_finish" : "finished",
+    }));
+    const calendar = {
+      editions: [{ id: "medical-edition", raceFormat: "stage_race", status: "in_progress",
+        engagedRiders: riders, stages }],
+    } as unknown as SeasonRaceCalendar;
+    const before = structuredClone(firstLocked);
+    const runs = await ensureLockedOfficialRaceSimulations(calendar, new Date("2026-10-20T12:01:00Z"));
+    expect(runs["medical-edition"][1].input.unavailableRiderIds).toEqual(["medical-1", "medical-2"]);
+    expect(runs["medical-edition"][2].input.unavailableRiderIds).toEqual(["medical-1", "medical-2"]);
+    for (const run of runs["medical-edition"].slice(1)) {
+      const starters = run.simulation.results.map((row) => row.riderId);
+      expect(starters).toContain("medical-0");
+      expect(starters).not.toContain("medical-1");
+      expect(starters).not.toContain("medical-2");
+    }
+    expect(firstLocked).toEqual(before);
+  });
+
+  it("keeps a cured rider out after a locked DNS with no stage-result row", async () => {
+    const sample = createDemoSimulationInput("sprint-littoral", "locked-medical-dns");
+    const riders = sample.riders.slice(0, 3).map((rider, index) => ({ ...rider, id: `dns-${index}` }));
+    const stages = [18, 19, 20].map((day, index) => ({
+      id: `dns-stage-${index + 1}`, stageNumber: index + 1, dayNumber: index + 1,
+      departureAt: `2026-10-${day}T12:00:00Z`, distanceKm: 154,
+      stageType: "road", status: "planned", segments: sample.segments,
+    }));
+    const locked = stages.slice(0, 2).map((stage, index) => {
+      const input = { ...sample, id: stage.id, riders, isStageRace: true,
+        unavailableRiderIds: index === 1 ? ["dns-0", "rider-in-another-tour"] : [] };
+      const simulation = simulateRaceStage(input);
+      simulation.results = simulation.results.map((result, rank) => ({
+        ...result, status: "finished", rank: rank + 1, injury: null, abandonment: null,
+      }));
+      return { stage_id: stage.id, race_edition_id: "dns-edition", engine_version: "historical-engine",
+        seed: `historical-${index}`, input_data: input, simulation_data: simulation };
+    });
+    fixture.tables.official_stage_simulations = locked;
+    // The rider has healed and no per-rider DNS or injury row is needed to
+    // preserve the already locked missed start on the second stage.
+    const calendar = {
+      editions: [{ id: "dns-edition", raceFormat: "stage_race", status: "in_progress", engagedRiders: riders, stages }],
+    } as unknown as SeasonRaceCalendar;
+    const before = structuredClone(locked);
+    const runs = await ensureLockedOfficialRaceSimulations(calendar, new Date("2026-10-20T12:01:00Z"));
+    expect(runs["dns-edition"][2].input.unavailableRiderIds).toEqual(["dns-0"]);
+    expect(runs["dns-edition"][2].simulation.results.map((row) => row.riderId)).not.toContain("dns-0");
+    const missedStage = runs["dns-edition"][1];
+    expect(buildStageSportingUnavailabilityRows({
+      stageId: missedStage.stageId, raceEditionId: "dns-edition",
+      results: missedStage.simulation.results,
+      unavailableRiderIds: missedStage.input.unavailableRiderIds ?? [],
+      editionRosterRiderIds: new Set(riders.map((rider) => rider.id)),
+      injuryIdByRiderId: new Map(),
+    })).toEqual([{
+      stage_id: "dns-stage-2", race_edition_id: "dns-edition", rider_id: "dns-0",
+      reason: "did_not_start", result_status: "did_not_start", injury_id: null,
+    }]);
+    expect(fixture.tables.official_stage_simulations.slice(0, 2)).toEqual(before);
+  });
+
+  it.each([4, 72])("honours a new diagnosis when catching up two fresh stages %i hours apart", async (gapHours) => {
+    const sample = createDemoSimulationInput("sprint-littoral", "fresh-batch-medical");
+    const riders = sample.riders.slice(0, 3).map((rider, index) => ({ ...rider, id: `batch-${index}` }));
+    const firstDeparture = Date.parse("2026-10-18T12:00:00Z");
+    const stages = [firstDeparture, firstDeparture + gapHours * 3_600_000].map((departure, index) => ({
+      id: `fresh-stage-${index + 1}`, stageNumber: index + 1, dayNumber: index + 1,
+      departureAt: new Date(departure).toISOString(), distanceKm: 154,
+      stageType: "road", status: "planned", segments: sample.segments,
+    }));
+    fixture.forcedInjuryStageId = stages[0].id;
+    fixture.forcedInjuryRiderId = "batch-0";
+    const calendar = { editions: [{ id: "fresh-edition", raceFormat: "stage_race", status: "in_progress",
+      engagedRiders: riders, stages }] } as unknown as SeasonRaceCalendar;
+    const runs = await ensureLockedOfficialRaceSimulations(calendar,
+      new Date(Date.parse(stages[1].departureAt) + 60_000));
+    const second = runs["fresh-edition"][1];
+    expect(second.input.unavailableRiderIds?.includes("batch-0")).toBe(gapHours < 48);
+    expect(second.simulation.results.some((row) => row.riderId === "batch-0")).toBe(gapHours > 48);
   });
 });
