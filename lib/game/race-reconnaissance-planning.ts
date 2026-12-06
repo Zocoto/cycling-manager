@@ -77,6 +77,7 @@ export function getRecognitionDateCandidates({
   riders: RecognitionPlanningRider[];
   durationDays?: number;
 }) {
+  const seasonLastDayNumber = seasonDays.reduce((lastDay, day) => Math.max(lastDay, day.dayNumber), 0);
   return getUpcomingRecognitionDays({
     seasonDays,
     currentDayNumber,
@@ -91,6 +92,7 @@ export function getRecognitionDateCandidates({
         targetEditionStartDayNumber: stage.editionStartDayNumber,
         targetEditionEndDayNumber: stage.editionEndDayNumber,
         durationDays,
+        seasonLastDayNumber,
       });
       const riderConflicts = riders.flatMap((rider) => {
         const unavailability = findRiderUnavailability(

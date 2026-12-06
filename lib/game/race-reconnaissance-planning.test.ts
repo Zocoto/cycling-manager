@@ -80,6 +80,20 @@ describe("race reconnaissance planning", () => {
     ).toEqual([12, 13]);
   });
 
+  it("offers reconnaissance after day 28 for a 35-day season", () => {
+    const candidates = getRecognitionDateCandidates({
+      stage: { dayNumber: 34, editionStartDayNumber: 34, editionEndDayNumber: 34 },
+      currentDayNumber: 30,
+      seasonDays: Array.from({ length: 35 }, (_, index) => ({
+        dayNumber: index + 1,
+        calendarDate: new Date(Date.UTC(2027, 0, index + 1)).toISOString().slice(0, 10),
+      })),
+      riders: [createRider("rider-a", [])],
+    });
+
+    expect(candidates.filter((candidate) => candidate.available).map((candidate) => candidate.dayNumber)).toEqual([31, 32]);
+  });
+
   it("returns only two-day windows shared by every selected rider", () => {
     const firstRider = createRider("rider-a", [
       {
