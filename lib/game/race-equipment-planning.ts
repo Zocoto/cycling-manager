@@ -15,52 +15,44 @@ export type RaceEquipmentPlanEntry = {
 export type RaceEquipmentStockItem = {
   id: string;
   name: string;
-  availableQuantity: number;
+  ownedQuantity: number;
   isUnlimited: boolean;
 };
 
-export function getRaceEquipmentAvailableQuantity({
-  availableQuantity,
-  permanentRosterQuantity,
-  isUnlimited,
-}: {
-  availableQuantity: number;
-  permanentRosterQuantity: number;
-  isUnlimited: boolean;
-}) {
-  if (isUnlimited) return Math.max(1, availableQuantity);
-  return (
-    Math.max(0, availableQuantity) + Math.max(0, permanentRosterQuantity)
-  );
-}
+export type RaceEquipmentReservations = Readonly<Record<string, number>>;
 
 export function isRaceEquipmentItemSelectable({
   item,
   usedQuantity,
   isCurrentSelection,
+  reservedQuantity = 0,
 }: {
-  item: Pick<RaceEquipmentStockItem, "availableQuantity" | "isUnlimited">;
+  item: Pick<RaceEquipmentStockItem, "ownedQuantity" | "isUnlimited">;
   usedQuantity: number;
   isCurrentSelection: boolean;
+  reservedQuantity?: number;
 }) {
   if (item.isUnlimited) return true;
   const usedOutsideCurrentSlot = Math.max(
     0,
     usedQuantity - (isCurrentSelection ? 1 : 0),
   );
-  return usedOutsideCurrentSlot < Math.max(0, item.availableQuantity);
+  return usedOutsideCurrentSlot < getUnreservedQuantity(item, reservedQuantity);
 }
 
 export function getRaceEquipmentStockConflicts({
   catalog,
   usageByItemId,
+  reservations,
 }: {
   catalog: readonly RaceEquipmentStockItem[];
   usageByItemId: ReadonlyMap<string, number>;
+  reservations?: RaceEquipmentReservations;
 }) {
   return catalog.flatMap((item) => {
     const usedQuantity = usageByItemId.get(item.id) ?? 0;
-    return !item.isUnlimited && usedQuantity > item.availableQuantity
+    const availableQuantity = getUnreservedQuantity(item, reservations?.[item.id] ?? 0);
+    return !item.isUnlimited && usedQuantity > availableQuantity
       ? [
           {
             itemId: item.id,
@@ -69,12 +61,43 @@ export function getRaceEquipmentStockConflicts({
               " (" +
               usedQuantity +
               "/" +
-              item.availableQuantity +
+              availableQuantity +
               ")",
           },
         ]
       : [];
   });
+}
+
+export function getRaceEquipmentTourStockConflict<Stage extends {
+  isEditable: boolean;
+  reservations: RaceEquipmentReservations;
+}>({
+  stages,
+  catalog,
+  usageByItemId,
+}: {
+  stages: readonly Stage[];
+  catalog: readonly RaceEquipmentStockItem[];
+  usageByItemId: ReadonlyMap<string, number>;
+}) {
+  for (const stage of stages) {
+    if (!stage.isEditable) continue;
+    const conflicts = getRaceEquipmentStockConflicts({
+      catalog,
+      usageByItemId,
+      reservations: stage.reservations,
+    });
+    if (conflicts.length > 0) return { stage, conflicts };
+  }
+  return null;
+}
+
+function getUnreservedQuantity(
+  item: Pick<RaceEquipmentStockItem, "ownedQuantity">,
+  reservedQuantity: number,
+) {
+  return Math.max(0, item.ownedQuantity - Math.max(0, reservedQuantity));
 }
 
 export function formatRaceEquipmentOptionLabel({

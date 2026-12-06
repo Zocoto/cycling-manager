@@ -5,8 +5,8 @@ import {
   RACE_EQUIPMENT_INHERIT,
   countRaceEquipmentOverrides,
   formatRaceEquipmentOptionLabel,
-  getRaceEquipmentAvailableQuantity,
   getRaceEquipmentStockConflicts,
+  getRaceEquipmentTourStockConflict,
   isRaceEquipmentItemSelectable,
   getRaceEquipmentPlanKey,
   isRaceEquipmentStageEditable,
@@ -111,32 +111,8 @@ describe("planification du matériel de course", () => {
     );
   });
 
-  it("rend au groupe engagé les exemplaires portés par ses coureurs", () => {
-    expect(
-      getRaceEquipmentAvailableQuantity({
-        availableQuantity: 0,
-        permanentRosterQuantity: 1,
-        isUnlimited: false,
-      }),
-    ).toBe(1);
-    expect(
-      getRaceEquipmentAvailableQuantity({
-        availableQuantity: 0,
-        permanentRosterQuantity: 0,
-        isUnlimited: false,
-      }),
-    ).toBe(0);
-    expect(
-      getRaceEquipmentAvailableQuantity({
-        availableQuantity: 0,
-        permanentRosterQuantity: 0,
-        isUnlimited: true,
-      }),
-    ).toBe(1);
-  });
-
   it("grise un objet consommé ailleurs mais conserve le choix courant", () => {
-    const item = { availableQuantity: 1, isUnlimited: false };
+    const item = { ownedQuantity: 1, isUnlimited: false };
     expect(
       isRaceEquipmentItemSelectable({
         item,
@@ -160,7 +136,7 @@ describe("planification du matériel de course", () => {
           {
             id: ITEM_ID,
             name: "Cadre test",
-            availableQuantity: 1,
+            ownedQuantity: 1,
             isUnlimited: false,
           },
         ],
@@ -172,6 +148,28 @@ describe("planification du matériel de course", () => {
         label: "Cadre test (2/1)",
       },
     ]);
+  });
+
+  it("déduit les autres courses du même créneau sans limiter la dotation", () => {
+    const item = { id: ITEM_ID, name: "Cadre test", ownedQuantity: 2, isUnlimited: false };
+    const selection = { usedQuantity: 1, isCurrentSelection: false, reservedQuantity: 1 };
+    expect(isRaceEquipmentItemSelectable({ item, ...selection })).toBe(false);
+    expect(isRaceEquipmentItemSelectable({ item, ...selection, isCurrentSelection: true })).toBe(true);
+    expect(isRaceEquipmentItemSelectable({ item: { ...item, isUnlimited: true }, ...selection })).toBe(true);
+  });
+
+  it("contrôle le montage du tour pour chaque étape modifiable et ignore les étapes gelées", () => {
+    const catalog = [{ id: ITEM_ID, name: "Cadre test", ownedQuantity: 1, isUnlimited: false }];
+    const usageByItemId = new Map([[ITEM_ID, 1]]);
+    const frozenStage = { id: "gelée", isEditable: false, reservations: { [ITEM_ID]: 1 } };
+    const freeStage = { id: "libre", isEditable: true, reservations: {} };
+    const blockedStage = { id: "simultanée", isEditable: true, reservations: { [ITEM_ID]: 1 } };
+    expect(getRaceEquipmentTourStockConflict({
+      catalog, usageByItemId, stages: [frozenStage, freeStage, blockedStage],
+    })).toEqual({ stage: blockedStage, conflicts: [{ itemId: ITEM_ID, label: "Cadre test (1/0)" }] });
+    expect(getRaceEquipmentTourStockConflict({
+      catalog, usageByItemId, stages: [frozenStage, freeStage],
+    })).toBeNull();
   });
 
   it("place les bonus et l’indisponibilité dans le libellé de l’option", () => {

@@ -2,8 +2,8 @@ import "server-only";
 
 import type { EquipmentSlot } from "@/lib/game/equipment";
 import {
-  getRaceEquipmentAvailableQuantity,
   isRaceEquipmentStageEditable,
+  type RaceEquipmentReservations,
 } from "@/lib/game/race-equipment-planning";
 import type { RaceCalendarEdition } from "@/lib/game/race-calendar";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -25,6 +25,14 @@ type PlannedAssignmentRow = {
   equipment_item_id: string | null;
 };
 
+type EquipmentReservationRow = {
+  stage_id: string;
+  equipment_item_id: string;
+  reserved_quantity: number;
+};
+
+const RESERVATION_BATCH_SIZE = 128;
+
 export type RaceEquipmentPlannerItem = Pick<
   TeamEquipmentCatalogItem,
   | "id"
@@ -33,7 +41,6 @@ export type RaceEquipmentPlannerItem = Pick<
   | "supplierName"
   | "effectSummary"
   | "ownedQuantity"
-  | "availableQuantity"
 > & {
   isUnlimited: boolean;
 };
@@ -49,6 +56,7 @@ export type RaceEquipmentPlanningData = {
     profileVariant?: RaceCalendarEdition["stages"][number]["profileVariant"];
     departureAt: string | null;
     isEditable: boolean;
+    reservations: RaceEquipmentReservations;
   }>;
   catalog: RaceEquipmentPlannerItem[];
   permanentAssignments: Array<{
@@ -111,26 +119,43 @@ export async function getRaceEquipmentPlanningDataBatch({
     return new Map(entries.map(({ edition }) => [edition.id, null]));
   }
 
-  const stageIds = entries.flatMap(({ edition }) =>
+  const stageIds = [...new Set(entries.flatMap(({ edition }) =>
     edition.stages.map((stage) => stage.id),
-  );
+  ))];
   const editionIds = entries.map(({ edition }) => edition.id);
   const admin = createSupabaseAdminClient();
-  const plannedResult =
+  const reservationRequests = [];
+  for (let offset = 0; offset < stageIds.length; offset += RESERVATION_BATCH_SIZE) {
+    reservationRequests.push(authenticatedClient.rpc("get_current_team_race_equipment_reservations", {
+      p_stage_ids: stageIds.slice(offset, offset + RESERVATION_BATCH_SIZE),
+    }));
+  }
+  const [plannedResult, reservationResults] = await Promise.all([
     stageIds.length > 0
-      ? await admin
+      ? admin
           .from("race_stage_equipment_assignments")
           .select("stage_id, rider_id, slot_type, equipment_item_id")
           .eq("team_season_id", equipment.teamSeasonId)
           .in("race_edition_id", editionIds)
           .in("stage_id", stageIds)
           .returns<PlannedAssignmentRow[]>()
-      : { data: [] as PlannedAssignmentRow[], error: null };
+      : { data: [] as PlannedAssignmentRow[], error: null },
+    Promise.all(reservationRequests),
+  ]);
 
-  if (plannedResult.error) {
+  const loadError = plannedResult.error ?? reservationResults.find((result) => result.error)?.error;
+  if (loadError) {
     throw new Error(
-      `Impossible de charger les montages de course : ${plannedResult.error.message}`,
+      `Impossible de charger les montages de course : ${loadError.message}`,
     );
+  }
+  const reservationsByStageId = new Map<string, Record<string, number>>();
+  for (const reservationResult of reservationResults) {
+    for (const row of (reservationResult.data ?? []) as EquipmentReservationRow[]) {
+      const reservations = reservationsByStageId.get(row.stage_id) ?? {};
+      reservations[row.equipment_item_id] = row.reserved_quantity;
+      reservationsByStageId.set(row.stage_id, reservations);
+    }
   }
 
   return new Map(
@@ -141,6 +166,7 @@ export async function getRaceEquipmentPlanningDataBatch({
         riderIds,
         equipment,
         plannedRows: plannedResult.data ?? [],
+        reservationsByStageId,
         now,
       }),
     ]),
@@ -152,12 +178,14 @@ function buildRaceEquipmentPlanningData({
   riderIds,
   equipment,
   plannedRows,
+  reservationsByStageId,
   now,
 }: {
   edition: RaceCalendarEdition;
   riderIds: readonly string[];
   equipment: TeamEquipmentOverview;
   plannedRows: PlannedAssignmentRow[];
+  reservationsByStageId: ReadonlyMap<string, RaceEquipmentReservations>;
   now: Date;
 }): RaceEquipmentPlanningData {
   const normalizedRiderIds = new Set(riderIds);
@@ -171,16 +199,6 @@ function buildRaceEquipmentPlanningData({
       slot: assignment.slot_type,
       equipmentItemId: assignment.equipment_item_id,
     }));
-  const permanentRosterQuantityByItemId = new Map<string, number>();
-  for (const assignment of equipment.assignments) {
-    if (!normalizedRiderIds.has(assignment.riderId)) continue;
-    permanentRosterQuantityByItemId.set(
-      assignment.equipmentItemId,
-      (permanentRosterQuantityByItemId.get(assignment.equipmentItemId) ?? 0) +
-        1,
-    );
-  }
-
   const referencedItemIds = new Set([
     ...equipment.assignments
       .filter((assignment) => normalizedRiderIds.has(assignment.riderId))
@@ -202,6 +220,7 @@ function buildRaceEquipmentPlanningData({
         profileType: stage.profileType,
         profileVariant: stage.profileVariant ?? null,
         departureAt: stage.departureAt,
+        reservations: reservationsByStageId.get(stage.id) ?? {},
         isEditable:
           stage.status !== "completed" &&
           stage.status !== "cancelled" &&
@@ -224,12 +243,6 @@ function buildRaceEquipmentPlanningData({
         supplierName: item.supplierName,
         effectSummary: item.effectSummary,
         ownedQuantity: item.ownedQuantity,
-        availableQuantity: getRaceEquipmentAvailableQuantity({
-          availableQuantity: item.availableQuantity,
-          permanentRosterQuantity:
-            permanentRosterQuantityByItemId.get(item.id) ?? 0,
-          isUnlimited: item.isUnlimited,
-        }),
         isUnlimited: item.isUnlimited,
       })),
     permanentAssignments: equipment.assignments.filter((assignment) =>

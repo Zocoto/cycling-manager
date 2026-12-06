@@ -123,6 +123,30 @@ describe("fourth equipment partner item", () => {
     }]);
   });
 
+  it("loads reservations for the displayed stages in one authorized call", async () => {
+    const authenticatedClient = mockEquipmentPartner(null);
+    const rpc = vi.mocked(authenticatedClient.rpc);
+    rpc.mockImplementation((name) => Promise.resolve({
+      data: name === "get_current_team_race_equipment_reservations"
+        ? [{ stage_id: "stage", equipment_item_id: "helmet", reserved_quantity: 2 }]
+        : null,
+      error: null,
+    }) as unknown as ReturnType<typeof authenticatedClient.rpc>);
+    const nextStage = { ...edition.stages[0], id: "stage-2", stageNumber: 2, dayNumber: 9 };
+    const planning = await getRaceEquipmentPlanningData({
+      authenticatedClient,
+      authUserId: "user",
+      edition: { ...edition, stages: [...edition.stages, nextStage] },
+      riderIds: ["rider"],
+      now: new Date("2026-11-16T13:00:00Z"),
+    });
+
+    expect(rpc.mock.calls.filter(([name]) => name === "get_current_team_race_equipment_reservations")).toEqual([
+      ["get_current_team_race_equipment_reservations", { p_stage_ids: ["stage", "stage-2"] }],
+    ]);
+    expect(planning?.stages.map(({ reservations }) => reservations)).toEqual([{ helmet: 2 }, {}]);
+  });
+
   it.each([null, "apex"])("exposes the paid item, and only that rare item, with purchase %s", async (extraId) => {
     const authenticatedClient = mockEquipmentPartner(extraId);
     const management = await getRiderEquipmentManagement("user", "rider");

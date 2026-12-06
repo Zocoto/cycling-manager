@@ -17,6 +17,7 @@ import {
   formatRaceEquipmentOptionLabel,
   getRaceEquipmentPlanKey,
   getRaceEquipmentStockConflicts,
+  getRaceEquipmentTourStockConflict,
   isRaceEquipmentItemSelectable,
   resolvePlannedEquipmentItemId,
   serializeRaceEquipmentPlanEntry,
@@ -132,11 +133,21 @@ export function RaceEquipmentPlanner({
     selections,
     permanentByKey,
   });
-  const conflicts = getRaceEquipmentStockConflicts({
-    catalog: planning.catalog,
-    usageByItemId,
-  });
+  const conflicts = selectedStage?.isEditable
+    ? getRaceEquipmentStockConflicts({
+        catalog: planning.catalog,
+        usageByItemId,
+        reservations: selectedStage.reservations,
+      })
+    : [];
   const canSave = Boolean(selectedStage?.isEditable) && conflicts.length === 0;
+  const tourStockConflict = canSave && isStageRace && planning.stages.length > 1
+    ? getRaceEquipmentTourStockConflict({
+        stages: planning.stages,
+        catalog: planning.catalog,
+        usageByItemId,
+      })
+    : null;
 
   function updateSelection(slot: EquipmentSlot, value: string) {
     setSelections((current) => {
@@ -169,6 +180,11 @@ export function RaceEquipmentPlanner({
       {planning.canSwapWheelSlots ? (
         <p className="mt-3 rounded-xl border border-[#9BE0BC]/25 bg-[#9BE0BC]/10 px-4 py-3 text-xs font-bold leading-5 text-[#D9F4E8]">
           Talent mécanicien actif : les roues avant et arrière sont interchangeables pour ce montage.
+        </p>
+      ) : null}
+      {selectedStage.isEditable && Object.keys(selectedStage.reservations).length > 0 ? (
+        <p className="mt-3 rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-xs font-semibold leading-5 text-[#D6DFD2]">
+          Le stock tient compte des affectations permanentes et programmées, ainsi que des montages des autres courses du même créneau.
         </p>
       ) : null}
 
@@ -301,6 +317,7 @@ export function RaceEquipmentPlanner({
                       item,
                       usedQuantity: usageByItemId.get(item.id) ?? 0,
                       isCurrentSelection: effectiveId === item.id,
+                      reservedQuantity: selectedStage.reservations[item.id],
                     });
 
                     return (
@@ -336,6 +353,13 @@ export function RaceEquipmentPlanner({
         <div className="mt-4 rounded-xl border border-[#EF5B65]/40 bg-[#EF5B65]/10 px-3 py-2 text-xs font-bold leading-5 text-[#FFD1D4]">
           Stock insuffisant :{" "}
           {conflicts.map((conflict) => conflict.label).join(", ")}.
+        </div>
+      ) : null}
+      {tourStockConflict ? (
+        <div className="mt-4 rounded-xl border border-[#EF5B65]/40 bg-[#EF5B65]/10 px-3 py-2 text-xs font-bold leading-5 text-[#FFD1D4]">
+          Stock insuffisant pour appliquer ce montage à tout le tour.{" "}
+          {`E${tourStockConflict.stage.stageNumber} · ${tourStockConflict.stage.name}`} ·{" "}
+          {tourStockConflict.conflicts.map((conflict) => conflict.label).join(", ")}.
         </div>
       ) : null}
 
@@ -392,7 +416,7 @@ export function RaceEquipmentPlanner({
             <SaveButton
               name="applyToTour"
               value="true"
-              disabled={!canSave}
+              disabled={!canSave || Boolean(tourStockConflict)}
               label="Appliquer au tour entier"
               secondary
             />
