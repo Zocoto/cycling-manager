@@ -27,6 +27,7 @@ declare
   patch record;
   v_signature regprocedure;
   v_definition text;
+  v_definitions jsonb := '{}'::jsonb;
 begin
   for patch in select * from (values
     ($s7$public.sync_rider_salary_installments(uuid)$s7$, $s7$season.game_year * 28$s7$, $s7$private.game_season_day_base(season.game_year)$s7$, 1),
@@ -145,13 +146,22 @@ $s7$, 1),
     ($s7$public.toggle_gazette_article_reaction(text,text,uuid,text)$s7$, $s7$when 'france' then v_edition_day between 9 and 15$s7$, $s7$when 'france' then case when v_edition_game_year >= 7 then v_edition_day between 11 and 16 else v_edition_day between 9 and 15 end$s7$, 1),
     ($s7$public.toggle_gazette_article_reaction(text,text,uuid,text)$s7$, $s7$when 'spain' then v_edition_day between 17 and 22$s7$, $s7$when 'spain' then case when v_edition_game_year >= 7 then v_edition_day between 27 and 32 else v_edition_day between 17 and 22 end$s7$, 1)
   ) as patches(signature, old_text, new_text, expected) loop
-    v_signature := pg_catalog.to_regprocedure(patch.signature);
-    if v_signature is null then raise exception 'S7 business windows: missing %', patch.signature; end if;
-    v_definition := replace(pg_catalog.pg_get_functiondef(v_signature), chr(13), '');
+    v_definition := v_definitions ->> patch.signature;
+    if v_definition is null then
+      v_signature := pg_catalog.to_regprocedure(patch.signature);
+      if v_signature is null then raise exception 'S7 business windows: missing %', patch.signature; end if;
+      v_definition := replace(pg_catalog.pg_get_functiondef(v_signature), chr(13), '');
+    end if;
     if cardinality(string_to_array(v_definition, patch.old_text)) - 1 <> patch.expected then
       raise exception 'S7 business windows: unexpected definition for %', patch.signature;
     end if;
-    execute replace(v_definition, patch.old_text, patch.new_text);
+    v_definitions := jsonb_set(v_definitions, array[patch.signature],
+      to_jsonb(replace(v_definition, patch.old_text, patch.new_text)));
+  end loop;
+
+  -- Compile a complete function after all of its dependent edits are in place.
+  for v_definition in select value from jsonb_each_text(v_definitions) order by key loop
+    execute v_definition;
   end loop;
 end;
 $patches$;
