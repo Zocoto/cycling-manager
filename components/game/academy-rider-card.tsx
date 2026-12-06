@@ -118,7 +118,12 @@ export function AcademyRiderCard({
             <div className="grid items-start gap-3 lg:grid-cols-2">
               <div data-academy-rider-footer className="rounded-xl border border-[#315B3E]/10 bg-white p-3">
                 <p className="mb-3 text-xs font-bold text-[#60756E]">Scolarité : <strong className="text-[#183F37]">{formatCurrency(rider.tuitionPerSeason, currency)} / saison</strong></p>
-                {rider.status === "recruited" ? <p className="rounded-lg bg-[#F2C94C]/20 px-3 py-2.5 text-xs font-black text-[#8A6B16]">Passage pro la saison prochaine · {rider.promotionGameYear}</p> : rider.canRecruit ? canSchedulePromotion ? <YouthPromotionForm academyRiderId={rider.id} nextGameYear={gameYear + 1} /> : <p className="rounded-lg bg-[#FFF0EE] px-3 py-2.5 text-xs font-bold text-[#8A2F2F]">Promotion impossible · {rosterLimit} places déjà engagées.</p> : <p className="text-xs font-bold text-[#60756E]">Recrutable à partir de 17 ans.</p>}
+                {rider.status === "recruited" ? (
+                  <div className="rounded-lg bg-[#F2C94C]/20 px-3 py-2.5 text-xs font-black text-[#8A6B16]">
+                    Passage pro la saison prochaine · {rider.promotionGameYear}
+                    <p className="mt-1 font-semibold">Contrat pro d’une saison.</p>
+                  </div>
+                ) : rider.canRecruit ? canSchedulePromotion ? <YouthPromotionForm academyRiderId={rider.id} nextGameYear={gameYear + 1} /> : <p className="rounded-lg bg-[#FFF0EE] px-3 py-2.5 text-xs font-bold text-[#8A2F2F]">Promotion impossible · {rosterLimit} places déjà engagées.</p> : <p className="text-xs font-bold text-[#60756E]">Recrutable à partir de 17 ans.</p>}
               </div>
               <NaturalizationCard eligibility={rider.naturalization} subjectName={fullName} subjectId={rider.id} subjectIdField="academyRiderId" action={naturalizeYouthRiderAction} compact />
               <details className="group rounded-xl border border-[#C94848]/20 bg-[#FFF8F6] lg:col-span-2">

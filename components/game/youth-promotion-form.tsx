@@ -24,6 +24,7 @@ export function YouthPromotionForm({
     recruitYouthRiderInlineAction,
     INITIAL_STATE,
   );
+  const durationId = `promotion-duration-${academyRiderId}`;
 
   if (state.status === "success") {
     return (
@@ -32,6 +33,7 @@ export function YouthPromotionForm({
         className="rounded-xl bg-[#F2C94C]/20 px-3 py-2.5 text-xs font-black text-[#8A6B16]"
       >
         Passage pro la saison prochaine · {state.promotionGameYear}
+        <p className="mt-1 font-semibold">Contrat pro d’une saison.</p>
       </div>
     );
   }
@@ -42,7 +44,7 @@ export function YouthPromotionForm({
       <button
         type="submit"
         disabled={pending}
-        aria-describedby={state.status === "error" ? `promotion-error-${academyRiderId}` : undefined}
+        aria-describedby={state.status === "error" ? `${durationId} promotion-error-${academyRiderId}` : durationId}
         className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F2C94C] px-4 py-2.5 text-[10px] font-black uppercase tracking-[0.12em] text-[#071A17] transition hover:bg-[#E9BE32] disabled:cursor-wait disabled:opacity-70"
       >
         {pending ? (
@@ -53,6 +55,9 @@ export function YouthPromotionForm({
         ) : null}
         {pending ? "Signature en cours…" : `Recruter pour la saison ${nextGameYear}`}
       </button>
+      <p id={durationId} className="text-xs font-semibold text-[#60756E]">
+        Contrat pro d’une saison. La prolongation se fait ensuite dans Effectif → Contrats.
+      </p>
       {state.status === "error" ? (
         <p
           id={`promotion-error-${academyRiderId}`}
