@@ -94,6 +94,8 @@ try {
   const originals = [
     ["20261128120000_reserve_s6_international_calendar_days", "private.guard_s6_international_calendar_day"],
     ["20260904016000_separate_s3_international_and_elite_calendar", "public.guard_international_selection_slot_day"],
+    ["20260925153000_space_same_country_standard_races", "private.standard_race_country_overlap_allowed"],
+    ["20260925153000_space_same_country_standard_races", "private.enforce_standard_race_country_spacing"],
     ["20260925153000_space_same_country_standard_races", "private.enforce_federation_race_project_country_spacing"],
     ["20261110120020_finalize_federation_race_workshop", "public.get_national_federation_race_workshop_slots"],
     ["20260911083000_repair_legacy_junior_world_championship_classification", "public.repair_legacy_junior_world_championships"],
@@ -103,6 +105,7 @@ try {
   ];
   const patchInputs = [
     "enforce_international_elite_stage_calendar()", "guard_elite_edition_international_day()",
+    "refresh_schedule_dependent_edition_deadlines()",
     "align_international_season_event_day()", "align_development_international_calendar()",
     "private.apply_s5_elite_calendar(uuid)", "private.apply_s5_hybrid_calendar(uuid)",
     "private.ensure_local_race_calendar_for_country(uuid,uuid)", "private.find_free_standard_race_start_day(uuid,uuid,integer,integer,uuid)",
@@ -148,6 +151,17 @@ try {
     from jsonb_to_recordset($1::jsonb) x${fields} join public.season_days day on day.season_id=$2 and day.day_number=x.day_number`,
     [JSON.stringify(sourceStages),s7]);
   await db.exec("alter table public.stages enable trigger enforce_international_elite_stage_calendar_trigger");
+  await db.exec(`
+    create trigger refresh_schedule_dependent_edition_deadlines_trigger after insert or update or delete
+      on public.stages for each row execute function public.refresh_schedule_dependent_edition_deadlines();
+    create constraint trigger enforce_standard_race_country_spacing
+      after insert or update of race_edition_id, season_day_id on public.stages
+      deferrable initially deferred for each row execute function private.enforce_standard_race_country_spacing();
+    create constraint trigger guard_s6_international_calendar_day after insert or update on public.stages
+      deferrable initially deferred for each row execute function private.guard_s6_international_calendar_day();
+    create constraint trigger guard_s6_international_edition_day after insert or update on public.race_editions
+      deferrable initially deferred for each row execute function private.guard_s6_international_calendar_day();
+  `);
   await db.exec("set check_function_bodies=on");
   await db.exec(sqlFile("20261206121000_schedule_long_season_races"));
 
@@ -171,8 +185,26 @@ try {
     and day.day_number=any(private.long_season_protected_days())`),0);
   assert.equal(await scalar(`select count(*)::integer ${schedule} where race.competition_type='continental_championship' and day.day_number<>20`),0);
   assert.equal(await scalar(`select count(*)::integer ${schedule} where race.competition_type='world_championship' and day.day_number<>34`),0);
+  assert.equal(await scalar(`select count(*)::integer ${schedule}
+    where race.competition_type in ('continental_championship','world_championship') and (
+      edition.registration_closes_at is distinct from stage.departure_at-interval '24 hours'
+      or edition.withdrawal_closes_at is distinct from stage.departure_at-interval '24 hours'
+    )`),0);
   assert.equal(await scalar(`select count(*)::integer ${schedule} where race.competition_type='nations_cup' and day.day_number<>24`),0);
   assert.equal(await scalar(`select count(*)::integer ${schedule} where race.competition_type like 'national_%' and day.day_number<>8`),0);
+  assert.equal(await scalar(`select count(*)::integer from (
+    select race.slug,min(day.day_number) as first_day ${schedule}
+    join public.race_categories category on category.id=edition.race_category_id where category.code='elite' group by race.slug
+  ) actual join private.long_season_elite_targets() expected on expected.slug=actual.slug and expected.start_day=actual.first_day`),23);
+  assert.equal(await scalar(`select max(editions)::integer from (
+    select day.day_number,count(distinct edition.id) editions ${schedule}
+    join public.race_categories category on category.id=edition.race_category_id where category.code='elite' group by day.day_number
+  ) daily`),2);
+  await assert.rejects(() => db.query(`update public.stages stage set season_day_id=target.id
+    from public.season_days target where target.season_id=$1 and target.day_number=18 and stage.id=(
+      select stage.id ${schedule} join public.race_categories category on category.id=edition.race_category_id
+      where category.code='local' and race.competition_type='standard' and edition.season_id=$1 limit 1
+    )`,[s7]),/programme de la compétition/);
   assert.deepEqual(await rows(`select race.slug,min(day_number)::integer as first,max(day_number)::integer last,count(*)::integer n ${schedule}
     where race.slug in ('corsa-delle-regioni','boucle-des-provinces','ruta-de-las-sierras') group by race.slug order by race.slug`),[
     {slug:"boucle-des-provinces",first:11,last:16,n:12},{slug:"corsa-delle-regioni",first:2,last:7,n:12},{slug:"ruta-de-las-sierras",first:27,last:32,n:12},
@@ -191,6 +223,9 @@ try {
   assert.equal(await scalar("select count(*)::integer from public.development_race_editions where season_id=$1 and competition_type='open'",[s7]),12);
   assert.equal(await scalar(`select count(*)::integer from public.development_race_editions e join public.development_race_stages stage
     on stage.race_edition_id=e.id where competition_type='open' and stage.day_number=any(private.long_season_protected_days())`),0);
+  await assert.rejects(() => db.query(`update public.development_race_stages stage set day_number=18
+    from public.development_race_editions edition where stage.race_edition_id=edition.id and edition.slug='prix-de-la-releve'
+    and edition.season_id=$1`,[s7]),/sort des dates/);
 
   const blueprint = JSON.stringify([{name:"Plaine",stageType:"road",profileType:"flat",segments:[{terrainType:"flat",surfaceType:"asphalt",distanceKm:120,averageGradientPct:0}]}]);
   const validate = (day, slot, payload, format = "one_day") => scalar(`select private.validate_national_federation_race_blueprint(
@@ -208,9 +243,14 @@ try {
   assert.equal(await scalar("select private.federation_event_day(6,'world_championship',26)"),26);
   assert.equal(await scalar("select private.federation_event_day(7,'world_championship',26)"),34);
 
-  console.log(`S7 races: ${initialStageCount} stages preserved. Exact activation ${activatedInMs} ms. 35-day layout, pro/junior championships and federation reservations verified.`);
+  const peakStandardSlot = await scalar(`select max(stages)::integer from (
+    select day.day_number,stage.day_slot,count(*) stages ${schedule}
+    where race.competition_type='standard' group by day.day_number,stage.day_slot
+  ) slots`);
+  console.log(`S7 races: ${initialStageCount} stages preserved. Exact activation ${activatedInMs} ms. Peak standard stages per slot: ${peakStandardSlot}. 35-day layout, pro/junior championships and federation reservations verified.`);
 } catch (error) {
-  console.error(error.message, error.detail ?? "", error.where?.split("\n").slice(-7).join("\n") ?? "");
+  console.error(error.message, error.detail ?? "", error.where?.split("\n").slice(-7).join("\n") ?? "",
+    error.stack?.split("\n").find(line => line.includes("test-long-season-race-calendar-sql.mjs:")) ?? "");
   process.exitCode = 1;
 } finally {
   await db.close();
