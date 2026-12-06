@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { CyclogazetteEdition } from "@/lib/game/cyclogazette";
 import type { CyclogazetteInterviewReactionStates } from "@/lib/game/cyclogazette-interview-reactions";
+import { LocaleProvider } from "@/components/i18n/locale-provider";
 
 import { CyclogazetteNewspaper } from "./cyclogazette-newspaper";
 import { CyclogazetteHiddenStickerGift, CyclogazetteStickerGift } from "./cyclogazette-sticker-gift";
@@ -626,6 +627,31 @@ describe("CyclogazetteNewspaper", () => {
     );
     expect(markup).toContain("Les tapas provoquent une bordure au comptoir");
     expect(markup.match(/Vuelta confidencial/g)).toHaveLength(3);
+  });
+
+  it.each([
+    [143, 3, "Le campanile réclame le chrono intermédiaire"],
+    [149, 9, "Le grimpeur remercie le mauvais village"],
+    [157, 17, "Le panneau de l’Angliru révise ses pourcentages"],
+  ] as const)("affiche les nouvelles brèves dans le numéro %i", (issueNumber, dayNumber, title) => {
+    const markup = renderToStaticMarkup(
+      <CyclogazetteNewspaper edition={{ ...edition, issueNumber, dayNumber }} />,
+    );
+
+    expect(markup).toContain(title);
+    expect(markup.match(/Brève n° [123]/g)).toHaveLength(3);
+  });
+
+  it("affiche en anglais la même sélection de brèves du jour", () => {
+    const markup = renderToStaticMarkup(
+      <LocaleProvider initialLocale="en">
+        <CyclogazetteNewspaper edition={{ ...edition, issueNumber: 157, dayNumber: 17 }} />
+      </LocaleProvider>,
+    );
+
+    expect(markup).toContain("The Angliru sign recalculates its gradient");
+    expect(markup).toContain("Forty riders and one olive tree");
+    expect(markup).toContain("The Vuelta races its own echo");
   });
 
   it("retrouve la maquette classique après le Tour espagnol", () => {

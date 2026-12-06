@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  CYCLOGAZETTE_ISSUES_PER_SEASON,
   getParisDateKey,
   getParisHour,
   getCyclingHollowTeaserStory,
@@ -446,7 +447,7 @@ export async function publishCyclogazetteEdition(
     ...(nationsCupSpecial ? { nationsCupSpecial } : {}),
   };
   const publishedAt = now.toISOString();
-  const issueNumber = Math.max(1, (season.game_year - 1) * 28 + dayNumber);
+  const issueNumber = Math.max(1, (season.game_year - 1) * CYCLOGAZETTE_ISSUES_PER_SEASON + dayNumber);
   const subtitle = isSeasonTwoGala
     ? "Les lauréats de la saison 2 sous les projecteurs — et 100 000 € à décrocher dans le grand quiz"
     : isSeasonFinale

@@ -14,7 +14,9 @@ import { CyclogazetteJerseyReveal } from "@/components/game/cyclogazette-jersey-
 import { SportingDirectorAvatar } from "@/components/game/sporting-director-avatar";
 import { CyclogazetteCommunityPanel } from "@/components/game/cyclogazette-community";
 import { MediaCenterArticleContent } from "@/components/game/media-center-article-content";
+import { getGrandTourBriefs, type GrandTourBrief } from "@/lib/game/cyclogazette-briefs";
 import {
+  CYCLOGAZETTE_ISSUES_PER_SEASON,
   isFrenchGrandTourGazetteDay,
   isItalianGrandTourGazetteDay,
   isSpanishGrandTourGazetteDay,
@@ -63,28 +65,13 @@ type ItalianGazettaAdvertisement = {
   copy: string;
 };
 
-type ItalianGazettaIncident = {
-  title: string;
-  copy: string;
-};
-
 type FrenchTourAdvertisement = {
   headline: string;
   copy: string;
 };
 
-type FrenchTourBrief = {
-  title: string;
-  copy: string;
-};
-
 type SpanishVueltaAdvertisement = {
   headline: string;
-  copy: string;
-};
-
-type SpanishVueltaBrief = {
-  title: string;
   copy: string;
 };
 
@@ -95,134 +82,6 @@ type CyclogazetteTheme =
   | "vuelta"
   | "gala"
   | "nations-cup";
-
-const ITALIAN_GAZETTA_INCIDENTS: readonly ItalianGazettaIncident[] = [
-  {
-    title: "Le chat Coppi neutralise le peloton",
-    copy: "Installé sur la ligne blanche, il a refusé de bouger sans parmesan. Quatre minutes d’arrêt et le prix de la combativité pour le chat.",
-  },
-  {
-    title: "Un mécanicien gonfle un ravioli à huit bars",
-    copy: "La confusion avec un boyau n’a été découverte qu’au contrôle technique. Le ravioli a tenu la pression et négocie déjà un contrat pour les pavés.",
-  },
-  {
-    title: "Une attaque déclenchée par le mot « pasta »",
-    copy: "La radio disait « resta », le coureur a compris « pasta ». Résultat : 38 secondes d’avance et une réservation pour quatre au sommet.",
-  },
-  {
-    title: "Le bus des DS doublé par une Vespa",
-    copy: "La Vespa transportait douze espressos dans un lacet. Les commissaires réclament désormais un contrôle moteur de la machine à café.",
-  },
-  {
-    title: "Un sprinteur porte plainte contre la tour de Pise",
-    copy: "Il juge la ligne d’arrivée « manifestement pas verticale ». Réclamation rejetée : la tour conserve la victoire à la photo-finish.",
-  },
-  {
-    title: "Le classement général bouleversé par un tiramisù",
-    copy: "Une deuxième part aurait été comptée comme bonification. Les commissaires ont mangé la preuve : enquête classée, assiettes léchées.",
-  },
-];
-
-const ITALIAN_GAZETTA_INCIDENTS_EN: readonly ItalianGazettaIncident[] = [
-  { title: "Coppi the cat neutralises the peloton", copy: "Sitting on the white line, he refused to move without parmesan. A four-minute stop and the combativity prize for the cat." },
-  { title: "A mechanic inflates a raviolo to eight bars", copy: "The mix-up with a tubular tyre was discovered at inspection. The raviolo held its pressure and is already negotiating a cobbles contract." },
-  { title: "An attack triggered by the word ‘pasta’", copy: "The radio said ‘resta’; the rider heard ‘pasta’. The result: a 38-second lead and a table for four at the summit." },
-  { title: "The SD bus overtaken by a Vespa", copy: "The Vespa carried twelve espressos through a hairpin. Commissaires now demand a motor check on the coffee machine." },
-  { title: "A sprinter files a complaint against the Leaning Tower", copy: "He considers the finish line ‘clearly not vertical’. Complaint rejected: the tower keeps its photo-finish victory." },
-  { title: "The general classification overturned by a tiramisù", copy: "A second helping was allegedly counted as a time bonus. The commissaires ate the evidence: case closed, plates clean." },
-];
-
-const FRENCH_TOUR_BRIEFS: readonly FrenchTourBrief[] = [
-  {
-    title: "Une baguette se glisse dans l’échappée",
-    copy: "Coincée dans la poche d’un baroudeur, elle a pris le vent à vingt kilomètres du but. Le jury l’a classée première Française et meilleure croustillante.",
-  },
-  {
-    title: "Le béret déclaré plus aérodynamique qu’un casque",
-    copy: "Un directeur sportif l’avait posé de travers pour gagner trois watts. Les commissaires l’ont confisqué, puis porté pour la photo officielle.",
-  },
-  {
-    title: "Trois croissants attribués au classement de la montagne",
-    copy: "Le boulanger du col avait mal lu le règlement à pois. Deux croissants au beurre ont été validés, le troisième attend le contrôle antidopage.",
-  },
-  {
-    title: "Pain au chocolat ou chocolatine : le peloton coupé en deux",
-    copy: "Le débat a créé une bordure dès la sortie du village. Le Sud-Ouest refuse de rouler et réclame désormais dix secondes de bonification linguistique.",
-  },
-  {
-    title: "La choucroute remplace le gel énergétique",
-    copy: "Servie dans la musette, elle promettait une récupération express. Le coureur a surtout récupéré une fourchette et demandé une deuxième assiette.",
-  },
-  {
-    title: "Le cassoulet provoque un vent de côté",
-    copy: "La météo n’avait rien annoncé, mais le peloton s’est mis en éventail après le ravitaillement. Les données aérodynamiques restent classées secret-défense.",
-  },
-];
-
-const FRENCH_TOUR_BRIEFS_EN: readonly FrenchTourBrief[] = [
-  { title: "A baguette joins the breakaway", copy: "Wedged into a rider’s pocket, it caught the wind twenty kilometres from the finish. The jury named it best French rider and crispest attacker." },
-  { title: "The beret declared more aerodynamic than a helmet", copy: "A sports director had tilted it sideways to save three watts. Commissaires confiscated it, then wore it for the official photograph." },
-  { title: "Three croissants awarded in the mountains classification", copy: "The baker at the summit had misread the polka-dot rules. Two butter croissants were approved; the third awaits doping control." },
-  { title: "Pain au chocolat or chocolatine: the peloton splits in two", copy: "The argument created a crosswind split just outside the village. The south-west group refuses to work and demands a ten-second language bonus." },
-  { title: "Choucroute replaces the energy gel", copy: "Served in a musette, it promised express recovery. The rider mostly recovered a fork and asked for a second helping." },
-  { title: "Cassoulet creates a crosswind", copy: "The forecast said nothing, but the peloton formed echelons after the feed zone. The aerodynamic data remains a state secret." },
-];
-
-const SPANISH_VUELTA_BRIEFS: readonly SpanishVueltaBrief[] = [
-  {
-    title: "Une paella neutralise la zone de ravitaillement",
-    copy: "Le commissaire comptait les grains de riz pour vérifier le poids réglementaire. Le peloton est reparti avant la fin du calcul, sauf deux équipiers restés pour le socarrat.",
-  },
-  {
-    title: "Les tapas provoquent une bordure au comptoir",
-    copy: "Six assiettes, trois tabourets et un dernier croqueta : l’équipe la mieux placée a pris une demi-longueur d’avance sans même quitter le bar.",
-  },
-  {
-    title: "Un chorizo réclame le maillot rouge",
-    copy: "Sa couleur était irréprochable et son attaque particulièrement piquante. Le jury refuse encore de valider son temps, faute de transpondeur dans la ficelle.",
-  },
-  {
-    title: "La sieste classée contre-la-montre par équipes",
-    copy: "Les huit coureurs se sont allongés exactement au même instant. Synchronisation parfaite, réveil plus discutable : deux sont encore annoncés hors délais.",
-  },
-  {
-    title: "Un flamenco règle la cadence du peloton",
-    copy: "À 96 claquements de mains par minute, personne n’a osé changer de braquet. Le métronome officiel demande désormais des chaussures à cales et à talons.",
-  },
-  {
-    title: "Une tortilla contrôlée trop épaisse au sommet",
-    copy: "Les commissaires soupçonnaient un avantage aérodynamique. Après dégustation contradictoire, il ne reste plus assez de preuve pour prononcer une sanction.",
-  },
-  {
-    title: "Des castagnettes prises pour un dérailleur électronique",
-    copy: "Chaque claquement déclenchait une relance du leader. Le mécanicien nie tout branchement clandestin et réclame seulement un rappel au tempo.",
-  },
-  {
-    title: "Le jambon ibérique passe le contrôle aérodynamique",
-    copy: "Profil fin, affinage long et excellente tenue dans le vent : le produit obtient son homologation, mais disparaît mystérieusement avant la pesée finale.",
-  },
-  {
-    title: "Don Quichotte attaque les éoliennes du dernier col",
-    copy: "Il jurait avoir vu trente géants former une bordure. Son directeur sportif salue le panache et lui retire discrètement l’accès à la radio de course.",
-  },
-  {
-    title: "Un bidon de sangria saisi avant le sprint",
-    copy: "Le soigneur plaidait la boisson isotonique avec fruits frais. L’échantillon B a été servi avec des glaçons ; l’audience disciplinaire a fini en terrasse.",
-  },
-];
-
-const SPANISH_VUELTA_BRIEFS_EN: readonly SpanishVueltaBrief[] = [
-  { title: "A paella neutralises the feed zone", copy: "The commissaire was counting every grain of rice to check the regulation weight. The bunch left before the total was known; two domestiques stayed for the socarrat." },
-  { title: "Tapas create a split at the counter", copy: "Six plates, three stools and one final croqueta: the best-positioned team gained half a length without even leaving the bar." },
-  { title: "A chorizo demands the red jersey", copy: "Its colour was flawless and its attack particularly spicy. The jury still refuses to validate the time because the string carried no transponder." },
-  { title: "The siesta becomes a team time trial", copy: "All eight riders lay down at exactly the same time. Perfect synchronisation, questionable wake-up: two are still being listed outside the time limit." },
-  { title: "Flamenco sets the peloton's cadence", copy: "At 96 handclaps per minute, nobody dared change gear. The official metronome now wants cycling shoes with cleats and heels." },
-  { title: "A tortilla is ruled too thick at the summit", copy: "Commissaires suspected an aerodynamic advantage. After a contradictory tasting, too little evidence remained to impose a penalty." },
-  { title: "Castanets mistaken for electronic shifting", copy: "Every click triggered another leader's acceleration. The mechanic denies any secret wiring and asks only for a reminder of the tempo." },
-  { title: "Jamón ibérico passes the aero test", copy: "Slim profile, long ageing and excellent stability in the wind: approval was granted, but the exhibit mysteriously vanished before the final weigh-in." },
-  { title: "Don Quixote attacks the wind turbines", copy: "He swore thirty giants were forming an echelon. His sports director praised the panache and quietly removed his race-radio access." },
-  { title: "A bottle of sangria seized before the sprint", copy: "The carer argued it was an isotonic drink with fresh fruit. Sample B was served over ice; the disciplinary hearing ended on a terrace." },
-];
 
 export function CyclogazetteNewspaper({
   edition,
@@ -291,7 +150,7 @@ export function CyclogazetteNewspaper({
     edition.dayNumber,
   );
   const isSeasonTwoGalaEdition = isCyclogazetteSeasonTwoGalaEdition({
-    gameYear: Math.ceil(edition.issueNumber / 28),
+    gameYear: Math.ceil(edition.issueNumber / CYCLOGAZETTE_ISSUES_PER_SEASON),
     dayNumber: edition.dayNumber,
   });
   const isNationsCupSpecialEdition = Boolean(nationsCupSpecial);
@@ -327,20 +186,11 @@ export function CyclogazetteNewspaper({
     edition.issueNumber,
     isEnglish,
   );
-  const italianIncidents = getItalianGazettaIncidents(
-    edition.issueNumber,
-    isEnglish,
-  );
   const frenchAdvertisement = getFrenchTourAdvertisement(
     edition.issueNumber,
     isEnglish,
   );
-  const frenchBriefs = getFrenchTourBriefs(edition.issueNumber, isEnglish);
   const spanishAdvertisement = getSpanishVueltaAdvertisement(
-    edition.issueNumber,
-    isEnglish,
-  );
-  const spanishBriefs = getSpanishVueltaBriefs(
     edition.issueNumber,
     isEnglish,
   );
@@ -757,13 +607,13 @@ export function CyclogazetteNewspaper({
         </section>
 
         {isItalianGrandTourEdition ? (
-          <ItalianGazettaChronicle incidents={italianIncidents} />
+          <ItalianGazettaChronicle incidents={getGrandTourBriefs("italy", edition, isEnglish)} />
         ) : null}
         {isFrenchGrandTourEdition ? (
-          <FrenchTourChronicle briefs={frenchBriefs} />
+          <FrenchTourChronicle briefs={getGrandTourBriefs("france", edition, isEnglish)} />
         ) : null}
         {isSpanishGrandTourEdition ? (
-          <SpanishVueltaChronicle briefs={spanishBriefs} />
+          <SpanishVueltaChronicle briefs={getGrandTourBriefs("spain", edition, isEnglish)} />
         ) : null}
       </main>
 
@@ -1240,7 +1090,7 @@ function EditorialFeatureSection({
 function ItalianGazettaChronicle({
   incidents,
 }: {
-  incidents: readonly ItalianGazettaIncident[];
+  incidents: readonly GrandTourBrief[];
 }) {
   const { locale } = useLocale();
   const isEnglish = locale === "en";
@@ -1267,10 +1117,10 @@ function ItalianGazettaChronicle({
             <p className="text-[8px] font-black uppercase tracking-[0.18em] text-[var(--gazette-accent)]">
               Ultimissima · {isEnglish ? "Brief" : "Brève"} n° {index + 1}
             </p>
-            <h3 className="mt-2 font-serif text-xl font-black leading-5">
+            <h3 data-i18n-skip className="mt-2 font-serif text-xl font-black leading-5">
               {incident.title}
             </h3>
-            <p className="mt-3 font-serif text-sm leading-5 text-[var(--gazette-body)]">
+            <p data-i18n-skip className="mt-3 font-serif text-sm leading-5 text-[var(--gazette-body)]">
               {incident.copy}
             </p>
             <ArticleReactions id={`joke:italy:${index}`} />
@@ -1304,19 +1154,10 @@ function getItalianGazettaAdvertisement(
   };
 }
 
-function getItalianGazettaIncidents(issueNumber: number, isEnglish: boolean) {
-  const incidents = isEnglish
-    ? ITALIAN_GAZETTA_INCIDENTS_EN
-    : ITALIAN_GAZETTA_INCIDENTS;
-  return Math.abs(Math.trunc(issueNumber)) % 2 === 0
-    ? incidents.slice(0, 3)
-    : incidents.slice(3, 6);
-}
-
 function FrenchTourChronicle({
   briefs,
 }: {
-  briefs: readonly FrenchTourBrief[];
+  briefs: readonly GrandTourBrief[];
 }) {
   const { locale } = useLocale();
   const isEnglish = locale === "en";
@@ -1353,11 +1194,12 @@ function FrenchTourChronicle({
               {isEnglish ? "Tour confidential" : "Tour confidentiel"} · {isEnglish ? "Brief" : "Brève"} n° {index + 1}
             </p>
             <h3
+              data-i18n-skip
               className={`${index === 0 ? "text-2xl" : "text-xl"} mt-2 font-serif font-black uppercase italic leading-none tracking-[-0.025em]`}
             >
               {brief.title}
             </h3>
-            <p className="mt-3 font-serif text-sm leading-5 text-[var(--gazette-body)]">
+            <p data-i18n-skip className="mt-3 font-serif text-sm leading-5 text-[var(--gazette-body)]">
               {brief.copy}
             </p>
             <ArticleReactions id={`joke:france:${index}`} />
@@ -1403,17 +1245,10 @@ function getFrenchTourAdvertisement(
   };
 }
 
-function getFrenchTourBriefs(issueNumber: number, isEnglish: boolean) {
-  const briefs = isEnglish ? FRENCH_TOUR_BRIEFS_EN : FRENCH_TOUR_BRIEFS;
-  return Math.abs(Math.trunc(issueNumber)) % 2 === 0
-    ? briefs.slice(0, 3)
-    : briefs.slice(3, 6);
-}
-
 function SpanishVueltaChronicle({
   briefs,
 }: {
-  briefs: readonly SpanishVueltaBrief[];
+  briefs: readonly GrandTourBrief[];
 }) {
   const { locale } = useLocale();
   const isEnglish = locale === "en";
@@ -1445,10 +1280,10 @@ function SpanishVueltaChronicle({
             <p className="text-[8px] font-black uppercase tracking-[0.18em] text-[var(--gazette-accent)]">
               Vuelta confidencial · {isEnglish ? "Brief" : "Brève"} n° {index + 1}
             </p>
-            <h3 className="mt-2 font-serif text-2xl font-black uppercase italic leading-none tracking-[-0.035em]">
+            <h3 data-i18n-skip className="mt-2 font-serif text-2xl font-black uppercase italic leading-none tracking-[-0.035em]">
               {brief.title}
             </h3>
-            <p className="mt-3 font-serif text-sm leading-5 text-[var(--gazette-body)]">
+            <p data-i18n-skip className="mt-3 font-serif text-sm leading-5 text-[var(--gazette-body)]">
               {brief.copy}
             </p>
             <ArticleReactions id={`joke:spain:${index}`} />
@@ -1492,17 +1327,6 @@ function getSpanishVueltaAdvertisement(
       ? "Spicy on the climb, sliced thin in the crosswinds and always ahead at the aperitif."
       : "Piquant dans les cols, tranché fin dans les bordures et toujours en avance à l’apéritif.",
   };
-}
-
-function getSpanishVueltaBriefs(issueNumber: number, isEnglish: boolean) {
-  const briefs = isEnglish
-    ? SPANISH_VUELTA_BRIEFS_EN
-    : SPANISH_VUELTA_BRIEFS;
-  const start = (Math.abs(Math.trunc(issueNumber)) * 3) % briefs.length;
-  return Array.from(
-    { length: 3 },
-    (_, offset) => briefs[(start + offset) % briefs.length],
-  ).filter((brief): brief is SpanishVueltaBrief => Boolean(brief));
 }
 
 function getCyclogazetteThemeStyle(theme: CyclogazetteTheme) {

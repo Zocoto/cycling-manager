@@ -24,13 +24,16 @@ const NON_UI_ARTIFACT_FUNCTIONS = new Map([
   ["lib/game/pcm-export/graphics-installer.ts", new Set(["createPcmGraphicsInstaller"])],
   ["lib/game/season-five-gala-installer.ts", new Set(["createSeasonFiveGalaStartlistInstaller"])],
 ]);
-// These mixed-zone builders provide paired French and English copy directly.
-const BILINGUAL_INTERVIEW_TEMPLATES = new Map([
+// These builders and catalogs provide paired French and English copy directly.
+const BILINGUAL_CONTENT = new Map([
   ["lib/game/post-race-interview-editorial.ts", new Set(["buildPostRaceEditorialQuestions"])],
   ["lib/game/post-race-interview-race-questions.ts", new Set([
     "position", "addFinishQuestions", "addCourseQuestions", "addIncidentAndWorkQuestions",
     "INCIDENT_QUESTIONS", "TEAM_TIME_TRIAL_INTERVIEW_FALLBACK",
   ])],
+  ["lib/game/cyclogazette-briefs-france.ts", new Set(["frenchGrandTourBriefs"])],
+  ["lib/game/cyclogazette-briefs-italy.ts", new Set(["italianGrandTourBriefs"])],
+  ["lib/game/cyclogazette-briefs-spain.ts", new Set(["spanishGrandTourBriefs"])],
 ]);
 const VISIBLE_PROPERTY_NAMES = new Set([
   "actionLabel",
@@ -176,7 +179,7 @@ function visit(node, candidates, visibleAncestor = false) {
   if ((ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node)) && node.name && ts.isIdentifier(node.name)) {
     const fileName = node.getSourceFile().fileName;
     const relativePath = (path.isAbsolute(fileName) ? path.relative(ROOT, fileName) : fileName).replaceAll("\\", "/");
-    if (BILINGUAL_INTERVIEW_TEMPLATES.get(relativePath)?.has(node.name.text) ||
+    if (BILINGUAL_CONTENT.get(relativePath)?.has(node.name.text) ||
         NON_UI_ARTIFACT_FUNCTIONS.get(relativePath)?.has(node.name.text)) return;
   }
   // Custom component props often contain whole visible lists/cards. Only skip

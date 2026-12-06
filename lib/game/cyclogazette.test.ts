@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CYCLOGAZETTE_ISSUES_PER_SEASON,
   CYCLING_HOLLOW_TEASER_STORY_ID,
   formatCyclogazetteStageLabel,
   getParisDateKey,
@@ -15,6 +16,7 @@ import {
   selectLatestCyclogazetteTourSummaries,
   sortCyclogazetteStoriesByPrestige,
 } from "@/lib/game/cyclogazette";
+import { getGrandTourBriefs } from "@/lib/game/cyclogazette-briefs";
 
 describe("teaser de l’Équipier sans tête", () => {
   it("l’ajoute le jour de l’annonce puis le conserve dans l’édition archivée", () => {
@@ -86,6 +88,44 @@ describe("édition rouge du Grand Tour espagnol", () => {
     expect(isSpanishGrandTourGazetteDay(16)).toBe(false);
     expect(isSpanishGrandTourGazetteDay(23)).toBe(false);
     expect(isSpanishGrandTourGazetteDay(17.5)).toBe(false);
+  });
+});
+
+describe("rotation des brèves des Grands Tours", () => {
+  it.each([
+    ["italy", 2, 7],
+    ["france", 9, 15],
+    ["spain", 17, 22],
+  ] as const)("épuise les 36 brèves du tour %s avant de recommencer", (tour, startDay, endDay) => {
+    const issues = Array.from({ length: 4 }, (_, seasonOffset) =>
+      Array.from({ length: endDay - startDay + 1 }, (_, dayOffset) => {
+        const dayNumber = startDay + dayOffset;
+        const issueNumber = (5 + seasonOffset) * CYCLOGAZETTE_ISSUES_PER_SEASON + dayNumber;
+        return { issueNumber, dayNumber };
+      }),
+    ).flat().filter((issue) => issue.issueNumber >= 143);
+
+    for (const isEnglish of [false, true]) {
+      const byIssue = issues.map((issue) => getGrandTourBriefs(tour, issue, isEnglish));
+      expect(byIssue.every((briefs) => briefs.length === 3)).toBe(true);
+
+      for (let index = 0; index + 12 <= byIssue.length; index += 1) {
+        const recentBriefs = byIssue.slice(index, index + 12).flat();
+        expect(new Set(recentBriefs.map((brief) => brief.title)).size).toBe(36);
+        expect(new Set(recentBriefs.map((brief) => brief.copy)).size).toBe(36);
+      }
+
+      expect(byIssue[12]).toEqual(byIssue[0]);
+    }
+  });
+
+  it("conserve l’ordre des brèves du dernier numéro paru avant le lancement", () => {
+    const archivedIssue = { issueNumber: 142, dayNumber: 2 };
+    expect(getGrandTourBriefs("italy", archivedIssue, false).map((brief) => brief.title)).toEqual([
+      "Le chat Coppi neutralise le peloton",
+      "Un mécanicien gonfle un ravioli à huit bars",
+      "Une attaque déclenchée par le mot « pasta »",
+    ]);
   });
 });
 

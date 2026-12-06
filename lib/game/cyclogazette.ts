@@ -276,35 +276,31 @@ export type CyclogazetteArchiveSeason = {
   editions: CyclogazetteArchiveEntry[];
 };
 
-const ITALIAN_GRAND_TOUR_GAZETTE_START_DAY = 2;
-const ITALIAN_GRAND_TOUR_GAZETTE_END_DAY = 7;
-const FRENCH_GRAND_TOUR_GAZETTE_START_DAY = 9;
-const FRENCH_GRAND_TOUR_GAZETTE_END_DAY = 15;
-const SPANISH_GRAND_TOUR_GAZETTE_START_DAY = 17;
-const SPANISH_GRAND_TOUR_GAZETTE_END_DAY = 22;
+export const CYCLOGAZETTE_ISSUES_PER_SEASON = 28;
+
+export const CYCLOGAZETTE_GRAND_TOUR_DAYS = {
+  italy: { startDay: 2, endDay: 7 },
+  france: { startDay: 9, endDay: 15 },
+  spain: { startDay: 17, endDay: 22 },
+} as const;
+
+function isGrandTourGazetteDay(
+  dayNumber: number,
+  { startDay, endDay }: { startDay: number; endDay: number },
+) {
+  return Number.isInteger(dayNumber) && dayNumber >= startDay && dayNumber <= endDay;
+}
 
 export function isItalianGrandTourGazetteDay(dayNumber: number) {
-  return (
-    Number.isInteger(dayNumber) &&
-    dayNumber >= ITALIAN_GRAND_TOUR_GAZETTE_START_DAY &&
-    dayNumber <= ITALIAN_GRAND_TOUR_GAZETTE_END_DAY
-  );
+  return isGrandTourGazetteDay(dayNumber, CYCLOGAZETTE_GRAND_TOUR_DAYS.italy);
 }
 
 export function isFrenchGrandTourGazetteDay(dayNumber: number) {
-  return (
-    Number.isInteger(dayNumber) &&
-    dayNumber >= FRENCH_GRAND_TOUR_GAZETTE_START_DAY &&
-    dayNumber <= FRENCH_GRAND_TOUR_GAZETTE_END_DAY
-  );
+  return isGrandTourGazetteDay(dayNumber, CYCLOGAZETTE_GRAND_TOUR_DAYS.france);
 }
 
 export function isSpanishGrandTourGazetteDay(dayNumber: number) {
-  return (
-    Number.isInteger(dayNumber) &&
-    dayNumber >= SPANISH_GRAND_TOUR_GAZETTE_START_DAY &&
-    dayNumber <= SPANISH_GRAND_TOUR_GAZETTE_END_DAY
-  );
+  return isGrandTourGazetteDay(dayNumber, CYCLOGAZETTE_GRAND_TOUR_DAYS.spain);
 }
 
 export function sortCyclogazetteStoriesByPrestige<
