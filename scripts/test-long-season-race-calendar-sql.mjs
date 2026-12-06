@@ -1,0 +1,217 @@
+// Isolated PostgreSQL calendar rehearsal. Inputs are read-only snapshots, never a live connection.
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const [pglitePath, snapshotDir] = process.argv.slice(2);
+assert(pglitePath && snapshotDir, "Provide PGlite and the reviewed season snapshots");
+const { PGlite } = await import(pathToFileURL(pglitePath).href);
+const db = new PGlite();
+const json = (file) => JSON.parse(readFileSync(join(snapshotDir, file), "utf8").replace(/^\uFEFF/, ""));
+const sqlFile = (name) => readFileSync(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8").replaceAll("\r", "");
+const rows = async (sql, params = []) => (await db.query(sql, params)).rows;
+const scalar = async (sql, params = []) => Object.values((await rows(sql, params))[0])[0];
+const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const s7 = id(7), s6 = id(6), s8 = id(8);
+function fromMigration(name, functionName) {
+  const file = sqlFile(name);
+  const re = new RegExp(`create (?:or replace )?function ${functionName.replaceAll(".", "\\.")}\\(`, "i");
+  const at = file.search(re);
+  assert(at >= 0, `Missing ${functionName}`);
+  return file.slice(at, file.indexOf("$$;", at) + 3);
+}
+
+try {
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema private;
+    create table public.seasons(id uuid primary key, game_year integer unique, status text, name text, starts_on date,ends_on date);
+    create table public.season_days(id uuid primary key default gen_random_uuid(), season_id uuid, day_number smallint, calendar_date date,label text,
+      unique(season_id,day_number));
+    create table public.countries(id uuid primary key,iso_alpha2 text unique,name text);
+    create table private.local_race_country_catalog(country_code text,classic_names text[],tour_name text,tour_profile text);
+    create table public.race_categories(id uuid primary key, code text unique);
+    create table public.races(id uuid primary key default gen_random_uuid(), country_id uuid not null, slug text unique, name text, short_name text,
+      status text default 'active',competition_type text,race_format text,is_grand_tour boolean default false,is_monument boolean default false);
+    create table public.race_editions(id uuid primary key default gen_random_uuid(), race_id uuid,season_id uuid,race_category_id uuid,display_name text,
+      status text,registration_closes_at timestamptz,withdrawal_closes_at timestamptz,wildcard_closes_at timestamptz,
+      edition_number integer,minimum_reputation numeric,registration_policy text,field_limit integer,unique(race_id,season_id));
+    create table public.stages(id uuid primary key default gen_random_uuid(),race_edition_id uuid,season_day_id uuid,stage_number integer,status text,
+      day_slot text,departure_at timestamptz,stage_type text default 'road',name text,profile_type text default 'flat',distance_km numeric,
+      constraint stages_day_slot_unique unique(race_edition_id,season_day_id,day_slot) deferrable initially immediate,unique(race_edition_id,stage_number));
+    create table public.stage_results(stage_id uuid);
+    create table public.official_stage_simulations(stage_id uuid);
+    create table public.national_federation_selection_slots(competition_code text,rider_category text,active_from_game_year integer,
+      day_number smallint,profile_label text,slot_key text);
+    create table public.national_federation_selection_lists(id uuid primary key);
+    create table public.national_federation_race_projects(id uuid primary key,country_id uuid,race_id uuid,status text,activation_game_year integer,
+      start_day_number integer,start_day_slot text,stage_blueprint jsonb,name text,gazette_day_number integer,
+      constraint national_federation_race_projects_day_valid check (start_day_number between 1 and 28),
+      constraint national_federation_race_projects_gazette_day_valid check (gazette_day_number is null or gazette_day_number between 1 and 28));
+    create table public.development_race_editions(id uuid primary key default gen_random_uuid(),season_id uuid,slug text,name text,short_name text,
+      location_name text,country_code text,start_day_number integer,end_day_number integer,profile_type text,race_format text,
+      is_world_championship boolean,selection_minimum integer,selection_maximum integer,competition_type text,selection_mode text,
+      points_scale text,reward_pool numeric,status text default 'planned',championship_continent_code text,updated_at timestamptz,
+      unique(season_id,slug));
+    create table public.development_race_stages(id uuid primary key default gen_random_uuid(),race_edition_id uuid,stage_number integer,
+      day_number integer,name text,stage_type text,profile_type text,distance_km numeric,unique(race_edition_id,stage_number));
+    create table public.development_teams(id uuid,season_id uuid);
+    create table public.development_team_roster(development_team_id uuid,academy_rider_id uuid);
+    create table public.development_race_results(race_edition_id uuid);
+    create table public.youth_academy_riders(id uuid,country_id uuid);
+    create table public.race_registrations(race_edition_id uuid,status text);
+    create table public.team_seasons(id uuid,season_id uuid);
+    create table public.team_finance_transactions(team_season_id uuid,status text,source_reference text);
+    create table public.season_draft_editions(game_year integer);
+    create table public.season_events(season_day_id uuid,event_type text,title text,description text,href text,
+      is_filter_persistent boolean,participation_rule text,unique(season_day_id,event_type));
+    create index on public.stages(race_edition_id);
+    create index on public.stages(season_day_id);
+    create index on public.race_editions(season_id);
+    create function private.game_season_day_count(integer) returns integer language sql immutable strict as
+      $$select case when $1>=7 then 35 else 28 end$$;
+    create function public.ensure_development_virtual_pool(uuid) returns integer language sql as $$select 0$$;
+    insert into public.seasons values ('${s6}',6,'active','S6','2026-12-04','2026-12-31'),
+      ('${s7}',7,'planned','S7','2027-01-01','2027-01-28'),('${s8}',8,'planned','S8','2027-01-29','2027-02-25');
+    insert into public.season_days(season_id,day_number,calendar_date)
+    select id,day,starts_on+day-1
+    from public.seasons cross join generate_series(1,28) day where game_year<=7;
+    insert into public.race_categories(id,code) select gen_random_uuid(),code
+    from unnest(array['local','regional','national','continental','world','elite']) code;
+    insert into public.national_federation_selection_slots values
+      ('continental_championship','professional',3,15,'Route','cc-route'),('continental_championship','professional',3,15,'Chrono','cc-chrono'),
+      ('world_championship','professional',3,26,'Route','cm-route'),('world_championship','professional',3,26,'Chrono','cm-chrono'),
+      ('nations_cup','professional',3,24,'Montagne','nc-mountain'),
+      ('continental_championship_junior','junior',3,15,'Route','cc-junior-route'),
+      ('continental_championship_junior','junior',3,15,'Chrono','cc-junior-chrono'),
+      ('world_championship_junior','junior',3,26,'Route','cm-junior-route'),
+      ('world_championship_junior','junior',3,26,'Chrono','cm-junior-chrono');
+  `);
+
+  const definitions = new Map(readdirSync(snapshotDir).filter(name => /^defs-.*\.json$/u.test(name))
+    .flatMap(file => json(file)).map(row => [row.signature, row.definition]));
+  const originals = [
+    ["20261128120000_reserve_s6_international_calendar_days", "private.guard_s6_international_calendar_day"],
+    ["20260904016000_separate_s3_international_and_elite_calendar", "public.guard_international_selection_slot_day"],
+    ["20260925153000_space_same_country_standard_races", "private.enforce_federation_race_project_country_spacing"],
+    ["20261110120020_finalize_federation_race_workshop", "public.get_national_federation_race_workshop_slots"],
+    ["20260911083000_repair_legacy_junior_world_championship_classification", "public.repair_legacy_junior_world_championships"],
+    ["20261206120100_prepare_35_day_season_clock", "private.game_season_day_base"],
+    ["20261206120100_prepare_35_day_season_clock", "private.game_season_calendar_complete"],
+    ["20261206120100_prepare_35_day_season_clock", "private.align_35_day_planned_seasons"],
+  ];
+  const patchInputs = [
+    "enforce_international_elite_stage_calendar()", "guard_elite_edition_international_day()",
+    "align_international_season_event_day()", "align_development_international_calendar()",
+    "private.apply_s5_elite_calendar(uuid)", "private.apply_s5_hybrid_calendar(uuid)",
+    "private.ensure_local_race_calendar_for_country(uuid,uuid)", "private.find_free_standard_race_start_day(uuid,uuid,integer,integer,uuid)",
+    "prepare_due_automatic_federation_professional_lineups(timestamp with time zone)", "ensure_continental_time_trial_championships_s2(uuid)",
+    "ensure_world_time_trial_championship(uuid)", "ensure_development_race_calendar_pre_federation_juniors(uuid)",
+    "compact_planned_stage_races(uuid)", "private.s6_protected_calendar_days(uuid)", "private.reserve_s6_international_calendar_days(uuid)",
+    "private.materialize_national_federation_race(uuid)", "private.validate_national_federation_race_blueprint(uuid,uuid,text,text,integer,text,jsonb)",
+    "ensure_federation_junior_championship_calendar(uuid)","ensure_development_race_calendar(uuid)",
+  ];
+  await db.exec("set check_function_bodies=off");
+  for (const [file, name] of originals) await db.exec(fromMigration(file,name));
+  for (const signature of patchInputs) {
+    const definition = definitions.get(signature);
+    assert(definition, `Missing live anchor for ${signature}`);
+    await db.exec(definition);
+  }
+  await db.exec(fromMigration("20261027160000_expand_s5_elite_calendar", "private.s5_elite_calendar_plan"));
+  await db.exec(`
+    create trigger enforce_international_elite_stage_calendar_trigger before insert or update of season_day_id,departure_at
+      on public.stages for each row execute function public.enforce_international_elite_stage_calendar();
+    create trigger align_international_season_event_day_trigger before insert or update of season_day_id
+      on public.season_events for each row execute function public.align_international_season_event_day();
+    create trigger align_development_international_calendar_trigger before insert or update of start_day_number
+      on public.development_race_editions for each row execute function public.align_development_international_calendar();
+  `);
+
+  const sourceStages = json("s7-stages.json");
+  const fields = `(slug text,race_edition_id uuid,country_id uuid,display_name text,competition_type text,category text,
+    status text,stage_id uuid,day_number integer,day_slot text,stage_number integer,stage_status text,departure_at timestamptz,
+    registration_closes_at timestamptz,withdrawal_closes_at timestamptz,wildcard_closes_at timestamptz)`;
+  await db.exec("alter table public.stages disable trigger enforce_international_elite_stage_calendar_trigger");
+  await db.query(`insert into public.races(country_id,slug,name,competition_type,race_format)
+    select country_id,slug,min(display_name),min(competition_type),case when count(*)>1 then 'stage_race' else 'one_day' end
+    from jsonb_to_recordset($1::jsonb) r${fields} group by country_id,slug`,[JSON.stringify(sourceStages)]);
+  await db.query(`insert into public.race_editions(id,race_id,season_id,race_category_id,display_name,status,
+    registration_closes_at,withdrawal_closes_at,wildcard_closes_at)
+    select distinct x.race_edition_id,r.id,$2::uuid,c.id,x.display_name,x.status,registration_closes_at,withdrawal_closes_at,wildcard_closes_at
+    from jsonb_to_recordset($1::jsonb) x${fields} join public.races r using(slug) join public.race_categories c on c.code=x.category`,
+    [JSON.stringify(sourceStages),s7]);
+  await db.query(`insert into public.stages(id,race_edition_id,season_day_id,stage_number,status,day_slot,departure_at,stage_type)
+    select x.stage_id,x.race_edition_id,day.id,x.stage_number,x.stage_status,x.day_slot,x.departure_at,
+      case when x.competition_type in ('continental_championship','world_championship') and x.day_slot='early' then 'individual_time_trial' else 'road' end
+    from jsonb_to_recordset($1::jsonb) x${fields} join public.season_days day on day.season_id=$2 and day.day_number=x.day_number`,
+    [JSON.stringify(sourceStages),s7]);
+  await db.exec("alter table public.stages enable trigger enforce_international_elite_stage_calendar_trigger");
+  await db.exec("set check_function_bodies=on");
+  await db.exec(sqlFile("20261206121000_schedule_long_season_races"));
+
+  const initialStageCount = sourceStages.length;
+  const planned = await rows("select id,status,starts_on::text,ends_on::text from public.seasons where id=$1",[s6]);
+  const beforeDays = await scalar("select count(*)::integer from public.season_days where season_id=$1",[s6]);
+  const started = Date.now();
+  await db.exec(sqlFile("20261206123000_activate_season_seven_calendar"));
+  const activatedInMs = Date.now()-started;
+  assert.deepEqual(await rows("select id,status,starts_on::text,ends_on::text from public.seasons where id=$1",[s6]),planned);
+  assert.equal(await scalar("select count(*)::integer from public.season_days where season_id=$1",[s6]),beforeDays);
+  assert.equal(await scalar("select status from public.seasons where id=$1",[s7]),"planned");
+  assert.equal(await scalar("select count(*)::integer from public.season_days where season_id=$1",[s7]),35);
+  assert.equal(await scalar("select count(*)::integer from public.race_registrations"),0);
+  assert.equal(await scalar("select count(*)::integer from public.stages"),initialStageCount);
+  assert.equal(await scalar("select private.prepare_long_season_race_calendar($1)",[s7]),0);
+  assert.equal(await scalar("select private.prepare_long_season_race_calendar($1)",[s6]),0);
+  const schedule = `from public.race_editions edition join public.races race on race.id=edition.race_id
+    join public.stages stage on stage.race_edition_id=edition.id join public.season_days day on day.id=stage.season_day_id`;
+  assert.equal(await scalar(`select count(*)::integer ${schedule} where race.competition_type='standard'
+    and day.day_number=any(private.long_season_protected_days())`),0);
+  assert.equal(await scalar(`select count(*)::integer ${schedule} where race.competition_type='continental_championship' and day.day_number<>20`),0);
+  assert.equal(await scalar(`select count(*)::integer ${schedule} where race.competition_type='world_championship' and day.day_number<>34`),0);
+  assert.equal(await scalar(`select count(*)::integer ${schedule} where race.competition_type='nations_cup' and day.day_number<>24`),0);
+  assert.equal(await scalar(`select count(*)::integer ${schedule} where race.competition_type like 'national_%' and day.day_number<>8`),0);
+  assert.deepEqual(await rows(`select race.slug,min(day_number)::integer as first,max(day_number)::integer last,count(*)::integer n ${schedule}
+    where race.slug in ('corsa-delle-regioni','boucle-des-provinces','ruta-de-las-sierras') group by race.slug order by race.slug`),[
+    {slug:"boucle-des-provinces",first:11,last:16,n:12},{slug:"corsa-delle-regioni",first:2,last:7,n:12},{slug:"ruta-de-las-sierras",first:27,last:32,n:12},
+  ]);
+  assert.equal(await scalar(`select to_char(edition.registration_closes_at at time zone 'Europe/Paris','YYYY-MM-DD HH24:MI') ${schedule}
+    where race.slug='corsa-delle-regioni' and stage.stage_number=1`),"2027-01-02 08:00");
+
+  // The actual junior generator must place edition dates and linked stages together.
+  await scalar("select public.ensure_development_race_calendar($1)",[s7]);
+  assert.deepEqual(await rows(`select competition_type,min(stage.day_number)::integer as first,max(stage.day_number)::integer last
+    from public.development_race_editions e join public.development_race_stages stage on stage.race_edition_id=e.id
+    where e.season_id=$1 and competition_type<>'open' group by competition_type order by competition_type`,[s7]),[
+    {competition_type:"continental_road",first:20,last:20},{competition_type:"continental_time_trial",first:20,last:20},
+    {competition_type:"world_road",first:34,last:34},{competition_type:"world_time_trial",first:34,last:34},
+  ]);
+  assert.equal(await scalar("select count(*)::integer from public.development_race_editions where season_id=$1 and competition_type='open'",[s7]),12);
+  assert.equal(await scalar(`select count(*)::integer from public.development_race_editions e join public.development_race_stages stage
+    on stage.race_edition_id=e.id where competition_type='open' and stage.day_number=any(private.long_season_protected_days())`),0);
+
+  const blueprint = JSON.stringify([{name:"Plaine",stageType:"road",profileType:"flat",segments:[{terrainType:"flat",surfaceType:"asphalt",distanceKm:120,averageGradientPct:0}]}]);
+  const validate = (day, slot, payload, format = "one_day") => scalar(`select private.validate_national_federation_race_blueprint(
+    $1,null,$2,'regional',$3,$4,$5::jsonb)`,[s7,format,day,slot,payload]);
+  for (const day of [1,8,18,20,24,34,35]) await assert.rejects(() => validate(day,"early",blueprint));
+  await validate(33,"early",blueprint);
+  const tour = JSON.stringify([...JSON.parse(blueprint),...JSON.parse(blueprint)]);
+  await assert.rejects(() => validate(33,"late",tour,"stage_race"),/incompatible/);
+  const blocked = await rows(`select day_number,protected_label from public.get_national_federation_race_workshop_slots($1)
+    where unavailable and day_slot='early' order by day_number`,[s7]);
+  assert.deepEqual(blocked.map(row=>row.day_number),[1,8,18,20,24,34,35]);
+  await db.query(`insert into public.season_days(season_id,day_number,calendar_date)
+    select id,day,starts_on+day-1 from public.seasons cross join generate_series(1,35) day where id=$1`,[s8]);
+  assert.equal(await scalar("select protected_label from public.get_national_federation_race_workshop_slots($1) where day_number=24 and day_slot='early'",[s8]),"JQ");
+  assert.equal(await scalar("select private.federation_event_day(6,'world_championship',26)"),26);
+  assert.equal(await scalar("select private.federation_event_day(7,'world_championship',26)"),34);
+
+  console.log(`S7 races: ${initialStageCount} stages preserved. Exact activation ${activatedInMs} ms. 35-day layout, pro/junior championships and federation reservations verified.`);
+} catch (error) {
+  console.error(error.message, error.detail ?? "", error.where?.split("\n").slice(-7).join("\n") ?? "");
+  process.exitCode = 1;
+} finally {
+  await db.close();
+}
