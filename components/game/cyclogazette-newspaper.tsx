@@ -140,11 +140,8 @@ export function CyclogazetteNewspaper({
     ...raceHighlights,
     ...secondaryRaceStories,
   ]);
-  const isItalianGrandTourEdition = isItalianGrandTourGazetteDay(
-    edition.dayNumber,
-    gameYear,
-  );
   const gameYear = getCyclogazetteIssueGameYear(edition.issueNumber);
+  const isItalianGrandTourEdition = isItalianGrandTourGazetteDay(edition.dayNumber, gameYear);
   const isFrenchGrandTourEdition = isFrenchGrandTourGazetteDay(
     edition.dayNumber, gameYear,
   );

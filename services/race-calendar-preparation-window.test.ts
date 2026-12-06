@@ -215,11 +215,11 @@ describe("race preparation context season window", () => {
     } finally { warning.mockRestore(); }
   });
 
-  it.each([2, 3, 5, 10])("derives year %s bounds from the loaded season, never the wall clock", async (year) => {
+  it.each([[2, 56, 83], [3, 84, 111], [5, 140, 167], [7, 196, 230], [10, 301, 335]])("derives year %s bounds from the loaded season, never the wall clock", async (year, minimumDay, maximumDay) => {
     fixture.rows.seasons[0].game_year = year;
     await load();
     expect(fixture.calls.find((call) => call.source === "get_race_calendar_rider_context")?.args).toEqual({
-      p_rider_ids: [RIDER], p_min_game_day: year * 28, p_max_game_day: year * 28 + 27, p_include_personality: true,
+      p_rider_ids: [RIDER], p_min_game_day: minimumDay, p_max_game_day: maximumDay, p_include_personality: true,
     });
   });
 

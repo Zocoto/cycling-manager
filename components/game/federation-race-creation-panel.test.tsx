@@ -63,7 +63,7 @@ describe("FederationRaceCreationPanel", () => {
     expect(markup).toContain("Solde fédéral libre");
     expect(markup).toContain("Débitée à partir de la deuxième édition");
     expect(markup).toContain('min="2"');
-    expect(markup).toContain("J27, heure de Paris");
+    expect(markup).toContain("09/09/2026 12:00 (heure de Paris)");
     expect(markup).not.toContain("Le prestige d’organisation ajoute");
   });
 

@@ -191,13 +191,18 @@ describe("dashboard physiotherapist payload", () => {
 
   it.each([null, [], {}, { formCampReport: "invalid" },
     { formCampReport: { dayNumber: 0, riderCount: 1, totalFormGain: 5 } },
-    { formCampReport: { dayNumber: 29, riderCount: 1, totalFormGain: 5 } },
+    { formCampReport: { dayNumber: 36, riderCount: 1, totalFormGain: 5 } },
     { formCampReport: { dayNumber: 2, riderCount: 0, totalFormGain: 0 } },
     { formCampReport: { dayNumber: 2, riderCount: 1, totalFormGain: -1 } },
     { formCampReport: { dayNumber: 2, riderCount: 1, totalFormGain: Infinity } },
     { formCampReport: { dayNumber: 2, riderCount: 1, totalFormGain: 101 } },
   ])("omits missing, legacy or invalid camp report summaries (%j)", async payload => {
     expect(await getCurrentDashboardAssistantSummary(client(payload).supabase)).toMatchObject({ formCampReport: null });
+  });
+
+  it("keeps recovery reports available during the fifth week", async () => {
+    const formCampReport = { dayNumber: 34, riderCount: 1, totalFormGain: 5 };
+    expect(await getCurrentDashboardAssistantSummary(client({ formCampReport }).supabase)).toMatchObject({ formCampReport });
   });
 
   it("keeps a real camp report when the rider was already at maximum form", async () => {

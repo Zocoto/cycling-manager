@@ -50,7 +50,7 @@ describe("daily form-camp report", () => {
     expect(result?.totalFormGain).toBe(4);
   });
 
-  it.each([null, [], {}, { ...report, dayNumber: 5 }, { ...report, currentDayNumber: 29 },
+  it.each([null, [], {}, { ...report, dayNumber: 5 }, { ...report, currentDayNumber: 36 },
     { ...report, calendarDate: "2026-02-30" }, { ...report, riders: null }])
     ("does not invent a report from malformed or not-yet-completed data (%j)", value => {
       expect(normalizeDailyFormCampReport(value)).toBeNull();
@@ -64,7 +64,14 @@ describe("daily form-camp report", () => {
     ] })).toBeNull();
   });
 
-  it.each([["4", 4], [["3", "5"], 3], ["28", 28], ["0", null], ["29", null],
+  it("keeps completed reports in the fifth week", () => {
+    expect(normalizeDailyFormCampReport({
+      ...report, seasonName: "Saison 7", dayNumber: 33, currentDayNumber: 34,
+      riders: [{ ...rider, startDayNumber: 32, endDayNumber: 34 }],
+    })).toMatchObject({ dayNumber: 33, currentDayNumber: 34, riderCount: 1 });
+  });
+
+  it.each([["4", 4], [["3", "5"], 3], ["28", 28], ["35", 35], ["0", null], ["36", null],
     ["4junk", null], ["4.5", null], ["-1", null], [undefined, null]])
     ("parses a bounded integer day from %j", (value, expected) => {
       expect(parseFormCampReportDay(value as string | string[] | undefined)).toBe(expected);
