@@ -136,15 +136,14 @@ export function FederationRaceCreationPanel({
       <div className="grid gap-6 bg-[linear-gradient(135deg,var(--federation-primary,#102F2A)_0%,var(--federation-secondary,#176951)_100%)] p-6 text-white sm:p-8 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
         <div>
           <p className="text-xs font-black uppercase tracking-[0.18em] text-[#9BE0BC]">
-            Homologation fédérale · active en Saison 4
+            Homologation fédérale
           </p>
           <h2 className="mt-2 text-3xl font-black sm:text-4xl">
             Créer une course du pays
           </h2>
           <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-[#D6E9E2]">
-            Une attribution exceptionnelle, gagnée par les résultats et les
-            objectifs de la fédération. Le parcours homologué rejoint le
-            calendrier de la saison suivante.
+            Les clubs de la fédération votent sur le projet. Une fois homologuée,
+            la course rejoint le calendrier de la saison suivante.
           </p>
         </div>
         <div className="flex items-center gap-3 rounded-2xl border border-white/15 bg-white/10 px-5 py-4">
@@ -172,8 +171,8 @@ export function FederationRaceCreationPanel({
       </div>
 
       <div className="space-y-6 p-6 sm:p-8">
-        <ScoreBreakdown state={state} gameYear={gameYear} />
-        {state.viewerIsPresident && state.voteDeadline ? (
+        <ScoreBreakdown state={state} />
+        {state.viewerIsPresident && state.voteWindowOpen && state.voteDeadline && (!state.project || editableProject) ? (
           <p className="rounded-xl bg-[#F1F7F4] px-4 py-3 text-sm font-bold text-[#345951]">
             Ouverture du vote jusqu’au {formatDateTime(state.voteDeadline)} (heure de Paris).
           </p>
@@ -619,10 +618,8 @@ function VotingProject({
 
 function ScoreBreakdown({
   state,
-  gameYear,
 }: {
   state: FederationRaceCreationState;
-  gameYear: number;
 }) {
   const { organizationPrestige, organizationPrestigeBonus } = state.score;
   const hasOrganizationBonus = organizationPrestige !== undefined && organizationPrestigeBonus !== undefined;
@@ -638,9 +635,11 @@ function ScoreBreakdown({
       detail: `${state.score.completedObjectiveCount}/5 objectifs`,
     },
     {
-      label: "Courses déjà présentes",
-      value: `−${state.score.calendarPenalty}`,
-      detail: `${state.score.existingRaceCount} course${state.score.existingRaceCount > 1 ? "s" : ""} du pays`,
+      label: "Courses hors niveau local",
+      value: state.score.calendarPenalty ? `−${state.score.calendarPenalty}` : "0",
+      detail: state.score.existingRaceCount === 1
+        ? "1 course du pays"
+        : `${state.score.existingRaceCount} courses du pays`,
     },
     ...(hasOrganizationBonus ? [{
       label: "Prestige d’organisation",
@@ -672,14 +671,24 @@ function ScoreBreakdown({
         ))}
       </div>
       <p className="mt-3 text-xs font-semibold leading-5 text-[#60756E]">
-        Formule : classement (40 points maximum) + 15 points par objectif − {state.score.calendarPenaltyPerRace}
-        {" "}points par course existante.
+        Le classement rapporte jusqu’à 40 points et chaque objectif validé ajoute 15 points.
+        {" "}Chaque course hors niveau local retire {state.score.calendarPenaltyPerRace} points.
         {hasOrganizationBonus ? <>{" "}Le prestige d’organisation ajoute 1 point par tranche de 20, jusqu’à 10 points.</> : null}
-        {" "}Seuil {state.score.threshold} pour les rangs régional et national,
-        {" "}{state.score.continentalThreshold} pour le rang continental. Une seule homologation par fédération et par saison, à partir de S
-        {FEDERATION_RACE_CREATION_START_GAME_YEAR}
-        {gameYear < FEDERATION_RACE_CREATION_START_GAME_YEAR ? " (verrouillée actuellement)" : ""}.
+        {" "}{state.score.threshold === state.score.continentalThreshold
+          ? <>Seuil de {state.score.threshold} points pour les trois rangs.</>
+          : <>Seuil de {state.score.threshold} points pour les rangs régional et national, et de {state.score.continentalThreshold} pour le rang continental.</>}
+        {" "}Une seule homologation par fédération et par saison.
       </p>
+      {hasOrganizationBonus ? (
+        <details className="mt-3 rounded-xl border border-[#315B3E]/12 bg-[#F8FBF9] px-4 py-3 text-xs leading-5 text-[#45645A]">
+          <summary className="cursor-pointer font-bold text-[#183F37]">Comment gagner du prestige d’organisation ?</summary>
+          <div className="mt-2 space-y-1">
+            <p>Après la fin d’une course du pays, chaque étape terminée rapporte 10 points en Élite, 6 en Mondiale et 3 en Continentale.</p>
+            <p>L’accueil officiel d’une compétition internationale rapporte aussi du prestige. Le gain dépend de l’événement et de la part de ses épreuves menées à terme.</p>
+            <p>Le total cumule la saison en cours et les quatre précédentes, avec un plafond de 200 points.</p>
+          </div>
+        </details>
+      ) : null}
     </div>
   );
 }
@@ -691,39 +700,27 @@ function LockedCreationNotice({
   state: FederationRaceCreationState;
   gameYear: number;
 }) {
-  const conditions = [
-    {
-      label: "Saison 4 ouverte",
-      complete: gameYear >= FEDERATION_RACE_CREATION_START_GAME_YEAR,
-    },
-    { label: "Président élu connecté", complete: state.viewerIsPresident },
-    { label: "Bureau d’organisation niveau 1", complete: state.officeLevel >= 1 },
-    { label: "Période de dépôt ouverte", complete: state.voteWindowOpen },
-    {
-      label: `Indice au moins égal à ${state.score.threshold}`,
-      complete: state.score.eligible,
-    },
-    {
-      label: "Aucun projet définitivement engagé cette saison",
-      complete:
-        !state.project || ["draft", "rejected"].includes(state.project.status),
-    },
-  ];
+  const unavailableReason = gameYear < FEDERATION_RACE_CREATION_START_GAME_YEAR
+    ? "La création de courses est indisponible pour cette saison."
+    : !state.voteDeadline ? "Les conditions de dépôt sont temporairement indisponibles." : null;
+  const blockers = [
+    state.officeLevel < 1 ? "Bureau d’organisation de niveau 1 requis." : null,
+    state.voteWindowOpen ? null : "La période de dépôt est fermée.",
+    state.score.eligible ? null : `Indice d’homologation de ${state.score.threshold} points requis.`,
+    state.project?.status === "cancelled" ? "Un projet a déjà été engagé cette saison." : null,
+  ].filter((blocker): blocker is string => blocker !== null);
   return (
     <div className="rounded-2xl border border-[#D5AC18]/30 bg-[#FFF9DE] p-5">
       <p className="font-black text-[#4A3A00]">
-        Le formulaire s’ouvrira lorsque toutes les conditions seront réunies.
+        {unavailableReason ?? (state.viewerIsPresident
+          ? "Dépôt du projet indisponible"
+          : "Dépôt réservé à la présidence de la fédération.")}
       </p>
-      <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        {conditions.map((condition) => (
-          <p
-            key={condition.label}
-            className="rounded-xl bg-white/70 px-4 py-3 text-sm font-bold text-[#4A3A00]"
-          >
-            {condition.complete ? "✓" : "○"} {condition.label}
-          </p>
-        ))}
-      </div>
+      {!unavailableReason && blockers.length > 0 ? (
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm font-bold text-[#4A3A00]">
+          {blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
+        </ul>
+      ) : null}
     </div>
   );
 }

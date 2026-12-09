@@ -65,6 +65,7 @@ describe("FederationRaceCreationPanel", () => {
     expect(markup).toContain('min="2"');
     expect(markup).toContain("09/09/2026 12:00 (heure de Paris)");
     expect(markup).not.toContain("Le prestige d’organisation ajoute");
+    expect(markup).not.toContain("Comment gagner du prestige d’organisation ?");
   });
 
   it("shows the organization contribution in the homologation breakdown", () => {
@@ -89,6 +90,56 @@ describe("FederationRaceCreationPanel", () => {
     expect(markup).toContain("110/200");
     expect(markup).toContain(">+5<");
     expect(markup).toContain("1 point par tranche de 20");
+    expect(markup).toContain("Comment gagner du prestige d’organisation ?");
+    expect(markup).toContain("10 points en Élite, 6 en Mondiale et 3 en Continentale");
+    expect(markup).toContain("L’accueil officiel d’une compétition internationale");
+    expect(markup).toContain("la saison en cours et les quatre précédentes");
+  });
+
+  it("shows unmet sporting and operational conditions only", () => {
+    const markup = renderToStaticMarkup(
+      <FederationRaceCreationPanel
+        countryCode="BE"
+        gameYear={6}
+        state={{
+          ...eligibleState,
+          canCreate: false,
+          voteWindowOpen: false,
+          score: { ...eligibleState.score, total: 45, eligible: false },
+        }}
+      />,
+    );
+
+    expect(markup).toContain("Dépôt du projet indisponible");
+    expect(markup).toContain("La période de dépôt est fermée.");
+    expect(markup).toContain("Indice d’homologation de 60 points requis.");
+    expect(markup).not.toContain("Bureau d’organisation de niveau 1 requis.");
+    expect(markup).not.toContain("Ouverture du vote jusqu’au");
+    expect(markup).not.toContain("Saison 4");
+    expect(markup).not.toContain("Président élu connecté");
+    expect(markup).not.toContain("Enregistrer le brouillon");
+  });
+
+  it("explains the presidency permission, and lists non-local races without a negative zero", () => {
+    const markup = renderToStaticMarkup(
+      <FederationRaceCreationPanel
+        countryCode="BE"
+        gameYear={6}
+        state={{
+          ...eligibleState,
+          canCreate: false,
+          viewerIsPresident: false,
+          score: { ...eligibleState.score, existingRaceCount: 0, calendarPenalty: 0 },
+        }}
+      />,
+    );
+
+    expect(markup).toContain("Dépôt réservé à la présidence de la fédération.");
+    expect(markup).toContain("Courses hors niveau local");
+    expect(markup).toContain("0 courses du pays");
+    expect(markup).toContain("Chaque course hors niveau local retire 10 points.");
+    expect(markup).not.toContain("−0");
+    expect(markup).not.toContain("Enregistrer le brouillon");
   });
 
   it("replaces the form with the public next-season summary after homologation", () => {
@@ -146,6 +197,7 @@ describe("FederationRaceCreationPanel", () => {
     expect(markup).toContain("Classique des Ardennes");
     expect(markup).toContain("165 km");
     expect(markup).not.toContain("Enregistrer le brouillon");
+    expect(markup).not.toContain("Ouverture du vote jusqu’au");
     expect(markup).toContain("Annuler les prochaines éditions");
   });
 });

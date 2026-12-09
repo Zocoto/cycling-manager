@@ -53,7 +53,7 @@ describe("federation race workshop", () => {
     expect(action).toContain("raceBlueprintSchema");
     expect(action).toContain("save_national_federation_race_draft");
     expect(panel).toContain("Créer une course du pays");
-    expect(panel).toContain("Homologation fédérale · active en Saison 4");
+    expect(panel).toContain("Homologation fédérale");
     expect(panel).toContain("Ajouter un tronçon");
     expect(panel).toContain("Bureau d’organisation");
   });
