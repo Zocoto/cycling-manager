@@ -1,0 +1,146 @@
+{
+  "description": "Owner-declared generic test accounts; resolve their current team assignment before each requested bulk operation.",
+  "declaredAt": "2026-12-09",
+  "accounts": [
+    {
+      "requestedName": "Tibz 21",
+      "username": "DS Test Sprinteur",
+      "displayName": "Tibz21",
+      "sportingDirectorId": "f7b49760-7e4f-45e3-9dc1-7654ee755746",
+      "lastKnownTeamId": "bb7c87bd-a474-4260-8f85-f349849683f3"
+    },
+    {
+      "requestedName": "Garzol",
+      "username": "DS Test Grimpeur",
+      "displayName": "Garzol",
+      "sportingDirectorId": "10f97ecf-bac0-4f58-a6be-8c5fd94be4e0",
+      "lastKnownTeamId": "b6932cdd-3ad3-4475-9509-080c35694f2d"
+    },
+    {
+      "requestedName": "Corto Maltese",
+      "username": "Corto Maltese",
+      "displayName": "Corto Maltese",
+      "sportingDirectorId": "50a62f4e-369b-42fc-a5c9-eb19cc7ae898",
+      "lastKnownTeamId": "beae948c-e661-4952-baed-6bfd71cf1929"
+    },
+    {
+      "requestedName": "Pipo Inzaghi",
+      "username": "Pipo Inzaghi",
+      "displayName": "Pipo Inzaghi",
+      "sportingDirectorId": "4d6b6328-62d9-4288-a156-7e472603e770",
+      "lastKnownTeamId": "ad506cc8-91ff-4306-a30f-b1397e2154a5"
+    },
+    {
+      "requestedName": "Jerome Nimo",
+      "username": "Jerome Nimo",
+      "displayName": "Jerome Nimo",
+      "sportingDirectorId": "629a811f-c275-4716-a762-8a305a1b27f4",
+      "lastKnownTeamId": "89df3cc9-9e81-4c36-8882-c19abb49ea0e"
+    },
+    {
+      "requestedName": "Rondoudou",
+      "username": "Paul Rondoudou",
+      "displayName": "Rondoudou",
+      "sportingDirectorId": "a3f6c191-e2de-4670-bb61-5b73bb1ab60b",
+      "lastKnownTeamId": "ac3691bf-5539-4243-b0f1-69385f340391"
+    },
+    {
+      "requestedName": "Yoann Ahaf",
+      "username": "Audit Mobile 924347",
+      "displayName": "Yoann Ahaf",
+      "sportingDirectorId": "8045390d-3d40-4fc3-86fc-e343e9294d23",
+      "lastKnownTeamId": "34026dd0-77b0-46d8-94ba-fd3256c8df79"
+    },
+    {
+      "requestedName": "Rigobert",
+      "username": "ghhgh",
+      "displayName": "Rigobert",
+      "sportingDirectorId": "68ac37d2-0f42-4601-b892-d6661bd26f1d",
+      "lastKnownTeamId": "ac9c6a66-e4ee-404e-bf9d-0665a6515640"
+    },
+    {
+      "requestedName": "blk14",
+      "username": "blk14",
+      "displayName": "blk14",
+      "sportingDirectorId": "3ee368f5-4524-4709-997e-4c3449f3aafd",
+      "lastKnownTeamId": "f2ffb52a-8a36-401d-90a9-ca5270cc8252"
+    },
+    {
+      "requestedName": "kevkev",
+      "username": "Kevkev",
+      "displayName": "Kevkev",
+      "sportingDirectorId": "da1d7205-471c-4c6f-aa55-e9e581cccbc4",
+      "lastKnownTeamId": "822c88e7-827e-4c09-8238-2435c99d016b"
+    },
+    {
+      "requestedName": "Julgator",
+      "username": "Julgator",
+      "displayName": "Julgator",
+      "sportingDirectorId": "0904e419-8bb7-4460-be71-694f640455ce",
+      "lastKnownTeamId": "0ceb562b-737c-4650-8e70-5570a915dc41"
+    },
+    {
+      "requestedName": "Denis Gregoire",
+      "username": "Denis Gregoire",
+      "displayName": "Denis Gregoire",
+      "sportingDirectorId": "42ee1bb6-94fb-4b0b-9bfc-9f2f0defc539",
+      "lastKnownTeamId": "20bcbcf8-7f09-42b7-b4be-ce77d4aade10"
+    },
+    {
+      "requestedName": "Ernest Testicular",
+      "username": "Ernest Testicular",
+      "displayName": "Ernest Testicular",
+      "sportingDirectorId": "ab81ed03-8dc3-4651-8ddb-a5f8dede37d9",
+      "lastKnownTeamId": "088a7b6b-a8cf-4545-b08b-4bff6c42b476"
+    },
+    {
+      "requestedName": "Jeff Tomtob",
+      "username": "Jeff Tomtob",
+      "displayName": "Jeff Tomtob",
+      "sportingDirectorId": "ef327a08-1a11-4a98-8c9b-c0d9612658af",
+      "lastKnownTeamId": "de60b8f0-c3c7-4f8e-bd85-305439b1a482"
+    },
+    {
+      "requestedName": "Freddy",
+      "username": "Test Parcours Bienvenue",
+      "displayName": "Freddy",
+      "sportingDirectorId": "485563bc-9a0d-4e3c-a561-98d20b3efb4e",
+      "lastKnownTeamId": "fefee0ef-81a9-472b-9b8b-e9029815f396"
+    },
+    {
+      "requestedName": "Humberto Julgaby",
+      "username": "Humberto Julgaby",
+      "displayName": "Humberto Julgaby",
+      "sportingDirectorId": "db546d97-f666-4016-a669-2f2ec0dd1882",
+      "lastKnownTeamId": "b5fd7b9a-a254-4e41-9428-3cd1b2bf90fc"
+    },
+    {
+      "requestedName": "Max la Menace",
+      "username": "Max Lamenace",
+      "displayName": "Max Lamenace",
+      "sportingDirectorId": "96fb299f-20bc-438c-a229-f9f7a421fe0e",
+      "lastKnownTeamId": "69b20e97-b88b-4c8c-b98b-b0fd28939913"
+    },
+    {
+      "requestedName": "T Point",
+      "username": "Teton Pointu",
+      "displayName": "T-Point",
+      "sportingDirectorId": "85d06bd7-9ffa-4f56-a604-3a97d4a8dfdc",
+      "lastKnownTeamId": "7ba5ff3b-d8cf-46ac-b82b-a53b34fed827"
+    },
+    {
+      "requestedName": "Giorgos Gopoulos",
+      "username": "Giorgos",
+      "displayName": "Giorgos Gopoulos",
+      "sportingDirectorId": "64ff2464-c0bd-48c0-b39a-04a600495a76",
+      "lastKnownTeamId": "caea0559-e3a6-408b-9e2f-4a7755859dd6"
+    },
+    {
+      "requestedName": "Donatello",
+      "username": "Donatello",
+      "displayName": "Donatello",
+      "sportingDirectorId": "a5c3051e-4df2-483a-a874-3edeaa43f872",
+      "lastKnownTeamId": "c4612274-a3ed-4937-b0b7-2395d918edde"
+    }
+  ]
+}

@@ -9,6 +9,12 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - For work the owner requests, proceed through implementation, verification and production deployment without asking for repeated step-by-step validation. This standing authorization covers normal delivery steps within the requested scope, not unrelated or broader mutations.
 - Ask only for indispensable missing information or a genuine product arbitration. Platform permission requirements and production safety rules remain in force.
 
+## Owner's generic test accounts
+
+- `config/managed-test-accounts.json` records the twenty generic accounts explicitly identified by the owner on 2026-12-09. Use this registry when the owner refers to their generic test accounts, so they do not have to repeat the names.
+- Resolve each director's current active team assignment before an operation. The last known team is a reference, not permission to modify a team after a change of manager.
+- This registry identifies the scope of requested bulk work; it does not activate a recurring bot or authorize unrelated gameplay actions.
+
 ## Sponsor jersey assets
 
 - Follow `Docs/sponsor-jersey-quality.md` for every sponsor jersey creation or edit.
