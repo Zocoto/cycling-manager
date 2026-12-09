@@ -91,8 +91,13 @@ type RegionalRaceContextRow = {
   is_amateur: boolean;
 };
 
-type VisibleCalendarEditionRow = {
-  race_edition_id: string;
+type DashboardRaceCalendarCatalog = {
+  editions: EditionRow[];
+  races: RaceRow[];
+  categories: CategoryRow[];
+  stages: StageRow[];
+  days: DayRow[];
+  countries: CountryRow[];
 };
 
 type RegistrationRow = {
@@ -122,73 +127,22 @@ export async function getDashboardRaceCalendar(
 ): Promise<SeasonRaceCalendar> {
   // One deadline for the complete read, not a fresh timeout for each round trip.
   const signal = AbortSignal.timeout(4000);
-  const [visibleEditionIdsResult, regionalRaceContextResult] =
+  const [catalogResult, regionalRaceContextResult, registrationsResult, sponsorObjectivesResult] =
     await Promise.all([
-      supabase.rpc("get_current_team_visible_calendar_edition_ids", {
-        p_season_id: seasonId,
-      }).abortSignal(signal),
+      supabase.rpc("get_current_dashboard_race_calendar_catalog", { p_season_id: seasonId })
+        .abortSignal(signal)
+        .overrideTypes<DashboardRaceCalendarCatalog, { merge: false }>(),
       supabase.rpc("get_current_team_race_access_context").abortSignal(signal),
+      supabase.rpc("get_current_team_calendar_registrations").abortSignal(signal),
+      supabase.rpc("get_current_team_calendar_sponsor_objective_races").abortSignal(signal),
     ]);
 
-  assertQuery(
-    visibleEditionIdsResult.error,
-    "les courses visibles du bureau",
-  );
-  assertQuery(
-    regionalRaceContextResult.error,
-    "l’éligibilité aux courses réservées",
-  );
-
-  const visibleEditionIds = (
-    (visibleEditionIdsResult.data as VisibleCalendarEditionRow[] | null) ?? []
-  ).map((row) => row.race_edition_id);
-  const editionIdChunks = chunkValues(visibleEditionIds, 120);
-
-  const [
-    editionsResult,
-    daysResult,
-    registrationsResult,
-    sponsorObjectivesResult,
-  ] = await Promise.all([
-    editionIdChunks.length
-      ? Promise.all(
-          editionIdChunks.map((editionIds) =>
-            supabase
-              .from("race_editions")
-              .select(
-                "id, race_id, host_country_id, race_category_id, display_name, status, registration_closes_at, wildcard_closes_at, withdrawal_closes_at, minimum_reputation, registration_policy",
-              )
-              .eq("season_id", seasonId)
-              .in("id", editionIds)
-              .in("status", [
-                "planned",
-                "registration_open",
-                "registration_closed",
-              ])
-              .abortSignal(signal)
-              .returns<EditionRow[]>(),
-          ),
-        ).then((results) => ({
-          data: results.flatMap((result) => result.data ?? []),
-          error: results.find((result) => result.error)?.error ?? null,
-        }))
-      : emptyResult<EditionRow>(),
-    supabase
-      .from("season_days")
-      .select("id, day_number, calendar_date, label")
-      .eq("season_id", seasonId)
-      .order("day_number", { ascending: true })
-      .abortSignal(signal)
-      .returns<DayRow[]>(),
-    supabase.rpc("get_current_team_calendar_registrations").abortSignal(signal),
-    supabase.rpc("get_current_team_calendar_sponsor_objective_races").abortSignal(signal),
-  ]);
-
-  assertQuery(editionsResult.error, "les courses du bureau");
-  assertQuery(daysResult.error, "les journées de la saison");
+  assertQuery(catalogResult.error, "les courses du bureau");
+  assertQuery(regionalRaceContextResult.error, "l’éligibilité aux courses réservées");
   assertQuery(registrationsResult.error, "les inscriptions de l'équipe");
   assertQuery(sponsorObjectivesResult.error, "les objectifs sponsor");
-  const editions = editionsResult.data ?? [];
+  if (!catalogResult.data) throw new Error("Le calendrier du bureau est indisponible.");
+  const { editions, races, categories, stages, days, countries } = catalogResult.data;
   const sponsorObjectiveEditionIds = new Set<string>();
   const secondarySponsorObjectiveEditionIds = new Set<string>();
   const sponsorObjectives = (sponsorObjectivesResult.data as SponsorObjectiveRaceRow[] | null) ?? [];
@@ -202,78 +156,10 @@ export async function getDashboardRaceCalendar(
   const regionalRaceContext =
     ((regionalRaceContextResult.data as RegionalRaceContextRow[] | null) ??
       [])[0] ?? null;
-  const editionIds = editions.map((edition) => edition.id);
-  const raceIds = unique(editions.map((edition) => edition.race_id));
-  const categoryIds = unique(
-    editions.map((edition) => edition.race_category_id),
-  );
-
-  const [racesResult, categoriesResult, stagesResult] = await Promise.all([
-    raceIds.length
-      ? collectChunks(raceIds, (ids) => supabase
-          .from("races")
-          .select(
-            "id, country_id, name, short_name, race_format, slug, competition_type, is_grand_tour, is_monument",
-          )
-          .in("id", ids)
-          .abortSignal(signal)
-          .returns<RaceRow[]>())
-      : emptyResult<RaceRow>(),
-    categoryIds.length
-      ? supabase
-          .from("race_categories")
-          .select(
-            "id, code, name, prestige_rank, minimum_roster_size, maximum_roster_size",
-          )
-          .in("id", categoryIds)
-          .abortSignal(signal)
-          .returns<CategoryRow[]>()
-      : emptyResult<CategoryRow>(),
-    editionIds.length
-      ? collectChunks(editionIds, (ids) => supabase
-          .from("stages")
-          .select(
-            "id, race_edition_id, season_day_id, stage_number, name, stage_type, status, profile_type, profile_variant, distance_km, day_slot, departure_at",
-          )
-          .in("race_edition_id", ids)
-          .neq("status", "cancelled")
-          .abortSignal(signal)
-          .returns<StageRow[]>())
-      : emptyResult<StageRow>(),
-  ]);
-
-  assertQuery(racesResult.error, "les identités des courses");
-  assertQuery(categoriesResult.error, "les catégories des courses");
-  assertQuery(stagesResult.error, "les étapes des prochaines courses");
-
-  const races = racesResult.data ?? [];
-  const countryIds = unique([
-    ...races.map((race) => race.country_id),
-    ...editions.flatMap((edition) =>
-      edition.host_country_id ? [edition.host_country_id] : [],
-    ),
-  ]);
-  const countriesResult = countryIds.length
-    ? await supabase
-        .from("countries")
-        .select("id, name, iso_alpha2, continent_code")
-        .in("id", countryIds)
-        .abortSignal(signal)
-        .returns<CountryRow[]>()
-    : emptyResult<CountryRow>();
-
-  assertQuery(countriesResult.error, "les pays des prochaines courses");
-
-  const dayById = new Map(
-    (daysResult.data ?? []).map((day) => [day.id, day]),
-  );
+  const dayById = new Map(days.map((day) => [day.id, day]));
   const raceById = new Map(races.map((race) => [race.id, race]));
-  const categoryById = new Map(
-    (categoriesResult.data ?? []).map((category) => [category.id, category]),
-  );
-  const countryById = new Map(
-    (countriesResult.data ?? []).map((country) => [country.id, country]),
-  );
+  const categoryById = new Map(categories.map((category) => [category.id, category]));
+  const countryById = new Map(countries.map((country) => [country.id, country]));
   const registrationByEditionId = new Map(
     ((registrationsResult.data as RegistrationRow[] | null) ?? []).map(
       (registration) => [registration.race_edition_id, registration],
@@ -281,7 +167,7 @@ export async function getDashboardRaceCalendar(
   );
   const stagesByEditionId = new Map<string, RaceCalendarStage[]>();
 
-  for (const stage of stagesResult.data ?? []) {
+  for (const stage of stages) {
     const day = dayById.get(stage.season_day_id);
     if (!day || !isRaceDaySlot(stage.day_slot)) continue;
 
@@ -388,8 +274,6 @@ export async function getDashboardRaceCalendar(
     ];
   });
 
-  const days = daysResult.data ?? [];
-
   return {
     seasonId,
     seasonName,
@@ -406,33 +290,6 @@ export async function getDashboardRaceCalendar(
     events: [],
     editions: calendarEditions,
   };
-}
-
-function chunkValues<T>(values: readonly T[], size: number) {
-  const chunks: T[][] = [];
-  for (let index = 0; index < values.length; index += size) {
-    chunks.push(values.slice(index, index + size));
-  }
-  return chunks;
-}
-
-function unique(values: string[]) {
-  return [...new Set(values)];
-}
-
-async function collectChunks<T>(
-  ids: string[],
-  read: (chunk: string[]) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
-) {
-  const results = await Promise.all(chunkValues(ids, 120).map(read));
-  return {
-    data: results.flatMap((result) => result.data ?? []),
-    error: results.find((result) => result.error)?.error ?? null,
-  };
-}
-
-function emptyResult<T>() {
-  return { data: [] as T[], error: null };
 }
 
 function assertQuery(
