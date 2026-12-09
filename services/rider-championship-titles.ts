@@ -1,12 +1,8 @@
 import "server-only";
-import {
-  isChampionshipTitleEligibleForCurrentNationality,
-  type CurrentChampionshipRider,
-} from "@/lib/game/championship-title-eligibility";
 import { parseQuadrennialChampionshipType } from "@/lib/game/quadrennial-games";
+import { getEligibleChampionshipJerseyRows } from "@/services/eligible-championship-jerseys";
 import type { ActiveQuadrennialChampionshipTitle } from "@/services/rider-quadrennial-championship-titles";
 
-import { collectChunkedPaginatedRows } from "@/lib/supabase/pagination";
 import {
   CONTINENTAL_CHAMPIONSHIP_TITLE_TYPES,
   parseContinentalChampionshipTitleType,
@@ -22,13 +18,6 @@ import { loadNationalFederationJerseyDesigns } from "@/services/national-federat
 type SupabaseServerClient = Awaited<
   ReturnType<typeof createSupabaseServerClient>
 >;
-
-type ChampionshipTitleRow = {
-  rider_id: string;
-  country_id: string | null;
-  championship_type: string;
-  rider: CurrentChampionshipRider;
-};
 
 type CountryRow = {
   id: string;
@@ -62,7 +51,6 @@ export async function getActiveChampionshipTitlesForRiders(
   supabase: SupabaseServerClient,
   riderIds: readonly string[],
 ): Promise<ActiveChampionshipTitlesForRiders> {
-  const uniqueRiderIds = [...new Set(riderIds.filter(Boolean))];
   const empty = (): ActiveChampionshipTitlesForRiders => ({
     national: new Map(),
     continental: new Map(),
@@ -70,27 +58,7 @@ export async function getActiveChampionshipTitlesForRiders(
     quadrennial: new Map(),
   });
 
-  if (uniqueRiderIds.length === 0) return empty();
-
-  const titlesResult = await collectChunkedPaginatedRows<
-    ChampionshipTitleRow,
-    { message: string },
-    string
-  >({
-    values: uniqueRiderIds,
-    fetchPage: async (riderIdChunk, from, to) => {
-      const result = await supabase
-        .from("rider_national_championship_titles")
-        .select("rider_id, country_id, championship_type, rider:riders!rider_national_championship_titles_rider_id_fkey(country_id, country:countries!riders_country_id_fkey(continent_code))")
-        .in("rider_id", riderIdChunk)
-        .in("championship_type", [...ACTIVE_CHAMPIONSHIP_TYPES])
-        .is("relinquished_at", null)
-        .range(from, to)
-        .returns<ChampionshipTitleRow[]>();
-
-      return { data: result.data, error: result.error };
-    },
-  });
+  const titlesResult = await getEligibleChampionshipJerseyRows(supabase, riderIds, ACTIVE_CHAMPIONSHIP_TYPES);
 
   if (titlesResult.error) {
     throw new Error(
@@ -98,14 +66,7 @@ export async function getActiveChampionshipTitlesForRiders(
     );
   }
 
-  const titleRows = (titlesResult.data ?? []).filter((title) =>
-    isChampionshipTitleEligibleForCurrentNationality({
-      championshipType: title.championship_type,
-      titleCountryId: title.country_id,
-      riderCountryId: title.rider?.country_id,
-      riderContinentCode: title.rider?.country?.continent_code,
-    }),
-  );
+  const titleRows = titlesResult.data;
   const nationalRows = titleRows.filter(
     (title) =>
       title.championship_type === "road" ||

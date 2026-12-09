@@ -32,13 +32,28 @@ function fixture() {
   const from = (table: string) => {
     const filters: Array<[string, unknown]> = [];
     let maximum = Infinity;
+    let columns = "";
     const finish = (single = false) => {
       queries.push({ table, filters: [...filters] });
-      const rows = (tables[table] ?? []).filter(row => filters.every(([key, value]) => Array.isArray(value) ? value.includes(row[key]) : row[key] === value)).slice(0, maximum);
+      const rows = (tables[table] ?? [])
+        .filter(row => filters.every(([key, value]) => Array.isArray(value) ? value.includes(row[key]) : row[key] === value))
+        .slice(0, maximum)
+        .map(row => {
+          if (table === "team_sponsor_contracts" && columns.includes("sponsor:sponsors!")) {
+            const sponsor = tables.sponsors.find(sponsor => sponsor.id === row.sponsor_id);
+            return { ...row, sponsor: sponsor ?? null };
+          }
+          if (table === "secondary_sponsor_contracts" && columns.includes("catalog:secondary_sponsor_catalog!")) {
+            const catalog = tables.secondary_sponsor_catalog.find(sponsor => sponsor.id === row.secondary_sponsor_id);
+            const country = tables.countries.find(country => country.id === catalog?.country_id);
+            return { ...row, catalog: catalog ? { ...catalog, country: country ?? null } : null };
+          }
+          return row;
+        });
       return Promise.resolve({ data: single ? rows[0] ?? null : rows, error: null });
     };
     const query = {
-      select: () => query, order: () => query, range: () => query,
+      select: (value: string) => { columns = value; return query; }, order: () => query, range: () => query,
       eq: (key: string, value: unknown) => { filters.push([key, value]); return query; },
       in: (key: string, values: unknown[]) => { filters.push([key, values]); return query; },
       limit: (count: number) => { maximum = count; return query; },

@@ -17,6 +17,8 @@ export const RACE_CATEGORY_CODES = [
 
 export const RACE_DAY_SLOTS = ["early", "late"] as const;
 
+export const DASHBOARD_RACE_HORIZON_DAYS = 4;
+
 export type RaceDaySlot = (typeof RACE_DAY_SLOTS)[number];
 
 export const RACE_DAY_SLOT_CONFIG: Record<

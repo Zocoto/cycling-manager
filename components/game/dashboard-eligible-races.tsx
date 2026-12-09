@@ -3,6 +3,7 @@ import { RaceImportanceBadge } from "@/components/game/race-importance-badge";
 import { RacePreviewLink } from "@/components/game/race-preview-link";
 import { SponsorObjectiveBadge } from "@/components/game/sponsor-objective-badge";
 import {
+  DASHBOARD_RACE_HORIZON_DAYS,
   RACE_CATEGORY_STYLE,
   getCalendarRaceDisplayName,
   getGrandTourCalendarAccent,
@@ -14,8 +15,6 @@ import {
   type SeasonRaceCalendar,
 } from "@/lib/game/race-calendar";
 import { getRaceRegistrationHref } from "@/lib/game/race-navigation";
-
-const DASHBOARD_RACE_HORIZON_DAYS = 4;
 
 export type DashboardEligibleRace = {
   edition: RaceCalendarEdition;

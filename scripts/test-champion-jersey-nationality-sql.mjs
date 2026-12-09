@@ -170,6 +170,34 @@ try {
       eq(await scalar("select has_function_privilege($1,$2,'execute')", [role, signature]), false, `${role} cannot call ${signature}`);
     }
   }
+
+  // Recreate a stale active award to exercise the read-side check even when
+  // a concurrent settlement has not yet been caught by the update triggers.
+  await db.exec("alter table public.rider_national_championship_titles disable trigger guard_champion_jersey_eligibility;");
+  await db.query("update public.rider_national_championship_titles set relinquished_at=null where id=$1", [titleIds.get("staleNational")]);
+  await db.exec(await migration("20261209145500_read_eligible_champion_jerseys.sql"));
+  const rpcSignature = "public.get_active_rider_championship_jerseys(uuid[],text[])";
+  eq(await scalar("select has_function_privilege('anon',$1,'execute')", [rpcSignature]), false, "anonymous users cannot read champion jersey eligibility");
+  eq(await scalar("select has_function_privilege('authenticated',$1,'execute')", [rpcSignature]), true, "authenticated users can request eligible title facts");
+  eq(await scalar("select has_function_privilege('service_role',$1,'execute')", [rpcSignature]), true, "server-side requests can share the same eligibility check");
+  await db.exec("set role authenticated");
+  try {
+    eq(await scalar("select has_table_privilege('public.riders','select')"), false, "the jersey lookup does not grant riders access");
+    const displayed = await rows("select * from public.get_active_rider_championship_jerseys($1,$2)", [
+      [rider.moved, rider.moved],
+      ["road", "time_trial", "continental_america_road", "continental_asia_road", "world_road", "quadrennial_road"],
+    ]);
+    eq(displayed, [
+      { rider_id: rider.moved, country_id: country.armenia, championship_type: "continental_america_road" },
+      { rider_id: rider.moved, country_id: country.armenia, championship_type: "quadrennial_road" },
+      { rider_id: rider.moved, country_id: country.colombia, championship_type: "road" },
+      { rider_id: rider.moved, country_id: country.armenia, championship_type: "world_road" },
+    ], "returns only eligible active title facts, without current nationality or duplicate rows");
+    eq(await rows("select * from public.get_active_rider_championship_jerseys($1,$2)", [Array(101).fill(rider.moved), ["road"]]), [], "bounds rider inputs per call");
+    eq(await rows("select * from public.get_active_rider_championship_jerseys($1,$2)", [[rider.moved], Array(17).fill("road")]), [], "bounds type inputs per call");
+  } finally {
+    await db.exec("reset role");
+  }
   console.log(JSON.stringify({ isolated: true, productionActions: false, assertions, historicalAwardsPreserved: true }));
 } catch (error) {
   console.error(JSON.stringify({ message: error.message, query: error.query, where: error.where }));

@@ -5844,6 +5844,8 @@
   "les équipes des coureurs Nations Cup": "Nations Cup riders' teams",
   "les équipes à entraîner automatiquement": "the teams due for automatic training",
   "Le calendrier du bureau est indisponible.": "The office calendar is unavailable.",
+  "Impossible de charger les courses du bureau :": "Could not load the dashboard races:",
+  "Impossible de charger les courses du bureau : {{0}}": "Could not load the dashboard races: {{0}}",
   "les noms des équipes Nations Cup": "Nations Cup team names",
   "les parcours Nations Cup": "Nations Cup courses",
   "les participants Nations Cup": "Nations Cup participants",

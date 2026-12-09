@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  DASHBOARD_RACE_HORIZON_DAYS,
   isRaceCategoryCode,
   isRaceDaySlot,
   type RaceCalendarEdition,
@@ -98,6 +99,9 @@ type DashboardRaceCalendarCatalog = {
   stages: StageRow[];
   days: DayRow[];
   countries: CountryRow[];
+  registrations: RegistrationRow[];
+  sponsorObjectives: SponsorObjectiveRaceRow[];
+  regionalRaceContext: RegionalRaceContextRow[];
 };
 
 type RegistrationRow = {
@@ -119,50 +123,42 @@ export async function getDashboardRaceCalendar(
     seasonId,
     seasonName,
     currentDayNumber,
+    reputationPoints,
   }: {
     seasonId: string;
     seasonName: string;
     currentDayNumber: number;
+    reputationPoints: number;
   },
 ): Promise<SeasonRaceCalendar> {
-  // One deadline for the complete read, not a fresh timeout for each round trip.
-  const signal = AbortSignal.timeout(4000);
-  const [catalogResult, regionalRaceContextResult, registrationsResult, sponsorObjectivesResult] =
-    await Promise.all([
-      supabase.rpc("get_current_dashboard_race_calendar_catalog", { p_season_id: seasonId })
-        .abortSignal(signal),
-      supabase.rpc("get_current_team_race_access_context").abortSignal(signal),
-      supabase.rpc("get_current_team_calendar_registrations").abortSignal(signal),
-      supabase.rpc("get_current_team_calendar_sponsor_objective_races").abortSignal(signal),
-    ]);
+  const { data, error } = await supabase.rpc("get_current_dashboard_race_calendar_window", {
+    p_season_id: seasonId,
+    p_current_day_number: currentDayNumber,
+    p_horizon_days: DASHBOARD_RACE_HORIZON_DAYS,
+    // Both SQL thresholds are integers. Flooring preserves fractional reputation eligibility.
+    p_reputation_points: Math.floor(reputationPoints),
+  }).abortSignal(AbortSignal.timeout(4000));
 
-  assertQuery(catalogResult.error, "les courses du bureau");
-  assertQuery(regionalRaceContextResult.error, "l’éligibilité aux courses réservées");
-  assertQuery(registrationsResult.error, "les inscriptions de l'équipe");
-  assertQuery(sponsorObjectivesResult.error, "les objectifs sponsor");
-  // The SQL function declares a scalar jsonb catalog.
-  const catalog = catalogResult.data as unknown as DashboardRaceCalendarCatalog | null;
+  if (error) throw new Error(`Impossible de charger les courses du bureau : ${error.message}`);
+  const catalog = data as unknown as DashboardRaceCalendarCatalog | null;
   if (!catalog) throw new Error("Le calendrier du bureau est indisponible.");
   const { editions, races, categories, stages, days, countries } = catalog;
   const sponsorObjectiveEditionIds = new Set<string>();
   const secondarySponsorObjectiveEditionIds = new Set<string>();
-  const sponsorObjectives = (sponsorObjectivesResult.data as SponsorObjectiveRaceRow[] | null) ?? [];
-  for (const objective of sponsorObjectives) {
+  for (const objective of catalog.sponsorObjectives) {
     if (objective.sponsor_role === "secondary") {
       secondarySponsorObjectiveEditionIds.add(objective.race_edition_id);
     } else {
       sponsorObjectiveEditionIds.add(objective.race_edition_id);
     }
   }
-  const regionalRaceContext =
-    ((regionalRaceContextResult.data as RegionalRaceContextRow[] | null) ??
-      [])[0] ?? null;
+  const regionalRaceContext = catalog.regionalRaceContext[0] ?? null;
   const dayById = new Map(days.map((day) => [day.id, day]));
   const raceById = new Map(races.map((race) => [race.id, race]));
   const categoryById = new Map(categories.map((category) => [category.id, category]));
   const countryById = new Map(countries.map((country) => [country.id, country]));
   const registrationByEditionId = new Map(
-    ((registrationsResult.data as RegistrationRow[] | null) ?? []).map(
+    catalog.registrations.map(
       (registration) => [registration.race_edition_id, registration],
     ),
   );
@@ -291,13 +287,4 @@ export async function getDashboardRaceCalendar(
     events: [],
     editions: calendarEditions,
   };
-}
-
-function assertQuery(
-  error: { message: string } | null,
-  resource: string,
-): asserts error is null {
-  if (error) {
-    throw new Error(`Impossible de charger ${resource} : ${error.message}`);
-  }
 }

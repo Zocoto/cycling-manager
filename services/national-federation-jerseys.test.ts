@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { isChampionshipTitleEligibleForCurrentNationality, type CurrentChampionshipRider } from "@/lib/game/championship-title-eligibility";
 import { PREVIEW_MAURITIUS_SELECTION as selection, PREVIEW_MAURITIUS_CHAMPION as champion } from "@/lib/game/federation-jersey-preview-fixtures";
 
 const database = vi.hoisted(() => ({ rows: {} as Record<string, Record<string, unknown>[]>, queries: [] as string[] }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => ({ from }) }));
 function from(table: string) {
+  if (table === "riders") throw new Error("permission denied for table riders");
   database.queries.push(table);
   let rows = [...(database.rows[table] ?? [])];
   const q = {
@@ -18,11 +20,33 @@ function from(table: string) {
   };
   return q;
 }
+
+const eligibleJerseysRpc = "get_active_rider_championship_jerseys";
+
+function rpc(name: string, args: { p_rider_ids: string[]; p_championship_types: string[] }) {
+  if (name !== eligibleJerseysRpc) throw new Error(`Unexpected RPC ${name}`);
+  database.queries.push(name);
+  const rows = database.rows.rider_national_championship_titles.flatMap((title) => {
+    const rider = title.rider as CurrentChampionshipRider | undefined;
+    const countryId = title.country_id as string | null;
+    const championshipType = title.championship_type as string;
+    if (title.relinquished_at !== null || !args.p_rider_ids.includes(title.rider_id as string)
+      || !args.p_championship_types.includes(championshipType)
+      || !isChampionshipTitleEligibleForCurrentNationality({
+        championshipType,
+        titleCountryId: countryId,
+        riderCountryId: rider?.country_id,
+        riderContinentCode: rider?.country?.continent_code,
+      })) return [];
+    return [{ rider_id: title.rider_id, country_id: countryId, championship_type: championshipType }];
+  });
+  return { range: async (start: number, end: number) => ({ data: rows.slice(start, end + 1), error: null }) };
+}
 import { getNationalFederationJersey, loadNationalFederationJerseyDesigns, loadNationalFederationJerseyDesignsByCountryCode } from "./national-federation-jerseys";
 import { getActiveChampionshipTitlesForRiders } from "./rider-championship-titles";
 import { getActiveNationalChampionshipTitlesByDisciplineForRiders } from "./rider-national-championship-titles";
 import { getActiveContinentalChampionshipTitlesByDisciplineForRiders } from "./rider-continental-championship-titles";
-const client = { from } as unknown as Parameters<typeof getNationalFederationJersey>[0];
+const client = { from, rpc } as unknown as Parameters<typeof getNationalFederationJersey>[0];
 
 beforeEach(() => {
   database.queries = [];
@@ -53,7 +77,7 @@ describe("independent national team and champion jerseys", () => {
     expect(titles.quadrennial.has("former-games")).toBe(false);
     expect(titles.world.has("games")).toBe(false);
     expect(titles.world.has("world")).toBe(true);
-    expect(database.queries.filter(table => table === "rider_national_championship_titles")).toHaveLength(1);
+    expect(database.queries).toEqual([eligibleJerseysRpc]);
     expect(database.queries).not.toContain("countries");
   });
   it("uses selection by default and never substitutes the pending next-season design", async () => {
@@ -111,7 +135,7 @@ describe("independent national team and champion jerseys", () => {
     expect(titles.world.has("world")).toBe(true);
     expect(titles.quadrennial.has("games")).toBe(true);
     expect(database.rows.rider_national_championship_titles).toEqual(history);
-    expect(database.queries).toEqual(["rider_national_championship_titles"]);
+    expect(database.queries).toEqual([eligibleJerseysRpc]);
   });
 
   it("applies nationality protection in the legacy discipline loaders and retains a valid fallback discipline", async () => {
@@ -131,7 +155,7 @@ describe("independent national team and champion jerseys", () => {
     expect(continental.get("champion")).toEqual({ time_trial: { riderId: "champion", continentCode: "africa", continentName: "Afrique", championshipType: "time_trial" } });
     expect(combined.national.get("champion")?.championshipType).toBe("time_trial");
     expect(combined.continental.get("champion")?.championshipType).toBe("time_trial");
-    expect(database.queries.filter(table => table === "rider_national_championship_titles")).toHaveLength(3);
+    expect(database.queries.filter(table => table === eligibleJerseysRpc)).toHaveLength(3);
     expect(database.queries).not.toContain("riders");
   });
 
@@ -143,6 +167,6 @@ describe("independent national team and champion jerseys", () => {
     const titles = await getActiveChampionshipTitlesForRiders(client, ["unknown"]);
     expect(titles.national.size).toBe(0);
     expect(titles.continental.size).toBe(0);
-    expect(database.queries).toEqual(["rider_national_championship_titles"]);
+    expect(database.queries).toEqual([eligibleJerseysRpc]);
   });
 });

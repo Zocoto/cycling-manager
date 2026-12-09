@@ -42,7 +42,7 @@ describe("correctifs issus de l’audit d’onboarding", () => {
       "votre point quotidien s’activera aussitôt",
     );
     expect(dashboardSource).toContain(
-      "hasTeam={Boolean(teamAmateurIdentity || teamSummary)}",
+      "hasTeam={Boolean(teamSummary)}",
     );
   });
 });

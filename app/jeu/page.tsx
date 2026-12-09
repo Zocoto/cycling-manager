@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import {
   DashboardAssistant,
+  DashboardAssistantSkeleton,
 } from "../../components/game/dashboard-assistant";
 import { DashboardAssistantBoundary } from "@/components/game/dashboard-assistant-boundary";
 import { DeferredDashboardValue } from "@/components/game/deferred-dashboard-value";
@@ -33,6 +34,7 @@ import { DEFAULT_AMATEUR_JERSEY } from "../../lib/amateur-team";
 import { appConfig } from "@/lib/app-config";
 import { getPublicSiteUrl } from "@/lib/auth/public-site-url";
 import { isDashboardNationsCupVisible } from "@/lib/game/dashboard-nations-cup";
+import { getFinancialMoralePenalty } from "@/lib/game/financial-morale";
 import { buildReferralInviteUrl } from "@/lib/game/referrals";
 import {
   GAMEPLAY_RULES,
@@ -432,6 +434,36 @@ export default async function GamePage() {
     null as DashboardFastSummary | null,
     "Impossible de récupérer le résumé rapide du bureau :",
   );
+  const dashboardProfilePromise = getDashboardDirectorProfile(supabase, user.id);
+  const sponsorIdentityPromise: Promise<{
+    identity: TeamSponsorIdentity | null;
+    error: string | null;
+  }> = fastSummaryPromise
+    .then((summary) =>
+      summary
+        ? getActiveTeamSponsorIdentity(summary.teamId, { activeSeasonId: summary.seasonId })
+        : null,
+    )
+    .then((identity) => ({ identity, error: null }))
+    .catch((error: unknown) => {
+      console.error(
+        "Impossible de récupérer l’identité commerciale de l’équipe :",
+        error,
+      );
+
+      return {
+        identity: null,
+        error: getErrorMessage(error),
+      };
+    });
+  const teamAmateurIdentityPromise = loadDashboardValue(
+    Promise.all([fastSummaryPromise, sponsorIdentityPromise]).then(([summary, { identity }]) =>
+      summary && !identity ? getTeamAmateurIdentity(summary.teamId) : null,
+    ),
+    null as TeamAmateurIdentity | null,
+    "Impossible de récupérer l’identité amateur de l’équipe :",
+  );
+  const teamBrandingPromise = Promise.all([sponsorIdentityPromise, teamAmateurIdentityPromise]);
   const objectiveSummaryPromise = loadDashboardValue(
     getCurrentDashboardObjectiveSummary(supabase),
     { totalCount: 0, readyCount: 0 },
@@ -460,11 +492,6 @@ export default async function GamePage() {
         "Impossible de récupérer le point quotidien de l’assistant du DS :",
       )
     : Promise.resolve(null);
-  const financeOverviewPromise = loadDashboardValue(
-    fastSummaryPromise.then(toFinanceOverview),
-    null as TeamFinanceOverview | null,
-    "Impossible de récupérer la situation financière de l’équipe :",
-  );
   const inventoryOverviewPromise = loadDashboardValue(
     Promise.all([fastSummaryPromise, getCurrentHalloweenInventory(user.id)
       .catch((error: unknown) => {
@@ -475,12 +502,13 @@ export default async function GamePage() {
     "Impossible de récupérer l’inventaire de l’équipe :",
   );
   const raceCalendarPromise = loadDashboardValue(
-    fastSummaryPromise.then((summary) =>
+    Promise.all([fastSummaryPromise, dashboardProfilePromise]).then(([summary, profile]) =>
       summary
         ? getDashboardRaceCalendar(supabase, {
             seasonId: summary.seasonId,
             seasonName: summary.seasonName,
             currentDayNumber: summary.seasonDayNumber,
+            reputationPoints: profile.data?.reputation_points ?? 0,
           })
         : null,
     ),
@@ -513,41 +541,14 @@ export default async function GamePage() {
     "Impossible de récupérer l’effectif pour le bureau du Directeur Sportif :",
   );
 
-  const [profileResult, teamSummaryResult] =
-    await Promise.all([
-      getDashboardDirectorProfile(supabase, user.id),
-
-      fastSummaryPromise.then((summary) => ({
-        data: toTeamSummary(summary),
-        error: null as { code: string; message: string } | null,
-      })),
-    ]);
-
-  const dashboardTeamSummary =
-    (teamSummaryResult.data as CurrentTeamDashboardSummary | null) ?? null;
-  const dashboardSportingDirector = profileResult.data;
-  const dashboardTeamId = dashboardTeamSummary?.team_id ?? null;
-
-  const sponsorIdentityPromise: Promise<{
-    identity: TeamSponsorIdentity | null;
-    error: string | null;
-  }> = (
-    dashboardTeamId
-      ? getActiveTeamSponsorIdentity(dashboardTeamId)
-      : Promise.resolve(null)
-  )
-    .then((identity) => ({ identity, error: null }))
-    .catch((error: unknown) => {
-      console.error(
-        "Impossible de récupérer l’identité commerciale de l’équipe :",
-        error,
-      );
-
-      return {
-        identity: null,
-        error: getErrorMessage(error),
-      };
-    });
+  const [profileResult, dashboardFastSummary] = await Promise.all([
+    dashboardProfilePromise,
+    fastSummaryPromise,
+  ]);
+  const sportingDirector = profileResult.data;
+  const teamSummary = toTeamSummary(dashboardFastSummary);
+  const financeOverview = toFinanceOverview(dashboardFastSummary);
+  const dashboardTeamId = teamSummary?.team_id ?? null;
 
   // Replaces the former two-read summary, rather than adding another loader.
   const sponsorProjectPromise = sponsorIdentityPromise.then(({ identity }) =>
@@ -566,11 +567,11 @@ export default async function GamePage() {
     "Impossible de récupérer les maillots de champions du bureau :",
   );
   const reputationBreakdownPromise = loadDashboardValue(
-      dashboardSportingDirector
+      sportingDirector
         ? getSportingDirectorReputationBreakdown(
             supabase,
-            dashboardSportingDirector.id,
-            dashboardSportingDirector.reputation_points,
+            sportingDirector.id,
+            sportingDirector.reputation_points,
           )
         : Promise.resolve(null),
       null as SportingDirectorReputationBreakdown | null,
@@ -583,42 +584,20 @@ export default async function GamePage() {
       { headquartersLevel: 0, shopLevel: 0 } satisfies TeamFanClubBuildings,
       "Impossible de récupérer les bâtiments du Fan Club :",
     );
-  const [sponsorIdentityResult, teamAmateurIdentity, financeOverview] = await Promise.all([
-    sponsorIdentityPromise,
-    loadDashboardValue(
-      sponsorIdentityPromise.then(({ identity }) =>
-        dashboardTeamId && !identity ? getTeamAmateurIdentity(dashboardTeamId) : null,
-      ),
-      null as TeamAmateurIdentity | null,
-      "Impossible de récupérer l’identité amateur de l’équipe :",
-    ),
-    financeOverviewPromise,
-  ]);
-  const teamSponsorIdentity = sponsorIdentityResult.identity;
-  const teamSponsorIdentityError = sponsorIdentityResult.error;
-
-  const dashboardFastSummary = await fastSummaryPromise;
-  const referralCode = dashboardSportingDirector?.referral_profile?.referral_code;
+  const cashBalance = financeOverview?.balance ?? null;
+  const professionalTeamForMoralePromise = getFinancialMoralePenalty(cashBalance, true) > 0
+    ? sponsorIdentityPromise.then(({ identity }) => Boolean(identity))
+    : Promise.resolve(false);
+  const referralCode = sportingDirector?.referral_profile?.referral_code;
   const referralInviteUrl = referralCode
     ? buildReferralInviteUrl(getPublicSiteUrl() ?? appConfig.siteUrl, referralCode)
     : null;
   const showReferralBoosters = Number(dashboardFastSummary?.seasonName.match(/\d+/)?.[0]) === 5;
 
-  const sportingDirector = dashboardSportingDirector;
-
-  const teamSummary = dashboardTeamSummary;
-
   if (profileResult.error) {
     console.error("Impossible de récupérer le profil du Directeur Sportif :", {
       code: profileResult.error.code,
       message: profileResult.error.message,
-    });
-  }
-
-  if (teamSummaryResult.error) {
-    console.error("Impossible de récupérer le résumé de l’équipe :", {
-      code: teamSummaryResult.error.code,
-      message: teamSummaryResult.error.message,
     });
   }
 
@@ -635,28 +614,6 @@ export default async function GamePage() {
 
   const riderCount = teamSummary?.rider_count ?? 0;
 
-  const commercialTeamName =
-    teamSponsorIdentity?.teamName ??
-    teamAmateurIdentity?.amateurName ??
-    teamSummary?.team_name ??
-    "Votre équipe";
-  const federationCountryCode = (
-    teamSponsorIdentity?.sponsor.countryCode ??
-    teamAmateurIdentity?.homeCountryCode ??
-    ""
-  )
-    .trim()
-    .toUpperCase();
-
-  const riderJersey = teamSponsorIdentity
-    ? createSponsoredRiderJersey({
-        colors: teamSponsorIdentity.sponsor.colors,
-        style: teamSponsorIdentity.selectedJersey.style,
-        imagePath: teamSponsorIdentity.selectedJersey.imagePath,
-      })
-    : teamAmateurIdentity
-      ? createAmateurRiderJersey(teamAmateurIdentity.jersey)
-      : FREE_AGENT_RIDER_JERSEY;
   const reputationPoints = sportingDirector?.reputation_points ?? 0;
   const sponsoringUnlocked = isSponsoringUnlocked(reputationPoints);
   const sponsorObjectiveSummaryPromise = Promise.all([sponsorProjectPromise, raceCalendarPromise]).then(([project, calendar]) => {
@@ -678,11 +635,24 @@ export default async function GamePage() {
 
   return (
     <main className="min-h-screen text-[#082A2A]">
-      <GameHeader
-        simulatorEmail={user.email}
-        displayName={displayName}
-        sponsor={teamSponsorIdentity?.sponsor ?? null}
-      />
+      <DeferredDashboardValue promise={sponsorIdentityPromise} fallback={<DashboardHeaderPlaceholder />}>
+        {({ identity }) => {
+          const sponsor = identity?.sponsor;
+          return (
+            <GameHeader
+              simulatorEmail={user.email}
+              displayName={displayName}
+              sponsor={sponsor ? {
+                name: sponsor.name,
+                shortName: sponsor.shortName,
+                countryCode: sponsor.countryCode,
+                logoPath: sponsor.logoPath,
+                colors: sponsor.colors,
+              } : null}
+            />
+          );
+        }}
+      </DeferredDashboardValue>
 
       <section className="relative overflow-hidden">
         <div className="relative mx-auto max-w-7xl px-4 py-5 sm:px-8 sm:py-8">
@@ -723,7 +693,9 @@ export default async function GamePage() {
                   unreadTrophyCount={unreadTrophyCount}
                 />
               </Suspense>
-              {!teamSponsorIdentity ? <JerseyShortcut /> : null}
+              <DeferredDashboardValue promise={sponsorIdentityPromise} fallback={null}>
+                {({ identity }) => identity ? null : <JerseyShortcut />}
+              </DeferredDashboardValue>
             </div>
           </header>
 
@@ -736,160 +708,194 @@ export default async function GamePage() {
 
           {!sportingDirector ? <ProfileErrorMessage /> : null}
 
-          {teamSponsorIdentityError ? (
-            <TeamSponsorIdentityWarning message={teamSponsorIdentityError} />
-          ) : null}
-
-          {federationCountryCode ? (
-            <DashboardFederationGateway
-              countryCode={federationCountryCode}
-              seasonId={teamSummary?.season_id ?? null}
-              nationsCupDay={teamSummary?.season_day_number ?? null}
-              now={new Date()}
-            />
-          ) : null}
+          <DeferredDashboardValue promise={teamBrandingPromise} fallback={null}>
+            {([{ identity, error }, amateurIdentity]) => {
+              const countryCode = (identity?.sponsor.countryCode ?? amateurIdentity?.homeCountryCode ?? "")
+                .trim()
+                .toUpperCase();
+              return (
+                <>
+                  {error ? <TeamSponsorIdentityWarning message={error} /> : null}
+                  {countryCode ? (
+                    <DashboardFederationGateway
+                      countryCode={countryCode}
+                      seasonId={teamSummary?.season_id ?? null}
+                      nationsCupDay={teamSummary?.season_day_number ?? null}
+                      now={new Date()}
+                    />
+                  ) : null}
+                </>
+              );
+            }}
+          </DeferredDashboardValue>
 
           {DASHBOARD_ASSISTANT_ENABLED ? (
-            <DashboardAssistantBoundary ready={initialDashboardAssistantPromise} initial={
-              <DashboardAssistant
-                summaryPromise={initialDashboardAssistantPromise}
-                raceRosterAlerts={[]}
-                raceRegistrationAlerts={[]}
-                rewardCount={baseReadyRewardCount}
-                cashBalance={financeOverview?.balance ?? null}
-                isProfessionalTeam={Boolean(teamSponsorIdentity)}
-                hasTeam={Boolean(teamAmateurIdentity || teamSummary)}
-              />
-            }>
-              <DashboardAssistantDeferred
-                summaryPromise={dashboardAssistantPromise}
-                overweightRidersPromise={overweightRidersPromise}
-                raceCalendarPromise={raceCalendarPromise}
-                raceRosterAlertsPromise={raceRosterAlertsPromise}
-                reputationPoints={reputationPoints}
-                rewardCount={baseReadyRewardCount}
-                objectiveSummaryPromise={objectiveSummaryPromise}
-                cashBalance={financeOverview?.balance ?? null}
-                isProfessionalTeam={Boolean(teamSponsorIdentity)}
-                hasTeam={Boolean(teamAmateurIdentity || teamSummary)}
-              />
-            </DashboardAssistantBoundary>
+            <DeferredDashboardValue
+              promise={professionalTeamForMoralePromise}
+              fallback={<DashboardAssistantSkeleton />}
+            >
+              {isProfessionalTeam => (
+                <DashboardAssistantBoundary ready={initialDashboardAssistantPromise} initial={
+                  <DashboardAssistant
+                    summaryPromise={initialDashboardAssistantPromise}
+                    raceRosterAlerts={[]}
+                    raceRegistrationAlerts={[]}
+                    rewardCount={baseReadyRewardCount}
+                    cashBalance={cashBalance}
+                    isProfessionalTeam={isProfessionalTeam}
+                    hasTeam={Boolean(teamSummary)}
+                  />
+                }>
+                  <DashboardAssistantDeferred
+                    summaryPromise={dashboardAssistantPromise}
+                    overweightRidersPromise={overweightRidersPromise}
+                    raceCalendarPromise={raceCalendarPromise}
+                    raceRosterAlertsPromise={raceRosterAlertsPromise}
+                    reputationPoints={reputationPoints}
+                    rewardCount={baseReadyRewardCount}
+                    objectiveSummaryPromise={objectiveSummaryPromise}
+                    cashBalance={cashBalance}
+                    isProfessionalTeam={isProfessionalTeam}
+                    hasTeam={Boolean(teamSummary)}
+                  />
+                </DashboardAssistantBoundary>
+              )}
+            </DeferredDashboardValue>
           ) : null}
 
-          <section
-            className="mt-5 grid gap-4 sm:mt-6 sm:gap-5 xl:grid-cols-[minmax(0,1.08fr)_minmax(340px,0.92fr)]"
-          >
-            <DeferredDashboardValue promise={reputationBreakdownPromise} fallback={<DirectorProfileCard
-              sportingDirector={sportingDirector}
-              email={user.email ?? null}
-              selectedCountry={selectedCountry}
-              isProfileComplete={isProfileComplete}
-              teamSummary={teamSummary}
-              teamSponsorIdentity={teamSponsorIdentity}
-              teamAmateurIdentity={teamAmateurIdentity}
-              financeOverview={financeOverview}
-              reputationBreakdown={null}
-              calendarPromise={raceCalendarPromise}
-              riderCount={riderCount}
-            />}>
-            {reputationBreakdown => <DirectorProfileCard
-              sportingDirector={sportingDirector}
-              email={user.email ?? null}
-              selectedCountry={selectedCountry}
-              isProfileComplete={isProfileComplete}
-              teamSummary={teamSummary}
-              teamSponsorIdentity={teamSponsorIdentity}
-              teamAmateurIdentity={teamAmateurIdentity}
-              financeOverview={financeOverview}
-              reputationBreakdown={reputationBreakdown}
-              calendarPromise={raceCalendarPromise}
-              riderCount={riderCount}
-            />}
-            </DeferredDashboardValue>
+          <DeferredDashboardValue promise={teamBrandingPromise} fallback={<DashboardIdentityPlaceholder />}>
+            {([{ identity: teamSponsorIdentity }, teamAmateurIdentity]) => {
+              const commercialTeamName =
+                teamSponsorIdentity?.teamName ??
+                teamAmateurIdentity?.amateurName ??
+                teamSummary?.team_name ??
+                "Votre équipe";
+              const riderJersey = teamSponsorIdentity
+                ? createSponsoredRiderJersey({
+                    colors: teamSponsorIdentity.sponsor.colors,
+                    style: teamSponsorIdentity.selectedJersey.style,
+                    imagePath: teamSponsorIdentity.selectedJersey.imagePath,
+                  })
+                : teamAmateurIdentity
+                  ? createAmateurRiderJersey(teamAmateurIdentity.jersey)
+                  : FREE_AGENT_RIDER_JERSEY;
 
-            <div className="grid gap-4 sm:gap-6 xl:h-full xl:grid-rows-[auto_1fr]">
-              {teamSponsorIdentity ? (
-                <DeferredDashboardValue promise={sponsorObjectiveSummaryPromise} fallback={<DashboardSponsorCard
-                  sponsor={teamSponsorIdentity.sponsor}
-                  jersey={teamSponsorIdentity.selectedJersey}
-                  budgetLabel={formatDashboardCurrency(teamSponsorIdentity.budgetPerSeason,teamSponsorIdentity.currencyCode)}
-                  secondarySponsor={teamSponsorIdentity.secondarySponsor}
-                  secondaryLogoPlacement={teamSponsorIdentity.secondaryLogoPlacement}
-                />}>
-                {sponsorObjectiveSummary => <DashboardSponsorCard
-                  sponsor={teamSponsorIdentity.sponsor}
-                  jersey={teamSponsorIdentity.selectedJersey}
-                  budgetLabel={formatDashboardCurrency(
-                    teamSponsorIdentity.budgetPerSeason,
-                    teamSponsorIdentity.currencyCode,
-                  )}
-                  secondarySponsor={teamSponsorIdentity.secondarySponsor}
-                  secondaryLogoPlacement={teamSponsorIdentity.secondaryLogoPlacement}
-                  objectiveSummary={sponsorObjectiveSummary}
-                  project={sponsorObjectiveSummary?.project}
-                  focusObjective={sponsorObjectiveSummary?.focusObjective}
-                />}
-                </DeferredDashboardValue>
-              ) : (
-                <ManagementModuleCard
-                  href="/jeu/sponsoring"
-                  icon="sponsor"
-                  tutorialId="dashboard-sponsoring"
-                  title="Sponsoring"
-                  status={
-                    sponsoringUnlocked
-                      ? "Marché débloqué"
-                      : `${reputationPoints} / ${GAMEPLAY_RULES.sponsoringUnlockReputation} réputation`
-                  }
-                  description={
-                    sponsoringUnlocked
-                      ? "Votre réputation permet désormais de comparer les offres, budgets et objectifs proposés."
-                      : `Développez votre réputation pour débloquer le marché du sponsoring. Progression : ${getSponsoringUnlockProgress(reputationPoints)} %.`
-                  }
-                />
-              )}
+              return (
+                <section className={dashboardIdentityGridClassName}>
+                  <DeferredDashboardValue promise={reputationBreakdownPromise} fallback={<DirectorProfileCard
+                    sportingDirector={sportingDirector}
+                    email={user.email ?? null}
+                    selectedCountry={selectedCountry}
+                    isProfileComplete={isProfileComplete}
+                    teamSummary={teamSummary}
+                    teamSponsorIdentity={teamSponsorIdentity}
+                    teamAmateurIdentity={teamAmateurIdentity}
+                    financeOverview={financeOverview}
+                    reputationBreakdown={null}
+                    calendarPromise={raceCalendarPromise}
+                    riderCount={riderCount}
+                  />}>
+                  {reputationBreakdown => <DirectorProfileCard
+                    sportingDirector={sportingDirector}
+                    email={user.email ?? null}
+                    selectedCountry={selectedCountry}
+                    isProfileComplete={isProfileComplete}
+                    teamSummary={teamSummary}
+                    teamSponsorIdentity={teamSponsorIdentity}
+                    teamAmateurIdentity={teamAmateurIdentity}
+                    financeOverview={financeOverview}
+                    reputationBreakdown={reputationBreakdown}
+                    calendarPromise={raceCalendarPromise}
+                    riderCount={riderCount}
+                  />}
+                  </DeferredDashboardValue>
 
-              <Suspense
-                fallback={
-                  <TeamRosterCard
-                    status={getRosterStatus({
-                      teamSummary,
-                      isProfileComplete,
-                      riderCount,
-                    })}
-                    description={getRosterDescription({
-                      teamSummary,
-                      isProfileComplete,
-                      commercialTeamName,
-                      riderCount,
-                    })}
-                    riders={[]}
-                    jersey={riderJersey}
-                    nationalChampionJerseyByRiderId={new Map()}
-                  />
-                }
-              >
-                <TeamRosterCardDeferred
-                  featuredRidersPromise={featuredRidersPromise}
-                  activeChampionshipTitlesPromise={
-                    activeChampionshipTitlesPromise
-                  }
-                  status={getRosterStatus({
-                    teamSummary,
-                    isProfileComplete,
-                    riderCount,
-                  })}
-                  description={getRosterDescription({
-                    teamSummary,
-                    isProfileComplete,
-                    commercialTeamName,
-                    riderCount,
-                  })}
-                  jersey={riderJersey}
-                />
-              </Suspense>
-            </div>
-          </section>
+                  <div className="grid gap-4 sm:gap-6 xl:h-full xl:grid-rows-[auto_1fr]">
+                    {teamSponsorIdentity ? (
+                      <DeferredDashboardValue promise={sponsorObjectiveSummaryPromise} fallback={<DashboardSponsorCard
+                        sponsor={teamSponsorIdentity.sponsor}
+                        jersey={teamSponsorIdentity.selectedJersey}
+                        budgetLabel={formatDashboardCurrency(teamSponsorIdentity.budgetPerSeason,teamSponsorIdentity.currencyCode)}
+                        secondarySponsor={teamSponsorIdentity.secondarySponsor}
+                        secondaryLogoPlacement={teamSponsorIdentity.secondaryLogoPlacement}
+                      />}>
+                      {sponsorObjectiveSummary => <DashboardSponsorCard
+                        sponsor={teamSponsorIdentity.sponsor}
+                        jersey={teamSponsorIdentity.selectedJersey}
+                        budgetLabel={formatDashboardCurrency(
+                          teamSponsorIdentity.budgetPerSeason,
+                          teamSponsorIdentity.currencyCode,
+                        )}
+                        secondarySponsor={teamSponsorIdentity.secondarySponsor}
+                        secondaryLogoPlacement={teamSponsorIdentity.secondaryLogoPlacement}
+                        objectiveSummary={sponsorObjectiveSummary}
+                        project={sponsorObjectiveSummary?.project}
+                        focusObjective={sponsorObjectiveSummary?.focusObjective}
+                      />}
+                      </DeferredDashboardValue>
+                    ) : (
+                      <ManagementModuleCard
+                        href="/jeu/sponsoring"
+                        icon="sponsor"
+                        tutorialId="dashboard-sponsoring"
+                        title="Sponsoring"
+                        status={
+                          sponsoringUnlocked
+                            ? "Marché débloqué"
+                            : `${reputationPoints} / ${GAMEPLAY_RULES.sponsoringUnlockReputation} réputation`
+                        }
+                        description={
+                          sponsoringUnlocked
+                            ? "Votre réputation permet désormais de comparer les offres, budgets et objectifs proposés."
+                            : `Développez votre réputation pour débloquer le marché du sponsoring. Progression : ${getSponsoringUnlockProgress(reputationPoints)} %.`
+                        }
+                      />
+                    )}
+
+                    <Suspense
+                      fallback={
+                        <TeamRosterCard
+                          status={getRosterStatus({
+                            teamSummary,
+                            isProfileComplete,
+                            riderCount,
+                          })}
+                          description={getRosterDescription({
+                            teamSummary,
+                            isProfileComplete,
+                            commercialTeamName,
+                            riderCount,
+                          })}
+                          riders={[]}
+                          jersey={riderJersey}
+                          nationalChampionJerseyByRiderId={new Map()}
+                        />
+                      }
+                    >
+                      <TeamRosterCardDeferred
+                        featuredRidersPromise={featuredRidersPromise}
+                        activeChampionshipTitlesPromise={
+                          activeChampionshipTitlesPromise
+                        }
+                        status={getRosterStatus({
+                          teamSummary,
+                          isProfileComplete,
+                          riderCount,
+                        })}
+                        description={getRosterDescription({
+                          teamSummary,
+                          isProfileComplete,
+                          commercialTeamName,
+                          riderCount,
+                        })}
+                        jersey={riderJersey}
+                      />
+                    </Suspense>
+                  </div>
+                </section>
+              );
+            }}
+          </DeferredDashboardValue>
 
           <RaceOperationsCard alertsPromise={raceRosterAlertsPromise} />
 
@@ -992,6 +998,27 @@ export default async function GamePage() {
         </div>
       </section>
     </main>
+  );
+}
+
+const dashboardIdentityGridClassName =
+  "mt-5 grid gap-4 sm:mt-6 sm:gap-5 xl:grid-cols-[minmax(0,1.08fr)_minmax(340px,0.92fr)]";
+
+function DashboardIdentityPlaceholder() {
+  return (
+    <section aria-hidden="true" className={dashboardIdentityGridClassName}>
+      <div className="min-h-72 rounded-3xl border border-[#315B3E]/10 bg-white/70" />
+      <div className="hidden min-h-72 rounded-3xl border border-[#315B3E]/10 bg-white/70 xl:block" />
+    </section>
+  );
+}
+
+function DashboardHeaderPlaceholder() {
+  return (
+    <div
+      aria-hidden="true"
+      className="h-[86px] border-b border-[#78947D]/25 bg-[#071A17] sm:h-[185px] lg:h-[81px]"
+    />
   );
 }
 

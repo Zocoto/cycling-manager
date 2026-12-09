@@ -70,10 +70,10 @@ describe("alignement des cartes principales du bureau", () => {
 
   it("réserve le raccourci du maillot amateur aux équipes sans sponsor actif", () => {
     expect(dashboardPage).toContain(
-      "{!teamSponsorIdentity ? <JerseyShortcut /> : null}",
+      "{({ identity }) => identity ? null : <JerseyShortcut />}",
     );
     expect(dashboardPage.match(/<JerseyShortcut \/>/g)).toHaveLength(1);
     expect(dashboardPage).toContain('href="/jeu/maillot"');
-    expect(dashboardPage).toContain("getActiveTeamSponsorIdentity(dashboardTeamId)");
+    expect(dashboardPage).toContain("getActiveTeamSponsorIdentity(summary.teamId, { activeSeasonId: summary.seasonId })");
   });
 });

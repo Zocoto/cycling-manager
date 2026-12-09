@@ -49,16 +49,12 @@ type ActiveSeasonRow = {
 
 type SponsorContractRow = {
   id: string;
-  sponsor_id: string;
   selected_jersey_id: string | null;
   budget_per_season: number | string;
   currency_code: string;
   contract_duration_seasons: number;
   start_season_id: string;
-};
-
-type SponsorRegistryRow = {
-  catalog_key: string;
+  sponsor: { catalog_key: string } | null;
 };
 
 type TeamSeasonRow = {
@@ -67,26 +63,24 @@ type TeamSeasonRow = {
 };
 
 type SecondaryContractRow = {
-  secondary_sponsor_id: string;
   logo_x_percent: number | string;
   logo_y_percent: number | string;
   logo_scale: number | string;
   logo_rotation_degrees: number | string;
   logo_color_mode: SecondarySponsorLogoPlacement["colorMode"];
+  catalog: SecondaryCatalogRow | null;
 };
 
 type SecondaryCatalogRow = {
   id: string;
   catalog_key: string | null;
-  country_id: string;
   name: string;
   prestige: number;
   primary_color: string;
   accent_color: string;
   logo_variant: SecondarySponsorLogoVariant;
+  country: { name: string; iso_alpha2: string } | null;
 };
-
-type CountryRow = { name: string; iso_alpha2: string };
 
 export async function getActiveTeamSponsorIdentityForAuthUser(
   authUserId: string
@@ -141,7 +135,8 @@ export async function getActiveTeamSponsorIdentityForAuthUser(
 }
 
 export async function getActiveTeamSponsorIdentity(
-  teamId: string
+  teamId: string,
+  { activeSeasonId }: { activeSeasonId?: string } = {},
 ): Promise<TeamSponsorIdentity | null> {
   const normalizedTeamId = teamId.trim();
 
@@ -159,12 +154,12 @@ export async function getActiveTeamSponsorIdentity(
     .select(
       `
         id,
-        sponsor_id,
         selected_jersey_id,
         budget_per_season,
         currency_code,
         contract_duration_seasons,
-        start_season_id
+        start_season_id,
+        sponsor:sponsors!team_sponsor_contracts_sponsor_id_fkey(catalog_key)
       `
     )
     .eq("team_id", normalizedTeamId)
@@ -192,43 +187,29 @@ export async function getActiveTeamSponsorIdentity(
     return null;
   }
 
-  const [
-    sponsorRegistryResult,
-    activeSeasonResult,
-  ] = await Promise.all([
-    supabase
-      .from("sponsors")
-      .select("catalog_key")
-      .eq("id", contract.sponsor_id)
-      .maybeSingle<SponsorRegistryRow>(),
-
-    supabase
-      .from("seasons")
-      .select("id")
-      .eq("status", "active")
-      .maybeSingle<ActiveSeasonRow>(),
-  ]);
-
-  if (sponsorRegistryResult.error) {
-    throw new Error(
-      `Impossible de retrouver le sponsor : ${sponsorRegistryResult.error.message}`
-    );
-  }
-
-  if (!sponsorRegistryResult.data) {
+  if (!contract.sponsor) {
     throw new Error(
       "Le sponsor actif est absent du registre."
     );
   }
 
-  if (activeSeasonResult.error) {
-    throw new Error(
-      `Impossible de retrouver la saison active : ${activeSeasonResult.error.message}`
-    );
+  let seasonId = activeSeasonId;
+  if (!seasonId) {
+    const activeSeasonResult = await supabase
+      .from("seasons")
+      .select("id")
+      .eq("status", "active")
+      .maybeSingle<ActiveSeasonRow>();
+
+    if (activeSeasonResult.error) {
+      throw new Error(
+        `Impossible de retrouver la saison active : ${activeSeasonResult.error.message}`
+      );
+    }
+    seasonId = activeSeasonResult.data?.id ?? contract.start_season_id;
   }
 
-  const sponsorCatalogKey =
-    sponsorRegistryResult.data.catalog_key;
+  const sponsorCatalogKey = contract.sponsor.catalog_key;
 
   const sponsor = SPONSORS.find(
     (catalogSponsor) =>
@@ -254,10 +235,6 @@ export async function getActiveTeamSponsorIdentity(
       `Le maillot "${contract.selected_jersey_id}" est absent du catalogue du sponsor.`
     );
   }
-
-  const seasonId =
-    activeSeasonResult.data?.id ??
-    contract.start_season_id;
 
   // Independent reads: keep the same season and identity without serializing
   // the secondary sponsor behind the team display name.
@@ -345,7 +322,13 @@ async function loadActiveSecondaryIdentity({
   const { data: contract, error: contractError } = await supabase
     .from("secondary_sponsor_contracts")
     .select(
-      "secondary_sponsor_id, logo_x_percent, logo_y_percent, logo_scale, logo_rotation_degrees, logo_color_mode",
+      `
+        logo_x_percent, logo_y_percent, logo_scale, logo_rotation_degrees, logo_color_mode,
+        catalog:secondary_sponsor_catalog!secondary_sponsor_contracts_secondary_sponsor_id_fkey(
+          id, catalog_key, name, prestige, primary_color, accent_color, logo_variant,
+          country:countries!secondary_sponsor_catalog_country_id_fkey(name, iso_alpha2)
+        )
+      `,
     )
     .eq("team_id", teamId)
     .eq("season_id", seasonId)
@@ -359,25 +342,13 @@ async function loadActiveSecondaryIdentity({
   }
   if (!contract) return null;
 
-  const { data: catalog, error: catalogError } = await supabase
-    .from("secondary_sponsor_catalog")
-    .select(
-      "id, catalog_key, country_id, name, prestige, primary_color, accent_color, logo_variant",
-    )
-    .eq("id", contract.secondary_sponsor_id)
-    .maybeSingle<SecondaryCatalogRow>();
-
-  if (catalogError || !catalog) {
+  const { catalog } = contract;
+  if (!catalog) {
     throw new Error("Le sponsor secondaire actif est absent du catalogue.");
   }
 
-  const { data: country, error: countryError } = await supabase
-    .from("countries")
-    .select("name, iso_alpha2")
-    .eq("id", catalog.country_id)
-    .maybeSingle<CountryRow>();
-
-  if (countryError || !country) {
+  const { country } = catalog;
+  if (!country) {
     throw new Error("Le pays du sponsor secondaire actif est indisponible.");
   }
 

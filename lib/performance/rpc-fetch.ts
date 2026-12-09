@@ -3,7 +3,9 @@ import type { PerformanceSample } from "./samples";
 const TRACKED_RPCS: Record<string, string> = {
   get_current_dashboard_fast_summary_v2: "/jeu",
   get_current_dashboard_core_summary_v2: "/jeu",
+  get_current_dashboard_race_calendar_window: "/jeu",
   get_current_game_objective_summary_cached: "/jeu",
+  get_current_game_objective_summary_with_album: "/jeu",
   get_current_dashboard_assistant_summary: "/jeu",
   get_current_sponsoring_alerts: "/jeu",
   get_current_fan_club_assistant_summary: "/jeu",
