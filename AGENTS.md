@@ -14,6 +14,8 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - `config/managed-test-accounts.json` records the twenty generic accounts explicitly identified by the owner on 2026-12-09. Use this registry when the owner refers to their generic test accounts, so they do not have to repeat the names.
 - Resolve each director's current active team assignment before an operation. The last known team is a reference, not permission to modify a team after a change of manager.
 - This registry identifies the scope of requested bulk work; it does not activate a recurring bot or authorize unrelated gameplay actions.
+- When the owner requests full-season programmes for these accounts, plan every current rider toward 30 season race days, with at least 25 where the real calendar permits. Verify each rider's native projected total before declaring the account finished; a busy team calendar alone is insufficient.
+- Preserve sponsor priorities and prefer Elite and world events for Elite or highly ranked teams, with their leading riders on the major events. When the owner changes priorities mid-operation, leave already completed accounts unchanged if requested.
 
 ## Sponsor jersey assets
 
