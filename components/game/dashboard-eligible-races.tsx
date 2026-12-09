@@ -1,5 +1,6 @@
 import Link from "@/components/ui/app-link";
 import { RaceImportanceBadge } from "@/components/game/race-importance-badge";
+import { RacePreviewLink } from "@/components/game/race-preview-link";
 import { SponsorObjectiveBadge } from "@/components/game/sponsor-objective-badge";
 import {
   RACE_CATEGORY_STYLE,
@@ -125,6 +126,7 @@ function DashboardRaceListItem({ race }: { race: DashboardEligibleRace }) {
   const importance = getRaceImportance(edition);
   const grandTourAccent = getGrandTourCalendarAccent(edition);
   const displayName = getCalendarRaceDisplayName(edition);
+  const registrationHref = getRaceRegistrationHref(edition.slug);
   const registration = edition.currentTeamRegistration;
   const actionLabel = needsRegistrationAttention
     ? "À corriger"
@@ -137,34 +139,29 @@ function DashboardRaceListItem({ race }: { race: DashboardEligibleRace }) {
           : "S’inscrire";
 
   return (
-    <li>
-      <Link
-        href={getRaceRegistrationHref(edition.slug)}
-        data-race-importance={importance ?? undefined}
-        title={
-          needsRegistrationAttention
-            ? "Inscription à revoir : la start-list ne respecte plus le contingent minimum"
-            : edition.isSponsorObjective
-              ? "Objectif sponsor"
+    <li
+      data-race-importance={importance ?? undefined}
+      className={`group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 px-4 transition hover:bg-white ${
+        needsRegistrationAttention
+          ? "bg-[#FFF0F1] ring-1 ring-inset ring-[#EF5B65]/55"
+          : edition.isSponsorObjective
+            ? "bg-[#F5EEFF] ring-1 ring-inset ring-[#8B5CF6]"
+            : edition.isSecondarySponsorObjective
+              ? "bg-[#FAF7FF] ring-1 ring-inset ring-[#8B5CF6]/55"
               : importance === "grand_tour"
-                ? "Course majeure · Grand Tour"
+                ? "bg-[#FFF9DF] ring-1 ring-inset ring-[#C59A19]/70"
                 : importance === "monument"
-                  ? "Course majeure · Monument"
-                  : undefined
-        }
-        className={`group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 px-4 py-2 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#278B70] ${
-          needsRegistrationAttention
-            ? "bg-[#FFF0F1] ring-1 ring-inset ring-[#EF5B65]/55"
-            : edition.isSponsorObjective
-              ? "bg-[#F5EEFF] ring-1 ring-inset ring-[#8B5CF6]"
-              : edition.isSecondarySponsorObjective
-                ? "bg-[#FAF7FF] ring-1 ring-inset ring-[#8B5CF6]/55"
-                : importance === "grand_tour"
-                  ? "bg-[#FFF9DF] ring-1 ring-inset ring-[#C59A19]/70"
-                  : importance === "monument"
-                    ? "bg-[#F3F4F6] ring-1 ring-inset ring-[#222222]/65"
-                    : ""
-        }`}
+                  ? "bg-[#F3F4F6] ring-1 ring-inset ring-[#222222]/65"
+                  : ""
+      }`}
+    >
+      <RacePreviewLink
+        href={registrationHref}
+        previewTarget={{ slug: edition.slug, stageNumber: null, raceEditionId: edition.id }}
+        registrationLabel={actionLabel}
+        prefetch={false}
+        aria-label={`Aperçu du parcours · ${displayName}`}
+        className="grid min-h-11 grid-cols-[auto_minmax(0,1fr)] items-center gap-2.5 rounded-lg py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#278B70]"
       >
         <span
           aria-hidden="true"
@@ -216,7 +213,15 @@ function DashboardRaceListItem({ race }: { race: DashboardEligibleRace }) {
             </span>
           ) : null}
         </span>
-
+      </RacePreviewLink>
+      <Link
+        href={registrationHref}
+        aria-label={`${actionLabel} · ${displayName}`}
+        title={needsRegistrationAttention
+          ? "Inscription à revoir : la start-list ne respecte plus le contingent minimum"
+          : undefined}
+        className="flex min-h-11 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#278B70]"
+      >
         <span
           className={`rounded-lg px-2.5 py-1.5 text-[8px] font-black uppercase tracking-[0.08em] transition group-hover:text-white ${
             needsRegistrationAttention

@@ -7,6 +7,8 @@ import {
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
+  type Ref,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -30,6 +32,7 @@ export type RacePreviewLinkProps = LinkProps &
     previewTarget: RaceQuickPreviewTarget;
     children?: ReactNode;
     autoOpen?: boolean;
+    registrationLabel?: string;
   };
 
 type PreviewPosition = {
@@ -44,6 +47,7 @@ type PreviewRequest = {
 };
 
 const previewRequests = new Map<string, PreviewRequest>();
+const PREVIEW_ACTION_CLASS = "shrink-0 rounded-full bg-[#176951] px-3 py-2 text-[10px] font-black text-white transition hover:bg-[#0B302B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C94C]";
 
 export const RacePreviewLink = forwardRef<
   HTMLAnchorElement,
@@ -54,6 +58,7 @@ export const RacePreviewLink = forwardRef<
     autoOpen = false,
     children,
     href,
+    registrationLabel,
     onBlur,
     onClick,
     onFocus,
@@ -67,6 +72,9 @@ export const RacePreviewLink = forwardRef<
   const panelId = useId();
   const triggerRef = useRef<HTMLAnchorElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const registrationActionRef = useRef<HTMLAnchorElement>(null);
+  const focusActionAfterOpenRef = useRef(false);
+  const restoringFocusRef = useRef(false);
   const openTimerRef = useRef<number | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const lastPointerTypeRef = useRef<string | null>(null);
@@ -83,6 +91,21 @@ export const RacePreviewLink = forwardRef<
     top: 12,
     width: 480,
   });
+  const registrationPreview = registrationLabel !== undefined && typeof href === "string";
+
+  const closePreview = useCallback((restoreFocus = false) => {
+    if (registrationPreview) {
+      cancelTimer(openTimerRef);
+      cancelTimer(closeTimerRef);
+      focusActionAfterOpenRef.current = false;
+    }
+    setOpen(false);
+    if (restoreFocus) {
+      restoringFocusRef.current = registrationPreview;
+      triggerRef.current?.focus();
+      restoringFocusRef.current = false;
+    }
+  }, [registrationPreview]);
 
   useEffect(() => {
     if (!autoOpen) return;
@@ -147,6 +170,13 @@ export const RacePreviewLink = forwardRef<
     };
   }, [open, loadState, preview, previewTarget.stageNumber]);
 
+  useLayoutEffect(() => {
+    if (open && focusActionAfterOpenRef.current) {
+      focusActionAfterOpenRef.current = false;
+      registrationActionRef.current?.focus();
+    }
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
 
@@ -156,14 +186,13 @@ export const RacePreviewLink = forwardRef<
         !triggerRef.current?.contains(eventTarget) &&
         !panelRef.current?.contains(eventTarget)
       ) {
-        setOpen(false);
+        closePreview();
       }
     }
 
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
+        closePreview(true);
       }
     }
 
@@ -176,7 +205,7 @@ export const RacePreviewLink = forwardRef<
       );
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [open]);
+  }, [open, closePreview]);
 
   useEffect(
     () => () => {
@@ -226,7 +255,9 @@ export const RacePreviewLink = forwardRef<
     cancelTimer(openTimerRef);
     cancelTimer(closeTimerRef);
     closeTimerRef.current = window.setTimeout(() => {
-      setOpen(false);
+      if (!registrationPreview || !panelRef.current?.contains(document.activeElement)) {
+        setOpen(false);
+      }
       closeTimerRef.current = null;
     }, 180);
   }
@@ -249,6 +280,21 @@ export const RacePreviewLink = forwardRef<
     onClick?.(event);
     if (event.defaultPrevented) return;
 
+    if (registrationPreview) {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+      event.preventDefault();
+      if (event.detail === 0) {
+        if (registrationActionRef.current) {
+          registrationActionRef.current.focus();
+        } else {
+          focusActionAfterOpenRef.current = true;
+        }
+      }
+      showPreview();
+      return;
+    }
+
     if (lastPointerTypeRef.current === "touch" && !open) {
       event.preventDefault();
       showPreview();
@@ -263,7 +309,7 @@ export const RacePreviewLink = forwardRef<
               <button
                 type="button"
                 aria-label="Fermer l’aperçu du parcours"
-                onClick={() => setOpen(false)}
+                onClick={() => closePreview(registrationPreview)}
                 className="fixed inset-0 z-[119] cursor-default bg-[#071A17]/35 backdrop-blur-[1px]"
               />
             ) : null}
@@ -293,7 +339,9 @@ export const RacePreviewLink = forwardRef<
                 preview={preview}
                 loadState={loadState}
                 mobileLayout={mobileLayout}
-                onClose={() => setOpen(false)}
+                registrationLabel={registrationLabel}
+                registrationActionRef={registrationActionRef}
+                onClose={() => closePreview(registrationPreview)}
                 onRetry={loadPreview}
               />
             </div>
@@ -319,7 +367,7 @@ export const RacePreviewLink = forwardRef<
         onClick={handleClick}
         onFocus={(event) => {
           onFocus?.(event);
-          if (!event.defaultPrevented) showPreview();
+          if (!event.defaultPrevented && !restoringFocusRef.current) showPreview();
         }}
         onPointerDown={(event) => {
           lastPointerTypeRef.current = event.pointerType;
@@ -341,6 +389,8 @@ function PreviewContent({
   preview,
   loadState,
   mobileLayout,
+  registrationLabel,
+  registrationActionRef,
   onClose,
   onRetry,
 }: {
@@ -349,6 +399,8 @@ function PreviewContent({
   preview: RaceQuickPreview | null;
   loadState: "idle" | "loading" | "loaded" | "error";
   mobileLayout: boolean;
+  registrationLabel?: string;
+  registrationActionRef: Ref<HTMLAnchorElement>;
   onClose: () => void;
   onRetry: () => void;
 }) {
@@ -433,21 +485,28 @@ function PreviewContent({
         )}
       </div>
 
-      <footer className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-[#315B3E]/12 bg-white px-4 py-3">
-        <p className="text-[9px] font-semibold leading-4 text-[#789087]">
-          {mobileLayout
-            ? "Touchez le bouton pour ouvrir la page complète."
-            : "Échap pour fermer · le lien reste accessible."}
-        </p>
-        <NextLink
-          href={href}
-          onClick={onClose}
-          className="shrink-0 rounded-full bg-[#176951] px-3 py-2 text-[10px] font-black text-white transition hover:bg-[#0B302B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C94C]"
-        >
-          {target.stageNumber === null
-            ? "Ouvrir la course"
-            : "Ouvrir l’étape"}
-        </NextLink>
+      <footer className="sticky bottom-0 flex items-center gap-3 border-t border-[#315B3E]/12 bg-white px-4 py-3">
+        {registrationLabel !== undefined && typeof href === "string" ? (
+          <a
+            ref={registrationActionRef}
+            href={href}
+            data-navigation-mode="document"
+            className={`ml-auto ${PREVIEW_ACTION_CLASS}`}
+          >
+            {registrationLabel}
+          </a>
+        ) : (
+          <>
+            <p className="mr-auto text-[9px] font-semibold leading-4 text-[#789087]">
+              {mobileLayout
+                ? "Touchez le bouton pour ouvrir la page complète."
+                : "Échap pour fermer · le lien reste accessible."}
+            </p>
+            <NextLink href={href} onClick={onClose} className={PREVIEW_ACTION_CLASS}>
+              {target.stageNumber === null ? "Ouvrir la course" : "Ouvrir l’étape"}
+            </NextLink>
+          </>
+        )}
       </footer>
     </>
   );

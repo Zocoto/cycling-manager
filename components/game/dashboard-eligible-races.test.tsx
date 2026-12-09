@@ -119,7 +119,7 @@ describe("dashboard eligible races", () => {
     ).toEqual(["eligible"]);
   });
 
-  it("mène directement au panneau d’inscription de la course", () => {
+  it("sépare l’aperçu du lien direct vers le panneau d’inscription", () => {
     const markup = renderToStaticMarkup(
       <DashboardEligibleRaces
         calendar={createCalendar([
@@ -136,10 +136,15 @@ describe("dashboard eligible races", () => {
     );
 
     expect(markup).toContain("Course eligible");
-    expect(markup).toContain("/jeu/courses/eligible#inscription");
+    const links = Array.from(markup.matchAll(/<a\b[^>]*>/g), ([link]) => link);
+    const preview = links.find((link) => link.includes("data-race-preview-trigger"));
+    const registration = links.find((link) => link.includes('data-navigation-mode="document"'));
+    expect(preview).toContain('aria-label="Aperçu du parcours · Course eligible"');
+    expect(preview).toContain('aria-haspopup="dialog"');
+    expect(registration).toContain('aria-label="S’inscrire · Course eligible"');
+    expect(registration).toContain('href="/jeu/courses/eligible#inscription"');
     expect(markup).toContain("Calendrier court terme");
     expect(markup).toContain("Inscriptions à suivre");
-    expect(markup).not.toContain("data-race-preview-trigger");
     expect(markup).toContain("data-dashboard-race-scroll");
     expect(markup).toContain("overflow-y-auto");
   });
