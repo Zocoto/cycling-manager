@@ -72,8 +72,10 @@ it("renders only real collectors and protects already pasted special cards", () 
   const html = renderToStaticMarkup(<CycloStickersPersistentAlbum authUserId="test-owner" snapshot={createCycloStickersFinalSnapshot(createFinalCycloStickersSourceFixture())} initialState={state} initialTab="trades" />);
   expect(html).toContain("Mes propositions");
   expect(html).toContain("Lancer un échange");
-  expect(html).toContain("Tu n’as pas encore de double disponible pour un échange.");
-  expect(html).toContain("Ouvrir mes boosters");
+  expect(html).toContain("Chargement de tes collections…");
+  expect(html).not.toContain("Tu n’as pas encore de double disponible pour un échange.");
+  expect(html).not.toContain("Collection proposée");
+  expect(html).not.toContain("Collection recherchée");
   expect(html).not.toContain("Trouver un échange");
   expect(html).not.toContain("Collectionneur démo");
   expect(html).not.toContain("Simuler l’acceptation");

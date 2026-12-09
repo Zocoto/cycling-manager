@@ -70,8 +70,6 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
   const [view, setView] = useState(initialView);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [acceptedPasteItems, setAcceptedPasteItems] = useState<Ref[]>([]);
-  const [offerEdition, setOfferEdition] = useState(state.edition.id);
-  const [wantedEdition, setWantedEdition] = useState(state.edition.id);
   const [scope, setScope] = useState<"missing" | "saved" | "selected">(initialTarget ? "selected" : "missing");
   const [give, setGive] = useState<Ref[]>(() => initialOffer && state.owned.some(row => row.cardNumber === initialOffer && row.quantity - 1 - row.reserved > 0)
     ? [{ editionId: state.edition.id, cardNumber: initialOffer }] : []);
@@ -108,14 +106,44 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
     return () => { listening = false; };
   }, [state.directorId, refreshAttempt, initialPendingIncomingCount]);
 
-  const neededEditions = useMemo(() => [...new Set([offerEdition, wantedEdition,
-    ...[...(view === "inbox" ? [...workspace.incomingOffers, ...workspace.outgoingOffers] : []), ...(historyOpen ? workspace.history : [])]
-      .flatMap(offer => [...offer.giveItems, ...offer.receiveItems].map(item => item.editionId))])],
-    [offerEdition, wantedEdition, view, historyOpen, workspace.incomingOffers, workspace.outgoingOffers, workspace.history]);
+  const editions = useMemo(() => new Map(workspace.editions.map(edition => [edition.editionId, edition])), [workspace.editions]);
+  const availableDuplicates = useMemo(() => workspace.owned.flatMap(row => {
+    const quantity = row.quantity - 1 - row.reserved;
+    return quantity > 0 ? [{ ...row, quantity }] : [];
+  }), [workspace.owned]);
+  const cardsByEdition = useMemo(() => new Map(Object.entries(catalogues).map(([editionId, catalogue]) =>
+    [editionId, new Map(catalogue.cards.map(card => [card.number, card]))])), [catalogues]);
+  const cardFor = (ref: Ref) => cardsByEdition.get(ref.editionId)?.get(ref.cardNumber);
+  const stock: Stock[] = availableDuplicates.filter(cardFor);
+  const validGive = fitsStock(give, stock);
+  const wantedScope = useMemo(() => {
+    if (scope === "selected") return initialTarget ? [{ editionId: state.edition.id, cardNumber: initialTarget }] : null;
+    if (scope === "saved") return wanted.length ? wanted.map(cardNumber => ({ editionId: state.edition.id, cardNumber })) : null;
+    return [];
+  }, [scope, initialTarget, wanted, state.edition.id]);
+  const searchKey = workspaceReady && validGive && wantedScope
+    ? JSON.stringify([sortStickerReferences(give), wantedScope, manualQuery, attempt]) : null;
+  const currentResult = result?.key === searchKey ? result : null;
+  const searching = view === "compose" && Boolean(searchKey && !currentResult);
+  const selected = currentResult?.collectors.find(collector => collector.directorId === recipient);
+  const receiveStock = selected?.availableCards.filter(card => card.quantity > 0 &&
+    !give.some(item => stickerReferenceKey(item) === stickerReferenceKey(card)) && cardFor(card)) ?? [];
+  const canSend = workspaceReady && validGive && selected && fitsStock(receive, receiveStock);
+  const neededEditions = useMemo(() => {
+    const refs = view === "compose"
+      ? [...availableDuplicates, ...(currentResult?.collectors.flatMap(collector => collector.directorId === recipient
+        ? collector.availableCards : collector.availableCards.slice(0, 3)) ?? [])]
+      : [...workspace.incomingOffers, ...workspace.outgoingOffers, ...(historyOpen ? workspace.history : [])]
+        .flatMap(offer => [...offer.giveItems, ...offer.receiveItems]);
+    return [...new Set(refs.map(ref => ref.editionId))];
+  }, [view, availableDuplicates, currentResult, recipient, historyOpen, workspace.incomingOffers, workspace.outgoingOffers, workspace.history]);
+  const catalogueFailed = neededEditions.some(editionId => catalogueErrors[editionId]);
+  const catalogueLoading = ({ editionId }: Ref) => !catalogues[editionId] && !catalogueErrors[editionId];
+
   useEffect(() => {
     for (const editionId of neededEditions) {
-      const summary = workspace.editions.find(edition => edition.editionId === editionId);
-      if (!summary || catalogueCache.current[editionId] || catalogueRequests.current.has(editionId)) continue;
+      const summary = editions.get(editionId);
+      if (!summary || catalogueCache.current[editionId] || catalogueRequests.current.has(editionId) || catalogueErrors[editionId]) continue;
       catalogueRequests.current.add(editionId);
       void (async () => {
         try {
@@ -129,18 +157,15 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
           if (!mounted.current) return;
           catalogueCache.current = { ...catalogueCache.current, [editionId]: next };
           setCatalogues(catalogueCache.current);
-          setCatalogueErrors(current => ({ ...current, [editionId]: false }));
         } catch { if (mounted.current) setCatalogueErrors(current => ({ ...current, [editionId]: true })); }
         finally { catalogueRequests.current.delete(editionId); }
       })();
     }
-  }, [neededEditions, workspace.editions, refreshAttempt]);
+  }, [neededEditions, editions, catalogueErrors]);
 
-  const editions = useMemo(() => new Map(workspace.editions.map(edition => [edition.editionId, edition])), [workspace.editions]);
   const pasteable = acceptedPasteItems.length > 0 ? getPasteableKeys(workspace.owned) : null;
   const pasteEditions = [...new Set(acceptedPasteItems.filter(item => pasteable?.has(stickerReferenceKey(item))).map(item => item.editionId))]
     .map(editionId => editions.get(editionId)).filter(edition => edition !== undefined);
-  const cardFor = (ref: Ref) => catalogues[ref.editionId]?.cards.find(card => card.number === ref.cardNumber);
   const seasonFor = (ref: Ref) => editions.get(ref.editionId)?.sourceSeason;
   const cardLabel = (ref: Ref, quantity = 1) => {
     const card = cardFor(ref);
@@ -149,33 +174,9 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
   };
   const describe = (items: readonly Ref[]) => [...new Map(items.map(item => [stickerReferenceKey(item), item])).values()]
     .map(item => cardLabel(item, countStickerReferences(items, item))).join(" + ");
-  const stock: Stock[] = workspace.owned.flatMap(row => {
-    const quantity = row.quantity - 1 - row.reserved;
-    return row.editionId === offerEdition && quantity > 0 && cardFor(row) ? [{ ...row, quantity }] : [];
-  });
-  const validGive = fitsStock(give, stock);
-  const wantedScope = useMemo(() => {
-    const catalogue = catalogues[wantedEdition];
-    if (!catalogue) return [];
-    const numbers = wantedEdition === state.edition.id && scope === "selected" && initialTarget ? [initialTarget]
-      : wantedEdition === state.edition.id && scope === "saved" && wanted.length ? [...wanted] : null;
-    return catalogue.cards.filter(card => numbers ? numbers.includes(card.number) : manualQuery || !workspace.owned.some(row =>
-      row.editionId === wantedEdition && row.cardNumber === card.number && (row.quantity > 0 || row.pasted)))
-      .map(card => ({ editionId: wantedEdition, cardNumber: card.number }));
-  }, [catalogues, wantedEdition, state.edition.id, scope, initialTarget, wanted, manualQuery, workspace.owned]);
-  const searchKey = workspaceReady && validGive && catalogues[wantedEdition]
-    ? JSON.stringify([sortStickerReferences(give), wantedScope, manualQuery, attempt]) : null;
-  const currentResult = useMemo(() => result?.key === searchKey ? result : searchKey && wantedScope.length === 0
-    ? { key: searchKey, collectors: [] } : null, [result, searchKey, wantedScope.length]);
-  const searching = view === "compose" && Boolean(searchKey && !currentResult);
-  const selected = currentResult?.collectors.find(collector => collector.directorId === recipient);
-  const receiveStock = selected?.availableCards.filter(row => row.editionId === wantedEdition &&
-    !give.some(item => stickerReferenceKey(item) === stickerReferenceKey(row)) && cardFor(row)) ?? [];
-  const canSend = workspaceReady && validGive && selected && fitsStock(receive, receiveStock);
-  const catalogueFailed = neededEditions.some(editionId => catalogueErrors[editionId]);
 
   useEffect(() => {
-    if (view !== "compose" || !searchKey || currentResult || busy || submitting) return;
+    if (view !== "compose" || !searchKey || !wantedScope || currentResult || busy || submitting) return;
     let listening = true;
     void (async () => {
       try {
@@ -197,6 +198,14 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
   }
   function clearSelection() { setResult(null); setRecipient(""); setReceive([]); setOfferError(""); }
   function changeOffer(next: Ref[]) { setGive(next); setManualQuery(""); clearSelection(); }
+  function chooseCollector(collector: CycloStickersCrossCollector) {
+    if (recipient === collector.directorId) return;
+    const first = collector.availableCards.find(card => card.quantity > 0 &&
+      !give.some(item => stickerReferenceKey(item) === stickerReferenceKey(card)));
+    setRecipient(collector.directorId);
+    setReceive(first ? [stickerReference(first)] : []);
+    setOfferError("");
+  }
   function focusOfferPicker() {
     const target = composePanel.current?.querySelector<HTMLElement>("[data-trade-start-target]:not(:disabled)") ?? composePanel.current;
     target?.focus();
@@ -299,7 +308,6 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
       </button>
       <button type="button" className={incomingCount > 0 ? undefined : styles.start} aria-controls={`${id}-compose`} onClick={startTrade}><span aria-hidden="true">＋</span> {t.compose}</button>
     </div></header>
-    {view === "compose" ? <p className={styles.collectionsHelp}>{t.collectionsHelp}</p> : null}
     {view === "inbox" && pasteEditions.length > 0 ? <nav className={styles.pasteActions} aria-label={locale === "en" ? "Stickers to paste" : "Cartes à coller"}>
       {pasteEditions.map(edition => <Link key={edition.editionId} href={`${cycloStickersEditionHref(edition.editionId)}&vue=coller`}>
         {locale === "en" ? "To paste" : "À coller"} <span>S{edition.sourceSeason}</span>
@@ -307,24 +315,22 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
     </nav> : null}
     {!workspaceReady && !workspaceError ? <p role="status" className={styles.empty}>{t.loadingStock}</p> : null}
     {workspaceError || catalogueFailed ? <div className={styles.retry}><p role="alert">{t.stockUnavailable}</p>
-      <button type="button" className={styles.secondary} disabled={busy || submitting} onClick={() => setRefreshAttempt(value => value + 1)}>{t.retryStock}</button></div> : null}
+      <button type="button" className={styles.secondary} disabled={busy || submitting} onClick={() => {
+        setCatalogueErrors({});
+        setRefreshAttempt(value => value + 1);
+      }}>{t.retryStock}</button></div> : null}
     {view === "compose" ? <div ref={composePanel} id={`${id}-compose`} className={styles.workbench} tabIndex={-1}>
       <fieldset className={styles.step} disabled={blocked}><legend>{t.offered} <span>{give.length}/{LIMIT}</span></legend>
-        <div className={styles.collectionPickers}>
-          <label>{t.offerCollection}<select aria-label={t.offerCollection} value={offerEdition} onChange={event => { setOfferEdition(event.target.value); changeOffer([]); }}>
-            {workspace.editions.map(edition => <option key={edition.editionId} value={edition.editionId}>Album S{edition.sourceSeason}</option>)}</select></label>
-          <label>{t.wantedCollection}<select aria-label={t.wantedCollection} value={wantedEdition} onChange={event => { setWantedEdition(event.target.value); setScope("missing"); setManualQuery(""); clearSelection(); }}>
-            {workspace.editions.map(edition => <option key={edition.editionId} value={edition.editionId}>Album S{edition.sourceSeason}</option>)}</select></label>
-        </div>
-        {!catalogues[offerEdition] || !catalogues[wantedEdition] ? <p role="status">{t.loadingCatalogue}</p> : null}
+        {availableDuplicates.some(catalogueLoading) ? <p role="status">{t.loadingCatalogue}</p> : null}
         {stock.length ? <><p>{give.length ? t.chooseOffer : t.intro}</p>{picker(stock, give, changeOffer, true)}</>
-          : <div className={styles.emptyStock}><p><strong>{t.emptyStock}</strong></p><p>{t.emptyStockHelp}</p>
-            {onViewBoosters && offerEdition === state.edition.id ? <button type="button" className={styles.primary} data-trade-start-target onClick={onViewBoosters}>{t.openBoosters}</button>
-              : <Link className={styles.primary} data-trade-start-target href={`/jeu/album?edition=${encodeURIComponent(offerEdition)}&onglet=boosters`}>{t.openBoosters}</Link>}</div>}
-        {stock.length && wantedEdition === state.edition.id && (initialTarget || wanted.length) ? <div className={styles.searchTools}>
+          : workspaceReady && !availableDuplicates.length ? <div className={styles.emptyStock}><p><strong>{t.emptyStock}</strong></p><p>{t.emptyStockHelp}</p>
+            {onViewBoosters ? <button type="button" className={styles.primary} data-trade-start-target onClick={onViewBoosters}>{t.openBoosters}</button>
+              : <Link className={styles.primary} data-trade-start-target href={`${cycloStickersEditionHref(state.edition.id)}&onglet=boosters`}>{t.openBoosters}</Link>}</div> : null}
+        {stock.length && (initialTarget || wanted.length || wantedScope === null) ? <div className={styles.searchTools}>
           <label>{t.searchOptions}<select value={scope} onChange={event => { setScope(event.target.value as typeof scope); setManualQuery(""); clearSelection(); }}>
             <option value="missing">{t.missing}</option>{wanted.length ? <option value="saved">{t.saved} ({wanted.length})</option> : null}
             {initialTarget ? <option value="selected">{t.selected} · {cardLabel({ editionId: state.edition.id, cardNumber: initialTarget })}</option> : null}
+            {wantedScope === null ? <option value={scope} disabled>{scope === "saved" ? t.saved : t.selected}</option> : null}
           </select></label></div> : null}
         {validGive ? <details className={styles.manual}><summary>{t.manualTitle}</summary><form className={styles.searchTools} onSubmit={event => {
           event.preventDefault(); if (!query.trim()) return; setManualQuery(query.trim()); setAttempt(value => value + 1); clearSelection();
@@ -336,15 +342,16 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
         {!validGive ? <p className={styles.empty}>{t.selectDuplicate}</p> : null}{searching ? <p className={styles.empty} role="status">{t.searching}</p> : null}
         {currentResult?.failed ? <div className={styles.retry}><p role="alert">{t.unavailable}</p><button type="button" className={styles.secondary} disabled={blocked} onClick={() => setAttempt(value => value + 1)}>{t.retry}</button></div> : null}
         {currentResult && !currentResult.failed ? currentResult.collectors.length ? <div className={styles.matches}>
-          {currentResult.collectors.map(collector => <button type="button" key={collector.directorId} className={styles.match} disabled={blocked} aria-pressed={recipient === collector.directorId} onClick={() => {
-            if (recipient !== collector.directorId) { setRecipient(collector.directorId); setReceive([]); setOfferError(""); }
-          }}><strong>{collector.displayName}</strong>{collector.wantedOfferCards.length ? <span>{t.wants} <b>{describe(collector.wantedOfferCards)}</b></span> : null}
+          {currentResult.collectors.map(collector => <button type="button" key={collector.directorId} className={styles.match} disabled={blocked} aria-pressed={recipient === collector.directorId}
+            onClick={() => chooseCollector(collector)}><strong>{collector.displayName}</strong>{collector.wantedOfferCards.length ? <span>{t.wants} <b>{describe(collector.wantedOfferCards)}</b></span> : null}
             <span>{t.duplicates} <b>{describe(collector.availableCards.slice(0, 3))}</b>{collector.availableCards.length > 3 ? ` +${collector.availableCards.length - 3}` : null}</span></button>)}
           {!selected ? <p className={styles.empty}>{t.selectRecipient}</p> : null}</div>
-          : <p className={styles.empty} role="status">{manualQuery ? t.noDirectors : t.noMatches}</p> : null}
+          : <p className={styles.empty} role="status">{t.noMatches}</p> : null}
       </div> : null}
       {selected ? <fieldset className={`${styles.step} ${styles.requested}`} disabled={blocked || searching}><legend>{t.requested} <span>{receive.length}/{LIMIT}</span></legend>
-        {receiveStock.length ? picker(receiveStock, receive, next => { setReceive(next); setOfferError(""); }) : <p className={styles.empty}>{t.emptyReceive}</p>}
+        {selected.availableCards.some(catalogueLoading) ? <p role="status">{t.loadingCatalogue}</p> : null}
+        {receiveStock.length ? picker(receiveStock, receive, next => { setReceive(next); setOfferError(""); })
+          : selected.availableCards.every(card => catalogues[card.editionId]) ? <p className={styles.empty}>{t.emptyReceive}</p> : null}
         <div className={styles.summary}><dl><div><dt>{t.givenTo}</dt><dd>{describe(give)}</dd></div>{receive.length ? <div><dt>{t.askingFor}</dt><dd>{describe(receive)}</dd></div> : null}</dl>
           <button type="button" className={styles.primary} disabled={!canSend || blocked} onClick={() => void sendOffer()}>{t.offer}</button>
           {offerError ? <p className={styles.actionError} role="alert">{offerError}</p> : null}<p>{canSend ? t.reserved : !receive.length ? t.missingRequest : t.updateOffer}</p></div>

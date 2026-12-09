@@ -30,6 +30,7 @@ const exercise = String.raw`
   const legacyResponseBefore=await scalar("select pg_get_functiondef('public.respond_current_cyclo_stickers_trade(text,uuid,text,integer[])'::regprocedure)");
   await db.exec(await read('20261127150000_cross_season_cyclo_stickers_trades'));
   await db.exec(await read('20261201120000_add_cyclo_stickers_library_actions'));
+  await db.exec(await read('20261209141500_match_missing_stickers_across_all_albums'));
   eq({editions:await scalar('select count(*)::int from cyclo_stickers_editions'),inventory:await scalar('select sum(quantity)::int from cyclo_stickers_card_inventory'),rewards:await scalar('select count(*)::int from reward_events')},beforeMigration,'migration changes no catalogue, sticker stock or rewards');
   eq(await scalar('select count(*)::int from cyclo_stickers_cross_trade_offers'),0,'migration creates no demonstration offers');
   eq(await scalar("select pg_get_functiondef('public.respond_current_cyclo_stickers_trade(text,uuid,text,integer[])'::regprocedure)"),legacyResponseBefore,'original legacy response function is preserved byte for byte');
@@ -66,6 +67,7 @@ const exercise = String.raw`
   await admin();eq(await scalar('select count(*)::int from cyclo_stickers_collections where sporting_director_id=$1',[id('a')]),0,'library/catalogue reads create no player collection');
   await db.exec('reset role;set role anon');await rejects(()=>library(),/permission denied/,'anonymous access is denied');
   await rejects(()=>libraryActions(),/permission denied/,'anonymous users cannot read shelf action counts');
+  await rejects(()=>search([{editionId:edition,cardNumber:1}]),/permission denied/,'anonymous users cannot search sticker matches');
   await as('inactive');await rejects(()=>library(),/directeur actif/,'inactive director cannot read collections');
   await as('a');await rejects(()=>rows('select * from cyclo_stickers_cross_trade_offers'),/permission denied/,'offers table has no direct authenticated read grant');
 
@@ -148,12 +150,58 @@ const exercise = String.raw`
     await admin();eq((await stock(edition,'a',1)).reserved,0,'decline after disable releases exact offered stock');
   });
 
-  await scenario('manual search supports intentional swaps of already-owned cards',async()=>{
-    await base();await nextSeed('d',edition,1,1,false);await nextSeed('d',next,1,3,true);await as('a');
-    eq((await search([ref(edition,1)],[ref(next,1)])).map(c=>c.directorId),[id('b')],'automatic search keeps reciprocal missing-card matching');
-    const manual=await search([ref(edition,1)],[ref(next,1)],'Synthetic d');
-    eq(manual.map(c=>c.directorId),[id('d')],'named collector can already own offered card');
-    eq(manual[0].wantedOfferCards,[],'manual candidate does not invent a missing offered card');
+  await scenario('global search returns compatible duplicates from every published album',async()=>{
+    await base();
+    await nextSeed('b',edition,2,2,false);
+    await nextSeed('b',next,2,2,false);
+    await nextSeed('b',next,3,2,false);
+    await nextSeed('b',next,4,2,false);
+    await nextSeed('b',future,1,3,true);
+    await nextSeed('a',next,2,1,true);
+    await nextSeed('a',next,3,1,false);
+    await nextSeed('a',next,4,2,false);
+    await nextSeed('d',edition,1,1,false);
+    await nextSeed('d',next,1,3,true);
+    await nextSeed('inactive',next,1,3,true);
+    await as('a');
+    const offered=[ref(edition,1)];
+    const [collector]=await search(offered,[],'  SYNTHETIC B ');
+    eq(collector.directorId,id('b'),'name filters compatible collectors without changing the album scope');
+    eq(collector.availableCards,[
+      {...ref(next,1),sourceSeason:5,quantity:2},
+      {...ref(edition,2),sourceSeason:4,quantity:1},
+      {...ref(edition,9),sourceSeason:4,quantity:3},
+    ],'same-number cards in other albums and all free missing copies are offered, never owned or unpublished cards');
+    eq(await search(offered,[],'Synthetic d'),[],'named collector who already owns the offered card is excluded');
+    eq(await search(offered,[],'Synthetic inactive'),[],'inactive collector is excluded even with compatible stock');
+    eq(await search(offered,[ref(next,2)],'Synthetic b'),[],'explicit requested reference cannot restore a pasted card');
+    eq(await search(offered,[ref(next,3)]),[],'explicit requested reference cannot restore a loose owned card');
+    eq((await search(offered,[ref(next,1)])).map(c=>c.directorId),[id('b')],'targeted search preserves reciprocal matching');
+    eq(await search([...offered,ref(next,4)],[],'Synthetic b'),[],'collector must lack every distinct card offered');
+    eq((await search([...offered,...offered],[],'Synthetic b'))[0].wantedOfferCards,
+      [{...ref(edition,1),sourceSeason:4}],'two free copies of one offered identity are validated together and described once');
+  });
+
+  await scenario('cross-season searches respect both offer formats and unswept expiration',async()=>{
+    await base();
+    await nextSeed('b',next,1,2,true);
+    await nextSeed('d',edition,12,2,true);
+    await as('b');
+    const cross=await give('reserved-search','d',[ref(next,1)],[ref(edition,12)],next,'b');
+    const legacy=await propose('reserved-search-legacy',[9,9,9],12,'d');
+    await as('a');
+    eq(await search([ref(edition,1)],[],'Synthetic b'),[],'fully reserved duplicates are unavailable in all published albums');
+    await admin();
+    await db.query("update cyclo_stickers_cross_trade_offers set created_at=now()-interval '2 days',expires_at=now()-interval '1 minute' where id=$1",[cross.offerId]);
+    await db.query("update cyclo_stickers_trade_offers set created_at=now()-interval '2 days',expires_at=now()-interval '1 minute' where id=$1",[legacy.offerId]);
+    await as('a');
+    eq((await search([ref(edition,1)],[],'Synthetic b'))[0].availableCards,[
+      {...ref(next,1),sourceSeason:5,quantity:1},
+      {...ref(edition,9),sourceSeason:4,quantity:3},
+    ],'expired reservations no longer hide duplicates even before cleanup');
+    await admin();
+    eq((await stock(next,'b',1)).reserved,1,'search has no writes to the cross-season stock');
+    eq((await stock(edition,'b',9)).reserved,3,'search has no writes to the legacy stock');
   });
 
   await scenario('first copies, repeated quantities and both client generations share reservations',async()=>{

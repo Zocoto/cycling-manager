@@ -103,12 +103,6 @@ try {
     assert.ok(select, `Missing selector: ${label}`);
     return select;
   }
-  async function changeCollection(label, season) {
-    const select = selectFor(label);
-    const option = [...select.options].find(entry => entry.value === edition(season) || new RegExp(`S${season}\\b`).test(entry.textContent));
-    assert.ok(option, `Missing S${season} in ${label}`);
-    await act(async () => { select.value = option.value; select.dispatchEvent(new browser.Event("change", { bubbles: true })); });
-  }
   async function click(button) {
     assert.ok(button, "Button must exist");
     check(!button.disabled, `Button unexpectedly disabled: ${button.textContent}`);
@@ -124,7 +118,7 @@ try {
   const refsOnly = entries => entries.map(({ editionId, cardNumber }) => ({ editionId, cardNumber }));
   function createRuntime(workspace) {
     const queues = new Map();
-    const state = { workspace, calls: [], mutations: [], mutationQueue: [], notices: [], setView: null, setBusy: null,
+    const state = { workspace, calls: [], mutations: [], mutationQueue: [], notices: [], setView: null, setBusy: null, setTarget: null,
       enqueue(name, response) { const queue = queues.get(name) ?? []; queue.push(response); queues.set(name, queue); },
       client: null,
     };
@@ -171,40 +165,49 @@ try {
     state.owned = workspace.owned.filter(row => row.editionId === edition(4)).map(({ cardNumber, quantity, pasted, reserved }) => ({ cardNumber, quantity, pasted, reserved }));
     return state;
   }
-  async function mount(workspace = baseWorkspace(), initialView = "compose", initialTarget = 1) {
+  async function mount(workspace = baseWorkspace(), initialView = "compose", initialTarget = null, configure = () => {}) {
     if (mountedRoot) await act(async () => mountedRoot.unmount());
     browser.document.body.innerHTML = "<div id='root'></div>";
     container = browser.document.getElementById("root");
     runtime = createRuntime(workspace); globalThis[runtimeKey] = runtime;
+    configure(runtime);
     function Harness() {
       const [view, setView] = useState(makeView(workspace));
       const [busy, setBusy] = useState(false);
-      runtime.setView = setView; runtime.setBusy = setBusy;
+      const [target, setTarget] = useState(initialTarget);
+      runtime.setView = setView; runtime.setBusy = setBusy; runtime.setTarget = setTarget;
       return h(CycloStickersTrades, { snapshot: snapshots.get(4), state: view, busy,
-        mutate: runtime.mutate, initialTarget, initialOffer: null, initialView, wanted: [] });
+        mutate: runtime.mutate, initialTarget: target, initialOffer: null, initialView, wanted: [] });
     }
     mountedRoot = createRoot(container);
     await act(async () => mountedRoot.render(h(Harness)));
     await until(() => runtime.calls.some(call => call.name === "get_current_cyclo_stickers_trade_inventory"), "Workspace must be read on mount");
   }
 
-  // Same card number across collections must be a valid, unambiguous exchange.
-  await mount();
+  // An album with no local spares still shows available spares from other seasons.
+  const delayedCatalogue = deferred();
+  await mount(baseWorkspace(), "compose", null, test => test.enqueue("get_cyclo_stickers_catalogue", delayedCatalogue.promise));
+  await until(() => runtime.calls.some(call => call.name === "get_cyclo_stickers_catalogue" && call.args.p_edition === edition(5)), "S5 catalogue must load without changing a selector");
+  check(!container.querySelector("select"), "The default composer must have no season picker");
+  check(!textOf().includes("Tu n’as pas encore de double disponible"), "Pending external catalogue must not show false empty stock");
+  const s5 = snapshots.get(5);
+  await act(async () => delayedCatalogue.resolve({ data: { snapshot: s5, editionId: s5.edition }, error: null }));
   const search = deferred();
   runtime.enqueue("search_cyclo_stickers_cross_season_matches", search.promise);
-  await changeCollection("Collection proposée", 5);
   await until(() => addStickerButton("Vignette S5 numéro 1"), "S5 spare must use the S5 catalogue");
   await click(addStickerButton("Vignette S5 numéro 1"));
   await until(() => runtime.calls.some(call => call.name === "search_cyclo_stickers_cross_season_matches"), "Selecting a spare must search");
   const searchCall = runtime.calls.find(call => call.name === "search_cyclo_stickers_cross_season_matches");
   assert.deepEqual(refsOnly(searchCall.args.p_give), [ref(5)]);
-  check(searchCall.args.p_wanted.some(value => value.editionId === edition(4) && value.cardNumber === 1), "Wanted S4 #1 must not be excluded by offered S5 #1");
+  assert.deepEqual(searchCall.args.p_wanted, [], "Default search must consider missing stickers in all published albums");
   await act(async () => search.resolve({ data: [{ directorId: recipient, displayName: "Collectionneur B",
-    availableCards: [{ ...item(4), quantity: 1 }], wantedOfferCards: [item(5)] }], error: null }));
+    availableCards: [{ ...item(4), quantity: 1 }, { ...item(5, 2), quantity: 1 }], wantedOfferCards: [item(5)] }], error: null }));
   await until(() => namedButton("Collectionneur B"), "Compatible collector must appear");
   await click(namedButton("Collectionneur B"));
   await until(() => addStickerButton("Vignette S4 numéro 1"), "S4 requested card must retain its own name");
-  await click(addStickerButton("Vignette S4 numéro 1"));
+  check(addStickerButton("Vignette S4 numéro 1").closest("li").dataset.selected === "true", "The first useful return card must be preselected on choosing a collector");
+  check(Boolean(addStickerButton("Vignette S5 numéro 2")), "The recipient's useful duplicates must be selectable across seasons");
+  check(runtime.mutations.length === 0, "A suggested draft may not send itself");
   check(textOf().includes("S4") && textOf().includes("S5"), "Both collection badges must be visible before sending");
   runtime.mutationQueue.push({ error: "Réponse perdue : réessayez pour vérifier la proposition." });
   await click(namedButton("Envoyer la proposition"));
@@ -227,7 +230,11 @@ try {
   await act(async () => proposed.resolve({ state: makeView(reserved), tradeState: reserved }));
   await until(() => textOf().includes("Propositions envoyées"), "Confirmed proposal must reach the mailbox");
   check(textOf().includes("Vignette S4 numéro 1") && textOf().includes("Vignette S5 numéro 1"), "Receipt must describe each edition's own card");
-  console.log("PASS S5 spare for missing S4 with equal card numbers: catalogues, selectors, full refs, idempotent retry and pending receipt");
+  console.log("PASS all-season spares with no local stock, equal card numbers, proposed draft, idempotent retry and pending receipt");
+
+  await mount({ ...baseWorkspace(), owned: [{ ...item(5), quantity: 2, pasted: false, reserved: 1 }] });
+  await until(() => textOf().includes("Tu n’as pas encore de double disponible"), "Confirmed inventory containing only reserved spares must render the empty state");
+  check(!runtime.calls.some(call => call.name === "get_cyclo_stickers_catalogue"), "Reserved copies should not trigger catalogue loading");
 
   // A copy in S5 must not turn the same numbered S4 card into a duplicate.
   const incoming = offer();
@@ -254,30 +261,33 @@ try {
   check(!namedButton("Accepter cet échange").disabled, "Duplicate warning is informative, not a trade prohibition");
   console.log("PASS an actual pasted same-edition copy remains a visible duplicate warning");
 
-  // Changing the desired collection must discard an older matching response.
-  await mount();
+  // Broadening the optional album shortcut must discard an older matching response.
+  await mount(baseWorkspace(), "compose", 1);
   const obsoleteSearch = deferred();
   runtime.enqueue("search_cyclo_stickers_cross_season_matches", obsoleteSearch.promise);
-  await changeCollection("Collection proposée", 5);
   await until(() => addStickerButton("Vignette S5 numéro 1"), "Offer catalogue must load");
   await click(addStickerButton("Vignette S5 numéro 1"));
   await until(() => runtime.calls.filter(call => call.name === "search_cyclo_stickers_cross_season_matches").length === 1, "First search must start");
+  assert.deepEqual(runtime.calls.find(call => call.name === "search_cyclo_stickers_cross_season_matches").args.p_wanted, [ref(4)], "Opening from an album sticker must retain the exact target");
+  await act(async () => runtime.setTarget(null));
+  check(runtime.calls.filter(call => call.name === "search_cyclo_stickers_cross_season_matches").length === 1, "A removed exact target may not trigger a broad search");
   runtime.enqueue("search_cyclo_stickers_cross_season_matches", { data: [{ directorId: recipient, displayName: "Collectionneur C",
     availableCards: [{ ...item(5, 2), quantity: 1 }], wantedOfferCards: [item(5)] }], error: null });
-  await changeCollection("Collection recherchée", 5);
-  await until(() => namedButton("Collectionneur C"), "New collection results must load");
+  const scope = selectFor("Vignettes recherchées");
+  await act(async () => { scope.value = "missing"; scope.dispatchEvent(new browser.Event("change", { bubbles: true })); });
+  await until(() => namedButton("Collectionneur C"), "All-season results must replace the exact-target search");
   const newestSearch = runtime.calls.filter(call => call.name === "search_cyclo_stickers_cross_season_matches").at(-1);
-  check(newestSearch.args.p_wanted.length > 0 && newestSearch.args.p_wanted.every(value => value.editionId === edition(5)), "The new search must only want the selected collection");
+  assert.deepEqual(newestSearch.args.p_wanted, [], "The broader search must consider all missing stickers");
   await act(async () => obsoleteSearch.resolve({ data: [{ directorId: recipient, displayName: "Ancien résultat S4",
     availableCards: [{ ...item(4), quantity: 1 }], wantedOfferCards: [item(5)] }], error: null }));
   check(Boolean(namedButton("Collectionneur C")) && !namedButton("Ancien résultat S4"), "A stale response must not restore results from another collection");
-  check(!namedButton("Envoyer la proposition"), "Changing collection must clear the recipient and requested cards");
-  console.log("PASS collection change invalidates pending results and clears the previous proposal selection");
+  check(!namedButton("Envoyer la proposition"), "Changing search scope must clear the recipient and requested cards");
+  console.log("PASS precise album shortcut and stale search invalidation when broadening to all seasons");
 
   // A wrongly labelled catalogue may never lend its card names to another season.
-  await mount();
-  runtime.enqueue("get_cyclo_stickers_catalogue", { data: { editionId: edition(4), snapshot: snapshots.get(4), sha256: "0".repeat(64) }, error: null });
-  await changeCollection("Collection proposée", 5);
+  await mount(baseWorkspace(), "compose", null, test => test.enqueue("get_cyclo_stickers_catalogue", {
+    data: { editionId: edition(4), snapshot: snapshots.get(4), sha256: "0".repeat(64) }, error: null,
+  }));
   await until(() => container.querySelector('[role="alert"]'), "A mismatched catalogue must produce an explicit error");
   check(!addStickerButton("Vignette S4 numéro 1") && !addStickerButton("Vignette S5 numéro 1"), "A poisoned catalogue must not create tradable S5 stock");
   check(runtime.mutations.length === 0, "Invalid catalogue data must never mutate inventory");
@@ -285,10 +295,9 @@ try {
   await until(() => addStickerButton("Vignette S5 numéro 1"), "Retry must load the correct catalogue without a page reload");
   console.log("PASS mismatched catalogue rejected, cards preserved and correct catalogue recovered on retry");
 
-  // Direct name search intentionally permits cards already owned by either side.
+  // Director search only adds a name to all-season reciprocal matching.
   await mount({ ...baseWorkspace(), owned: [...baseWorkspace().owned, { ...item(4), quantity: 1, pasted: true, reserved: 0 }] }, "compose", null);
   runtime.enqueue("search_cyclo_stickers_cross_season_matches", { data: [], error: null });
-  await changeCollection("Collection proposée", 5);
   await until(() => addStickerButton("Vignette S5 numéro 1"), "Manual search offer catalogue must load");
   await click(addStickerButton("Vignette S5 numéro 1"));
   await until(() => runtime.calls.some(call => call.name === "search_cyclo_stickers_cross_season_matches"), "Initial matching request must complete");
@@ -300,13 +309,13 @@ try {
     manualInput.dispatchEvent(new browser.Event("input", { bubbles: true }));
   });
   runtime.enqueue("search_cyclo_stickers_cross_season_matches", { data: [{ directorId: recipient, displayName: "Mon ami",
-    availableCards: [{ ...item(4), quantity: 1 }], wantedOfferCards: [] }], error: null });
+    availableCards: [{ ...item(4, 2), quantity: 1 }], wantedOfferCards: [item(5)] }], error: null });
   await click(namedButton("Chercher ce DS"));
   await until(() => namedButton("Mon ami"), "Explicitly named collector must remain selectable");
   const manualSearch = runtime.calls.filter(call => call.name === "search_cyclo_stickers_cross_season_matches").at(-1);
   check(manualSearch.args.p_query === "Mon ami", "A name search must retain its explicit mode on the RPC");
-  check(manualSearch.args.p_wanted.some(value => value.editionId === edition(4) && value.cardNumber === 1), "Manual search may ask for a pasted card intentionally");
-  console.log("PASS explicit director search preserves intentional duplicate-card exchanges");
+  assert.deepEqual(manualSearch.args.p_wanted, [], "The name alone must not replace the missing-sticker filter or restrict seasons");
+  console.log("PASS director search filters compatible matches across all seasons");
 
   console.log(`Cross-season sticker DOM interactions passed (${assertions} assertions).`);
 
