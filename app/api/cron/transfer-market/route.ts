@@ -10,7 +10,9 @@ export async function GET(request: Request) {
 
   try {
     const result = await runTransferMarketMaintenance();
-    console.info("transfer_market_maintenance_completed", result);
+    if (result.settledListings > 0 || result.generatedListings > 0 || result.activatedSpecializations > 0) {
+      console.info("transfer_market_maintenance_completed", result);
+    }
     return Response.json({
       ...result,
       settledAt: new Date().toISOString(),

@@ -17,6 +17,7 @@ import {
   type TransferContractFilter,
   type TransferRiderProfileFilter,
 } from "@/lib/game/transfer-market";
+import { getParisHour } from "@/lib/game/staff-market-waves";
 import {
   getFeaturedNationalDaysForMarketDate,
   NATIONAL_DAY_BONUS_RIDER_COUNT,
@@ -1592,7 +1593,10 @@ export async function runTransferMarketMaintenance() {
     specializationSettlement.error,
     "l’activation des orientations d’infrastructure",
   );
-  return prepareCurrentTransferMarket(admin);
+  return {
+    ...(await prepareCurrentTransferMarket(admin)),
+    activatedSpecializations: Number(specializationSettlement.data ?? 0),
+  };
 }
 
 async function loadCurrentContext(
@@ -1900,16 +1904,6 @@ function formatParisDate(date: Date) {
     month: "2-digit",
     day: "2-digit",
   }).format(date);
-}
-
-function getParisHour(date: Date) {
-  return Number(
-    new Intl.DateTimeFormat("fr-FR", {
-      timeZone: "Europe/Paris",
-      hour: "2-digit",
-      hourCycle: "h23",
-    }).format(date),
-  );
 }
 
 function shuffle<T>(values: T[]) {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAuthenticatedUser } from "@/lib/supabase/authenticated-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { GET } from "./route";
@@ -7,6 +7,7 @@ vi.mock("@/lib/supabase/authenticated-user", () => ({ getAuthenticatedUser: vi.f
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: vi.fn() }));
 
 const stageId = "00000000-0000-4000-8000-000000000001";
+let testTime = Date.UTC(2026, 11, 9);
 const finished = {
   status: "completed",
   departure_at: null,
@@ -40,9 +41,12 @@ function read(id = stageId) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(testTime += 60_000);
   vi.clearAllMocks();
   vi.mocked(getAuthenticatedUser).mockResolvedValue({ data: { user: { id: "user-id", email: undefined } }, error: null });
 });
+afterEach(() => vi.useRealTimers());
 
 describe("race stage availability route", () => {
   it("returns a bounded availability projection for a non-national stage of the active season", async () => {
@@ -67,6 +71,53 @@ describe("race stage availability route", () => {
 
     expect((await read()).status).toBe(401);
     expect(from).not.toHaveBeenCalled();
+  });
+
+  it("shares concurrent stage reads while checking each spectator", async () => {
+    const director = query({ id: "director-id" });
+    const { stage } = mockReads(query(finished), director);
+    const responses = await Promise.all([read(), read(), read()]);
+
+    expect(responses.map(result => result.status)).toEqual([200, 200, 200]);
+    expect(getAuthenticatedUser).toHaveBeenCalledTimes(3);
+    expect(director.maybeSingle).toHaveBeenCalledTimes(3);
+    expect(stage.maybeSingle).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(testTime + 2_000);
+    expect((await read()).status).toBe(200);
+    expect(stage.maybeSingle).toHaveBeenCalledTimes(2);
+  });
+
+  it("still protects a stage stored in the shared cache", async () => {
+    mockReads();
+    expect((await read()).status).toBe(200);
+
+    const { from } = mockReads(query(finished), query(null));
+    expect((await read()).status).toBe(403);
+    expect(from.mock.calls).toEqual([["sporting_directors"]]);
+  });
+
+  it("checks the release clock per request while using the same stage facts", async () => {
+    const { stage } = mockReads(query({ ...finished, status: "planned", departure_at: new Date(testTime + 500).toISOString() }));
+    const first = await read();
+    expect((await first.json()).simulationAvailable).toBe(false);
+
+    vi.setSystemTime(testTime + 500);
+    const second = await read();
+    expect((await second.json()).simulationAvailable).toBe(true);
+    expect(stage.maybeSingle).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries failed or missing stage reads immediately", async () => {
+    const stage = query(finished);
+    stage.maybeSingle.mockResolvedValueOnce({ data: null, error: new Error("Unavailable") });
+    stage.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+    mockReads(stage);
+
+    expect((await read()).status).toBe(503);
+    expect((await read()).status).toBe(404);
+    expect((await read()).status).toBe(200);
+    expect(stage.maybeSingle).toHaveBeenCalledTimes(3);
   });
 
   it("keeps scheduled simulations and results hidden before the start", async () => {

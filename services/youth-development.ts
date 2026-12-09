@@ -546,18 +546,18 @@ export async function settleDueYouthAutomaticTrainingSessions(
     "la synchronisation de la journée des entraînements juniors",
   );
 
-  const activeSeasonResult = await admin
-    .from("seasons")
-    .select("id, game_year, current_day_number")
-    .eq("status", "active")
+  const { data: work, error: workError } = await admin
+    .rpc("get_current_youth_automatic_training_work", {
+      p_include_due_teams: getParisHour(now) >= 8,
+    })
     .maybeSingle<{
-      id: string;
+      season_id: string;
       game_year: number;
-      current_day_number: number | null;
+      current_day_number: number;
+      due_team_ids: string[];
     }>();
-  assertQuery(activeSeasonResult.error, "la saison des entraînements juniors");
-  const activeSeason = activeSeasonResult.data;
-  if (!activeSeason) {
+  assertQuery(workError, "les équipes à entraîner automatiquement");
+  if (!work) {
     return {
       currentDayNumber: null,
       processedTeamCount: 0,
@@ -565,94 +565,14 @@ export async function settleDueYouthAutomaticTrainingSessions(
     };
   }
 
-  const currentDayNumber = activeSeason.current_day_number ?? 1;
-  if (getParisHour(now) < 8) {
-    return {
-      currentDayNumber,
-      processedTeamCount: 0,
-      processedSessionCount: 0,
-    };
-  }
-
-  const currentDayResult = await admin
-    .from("season_days")
-    .select("id")
-    .eq("season_id", activeSeason.id)
-    .eq("day_number", currentDayNumber)
-    .maybeSingle<{ id: string }>();
-  assertQuery(
-    currentDayResult.error,
-    "la journée courante des entraînements juniors",
-  );
-  if (!currentDayResult.data) {
-    return {
-      currentDayNumber,
-      processedTeamCount: 0,
-      processedSessionCount: 0,
-    };
-  }
-
-  const academyResult = await admin
-    .from("youth_academy_riders")
-    .select(
-      "id, team_id, training_mode, pending_training_mode, pending_training_mode_after_season_id, pending_training_mode_after_day_number",
-    )
-    .in("status", ["active", "recruited"])
-    .returns<
-      Array<{
-        id: string;
-        team_id: string;
-        training_mode: YouthTrainingMode;
-        pending_training_mode: YouthTrainingMode | null;
-        pending_training_mode_after_season_id: string | null;
-        pending_training_mode_after_day_number: number | null;
-      }>
-    >();
-  assertQuery(academyResult.error, "les jeunes à entraîner automatiquement");
-  const academyRiders = academyResult.data ?? [];
-  if (!academyRiders.length) {
-    return {
-      currentDayNumber,
-      processedTeamCount: 0,
-      processedSessionCount: 0,
-    };
-  }
-
-  const currentSessionsResult = await admin
-    .from("youth_academy_training_sessions")
-    .select("academy_rider_id")
-    .eq("season_id", activeSeason.id)
-    .eq("season_day_id", currentDayResult.data.id)
-    .eq("slot", "automatic")
-    .returns<Array<{ academy_rider_id: string }>>();
-  assertQuery(
-    currentSessionsResult.error,
-    "les séances juniors automatiques déjà générées",
-  );
-  const trainedRiderIds = new Set(
-    (currentSessionsResult.data ?? []).map((session) => session.academy_rider_id),
-  );
-  const dueTeamIds = new Set<string>();
-
-  for (const rider of academyRiders) {
-    const pendingModeIsDue =
-      rider.pending_training_mode !== null &&
-      (rider.pending_training_mode_after_season_id !== activeSeason.id ||
-        (rider.pending_training_mode_after_day_number ?? 29) <=
-          currentDayNumber);
-    const automaticSessionIsMissing =
-      rider.training_mode === "automatic" && !trainedRiderIds.has(rider.id);
-    if (pendingModeIsDue || automaticSessionIsMissing) {
-      dueTeamIds.add(rider.team_id);
-    }
-  }
-
+  const currentDayNumber = work.current_day_number;
+  const dueTeamIds = work.due_team_ids;
   let processedSessionCount = 0;
   for (const teamId of dueTeamIds) {
     const settlement = await settleAcademyTrainingSessions(admin, {
       teamId,
-      seasonId: activeSeason.id,
-      gameYear: activeSeason.game_year,
+      seasonId: work.season_id,
+      gameYear: work.game_year,
       currentDayNumber,
     });
     processedSessionCount += settlement.processedSessionCount;
@@ -660,7 +580,7 @@ export async function settleDueYouthAutomaticTrainingSessions(
 
   return {
     currentDayNumber,
-    processedTeamCount: dueTeamIds.size,
+    processedTeamCount: dueTeamIds.length,
     processedSessionCount,
   };
 }

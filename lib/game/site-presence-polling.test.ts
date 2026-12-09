@@ -24,7 +24,7 @@ describe("browser-wide public presence polling", () => {
     });
   });
 
-  it("bounds a continuously visible browser to 30 calls/hour across repeated mounts and tabs", () => {
+  it("bounds a continuously visible browser to 12 calls/hour across repeated mounts and tabs", () => {
     const storage = memoryStorage();
     let calls = 0;
     for (let second = 0; second < 3600; second += 1) {
@@ -32,24 +32,24 @@ describe("browser-wide public presence polling", () => {
         if (claimSitePresenceRefresh(storage, second * 1000)) calls += 1;
       }
     }
-    expect(calls).toBe(30);
-    expect(SITE_PRESENCE_REFRESH_MS).toBe(120_000);
+    expect(calls).toBe(12);
+    expect(SITE_PRESENCE_REFRESH_MS).toBe(300_000);
   });
   it("shares a fresh public snapshot and expires it at the next interval", () => {
     const storage = memoryStorage();
     storeSitePresenceSnapshot(storage, 100, DATA);
     expect(readSitePresenceSnapshot(storage, 101)).toEqual(DATA);
-    expect(readSitePresenceSnapshot(storage, 120100)).toBeNull();
+    expect(readSitePresenceSnapshot(storage, 100 + SITE_PRESENCE_REFRESH_MS)).toBeNull();
     expect(readSitePresenceSnapshot(storage, 99)).toBeNull();
   });
   it("releases only the failed attempt's own lease", () => {
     const storage = memoryStorage();
     expect(claimSitePresenceRefresh(storage, 0)).toBe(true);
-    expect(claimSitePresenceRefresh(storage, 120000)).toBe(true);
+    expect(claimSitePresenceRefresh(storage, SITE_PRESENCE_REFRESH_MS)).toBe(true);
     releaseFailedSitePresenceRefresh(storage, 0);
-    expect(claimSitePresenceRefresh(storage, 120001)).toBe(false);
-    releaseFailedSitePresenceRefresh(storage, 120000);
-    expect(claimSitePresenceRefresh(storage, 120001)).toBe(true);
+    expect(claimSitePresenceRefresh(storage, SITE_PRESENCE_REFRESH_MS + 1)).toBe(false);
+    releaseFailedSitePresenceRefresh(storage, SITE_PRESENCE_REFRESH_MS);
+    expect(claimSitePresenceRefresh(storage, SITE_PRESENCE_REFRESH_MS + 1)).toBe(true);
   });
   it("ignores corrupt cached data and continues if storage is unavailable", () => {
     const storage = memoryStorage();

@@ -65,7 +65,7 @@ describe("site presence provider lifecycle", () => {
     await vi.advanceTimersByTimeAsync(0);
   }
 
-  it("shares one successful request across concurrent mounts and refreshes every two minutes", async () => {
+  it("shares one successful request across concurrent mounts and refreshes every five minutes", async () => {
     let queue: Promise<unknown> = Promise.resolve();
     const request = vi.fn((_name: string, callback: () => Promise<void>) => {
       const result = queue.then(callback);

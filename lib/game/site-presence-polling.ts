@@ -1,6 +1,7 @@
 export type SitePresencePlayer = { id: string; name: string };
 export type SitePresence = { total: number; visitors: number; players: SitePresencePlayer[] };
-export const SITE_PRESENCE_REFRESH_MS = 120_000;
+// Three opportunities to refresh within the server's 15-minute presence window.
+export const SITE_PRESENCE_REFRESH_MS = 300_000;
 export const SITE_PRESENCE_SNAPSHOT_KEY = "cyclostratege:site-presence:snapshot:v1";
 const ATTEMPT_KEY = "cyclostratege:site-presence:last-attempt:v1";
 type PresenceStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;

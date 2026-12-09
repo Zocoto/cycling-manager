@@ -19,8 +19,7 @@ export async function GET(request: Request, context: MaintenanceRouteContext) {
   const { task } = await context.params;
   if (task === "health-check") {
     const health = await getGameMaintenanceHealth();
-    const log = health.healthy ? console.info : console.error;
-    log("game_maintenance_health", health);
+    if (!health.healthy) console.error("game_maintenance_health", health);
     return Response.json(health, { status: health.healthy ? 200 : 503 });
   }
   if (!isGameMaintenanceTask(task)) {
