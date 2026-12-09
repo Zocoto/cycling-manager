@@ -360,14 +360,17 @@ function CompactRiderAvatar({
           d="M 1 96 C 4 81, 20 73, 39 70 H 57 C 76 73, 92 81, 95 96 Z"
           fill={jersey.primaryColor}
         />
+        <defs><clipPath id={compactJerseyId}><path d="M 1 96 C 4 81, 20 73, 39 70 H 57 C 76 73, 92 81, 95 96 Z" /></clipPath></defs>
         {jersey.status === "quadrennial-champion" ? (
           <>
-            <defs><clipPath id={compactJerseyId}><path d="M 1 96 C 4 81, 20 73, 39 70 H 57 C 76 73, 92 81, 95 96 Z" /></clipPath></defs>
             <QuadrennialChampionAvatarPattern clipPathId={compactJerseyId} />
           </>
+        ) : jersey.status === "world-champion" ? (
+          <WorldChampionAvatarPattern clipPathId={compactJerseyId} />
+        ) : jersey.status === "continental-champion" && jersey.continentCode ? (
+          <ContinentalChampionPattern continentCode={jersey.continentCode} clipPathId={compactJerseyId} width={96} height={96} />
         ) : hasNationalDesign ? (
           <>
-            <defs><clipPath id={compactJerseyId}><path d="M 1 96 C 4 81, 20 73, 39 70 H 57 C 76 73, 92 81, 95 96 Z" /></clipPath></defs>
             <g clipPath={`url(#${compactJerseyId})`}>
               <svg data-avatar-jersey-viewport="upper-body" x="0" y="64" width="96" height="34"
                 viewBox="0 6 120 42.5" preserveAspectRatio="xMidYMid meet" overflow="hidden">
@@ -375,6 +378,8 @@ function CompactRiderAvatar({
               </svg>
             </g>
           </>
+        ) : (jersey.status === "national-champion" || jersey.status === "national-team") && jersey.countryCode ? (
+          <NationalChampionFlagPattern countryCode={jersey.countryCode} clipPathId={compactJerseyId} />
         ) : <>
         <path
           d="M 17 88 Q 48 78 79 88"

@@ -1,4 +1,5 @@
 import { RIDER_RATING_AXES, type RiderRatings } from "@/lib/game/rider-profile";
+import type { RiderJerseyAppearance } from "@/lib/rider-jersey";
 
 export type SeasonDraftRider = {
   id: string; firstName: string; lastName: string; countryCode: string; countryName: string;
@@ -6,6 +7,7 @@ export type SeasonDraftRider = {
   ratings: RiderRatings; abilities: string[]; injuryUntil: string | null;
   heightCm?: number | null; weightKg?: number | null; careerRaceDays?: number;
   poolRank: number; score: number; salaryPerSeason: number; selectedTeamId: string | null;
+  championshipJersey?: RiderJerseyAppearance | null;
 };
 export type SeasonDraftParticipant = {
   teamId: string; teamName: string; directorName: string; position: number; previousPoints: number;

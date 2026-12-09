@@ -40,6 +40,7 @@ type RaceRosterSelectorProps = {
   minimum: number;
   maximum: number;
   jersey: RiderJerseyAppearance;
+  championshipJerseys?: Record<string, RiderJerseyAppearance>;
   isStageRace: boolean;
   lockInitiallySelected?: boolean;
   selectionOnly?: boolean;
@@ -204,6 +205,7 @@ export function RaceRosterSelector({
   minimum,
   maximum,
   jersey,
+  championshipJerseys = {},
   isStageRace,
   lockInitiallySelected = false,
   selectionOnly = false,
@@ -547,7 +549,7 @@ export function RaceRosterSelector({
                     seed={rider.avatarSeed}
                     riderId={rider.riderId}
                     age={rider.age}
-                    jersey={jersey}
+                    jersey={championshipJerseys[rider.riderId] ?? jersey}
                     label={`Portrait généré de ${rider.firstName} ${rider.lastName}`}
                     className="h-11 w-11"
                   />

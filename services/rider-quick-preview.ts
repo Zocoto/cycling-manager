@@ -16,6 +16,7 @@ import {
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getRiderEquipmentEffectsByRiderId } from "@/services/rider-equipment-effects";
 import { getViewerScoutingVisibility } from "@/services/scouting-visibility";
+import { getRiderChampionshipJerseyOverrides } from "@/services/rider-preview-championship-jersey";
 
 type RiderRow = {
   id: string;
@@ -107,6 +108,7 @@ export async function getRiderQuickPreview({
     listingResult,
     equipmentEffectsByRiderId,
     scoutingVisibility,
+    championshipJerseys,
   ] = await Promise.all([
       supabase
         .from("countries")
@@ -145,6 +147,7 @@ export async function getRiderQuickPreview({
             seasonId: activeSeason.id,
           })
         : Promise.resolve({ active: false, activeUntil: null, dataRoomLevel: 0 }),
+      getRiderChampionshipJerseyOverrides([rider.id]).catch(() => null),
     ]);
 
   assertQuery(countryResult.error, "le pays du coureur");
@@ -240,6 +243,7 @@ export async function getRiderQuickPreview({
         : null,
     ratings,
     equipmentRatingBonuses,
+    championshipJersey: championshipJerseys?.[rider.id] ?? null,
     ratingVisibility: ratings
       ? mustUseScouting
         ? "scouted"

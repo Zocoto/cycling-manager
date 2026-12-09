@@ -44,6 +44,7 @@ import {
 import { getAuthenticatedUser } from "@/lib/supabase/authenticated-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getGameHeaderData } from "@/services/game-header-data";
+import { getRiderChampionshipJerseyOverrides } from "@/services/rider-preview-championship-jersey";
 import {
   getCurrentTeamTrainingOverview,
   type TeamTrainingRider,
@@ -97,9 +98,9 @@ export default async function TrainingPage({
   if (authenticationError || !user) redirect("/connexion");
 
   const [
-    overview,
+    overviewResult,
     headerData,
-    reconnaissanceOverview,
+    reconnaissanceResult,
     preparationOverview,
     trainingTutorialProgress,
   ] = await Promise.all([
@@ -122,7 +123,17 @@ export default async function TrainingPage({
     ),
   ]);
 
-  if (!overview) redirect("/jeu");
+  if (!overviewResult) redirect("/jeu");
+  const visibleRiderIds = activeTab === "training"
+    ? overviewResult.riders.map((rider) => rider.id)
+    : activeTab === "reconnaissance" ? reconnaissanceResult?.riders.map((rider) => rider.id) ?? [] : [];
+  const championshipJerseys = await getRiderChampionshipJerseyOverrides(visibleRiderIds)
+    .catch(() => ({} as Record<string, RiderJerseyAppearance>));
+  const overview = { ...overviewResult, riders: overviewResult.riders.map((rider) => ({ ...rider, championshipJersey: championshipJerseys[rider.id] })) };
+  const reconnaissanceOverview = reconnaissanceResult ? {
+    ...reconnaissanceResult,
+    riders: reconnaissanceResult.riders.map((rider) => ({ ...rider, championshipJersey: championshipJerseys[rider.id] })),
+  } : null;
   if (activeTab === "reconnaissance" && !reconnaissanceOverview) {
     redirect("/jeu");
   }
@@ -380,7 +391,7 @@ export default async function TrainingPage({
                               seed={rider.avatarSeed}
                               riderId={rider.id}
                               age={rider.age}
-                              jersey={jersey}
+                              jersey={rider.championshipJersey ?? jersey}
                               label={`Portrait de ${rider.firstName} ${rider.lastName}`}
                               className="h-16 w-16"
                             />

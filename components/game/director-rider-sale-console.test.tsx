@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { createExactTransferScoutingReport } from "@/lib/game/transfer-scouting";
-import { FREE_AGENT_RIDER_JERSEY } from "@/lib/rider-jersey";
+import { normalizeNationalJerseyDraft } from "@/lib/game/national-jersey-preview";
+import { createNationalChampionRiderJersey, FREE_AGENT_RIDER_JERSEY } from "@/lib/rider-jersey";
 import type { TransferRosterCandidate } from "@/services/transfer-market";
 
 import { DirectorRiderSaleConsole } from "./director-rider-sale-console";
@@ -49,6 +50,12 @@ const candidate: TransferRosterCandidate = {
 };
 
 describe("DirectorRiderSaleConsole", () => {
+  it("conserve le maillot distinctif du coureur sélectionné dans la console vendeur", () => {
+    const markup = renderToStaticMarkup(<DirectorRiderSaleConsole roster={[candidate]} jersey={FREE_AGENT_RIDER_JERSEY} championshipJerseys={{ [candidate.rider.id]: createNationalChampionRiderJersey({ countryCode: "IT", championshipType: "road", nationalDesign: normalizeNationalJerseyDraft({ baseColor: "#13579B" }) }) }} returnPath="/jeu/transferts?onglet=directeurs" />);
+    expect(markup).toContain("#13579B");
+    expect(markup).toContain('name="riderId"');
+  });
+
   it("réunit la liste de valeur, les notes exactes et la validation de vente", () => {
     const markup = renderToStaticMarkup(
       <DirectorRiderSaleConsole

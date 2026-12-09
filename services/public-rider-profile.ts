@@ -44,7 +44,8 @@ import {
   createStandardTransferScoutingReport,
   type TransferScoutingReport,
 } from "@/lib/game/transfer-scouting";
-import type { ContinentalChampionshipCode } from "@/lib/rider-jersey";
+import type { ContinentalChampionshipCode, RiderJerseyAppearance } from "@/lib/rider-jersey";
+import { getRiderChampionshipJerseyOverrides } from "@/services/rider-preview-championship-jersey";
 import { parseContinentalChampionshipTitleType } from "@/services/rider-continental-championship-titles";
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -451,6 +452,7 @@ export type PublicTeamRider = {
   avatarProfileKey: string;
   avatarSeed: number | string;
   age: number | null;
+  championshipJersey: RiderJerseyAppearance | null;
   primaryRatings: {
     mountain: number;
     hills: number;
@@ -1473,7 +1475,7 @@ export async function getPublicTeamRiders(
     return [];
   }
 
-  const [ridersResult, ratingsResult] = await Promise.all([
+  const [ridersResult, ratingsResult, championshipJerseys] = await Promise.all([
     supabase
       .from("riders")
       .select(
@@ -1514,6 +1516,12 @@ export async function getPublicTeamRiders(
           }>,
           error: null,
         }),
+    // Keep this inside the streamed roster and share one title batch across
+    // all portraits, including the metadata for existing improved jerseys.
+    getRiderChampionshipJerseyOverrides(riderIds).catch((error: unknown) => {
+      console.error("Unable to load public team championship jerseys:", error);
+      return null;
+    }),
   ]);
 
   assertQuery(ridersResult.error, "les coureurs de l’équipe");
@@ -1556,6 +1564,7 @@ export async function getPublicTeamRiders(
         avatarProfileKey: rider.avatar_profile_key,
         avatarSeed: rider.avatar_seed,
         age: rating?.age ?? null,
+        championshipJersey: championshipJerseys?.[rider.id] ?? null,
         primaryRatings: rating
           ? {
               mountain: rating.mountain,

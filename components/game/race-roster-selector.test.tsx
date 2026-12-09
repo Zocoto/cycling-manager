@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import { LocaleProvider } from "@/components/i18n/locale-provider";
 import { RIDER_PERSONALITIES } from "@/lib/game/rider-personalities";
 import { getRaceLoadRuleDescription } from "@/lib/game/rider-race-load";
-import { FREE_AGENT_RIDER_JERSEY } from "@/lib/rider-jersey";
+import { createNationalChampionRiderJersey, FREE_AGENT_RIDER_JERSEY } from "@/lib/rider-jersey";
+import { normalizeNationalJerseyDraft } from "@/lib/game/national-jersey-preview";
 import type { RaceRosterOption } from "@/services/race-calendar";
 
 import {
@@ -52,6 +53,13 @@ const rider = {
 } satisfies RaceRosterOption;
 
 describe("RaceRosterSelector", () => {
+  it("montre le maillot distinctif dans la liste sans sélectionner automatiquement le champion", () => {
+    const markup = renderToStaticMarkup(<form><RaceRosterSelector riders={[rider]} minimum={1} maximum={1} jersey={FREE_AGENT_RIDER_JERSEY} championshipJerseys={{ [rider.riderId]: createNationalChampionRiderJersey({ countryCode: "FR", championshipType: "road", nationalDesign: normalizeNationalJerseyDraft({ baseColor: "#13579B" }) }) }} isStageRace={false} /></form>);
+    expect(markup).toContain("#13579B");
+    expect(markup).toContain("Émile Martin");
+    expect(markup).not.toContain('checked=""');
+  });
+
   it("affiche la forme actuelle à côté du coureur et conserve les notes principales", () => {
     const markup = renderToStaticMarkup(
       <form>

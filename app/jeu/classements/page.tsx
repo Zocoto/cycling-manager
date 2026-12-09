@@ -21,6 +21,7 @@ import { TEAM_DIVISION_LABELS } from "@/lib/game/team-divisions";
 import { getAuthenticatedUser } from "@/lib/supabase/authenticated-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getGameHeaderData } from "@/services/game-header-data";
+import { getRiderChampionshipJerseyOverrides } from "@/services/rider-preview-championship-jersey";
 import {
   getUciRankings,
   type NationRankingEntry,
@@ -95,7 +96,12 @@ export default async function UciRankingsPage({
     }
     individualRiders = individualRiders.filter((rider) => ownRiderIds.has(rider.riderId));
   }
-  const individualRankings = rankings && view === "individuel" ? paginateUciRiders(individualRiders, page) : null;
+  let individualRankings = rankings && view === "individuel" ? paginateUciRiders(individualRiders, page) : null;
+  if (individualRankings) {
+    // The full ranking remains cached; only the 100 displayed portraits need titles.
+    const jerseys = await getRiderChampionshipJerseyOverrides(individualRankings.entries.map((rider) => rider.riderId)).catch(() => null);
+    individualRankings = { ...individualRankings, entries: individualRankings.entries.map((rider) => ({ ...rider, jersey: jerseys?.[rider.riderId] ?? rider.jersey })) };
+  }
   const nationJerseys = circuit === "uci" && view === "nations" && rankings
     ? await loadNationalFederationJerseyDesignsByCountryCode(rankings.nations.map((entry) => entry.countryCode))
     : new Map<string, NationalJerseyDraft>();

@@ -87,6 +87,7 @@ export type PublicGameNewsPersonVisual =
       seed: string;
       age: number;
       label: string;
+      jersey?: RiderJerseyAppearance | null;
     }
   | {
       kind: "director";

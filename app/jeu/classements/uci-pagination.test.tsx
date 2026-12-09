@@ -1,8 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FREE_AGENT_RIDER_JERSEY } from "@/lib/rider-jersey";
+import { createNationalChampionRiderJersey, FREE_AGENT_RIDER_JERSEY } from "@/lib/rider-jersey";
+import { normalizeNationalJerseyDraft } from "@/lib/game/national-jersey-preview";
 
-const roster = vi.hoisted(() => ({ rpc: vi.fn(), select: vi.fn() }));
+const roster = vi.hoisted(() => ({ rpc: vi.fn(), select: vi.fn(), championships: vi.fn() }));
+vi.mock("@/services/rider-preview-championship-jersey", () => ({ getRiderChampionshipJerseyOverrides: roster.championships }));
 vi.mock("next/navigation", async (original) => ({
   ...await original<typeof import("next/navigation")>(),
   useRouter: () => ({ replace: vi.fn() }),
@@ -21,6 +23,7 @@ import UciRankingsPage from "./page";
 describe("pages du classement individuel complet", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    roster.championships.mockResolvedValue({});
     roster.rpc.mockReturnValue({ select: roster.select });
     roster.select.mockResolvedValue({ data: [{ rider_id: "rider-13" }, { rider_id: "rider-1201" }], error: null });
   });
@@ -35,6 +38,16 @@ describe("pages du classement individuel complet", () => {
     expect(html).toContain("Mes coureurs");
     expect(html).not.toContain('checked=""');
     expect(roster.rpc).not.toHaveBeenCalled();
+    expect(roster.championships).toHaveBeenCalledExactlyOnceWith(Array.from({ length: 100 }, (_, i) => `rider-${i + 1}`));
+  });
+  it("affiche le maillot national sans changer les points ni le rang", async () => {
+    roster.championships.mockResolvedValue({ "rider-13": createNationalChampionRiderJersey({ countryCode: "CH", championshipType: "road", nationalDesign: normalizeNationalJerseyDraft({ baseColor: "#13579B" }) }) });
+    const html = renderToStaticMarkup(await UciRankingsPage({ searchParams: Promise.resolve({ vue: "individuel" }) }));
+    expect(html).toContain("#13579B");
+    expect(html).toContain("Heinrich Schröder");
+    expect(html).toContain("840");
+    expect(html).toContain("#13");
+    expect(html.match(/<tr /g)).toHaveLength(100);
   });
   it("permet d’atteindre le dernier des 1 232 coureurs sans changer ses rangs", async () => {
     const html = renderToStaticMarkup(await UciRankingsPage({ searchParams: Promise.resolve({ vue: "individuel", page: "13" }) }));
@@ -83,5 +96,6 @@ describe("pages du classement individuel complet", () => {
     const html = renderToStaticMarkup(await UciRankingsPage({ searchParams: Promise.resolve({ vue: "equipes", mes_coureurs: "1" }) }));
     expect(roster.rpc).not.toHaveBeenCalled();
     expect(html).not.toContain("Mes coureurs");
+    expect(roster.championships).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import "server-only";
+import type { RiderJerseyAppearance } from "@/lib/rider-jersey";
 import { getPerformancePreparationCampName } from "@/lib/game/performance-preparation";
 
 import {
@@ -177,6 +178,7 @@ type RiderAgeRow = { rider_id: string; age: number };
 
 export type RaceReconnaissanceRider = {
   id: string;
+  championshipJersey?: RiderJerseyAppearance;
   firstName: string;
   lastName: string;
   countryName: string;

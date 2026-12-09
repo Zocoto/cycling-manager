@@ -1,4 +1,5 @@
 import "server-only";
+import type { RiderJerseyAppearance } from "@/lib/rider-jersey";
 
 import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -173,6 +174,7 @@ export type TeamTrainer = {
 
 export type TeamTrainingRider = {
   id: string;
+  championshipJersey?: RiderJerseyAppearance;
   firstName: string;
   lastName: string;
   countryName: string;

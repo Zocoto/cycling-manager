@@ -185,7 +185,7 @@ export function TeamRiderGlossary({
                                 seed={rider.avatarSeed}
                                 riderId={rider.id}
                                 age={rider.age ?? 25}
-                                jersey={FREE_AGENT_RIDER_JERSEY}
+                                jersey={rider.championshipJersey ?? FREE_AGENT_RIDER_JERSEY}
                                 label={`Portrait de ${riderName}`}
                                 className="h-12 w-12 shrink-0 ring-2 ring-[var(--team-soft)]"
                               />

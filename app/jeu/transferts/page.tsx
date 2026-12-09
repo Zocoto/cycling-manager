@@ -55,6 +55,7 @@ import {
 import { getGameHeaderData } from "@/services/game-header-data";
 import { getTeamAmateurIdentity } from "@/services/team-amateur-identity";
 import { getActiveTeamSponsorIdentity } from "@/services/team-sponsor-identity";
+import { getRiderChampionshipJerseyOverrides } from "@/services/rider-preview-championship-jersey";
 import {
   getTransferMarketOverview,
   type DirectTransferOffer,
@@ -131,25 +132,32 @@ export default async function TransferMarketPage({ searchParams }: TransferPageP
   ];
   const jerseys = new Map<string, RiderJerseyAppearance>();
   const sponsors = new Map<string, Sponsor>();
-  await Promise.all(visualTeamIds.map(async (teamId) => {
-    const [amateur, sponsor] = await Promise.all([
-      getTeamAmateurIdentity(teamId).catch(() => null),
-      getActiveTeamSponsorIdentity(teamId).catch(() => null),
-    ]);
-    if (sponsor) sponsors.set(teamId, sponsor.sponsor);
-    jerseys.set(
-      teamId,
-      sponsor
-        ? createSponsoredRiderJersey({
-            colors: sponsor.sponsor.colors,
-            style: sponsor.selectedJersey.style,
-            imagePath: sponsor.selectedJersey.imagePath,
-          })
-        : amateur
-          ? createAmateurRiderJersey(amateur.jersey)
-          : FREE_AGENT_RIDER_JERSEY
-    );
-  }));
+  const visibleRiderIds = tab === "libres"
+    ? overview.riderSearchResults.map((rider) => rider.id)
+    : [...displayedListings.map((listing) => listing.rider.id),
+        ...(tab === "directeurs" ? overview.roster.map((candidate) => candidate.rider.id) : [])];
+  const [championshipJerseys] = await Promise.all([
+    getRiderChampionshipJerseyOverrides(visibleRiderIds).catch(() => ({} as Record<string, RiderJerseyAppearance>)),
+    Promise.all(visualTeamIds.map(async (teamId) => {
+      const [amateur, sponsor] = await Promise.all([
+        getTeamAmateurIdentity(teamId).catch(() => null),
+        getActiveTeamSponsorIdentity(teamId).catch(() => null),
+      ]);
+      if (sponsor) sponsors.set(teamId, sponsor.sponsor);
+      jerseys.set(
+        teamId,
+        sponsor
+          ? createSponsoredRiderJersey({
+              colors: sponsor.sponsor.colors,
+              style: sponsor.selectedJersey.style,
+              imagePath: sponsor.selectedJersey.imagePath,
+            })
+          : amateur
+            ? createAmateurRiderJersey(amateur.jersey)
+            : FREE_AGENT_RIDER_JERSEY
+      );
+    })),
+  ]);
 
   const success = readQuery(query.succes);
   const errorMessage = readQuery(query.erreur);
@@ -251,12 +259,13 @@ export default async function TransferMarketPage({ searchParams }: TransferPageP
         </GameSectionTabs>
 
         {tab === "quotidiennes" ? (
-          <Auctions listings={overview.auctionListings} overview={overview} jerseys={jerseys} sponsors={sponsors} returnPath={currentPath} />
+          <Auctions listings={overview.auctionListings} overview={overview} jerseys={jerseys} championshipJerseys={championshipJerseys} sponsors={sponsors} returnPath={currentPath} />
         ) : tab === "directeurs" ? (
-          <RiderSales listings={displayedListings} roster={overview.roster} overview={overview} jersey={jerseys.get(overview.teamId) ?? FREE_AGENT_RIDER_JERSEY} sponsors={sponsors} returnPath={currentPath} />
+          <RiderSales listings={displayedListings} roster={overview.roster} overview={overview} jersey={jerseys.get(overview.teamId) ?? FREE_AGENT_RIDER_JERSEY} championshipJerseys={championshipJerseys} sponsors={sponsors} returnPath={currentPath} />
         ) : tab === "libres" ? (
           <RiderSearch
             riders={overview.riderSearchResults}
+            championshipJerseys={championshipJerseys}
             countries={overview.countries}
             query={query}
             filters={filters}
@@ -305,10 +314,11 @@ function formatScoutingRevealEnd(value: string) {
   }).format(new Date(value));
 }
 
-function Auctions({ listings, overview, jerseys, sponsors, returnPath }: {
+function Auctions({ listings, overview, jerseys, championshipJerseys, sponsors, returnPath }: {
   listings: TransferMarketListing[];
   overview: NonNullable<Awaited<ReturnType<typeof getTransferMarketOverview>>>;
   jerseys: Map<string, RiderJerseyAppearance>;
+  championshipJerseys: Record<string, RiderJerseyAppearance>;
   sponsors: Map<string, Sponsor>;
   returnPath: string;
 }) {
@@ -320,7 +330,7 @@ function Auctions({ listings, overview, jerseys, sponsors, returnPath }: {
           id: listing.id,
           source: getTransferAuctionSource(listing),
           isFinished: listing.status !== "open",
-          card: <AuctionCard listing={listing} jersey={listing.sellerTeamId ? jerseys.get(listing.sellerTeamId) ?? FREE_AGENT_RIDER_JERSEY : FREE_AGENT_RIDER_JERSEY} leaderSponsor={listing.leaderTeamId ? sponsors.get(listing.leaderTeamId) ?? null : null} teamId={overview.teamId} availableBudget={overview.availableBudget} rosterIsFull={overview.rosterIsFull} returnPath={returnPath} />,
+          card: <AuctionCard listing={listing} jersey={championshipJerseys[listing.rider.id] ?? (listing.sellerTeamId ? jerseys.get(listing.sellerTeamId) ?? FREE_AGENT_RIDER_JERSEY : FREE_AGENT_RIDER_JERSEY)} leaderSponsor={listing.leaderTeamId ? sponsors.get(listing.leaderTeamId) ?? null : null} teamId={overview.teamId} availableBudget={overview.availableBudget} rosterIsFull={overview.rosterIsFull} returnPath={returnPath} />,
         }))}
         nationalDayBanner={overview.nationalDayFeatures.length > 0 ? (
           <div className="mt-5 grid gap-3 lg:grid-cols-2">
@@ -337,11 +347,12 @@ function Auctions({ listings, overview, jerseys, sponsors, returnPath }: {
   );
 }
 
-function RiderSales({ listings, roster, overview, jersey, sponsors, returnPath }: {
+function RiderSales({ listings, roster, overview, jersey, championshipJerseys, sponsors, returnPath }: {
   listings: TransferMarketListing[];
   roster: NonNullable<Awaited<ReturnType<typeof getTransferMarketOverview>>>["roster"];
   overview: NonNullable<Awaited<ReturnType<typeof getTransferMarketOverview>>>;
   jersey: RiderJerseyAppearance;
+  championshipJerseys: Record<string, RiderJerseyAppearance>;
   sponsors: Map<string, Sponsor>;
   returnPath: string;
 }) {
@@ -355,6 +366,7 @@ function RiderSales({ listings, roster, overview, jersey, sponsors, returnPath }
         <DirectorRiderSaleConsole
           roster={roster}
           jersey={jersey}
+          championshipJerseys={championshipJerseys}
           returnPath={returnPath}
         />
         <aside className="mt-5 rounded-2xl border border-[#F2C94C]/25 bg-[#0B302B] px-5 py-4 text-white">
@@ -365,7 +377,7 @@ function RiderSales({ listings, roster, overview, jersey, sponsors, returnPath }
 
       <div data-tutorial-id="transfer-director-market">
         <SectionHeading eyebrow="Suivi vendeur" title="Coureurs en vente" detail="Suivez ici uniquement vos annonces actives, les offres en tête et le temps restant avant leur clôture." />
-        {listings.length > 0 ? <div className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">{listings.map((listing) => <AuctionCard key={listing.id} listing={listing} jersey={jersey} leaderSponsor={listing.leaderTeamId ? sponsors.get(listing.leaderTeamId) ?? null : null} teamId={overview.teamId} availableBudget={overview.availableBudget} rosterIsFull={overview.rosterIsFull} returnPath={returnPath} />)}</div> : <EmptyState title="Aucun coureur en vente" detail="Une fois une mise en vente confirmée, elle apparaîtra ici et dans la rubrique Enchères pendant 24 heures." />}
+        {listings.length > 0 ? <div className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">{listings.map((listing) => <AuctionCard key={listing.id} listing={listing} jersey={championshipJerseys[listing.rider.id] ?? jersey} leaderSponsor={listing.leaderTeamId ? sponsors.get(listing.leaderTeamId) ?? null : null} teamId={overview.teamId} availableBudget={overview.availableBudget} rosterIsFull={overview.rosterIsFull} returnPath={returnPath} />)}</div> : <EmptyState title="Aucun coureur en vente" detail="Une fois une mise en vente confirmée, elle apparaîtra ici et dans la rubrique Enchères pendant 24 heures." />}
       </div>
     </section>
   );
@@ -517,8 +529,9 @@ function ReceivedDirectOffers({ offers, returnPath }: {
   );
 }
 
-function RiderSearch({ riders, countries, query, filters, currency, currentTeamId, rosterSize, rosterLimit, rosterIsFull, total, page, pageSize, returnPath }: {
+function RiderSearch({ riders, championshipJerseys, countries, query, filters, currency, currentTeamId, rosterSize, rosterLimit, rosterIsFull, total, page, pageSize, returnPath }: {
   riders: TransferRiderSearchResult[];
+  championshipJerseys: Record<string, RiderJerseyAppearance>;
   countries: Array<{ name: string; code: string }>;
   query: Record<string, string | string[] | undefined>;
   filters: TransferMarketFilters;
@@ -571,7 +584,7 @@ function RiderSearch({ riders, countries, query, filters, currency, currentTeamI
               {firstResult}–{lastResult} sur {total} coureur{total > 1 ? "s" : ""}
             </p>
             <div className="mt-3 grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {riders.map((rider) => <RiderSearchCard key={rider.id} rider={rider} currency={currency} currentTeamId={currentTeamId} rosterIsFull={rosterIsFull} returnPath={returnPath} />)}
+              {riders.map((rider) => <RiderSearchCard key={rider.id} rider={rider} jersey={championshipJerseys[rider.id] ?? FREE_AGENT_RIDER_JERSEY} currency={currency} currentTeamId={currentTeamId} rosterIsFull={rosterIsFull} returnPath={returnPath} />)}
             </div>
             {totalPages > 1 ? (
               <nav aria-label="Pagination des coureurs" className="mt-6 flex items-center justify-center gap-3">
@@ -794,13 +807,13 @@ function NationalDayAuctionBanner({
   );
 }
 
-function RiderSearchCard({ rider, currency, currentTeamId, rosterIsFull, returnPath }: { rider: TransferRiderSearchResult; currency: string; currentTeamId: string; rosterIsFull: boolean; returnPath: string }) {
+function RiderSearchCard({ rider, jersey, currency, currentTeamId, rosterIsFull, returnPath }: { rider: TransferRiderSearchResult; jersey: RiderJerseyAppearance; currency: string; currentTeamId: string; rosterIsFull: boolean; returnPath: string }) {
   const seasonSalary = rider.salaryPerSeason;
   const isFreeAgent = rider.contractStatus === "free";
   const isOwnRider = rider.teamId === currentTeamId;
   return (
     <article className="min-w-0 max-w-full overflow-hidden rounded-[2rem] border border-[#315B3E]/12 bg-white p-5 shadow-[0_16px_42px_rgba(19,60,46,0.09)]">
-      <div className="flex items-center gap-4"><RiderAvatar profileKey={rider.avatarProfileKey} seed={rider.avatarSeed} riderId={rider.id} age={rider.age} jersey={FREE_AGENT_RIDER_JERSEY} label={`Portrait de ${rider.firstName} ${rider.lastName}`} className="h-20 w-20" /><div className="min-w-0 flex-1"><Link href={`/jeu/coureurs/${rider.id}`} target="_blank" className="block truncate text-lg font-black text-[#183F37] hover:text-[#176951]">{rider.firstName} {rider.lastName} ↗</Link><p className="mt-1 text-xs font-bold text-[#60756E]"><span className={`fi fi-${rider.countryCode.toLowerCase()} mr-2 rounded-sm`} />{rider.countryName} · {rider.age} ans</p><div className="mt-2 flex gap-2"><span className="rounded-full bg-[#EAF2FA] px-2.5 py-1 text-[10px] font-black text-[#256390]">{rider.profileLabel}</span></div></div></div>
+      <div className="flex items-center gap-4"><RiderAvatar profileKey={rider.avatarProfileKey} seed={rider.avatarSeed} riderId={rider.id} age={rider.age} jersey={jersey} label={`Portrait de ${rider.firstName} ${rider.lastName}`} className="h-20 w-20" /><div className="min-w-0 flex-1"><Link href={`/jeu/coureurs/${rider.id}`} target="_blank" className="block truncate text-lg font-black text-[#183F37] hover:text-[#176951]">{rider.firstName} {rider.lastName} ↗</Link><p className="mt-1 text-xs font-bold text-[#60756E]"><span className={`fi fi-${rider.countryCode.toLowerCase()} mr-2 rounded-sm`} />{rider.countryName} · {rider.age} ans</p><div className="mt-2 flex gap-2"><span className="rounded-full bg-[#EAF2FA] px-2.5 py-1 text-[10px] font-black text-[#256390]">{rider.profileLabel}</span></div></div></div>
       <div className={`mt-4 rounded-xl px-4 py-3 ${isFreeAgent ? "bg-[#ECF8F1] text-[#176951]" : "bg-[#FFF8DD] text-[#705B00]"}`}><p className="text-[10px] font-black uppercase tracking-wider">{isFreeAgent ? "Libre" : isOwnRider ? "Votre effectif" : "Sous contrat"}</p><p className="mt-1 truncate text-sm font-black">{isFreeAgent ? "Disponible immédiatement" : (rider.teamName ?? "Équipe actuelle")}</p></div>
       <div className="mt-3"><RiderPersonalityBadge personality={rider.personalityKey} /></div>
       <div className="mt-4"><TransferScoutingReportPanel report={rider.scoutingReport} compact /></div>

@@ -9,12 +9,14 @@ import { TutorialLaunchButton } from "@/components/tutorial/tutorial-launch-butt
 import {
   createSponsoredRiderJersey,
   FREE_AGENT_RIDER_JERSEY,
+  type RiderJerseyAppearance,
 } from "@/lib/rider-jersey";
 import { getAuthenticatedUser } from "@/lib/supabase/authenticated-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { EQUIPMENT_TUTORIAL_KEY } from "@/lib/tutorial/equipment";
 import { getGameHeaderData } from "@/services/game-header-data";
 import { getCurrentTeamEquipmentOverview } from "@/services/team-equipment";
+import { getRiderChampionshipJerseyOverrides } from "@/services/rider-preview-championship-jersey";
 
 export const metadata: Metadata = {
   title: "Équiper les coureurs",
@@ -44,12 +46,15 @@ export default async function TeamEquipmentPage({
 
   if (authenticationError || !user) redirect("/connexion");
 
-  const [headerData, overview] = await Promise.all([
+  const [headerData, overviewResult] = await Promise.all([
     getGameHeaderData(supabase, user.id),
     getCurrentTeamEquipmentOverview(user.id, supabase),
   ]);
 
-  if (!overview) redirect("/jeu");
+  if (!overviewResult) redirect("/jeu");
+  const championshipJerseys = await getRiderChampionshipJerseyOverrides(overviewResult.riders.map((rider) => rider.id))
+    .catch(() => ({} as Record<string, RiderJerseyAppearance>));
+  const overview = { ...overviewResult, riders: overviewResult.riders.map((rider) => ({ ...rider, championshipJersey: championshipJerseys[rider.id] })) };
 
   const success = readQuery(query.affectations) === "confirmees";
   const changedCount = Math.max(0, Number(readQuery(query.nombre)) || 0);

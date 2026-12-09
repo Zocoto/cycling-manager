@@ -86,7 +86,7 @@ export function TeamEquipmentDesktopTable({
                         seed={rider.avatarSeed}
                         riderId={rider.id}
                         age={rider.age}
-                        jersey={jersey}
+                        jersey={rider.championshipJersey ?? jersey}
                         label={`Portrait de ${rider.firstName} ${rider.lastName}`}
                         className="h-10 w-10 shrink-0"
                       />

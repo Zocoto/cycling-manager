@@ -1,7 +1,6 @@
 import { QuadrennialChampionJersey, QuadrennialGamesEmblem } from "@/components/game/quadrennial-champion-jersey";
 import { getQuadrennialChampionLabel } from "@/lib/game/quadrennial-games";
 import type { Metadata } from "next";
-import Image from "next/image";
 import { getRiderWeightStatus, getRiderWeightStatusLabel } from "@/lib/game/rider-weight-status";
 import Link from "@/components/ui/app-link";
 import { notFound, redirect } from "next/navigation";
@@ -50,7 +49,6 @@ import {
   getEquipmentRatingBonusTotals,
 } from "@/lib/game/equipment";
 import { getRiderExperience } from "@/lib/game/rider-experience";
-import { getRiderNationalChampionJerseys } from "@/lib/game/gala-champion-jerseys";
 import { RACE_LOAD_START_GAME_YEAR } from "@/lib/game/rider-race-load";
 import {
   groupRiderCareerHistoryBySeason,
@@ -568,13 +566,12 @@ export default async function RiderProfilePage({
                 dark
               />
               <CurrentTeamCard
-                riderId={profile.id}
                 team={profile.currentTeam}
                 amateurJersey={amateurIdentity?.jersey ?? FREE_AGENT_JERSEY}
                 amateurTeamName={amateurIdentity?.amateurName ?? null}
                 sponsorIdentity={sponsorIdentity}
                 activeQuadrennialTitles={activeQuadrennialTitles}
-                nationalTitles={profile.nationalTitles}
+                activeNationalTitles={activeNationalTitles}
                 activeContinentalTitles={activeContinentalTitles}
                 activeWorldTitles={activeWorldTitles}
               />
@@ -1227,17 +1224,15 @@ function DirectTransferOfferCard({
   );
 }
 function CurrentTeamCard({
-  riderId,
   team,
   amateurJersey,
   amateurTeamName,
   sponsorIdentity,
   activeQuadrennialTitles,
-  nationalTitles,
+  activeNationalTitles,
   activeContinentalTitles,
   activeWorldTitles,
 }: {
-  riderId: string;
   team: {
     id: string;
     displayName: string;
@@ -1249,15 +1244,14 @@ function CurrentTeamCard({
   amateurTeamName: string | null;
   sponsorIdentity: Awaited<ReturnType<typeof getActiveTeamSponsorIdentity>>;
   activeQuadrennialTitles: NonNullable<PublicRiderProfile["quadrennialTitles"]>;
-  nationalTitles: PublicRiderProfile["nationalTitles"];
+  activeNationalTitles: PublicRiderProfile["nationalTitles"];
   activeContinentalTitles: PublicRiderProfile["continentalTitles"];
   activeWorldTitles: PublicRiderProfile["worldTitles"];
 }) {
-  const nationalJerseys = getRiderNationalChampionJerseys(riderId, nationalTitles);
   const hasChampionTitles =
     activeQuadrennialTitles.length + activeWorldTitles.length +
       activeContinentalTitles.length +
-      nationalJerseys.length >
+      activeNationalTitles.length >
     0;
 
   const content = (
@@ -1298,38 +1292,21 @@ function CurrentTeamCard({
                 </span>
               </span>
             ))}
-            {nationalJerseys.map(({ title, galaJersey }) => (
+            {activeNationalTitles.map((title) => (
               <span
-                key={`national-${title.countryCode}-${title.type}-${title.seasonId}-${galaJersey?.galaGameYear ?? "current"}`}
+                key={`national-${title.countryCode}-${title.type}`}
                 className="min-w-0 text-center"
               >
-                {galaJersey ? (
-                  <Image
-                    src={galaJersey.imagePath}
-                    alt={`${title.countryName} · ${galaJersey.teamName}`}
-                    width={260}
-                    height={300}
-                    unoptimized
-                    className="mx-auto h-24 w-20 object-contain drop-shadow-xl"
-                  />
-                ) : (
-                  <NationalChampionJersey
-                    countryCode={title.countryCode}
-                    countryName={title.countryName}
-                    championshipType={title.type}
-                    nationalDesign={title.nationalDesign}
-                    className="mx-auto h-24 w-20 drop-shadow-xl"
-                  />
-                )}
+                <NationalChampionJersey
+                  countryCode={title.countryCode}
+                  countryName={title.countryName}
+                  championshipType={title.type}
+                  nationalDesign={title.nationalDesign}
+                  className="mx-auto h-24 w-20 drop-shadow-xl"
+                />
                 <span className="mt-1 block text-[8px] font-black uppercase tracking-wider text-[#F2C94C]">
                   CN {title.type === "road" ? "Route" : "CLM"}
-                  {galaJersey ? ` · S${galaJersey.titleGameYear}` : null}
                 </span>
-                {galaJersey ? (
-                  <span className="mt-0.5 block text-[8px] font-bold uppercase tracking-wider text-[#BFD1C6]">
-                    {`Gala S${galaJersey.galaGameYear}`}
-                  </span>
-                ) : null}
               </span>
             ))}
           </span>

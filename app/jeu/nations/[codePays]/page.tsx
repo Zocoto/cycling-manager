@@ -30,6 +30,7 @@ import { getPublicCountryDirectory } from "@/services/public-directory";
 import { getTeamAmateurIdentity } from "@/services/team-amateur-identity";
 import { getActiveTeamSponsorIdentity } from "@/services/team-sponsor-identity";
 import { getNationRankingEntry } from "@/services/uci-rankings";
+import { getRiderChampionshipJerseyOverrides } from "@/services/rider-preview-championship-jersey";
 import { loadNationalFederationJerseyDesigns } from "@/services/national-federation-jerseys";
 import { NationalFederationJersey } from "@/components/game/national-federation-jersey";
 
@@ -86,12 +87,15 @@ export default async function PublicCountryPage({
     );
   const { riders: nationRiders, totalCount: riderCount } =
     await getNationRiderOverview(country.entity_id);
-  const riderJerseysByTeamId = await getNationRiderJerseys(nationRiders);
+  const [riderJerseysByTeamId, championshipJerseys] = await Promise.all([
+    getNationRiderJerseys(nationRiders),
+    getRiderChampionshipJerseyOverrides(nationRiders.map((rider) => rider.id)).catch(() => null),
+  ]);
   const riderRanking = nationRiders.map((rider) => ({
     ...rider,
-    jersey: rider.teamId
+    jersey: championshipJerseys?.[rider.id] ?? (rider.teamId
       ? (riderJerseysByTeamId.get(rider.teamId) ?? FREE_AGENT_RIDER_JERSEY)
-      : FREE_AGENT_RIDER_JERSEY,
+      : FREE_AGENT_RIDER_JERSEY),
   }));
 
   return (

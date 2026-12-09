@@ -1,4 +1,5 @@
 import type { RiderRatingKey } from "@/lib/game/rider-profile";
+import type { RiderJerseyAppearance } from "@/lib/rider-jersey";
 import type {
   ScoutedNumericValue,
   ScoutedPotentialValue,
@@ -21,6 +22,8 @@ export type RiderQuickPreview = {
   ratings: Record<RiderRatingKey, ScoutedNumericValue> | null;
   equipmentRatingBonuses: Partial<Record<RiderRatingKey, number>>;
   ratingVisibility: "exact" | "scouted" | "unavailable";
+  /** Active distinctive jersey; omitted in older cached preview responses. */
+  championshipJersey?: RiderJerseyAppearance | null;
 };
 
 export function getRiderIdFromProfileHref(href: string): string | null {

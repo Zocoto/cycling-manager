@@ -99,6 +99,7 @@ import { getCurrentTeamRivalries, type TeamRivalry } from "@/services/team-rival
 import { getTeamFanClubRaceBoost } from "@/services/fan-club-race-boost";
 import { ROSTER_ARBITRATION_HREF } from "@/lib/game/roster-arbitration";
 import { getCurrentRosterArbitration } from "@/services/roster-arbitration";
+import { getRiderChampionshipJerseyOverrides } from "@/services/rider-preview-championship-jersey";
 
 export type RaceProfilePageProps = {
   params: Promise<{
@@ -341,6 +342,10 @@ export async function RaceProfileContent({
     );
     rosterError = "Votre effectif n’a pas pu être chargé pour le moment.";
   }
+  const hasCurrentStage = edition.stages.some((stage) => !["finished", "cancelled"].includes(getStageLiveState(stage).status));
+  const championshipJerseys = isFederationSelection || !hasCurrentStage
+    ? {}
+    : await getRiderChampionshipJerseyOverrides(rosterOptions.map((rider) => rider.riderId)).catch(() => ({} as Record<string, RiderJerseyAppearance>));
 
   engagedRiders = isFederationSelection
     ? edition.engagedRiders.map((rider) => ({
@@ -699,6 +704,7 @@ export async function RaceProfileContent({
                     rosterError={rosterError}
                     rosterOverflow={Boolean(rosterArbitration)}
                     riderJersey={riderJersey}
+                    championshipJerseys={championshipJerseys}
                     restrictedAccessDenied={restrictedAccessDenied}
                     publishedLeaderRiderIds={pressConferences
                       .filter((conference) => conference.isOwn && conference.status === "published")
@@ -840,6 +846,7 @@ function RegistrationPanel({
   rosterError,
   rosterOverflow,
   riderJersey,
+  championshipJerseys,
   restrictedAccessDenied,
   publishedLeaderRiderIds,
 }: {
@@ -852,6 +859,7 @@ function RegistrationPanel({
   rosterError: string | null;
   rosterOverflow: boolean;
   riderJersey: RiderJerseyAppearance;
+  championshipJerseys: Record<string, RiderJerseyAppearance>;
   restrictedAccessDenied: "local" | "regional" | null;
   publishedLeaderRiderIds: string[];
 }) {
@@ -1023,6 +1031,7 @@ function RegistrationPanel({
               minimum={edition.minimumRosterSize}
               maximum={edition.maximumRosterSize}
               jersey={riderJersey}
+              championshipJerseys={championshipJerseys}
               isStageRace={edition.raceFormat === "stage_race"}
               lockInitiallySelected
               submitLabel="Réinscrire les coureurs"
@@ -1081,7 +1090,7 @@ function RegistrationPanel({
                       seed={rider.avatarSeed}
                       riderId={rider.riderId}
                       age={rider.age}
-                      jersey={riderJersey}
+                      jersey={championshipJerseys[rider.riderId] ?? riderJersey}
                       label={`Portrait généré de ${rider.firstName} ${rider.lastName}`}
                       className="h-9 w-9"
                     />
@@ -1134,6 +1143,7 @@ function RegistrationPanel({
                   minimum={edition.minimumRosterSize}
                   maximum={edition.maximumRosterSize}
                   jersey={riderJersey}
+                  championshipJerseys={championshipJerseys}
                   isStageRace={edition.raceFormat === "stage_race"}
                   selectionOnly
                   allowRoleEditing
@@ -1217,7 +1227,7 @@ function RegistrationPanel({
                     seed={rider.avatarSeed}
                     riderId={rider.riderId}
                     age={rider.age}
-                    jersey={riderJersey}
+                    jersey={championshipJerseys[rider.riderId] ?? riderJersey}
                     label={`Portrait de ${rider.firstName} ${rider.lastName}`}
                     className="h-9 w-9"
                   />
@@ -1371,6 +1381,7 @@ function RegistrationPanel({
                 minimum={edition.minimumRosterSize}
                 maximum={edition.maximumRosterSize}
                 jersey={riderJersey}
+                championshipJerseys={championshipJerseys}
                 isStageRace={edition.raceFormat === "stage_race"}
                 submitLabel="Demander une invitation"
               />
@@ -1446,6 +1457,7 @@ function RegistrationPanel({
               minimum={edition.minimumRosterSize}
               maximum={edition.maximumRosterSize}
               jersey={riderJersey}
+              championshipJerseys={championshipJerseys}
               isStageRace={edition.raceFormat === "stage_race"}
             />
           ) : (

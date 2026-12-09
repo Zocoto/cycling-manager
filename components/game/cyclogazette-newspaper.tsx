@@ -2258,7 +2258,7 @@ function NewsPortrait({
       profileKey={person.profileKey}
       seed={person.seed}
       age={person.kind === "rider" ? person.age : 30}
-      jersey={item.visual?.team?.jersey}
+      jersey={person.kind === "rider" ? person.jersey ?? item.visual?.team?.jersey : item.visual?.team?.jersey}
       label={person.label}
       className={`${sizeClass} border-2 border-[var(--gazette-ink)]/25 grayscale-[12%]`}
     />

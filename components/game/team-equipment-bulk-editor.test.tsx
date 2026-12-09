@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { EMPTY_EQUIPMENT_EFFECTS } from "@/lib/game/equipment";
 import { PARTNER_BULK_EQUIPMENT_SLOTS } from "@/lib/game/partner-equipment-bulk";
-import { FREE_AGENT_RIDER_JERSEY } from "@/lib/rider-jersey";
+import { createNationalChampionRiderJersey, FREE_AGENT_RIDER_JERSEY } from "@/lib/rider-jersey";
 import type { TeamEquipmentCatalogItem } from "@/services/team-equipment";
 import { buildInitialEquipmentValues, getEquipmentProjectedUsage, TeamEquipmentBulkEditor } from "./team-equipment-bulk-editor";
 
@@ -31,6 +31,12 @@ function render(overrides: Partial<Parameters<typeof TeamEquipmentBulkEditor>[0]
 }
 
 describe("raccourci compact d’équipementier", () => {
+  it("conserve le maillot du champion dans les cartes et le tableau sans modifier les affectations", () => {
+    const html = render({ riders: [{ ...rider, championshipJersey: createNationalChampionRiderJersey({ countryCode: "FR", championshipType: "road" }) }, { ...rider, id: "teammate", firstName: "Paul" }] });
+    expect(html.match(/data-national-champion-flag="fr"/g)).toHaveLength(2);
+    expect(html).toContain("Portrait de Paul Test");
+    expect(html).toContain('name="assignments" value="[]"');
+  });
   it("affiche un retrait prévu sans libérer prématurément la pièce actuellement portée", () => {
     const worn = { ...catalog[2], id: "old-frame", name: "Cadre porté", isUnlimited: false,
       channel: "commercial" as const, ownedQuantity: 1, equippedQuantity: 1 };

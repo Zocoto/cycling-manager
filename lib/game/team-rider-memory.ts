@@ -1,4 +1,7 @@
+import type { RiderJerseyAppearance } from "@/lib/rider-jersey";
+
 export type TeamRiderMemoryEntry = {
+  championshipJersey?: RiderJerseyAppearance | null;
   id: string;
   firstName: string;
   lastName: string;

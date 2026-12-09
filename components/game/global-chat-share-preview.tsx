@@ -100,7 +100,7 @@ export function GlobalChatSharePreview({
       />
 
       <div className="flex min-w-0 items-center gap-3.5 px-3.5 pb-3.5 pt-4 sm:px-4">
-        <PreviewVisual preview={preview} />
+        <PreviewVisual preview={preview} championshipJersey={riderDetails?.championshipJersey} />
 
         <div className="min-w-0 flex-1">
           <p
@@ -224,9 +224,9 @@ export function RiderPrimaryRatings({ details, unavailable }: { details: RiderQu
   );
 }
 
-function PreviewVisual({ preview }: { preview: GlobalChatPreview }) {
+export function PreviewVisual({ preview, championshipJersey }: { preview: GlobalChatPreview; championshipJersey?: RiderJerseyAppearance | null }) {
   if (preview.type === "rider") {
-    const jersey: RiderJerseyAppearance = {
+    const jersey: RiderJerseyAppearance = championshipJersey ?? {
       primaryColor: preview.palette.primaryColor,
       secondaryColor: preview.palette.secondaryColor,
       accentColor: preview.palette.accentColor,

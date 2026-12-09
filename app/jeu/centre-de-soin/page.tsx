@@ -28,6 +28,8 @@ import {
   NutritionWeightProgramFields,
 } from "@/components/game/nutrition-interventions-editor";
 import { RiderAvatar } from "@/components/game/rider-avatar";
+import type { RiderJerseyAppearance } from "@/lib/rider-jersey";
+import { getRiderChampionshipJerseyOverrides } from "@/services/rider-preview-championship-jersey";
 import { RiderInjuryMarker } from "@/components/game/rider-injury-marker";
 import { TutorialLaunchButton } from "@/components/tutorial/tutorial-launch-button";
 import { TutorialRouteResume } from "@/components/tutorial/tutorial-route-resume";
@@ -151,7 +153,7 @@ export default async function HealthCenterPage({
   await supabase.rpc("settle_current_team_finances");
   const [
     headerData,
-    overview,
+    overviewResult,
     amateurIdentity,
     medicalCenterTutorialProgress,
     riderPlanning,
@@ -175,7 +177,13 @@ export default async function HealthCenterPage({
         : Promise.resolve(null),
     ]);
 
-  if (!overview) redirect("/jeu");
+  if (!overviewResult) redirect("/jeu");
+  const visibleRiderIds = activeTab === "blessures"
+    ? overviewResult.riders.filter((rider) => rider.injury).map((rider) => rider.id)
+    : activeTab === "nutrition" || activeTab === "kines" ? overviewResult.riders.map((rider) => rider.id) : [];
+  const championshipJerseys = await getRiderChampionshipJerseyOverrides(visibleRiderIds)
+    .catch(() => ({} as Record<string, RiderJerseyAppearance>));
+  const overview = { ...overviewResult, riders: overviewResult.riders.map((rider) => ({ ...rider, championshipJersey: championshipJerseys[rider.id] })) };
 
   const careItemsResult = activeTab === "blessures" &&
     overview.riders.some(rider => rider.injury)
@@ -483,7 +491,7 @@ function InjuryCard({
                 seed={rider.avatarSeed}
                 riderId={rider.id}
                 age={rider.age}
-                jersey={jersey}
+                jersey={rider.championshipJersey ?? jersey}
                 label={`Portrait de ${rider.firstName} ${rider.lastName}`}
                 className="h-20 w-20"
               />
@@ -1002,7 +1010,7 @@ function NutritionPanel({
                         seed={rider.avatarSeed}
                         riderId={rider.id}
                         age={rider.age}
-                        jersey={jersey}
+                        jersey={rider.championshipJersey ?? jersey}
                         label={`Portrait de ${rider.firstName} ${rider.lastName}`}
                         className="h-12 w-12 sm:h-14 sm:w-14"
                       />

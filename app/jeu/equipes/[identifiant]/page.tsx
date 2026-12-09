@@ -41,6 +41,7 @@ import {
   getPublicTeam,
 } from "@/services/public-directory";
 import { getPublicTeamRiders } from "@/services/public-rider-profile";
+import { getRiderChampionshipJerseyOverrides } from "@/services/rider-preview-championship-jersey";
 import { getPublicTeamProfileHistory } from "@/services/public-team-profile-history";
 import { getPublicTeamRiderHistory } from "@/services/public-team-rider-history";
 import { getTeamAmateurIdentity } from "@/services/team-amateur-identity";
@@ -350,7 +351,7 @@ async function TeamRosterDisclosure({
                     seed={rider.avatarSeed}
                     riderId={rider.id}
                     age={rider.age ?? 25}
-                    jersey={riderJersey}
+                    jersey={rider.championshipJersey ?? riderJersey}
                     label={`Portrait généré de ${riderName}`}
                     className="h-12 w-12 sm:h-14 sm:w-14"
                   />
@@ -447,6 +448,10 @@ async function TeamHistoryDisclosure({ teamId }: { teamId: string }) {
   const currentGameYear =
     seasonHistory.seasons.find((season) => season.status === "active")
       ?.gameYear ?? seasonHistory.seasons[0]?.gameYear ?? 1;
+  const formerJerseys = await getRiderChampionshipJerseyOverrides(
+    riderHistory.filter((rider) => !rider.isCurrent && !rider.isArchived && rider.lastGameYear < currentGameYear)
+      .map((rider) => rider.id),
+  ).catch(() => ({}));
 
   return (
     <ProfileDisclosure
@@ -454,7 +459,10 @@ async function TeamHistoryDisclosure({ teamId }: { teamId: string }) {
       description="Résultats marquants, coureurs et identité saison après saison"
     >
       <TeamRiderGlossary
-        riders={riderHistory}
+        riders={riderHistory.map((rider) => ({
+          ...rider,
+          championshipJersey: (formerJerseys as Record<string, RiderJerseyAppearance>)[rider.id] ?? null,
+        }))}
         currentGameYear={currentGameYear}
         className=""
       />

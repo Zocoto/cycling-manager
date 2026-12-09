@@ -35,6 +35,7 @@ import { getCurrentTeamHealthOverview } from "@/services/team-health";
 import { getTeamAmateurIdentityForAuthUser } from "@/services/team-amateur-identity";
 import { getActiveTeamSponsorIdentityForAuthUser } from "@/services/team-sponsor-identity";
 import type { RaceRosterOption } from "@/services/race-calendar";
+import { getRiderChampionshipJerseyOverrides } from "@/services/rider-preview-championship-jersey";
 
 export type CriteriumRacePageProps = {
   searchParams: Promise<{
@@ -202,6 +203,9 @@ export async function CriteriumDiscoveryRaceContent({
     );
 
   const shouldShowRegistrationForm = !run || tutorialIsOnRegistrationStep;
+  const championshipJerseys = shouldShowRegistrationForm
+    ? await getRiderChampionshipJerseyOverrides(rosterOptions.map((rider) => rider.riderId)).catch(() => null)
+    : null;
 
   return (
     <main className="min-h-screen bg-[#EAF5F3] text-[#082A2A]">
@@ -376,7 +380,7 @@ export async function CriteriumDiscoveryRaceContent({
                               seed={rider.avatarSeed}
                               riderId={rider.riderId}
                               age={rider.age}
-                              jersey={riderJersey}
+                              jersey={championshipJerseys?.[rider.riderId] ?? riderJersey}
                               label={`Portrait de ${rider.firstName} ${rider.lastName}`}
                               className="h-9 w-9"
                             />
@@ -418,6 +422,7 @@ export async function CriteriumDiscoveryRaceContent({
                       minimum={5}
                       maximum={5}
                       jersey={riderJersey}
+                      championshipJerseys={championshipJerseys ?? undefined}
                       isStageRace={false}
                       submitLabel="Valider l’inscription"
                       showRoleGuide

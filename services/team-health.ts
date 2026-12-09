@@ -1,4 +1,5 @@
 import "server-only";
+import type { RiderJerseyAppearance } from "@/lib/rider-jersey";
 
 import { parseRiderPersonalityKey, type RiderPersonalityKey } from "@/lib/game/rider-personalities";
 
@@ -231,6 +232,7 @@ export type RiderFormCamp = {
 
 export type TeamHealthRider = {
   id: string;
+  championshipJersey?: RiderJerseyAppearance;
   personalityKey?: RiderPersonalityKey | null;
   firstName: string;
   lastName: string;

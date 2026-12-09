@@ -16,10 +16,12 @@ import type { TransferRosterCandidate } from "@/services/transfer-market";
 export function DirectorRiderSaleConsole({
   roster,
   jersey,
+  championshipJerseys = {},
   returnPath,
 }: {
   roster: TransferRosterCandidate[];
   jersey: RiderJerseyAppearance;
+  championshipJerseys?: Record<string, RiderJerseyAppearance>;
   returnPath: string;
 }) {
   const initialCandidate =
@@ -149,7 +151,7 @@ export function DirectorRiderSaleConsole({
             seed={selectedRider.avatarSeed}
             riderId={selectedRider.id}
             age={selectedRider.age}
-            jersey={jersey}
+            jersey={championshipJerseys[selectedCandidate.rider.id] ?? jersey}
             label={`Portrait de ${selectedRider.firstName} ${selectedRider.lastName}`}
             className="h-24 w-24 shrink-0 border-2 border-white/20"
           />

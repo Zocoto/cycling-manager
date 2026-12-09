@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CyclogazetteEdition } from "@/lib/game/cyclogazette";
 import type { CyclogazetteInterviewReactionStates } from "@/lib/game/cyclogazette-interview-reactions";
 import type { SecondarySponsorIdentity } from "@/lib/game/secondary-sponsor";
+import { createNationalChampionRiderJersey } from "@/lib/rider-jersey";
 import { LocaleProvider } from "@/components/i18n/locale-provider";
 
 import { CyclogazetteNewspaper } from "./cyclogazette-newspaper";
@@ -178,6 +179,17 @@ const interviewReactions: CyclogazetteInterviewReactionStates = {
 };
 
 describe("CyclogazetteNewspaper", () => {
+  it("porte le maillot distinctif dans le portrait sans remplacer le maillot du club", () => {
+    const nationalEdition = structuredClone(edition);
+    const person = nationalEdition.content.lead!.visual!.person;
+    if (person.kind !== "rider") throw new Error("Expected a rider fixture");
+    person.jersey = createNationalChampionRiderJersey({ countryCode: "NO", championshipType: "road" });
+    const markup = renderToStaticMarkup(<CyclogazetteNewspaper edition={nationalEdition} />);
+    expect(markup).toContain('data-national-champion-flag="no"');
+    expect(markup).toContain('data-gazette-team-jersey="frontpage"');
+    expect(markup).not.toContain("/images/gala/champion-jerseys/");
+  });
+
   it("attaches the gift under the masthead and sends a claimed pack to the album", () => {
     const render = (initiallyClaimed: boolean) => renderToStaticMarkup(
       <CyclogazetteNewspaper

@@ -1,4 +1,5 @@
 import "server-only";
+import type { RiderJerseyAppearance } from "@/lib/rider-jersey";
 
 import {
   EQUIPMENT_SLOTS,
@@ -147,6 +148,7 @@ export type TeamEquipmentSupplier = {
 
 export type TeamEquipmentRider = {
   id: string;
+  championshipJersey?: RiderJerseyAppearance;
   firstName: string;
   lastName: string;
   avatarProfileKey: string | null;
