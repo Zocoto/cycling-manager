@@ -101,6 +101,57 @@ describe("header subscription initialization", () => {
     await vi.runAllTimersAsync();
   }
 
+  it("clears the settled quiz badge immediately and rejects a delayed open snapshot", async () => {
+    const endsAt = new Date(Date.now() + 60_000).toISOString();
+    const open = {
+      data: { ...ROW, global_chat_quiz_unread_until: endsAt },
+      error: null,
+    };
+    let resolveRefresh!: (value: typeof open) => void;
+    runtime.maybeSingle.mockResolvedValueOnce(open)
+      .mockImplementationOnce(() => new Promise<typeof open>((resolve) => { resolveRefresh = resolve; }))
+      .mockResolvedValue(SUCCESS);
+    await mount();
+    const current = runtime.setIndicators.mock.lastCall?.[0];
+    expect(current).toMatchObject({ globalChatQuizUnreadUntil: endsAt });
+    const quizEvent = runtime.channel.on.mock.calls.find(([, filter]) =>
+      filter.table === "global_chat_quiz_events",
+    )?.[2];
+    expect(quizEvent).toEqual(expect.any(Function));
+
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+    quizEvent({ eventType: "UPDATE", new: { status: "won", ends_at: endsAt.replace(/Z$/, "+00:00") } });
+
+    const clear = runtime.setIndicators.mock.lastCall?.[0];
+    expect(clear(current)).toMatchObject({ globalChatQuizUnreadUntil: null, hasUnreadGlobalChat: true });
+    const newer = { ...current, globalChatQuizUnreadUntil: new Date(Date.now() + 120_000).toISOString() };
+    expect(clear(newer)).toBe(newer);
+
+    runtime.setIndicators.mockClear();
+    resolveRefresh(open);
+    await vi.runAllTimersAsync();
+    expect(runtime.setIndicators).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ globalChatQuizUnreadUntil: null }),
+    );
+  });
+
+  it("reconciles an open quiz after joining or reconnecting to the shared channel", async () => {
+    const endsAt = new Date(Date.now() + 60_000).toISOString();
+    runtime.maybeSingle.mockResolvedValueOnce({ data: { ...ROW, global_chat_quiz_unread_until: endsAt }, error: null })
+      .mockResolvedValue(SUCCESS);
+    await mount();
+    const onStatus = runtime.channel.subscribe.mock.lastCall?.[0];
+    expect(onStatus).toEqual(expect.any(Function));
+    onStatus("SUBSCRIBED");
+    await vi.runAllTimersAsync();
+    expect(runtime.setIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ globalChatQuizUnreadUntil: null }));
+    onStatus("SUBSCRIBED");
+    await vi.runAllTimersAsync();
+    expect(runtime.client.channel).toHaveBeenCalledTimes(1);
+    expect(runtime.client.rpc).toHaveBeenCalledTimes(3);
+  });
+
   it("reads the booster indicator after the first attendance, in the shared snapshot", async () => {
     let recordAttendance!: () => void;
     const attendanceReady = new Promise<void>((resolve) => { recordAttendance = resolve; });

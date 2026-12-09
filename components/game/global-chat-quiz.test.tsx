@@ -7,7 +7,7 @@ const roundId = "50d9d100-36a0-4314-8d74-9a962f0f4200";
 const directorId = "e46d600a-2d22-4de4-a1f3-8d8093ab3487";
 const riderId = "ec741924-2b58-4fd1-9579-026c967b6ddb";
 
-it("keeps the prompt in chat and announces the winner with a real profile link", () => {
+it("pins the prompt while it is open and unpins it once the answer is found", () => {
   const now = Date.now();
   const round: GlobalChatQuizRound = {
     id: roundId,
@@ -41,12 +41,7 @@ it("keeps the prompt in chat and announces the winner with a real profile link",
   expect(elapsed).not.toContain("Répondre");
 
   const result = renderToStaticMarkup(<GlobalChatQuiz round={{ ...round, status: "won", winnerUsername: "joueur", winnerSportingDirectorId: directorId }} portraitUrl={portraitUrl} onReply={onReply} />);
-  expect(result).toContain("Oui ! Oui ! Oui !");
-  expect(result).toContain(`href="/jeu/directeurs-sportifs/${directorId}"`);
-  expect(result).toContain("@joueur");
-  expect(result).toContain("Le Nom");
-  expect(result).toContain(`href="/jeu/coureurs/${riderId}"`);
-  expect(result).not.toContain("Répondre");
+  expect(result).toBe("");
 });
 
 it("keeps archived quiz questions, revealing the answer only after settlement", () => {
@@ -76,6 +71,8 @@ it("keeps archived quiz questions, revealing the answer only after settlement", 
 
   const won = renderQuestion("won");
   expect(won).toContain("Top ! Je suis, je suis…");
+  expect(won).toContain("Oui ! Oui ! Oui !");
+  expect(won).toContain("@joueur");
   expect(won).toContain(`href="/jeu/coureurs/${riderId}"`);
   expect(won).toContain(`href="/jeu/directeurs-sportifs/${directorId}"`);
   expect(won).not.toContain("<button");

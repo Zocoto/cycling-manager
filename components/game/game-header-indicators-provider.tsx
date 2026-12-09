@@ -352,9 +352,17 @@ export function GameHeaderIndicatorsProvider({
           { event: "*", schema: "public", table: "global_chat_quiz_events" },
           (payload: { eventType: string; new: Record<string, unknown> }) => {
             if (!canReceive()) return;
-            if (payload.eventType === "INSERT" || (payload.eventType === "UPDATE" && payload.new.status === "won")) {
-              refreshQuizIndicator();
+            const { status, ends_at: endsAt } = payload.new;
+            const settled = payload.eventType === "UPDATE" && (status === "won" || status === "expired");
+            if (settled && typeof endsAt === "string") {
+              const closedDeadline = Date.parse(endsAt);
+              setIndicators((current) =>
+                current.globalChatQuizUnreadUntil && Date.parse(current.globalChatQuizUnreadUntil) === closedDeadline
+                  ? { ...current, globalChatQuizUnreadUntil: null }
+                  : current,
+              );
             }
+            if (settled || (payload.eventType === "INSERT" && status === "open")) refreshQuizIndicator();
           },
         )
         .on(
@@ -422,7 +430,13 @@ export function GameHeaderIndicatorsProvider({
             () => { if (canReceive()) scheduleRefresh(); },
           );
       }
-      subscribedChannel = channel.subscribe();
+      let hasSubscribed = false;
+      subscribedChannel = channel.subscribe((status) => {
+        if (status !== "SUBSCRIBED" || !canReceive()) return;
+        // A settlement can happen after the snapshot but before the channel joins.
+        if (hasSubscribed || row?.global_chat_quiz_unread_until) refreshQuizIndicator();
+        hasSubscribed = true;
+      });
     }
 
     void initialize();

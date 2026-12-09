@@ -79,7 +79,6 @@ import { notifyCycloStickersBoostersChanged } from "@/lib/game/cyclo-stickers-bo
 import {
   GLOBAL_CHAT_QUIZ_PORTRAIT_BUCKET,
   GLOBAL_CHAT_QUIZ_READ_EVENT,
-  GLOBAL_CHAT_QUIZ_RESULT_VISIBILITY_MS,
   loadGlobalChatQuizHistory,
   mergeGlobalChatQuizRound,
   readGlobalChatQuizRound,
@@ -847,8 +846,8 @@ export function GlobalGameChat({
   }, [identity.sportingDirectorId, quizRound]);
 
   useEffect(() => {
-    if (activeMode !== "global" || !documentVisible || !quizRound ||
-      Date.parse(quizRound.endsAt) + GLOBAL_CHAT_QUIZ_RESULT_VISIBILITY_MS <= Date.now()) return;
+    if (activeMode !== "global" || !documentVisible || quizRound?.status !== "open" ||
+      Date.parse(quizRound.endsAt) <= Date.now()) return;
     const readAt = quizRound.notificationAt ?? quizRound.startsAt;
     if (lastQuizReadAt.current && Date.parse(lastQuizReadAt.current) >= Date.parse(readAt)) return;
     lastQuizReadAt.current = readAt;

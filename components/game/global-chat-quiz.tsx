@@ -27,12 +27,12 @@ export function GlobalChatQuiz({ round, portraitUrl, onReply }: {
     return () => window.clearTimeout(timer);
   }, [deadline, dismissed, now]);
 
-  if (dismissed || now >= resultExpiresAt) return null;
+  if (round.status === "won" || dismissed || now >= resultExpiresAt) return null;
 
   return (
     <section
       aria-label="Quizz’o Stratège"
-      data-global-chat-quiz={open ? "open" : round.status === "won" ? "won" : "expired"}
+      data-global-chat-quiz={open ? "open" : "expired"}
       className="mx-3 mt-2 flex shrink-0 items-center gap-2.5 rounded-xl border border-[#E6AD77]/50 bg-[#192B37] px-2.5 py-2 text-[#FFF1DE] sm:mx-6 sm:gap-3 sm:px-3"
     >
       <Image src="/images/chat/quizz-o-stratege.svg" alt="" width={40} height={40} unoptimized className="size-8 shrink-0 rounded-full object-contain sm:size-10" />
@@ -46,15 +46,7 @@ export function GlobalChatQuiz({ round, portraitUrl, onReply }: {
           </>
         ) : (
           <>
-            {round.status === "won" && round.winnerSportingDirectorId && round.winnerUsername ? (
-              <p className="text-sm font-black leading-snug break-words">
-                <span>Oui ! Oui ! Oui !</span>{" "}
-                <Link href={getSportingDirectorProfileHref(round.winnerSportingDirectorId)} prefetch={false} className="text-[#FFC995] underline decoration-[#FFC995]/70 underline-offset-2 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC995]">
-                  @{round.winnerUsername}
-                </Link>{", "}
-                <span>tu remportes un booster Cyclo-Stickers !</span>
-              </p>
-            ) : <p className="text-sm font-black leading-tight">Temps écoulé.</p>}
+            <p className="text-sm font-black leading-tight">Temps écoulé.</p>
             {round.answerName ? (
               <p className="mt-0.5 text-[11px] leading-tight text-[#E2E9E8]">
                 <span>C’était</span>{" "}

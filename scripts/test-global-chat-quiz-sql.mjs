@@ -465,24 +465,46 @@ try {
   );
   checks += 2;
 
+  await runFixture('../supabase/migrations/20261209141000_hide_closed_global_chat_quiz_indicator.sql');
+  equal((await header()).has_unread_global_chat_quiz, false, 'the migration preserves a previously read open question');
+  equal((await header(2)).has_unread_global_chat_quiz, true, 'the migration preserves an unread open question');
+  equal(await scalar("select has_function_privilege('anon', 'public.get_current_game_header_indicators_v6()', 'EXECUTE')"),
+    false, 'the open-only header retains the anonymous restriction');
+
   await db.exec('delete from public.global_chat_quiz_events');
   await scalar('select public.quiz_fixture_open_round()');
   const publishedQuestion = await publicState();
   equal(publishedQuestion.notificationAt > publishedQuestion.startsAt, true, 'the quiz records its actual publication time');
   equal((await header()).has_unread_global_chat_quiz, true, 'a new question reopens the badge');
   equal((await header()).global_chat_quiz_unread_until.toISOString(),
-    new Date(Date.parse(publishedQuestion.endsAt) + 15 * 60_000).toISOString(), 'badge expires with the result card');
+    new Date(publishedQuestion.endsAt).toISOString(), 'badge expires when the question closes');
   const questionReceipt = await readQuiz(1, publishedQuestion.notificationAt);
   equal(await readQuiz(1, legacyOpen.notificationAt), questionReceipt, 'out-of-order read acknowledgements cannot regress');
   await post(15, exact);
   const solvedQuestion = await publicState();
   equal(solvedQuestion.status, 'won', 'the real scoring trigger posts the result');
   equal(solvedQuestion.notificationAt > publishedQuestion.notificationAt, true, 'the winner announcement gets its own timestamp');
-  equal((await header()).has_unread_global_chat_quiz, true, 'the winner announcement reopens a previously read badge');
-  await readQuiz(1, solvedQuestion.notificationAt);
-  equal((await header()).has_unread_global_chat_quiz, false, 'the winner announcement can be read');
-  await db.exec("update public.global_chat_quiz_events set ends_at = now() - interval '16 minutes'");
-  equal((await header(2)).global_chat_quiz_unread_until, null, 'unread results expire at the end of their visibility window');
+  equal((await header()).has_unread_global_chat_quiz, false, 'the winner announcement cannot reopen a read badge');
+  const unreadWinner = await header(2);
+  equal(unreadWinner.has_unread_global_chat_quiz, false, 'winning clears the badge even for someone who never read the question');
+  equal(unreadWinner.global_chat_quiz_unread_until, null, 'a result has no badge timer');
+  equal(unreadWinner.has_unread_global_chat, true, 'winning leaves the ordinary chat badge alone');
+  equal(
+    (await history('select status, answer_name, winner_username from public.get_global_chat_quiz_history()'))[0],
+    { status: 'won', answer_name: exact, winner_username: 'ds15' },
+    'the solved question remains in chat history',
+  );
+
+  const timedOutQuestion = await scalar('select public.quiz_fixture_open_round()');
+  equal((await header(2)).has_unread_global_chat_quiz, true, 'the next open question sets the badge again');
+  await db.query("update public.global_chat_quiz_events set ends_at = now() - interval '1 second' where id = $1", [timedOutQuestion]);
+  const lateTick = await header(2);
+  equal((await publicState()).status, 'open', 'the fixture has not processed the expiry tick yet');
+  equal(lateTick.has_unread_global_chat_quiz, false, 'an elapsed question clears the badge before the expiry tick');
+  equal(lateTick.global_chat_quiz_unread_until, null, 'an elapsed question has no badge timer');
+  await db.exec('select public.process_global_chat_quiz()');
+  equal((await publicState()).status, 'expired', 'the lifecycle still publishes an expired result');
+  equal((await header(2)).has_unread_global_chat_quiz, false, 'expiry does not reopen the badge');
 
   await db.query(`insert into public.cyclo_stickers_editions values
     ($1, $2, '{"enabled":true,"publicApproved":false}')`, [seasonId(6), seasonId(5)]);
@@ -509,6 +531,12 @@ try {
   equal((await roundPacks(midRound)).length, 1, 'a later correct answer cannot award another booster');
 
   await configureEdition(5, true, true);
+  await db.query(`
+    update public.seasons set status = 'completed' where id = $1
+  `, [seasonId(6)]);
+  await db.query("insert into public.seasons values ($1, 7, 'active')", [seasonId(7)]);
+  await db.query(`insert into public.cyclo_stickers_editions values
+    ($1, $2, '{"enabled":true,"publicApproved":true}')`, [seasonId(7), seasonId(6)]);
   await db.exec('select setseed(0.625)');
   const awardedCollections = new Set();
   for (let index = 0; index < 24; index += 1) {
@@ -519,7 +547,7 @@ try {
     awardedCollections.add(reward[0].collection_season_id);
   }
   equal([...awardedCollections].sort(), [seasonId(5), seasonId(6)],
-    'the prize draw reaches both albums with the same prepared collection');
+    'the prize draw reaches S4 and S5, even after an approved S6 album is published');
 
   console.log(JSON.stringify({ isolatedPostgresChecks: checks, productionAccess: false }));
 } finally {
