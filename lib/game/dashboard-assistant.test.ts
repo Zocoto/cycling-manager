@@ -1181,14 +1181,12 @@ describe("dashboard DS assistant", () => {
   });
 
   it("keeps closed registrations in the lightweight dashboard calendar", () => {
-    const source = readFileSync(
-      new URL("../../services/dashboard-race-calendar.ts", import.meta.url),
+    const catalog = readFileSync(
+      new URL("../../supabase/migrations/20261209141200_batch_dashboard_race_calendar_catalog.sql", import.meta.url),
       "utf8",
     );
 
-    expect(source).toMatch(
-      /\.in\("status", \[\s*"planned",\s*"registration_open",\s*"registration_closed",\s*\]\)/,
-    );
+    expect(catalog).toContain("edition.status in ('planned', 'registration_open', 'registration_closed')");
   });
 
   it("queries only active DevTeams, tomorrow's manual races, and zero registered riders", () => {
