@@ -31,7 +31,6 @@ function calendarClient(failedRpc?: string) {
   function query(name: string) {
     const q = {
       abortSignal: (signal: AbortSignal) => { signals.push(signal); return q; },
-      overrideTypes: () => q,
       then: (resolve: (result: unknown) => unknown) => Promise.resolve({
         data: responses[name] ?? [],
         error: name === failedRpc ? { message: "network failure" } : null,

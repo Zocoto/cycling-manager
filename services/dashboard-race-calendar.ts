@@ -130,8 +130,7 @@ export async function getDashboardRaceCalendar(
   const [catalogResult, regionalRaceContextResult, registrationsResult, sponsorObjectivesResult] =
     await Promise.all([
       supabase.rpc("get_current_dashboard_race_calendar_catalog", { p_season_id: seasonId })
-        .abortSignal(signal)
-        .overrideTypes<DashboardRaceCalendarCatalog, { merge: false }>(),
+        .abortSignal(signal),
       supabase.rpc("get_current_team_race_access_context").abortSignal(signal),
       supabase.rpc("get_current_team_calendar_registrations").abortSignal(signal),
       supabase.rpc("get_current_team_calendar_sponsor_objective_races").abortSignal(signal),
@@ -141,8 +140,10 @@ export async function getDashboardRaceCalendar(
   assertQuery(regionalRaceContextResult.error, "l’éligibilité aux courses réservées");
   assertQuery(registrationsResult.error, "les inscriptions de l'équipe");
   assertQuery(sponsorObjectivesResult.error, "les objectifs sponsor");
-  if (!catalogResult.data) throw new Error("Le calendrier du bureau est indisponible.");
-  const { editions, races, categories, stages, days, countries } = catalogResult.data;
+  // The SQL function declares a scalar jsonb catalog.
+  const catalog = catalogResult.data as unknown as DashboardRaceCalendarCatalog | null;
+  if (!catalog) throw new Error("Le calendrier du bureau est indisponible.");
+  const { editions, races, categories, stages, days, countries } = catalog;
   const sponsorObjectiveEditionIds = new Set<string>();
   const secondarySponsorObjectiveEditionIds = new Set<string>();
   const sponsorObjectives = (sponsorObjectivesResult.data as SponsorObjectiveRaceRow[] | null) ?? [];
