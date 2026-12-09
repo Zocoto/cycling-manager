@@ -3,6 +3,17 @@ import { describe, expect, it } from "vitest";
 import { translateUiText, UI_TRANSLATIONS } from "@/lib/i18n/ui-translations";
 
 describe("French to English UI catalog", () => {
+  it("translates the Collector award and preserves its source album, count and percentage", () => {
+    expect(translateUiText("Le Collectionneur")).toBe("The Collector");
+    expect(translateUiText("vignettes collées")).toBe("stickers pasted");
+    expect(translateUiText("Le DS qui a le mieux complété l’album de Cyclo-Stickers consacré à la saison précédente."))
+      .toBe("The sporting director with the most complete Cyclo-Stickers album dedicated to the previous season.");
+    expect(translateUiText("Album S5 · 30/72 vignettes · 41,67 %"))
+      .toBe("S5 album · 30/72 stickers · 41,67%");
+    expect(translateUiText("Album S12 · 80/80 vignettes · 100,00 %"))
+      .toBe("S12 album · 80/80 stickers · 100,00%");
+  });
+
   it("translates the progressive race-load history and preserves its day and marginal amount", () => {
     expect(translateUiText("Calendrier surchargé — 41 JDC cette saison (malus marginal : 3)"))
       .toBe("Overloaded schedule — 41 race days this season (marginal penalty: 3)");

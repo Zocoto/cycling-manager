@@ -4,6 +4,25 @@ import { describe, expect, it } from "vitest";
 import { DirectorSeasonAwardShelf } from "./director-season-award-shelf";
 
 describe("DirectorSeasonAwardShelf", () => {
+  it("conserve une médaille Collectionneur et le détail des albums de chaque saison précédente", () => {
+    const markup = renderToStaticMarkup(<DirectorSeasonAwardShelf awards={[
+      { id: "collector-s6", key: "sticker_collector", title: "Le Collectionneur", description: "Album",
+        seasonName: "Saison 6", gameYear: 6, statValue: 30, statLabel: "vignettes collées",
+        metadata: { detail: "Album S5 · 30/72 vignettes · 41,67 %" } },
+      { id: "collector-s7", key: "sticker_collector", title: "Le Collectionneur", description: "Album",
+        seasonName: "Saison 7", gameYear: 7, statValue: 44, statLabel: "vignettes collées",
+        metadata: { detail: "Album S6 · 44/80 vignettes · 55,00 %" } },
+    ]} />);
+
+    expect(markup.match(/data-season-award-medal="sticker_collector"/g)).toHaveLength(1);
+    expect(markup).toContain("1 médaille");
+    expect(markup).toContain("(S6/7)");
+    expect(markup).toContain("Album S5 · 30/72 vignettes · 41,67 %");
+    expect(markup).toContain("Album S6 · 44/80 vignettes · 55,00 %");
+    expect(markup).toContain('aria-label="Le Collectionneur, Saison 6, Saison 7"');
+    expect(markup).toContain('data-season-award-icon="album"');
+  });
+
   it("conserve une médaille Poupou avec le coureur et le compteur de chaque saison", () => {
     const markup = renderToStaticMarkup(<DirectorSeasonAwardShelf awards={[
       { id: "poupou-s5", key: "poupou", title: "Trophée Poupou", description: "Deuxièmes places",

@@ -27,6 +27,32 @@ const award: SeasonAward = {
 
 describe("CyclogazetteAwards", () => {
   it.each(["archive", "day-one", "gala"] as const)(
+    "présente Le Collectionneur, son album de la saison précédente et son DS dans la vue %s",
+    (mode) => {
+      const markup = renderToStaticMarkup(<CyclogazetteAwards mode={mode} awards={[{
+        ...award,
+        key: "sticker_collector",
+        seasonName: "Saison 6",
+        gameYear: 6,
+        recipientType: "director",
+        sportingDirectorId: "director-collector",
+        recipientName: "Camille Collection",
+        statValue: 30,
+        statLabel: "vignettes collées",
+        metadata: { detail: "Album S5 · 30/72 vignettes · 41,67 %" },
+      }]} />);
+
+      expect(markup).toContain("Le Collectionneur");
+      expect(markup).toContain('data-season-award-medal="sticker_collector"');
+      expect(markup).toContain('data-season-award-icon="album"');
+      expect(markup).toContain("30 vignettes collées");
+      expect(markup).toContain("Album S5 · 30/72 vignettes · 41,67 %");
+      expect(markup).toContain('href="/jeu/directeurs-sportifs/director-collector"');
+      expect(markup).not.toContain('href="/jeu/coureurs/rider-1"');
+    },
+  );
+
+  it.each(["archive", "day-one", "gala"] as const)(
     "attribue le Trophée Poupou au DS et précise son coureur dans la vue %s",
     (mode) => {
       const markup = renderToStaticMarkup(<CyclogazetteAwards mode={mode} awards={[{

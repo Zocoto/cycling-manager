@@ -87,11 +87,14 @@ describe("selectCyclogazetteGalaAwards", () => {
     expect(selectCyclogazetteOpeningAwards({ id: "season-4-day-1", dayNumber: 1 },
       [{ gameYear: 4, editions: [{ id: "season-4-day-1" }] }], awards)).toEqual([]);
   });
-  it.each([1,4,5,8,12])("publie le bon palmarès de la saison %s à J28", (gameYear) => {
-    const id=`season-${gameYear}-day-28`;
+  it.each([[1,28],[4,28],[5,28],[6,28],[7,35],[8,35],[12,35]])("publie le bon palmarès de la saison %s à J%s", (gameYear, finalDay) => {
+    const id=`season-${gameYear}-day-${finalDay}`;
     const target={id:'winner',gameYear};
-    expect(selectCyclogazetteGalaAwards({id,dayNumber:28},[{gameYear,editions:[{id}]}],
+    expect(selectCyclogazetteGalaAwards({id,dayNumber:finalDay},[{gameYear,editions:[{id}]}],
       [target,{id:'previous',gameYear:gameYear-1}])).toEqual([target]);
-    expect(selectCyclogazetteGalaAwards({id,dayNumber:27},[{gameYear,editions:[{id}]}],[target])).toEqual([]);
+    expect(selectCyclogazetteGalaAwards({id,dayNumber:finalDay-1},[{gameYear,editions:[{id}]}],[target])).toEqual([]);
+    if (finalDay === 35) {
+      expect(selectCyclogazetteGalaAwards({id,dayNumber:28},[{gameYear,editions:[{id}]}],[target])).toEqual([]);
+    }
   });
 });

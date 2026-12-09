@@ -19,6 +19,7 @@ export function CollectorAlbumLeaderboard({
         <p className={styles.kicker}>Le peloton des collectionneurs</p>
         <h2>Classement des collections</h2>
         <p>Les collections sont classées au nombre de vignettes collées.</p>
+        <p><small>Le Collectionneur récompense en fin de saison le DS qui a le mieux complété l’album de la saison précédente. Les doublons ne comptent pas ; à égalité : vignettes holographiques, puis or, puis argent, puis nom du DS.</small></p>
       </header>
 
       {!leaderboard ? (

@@ -12,6 +12,7 @@ export const SEASON_AWARD_KEYS = [
   "negotiator",
   "sudoku_master",
   "crossword_master",
+  "sticker_collector",
   "builder",
   "mixed_zone",
   "chatterbox",
@@ -55,6 +56,7 @@ export type SeasonAwardIcon =
   | "handshake"
   | "sudoku"
   | "crossword"
+  | "album"
   | "builder"
   | "microphone"
   | "chat"
@@ -250,6 +252,13 @@ export const SEASON_AWARD_PRESENTATION: Record<
     order: 150,
     fr: { title: "La Plume du peloton", description: "Le DS qui a terminé le plus de mots croisés de La Cyclogazette." },
     en: { title: "Peloton wordsmith", description: "The sporting director who completed the most Cyclogazette crosswords." },
+  },
+  sticker_collector: {
+    tone: "amber",
+    icon: "album",
+    order: 151,
+    fr: { title: "Le Collectionneur", description: "Le DS qui a le mieux complété l’album de Cyclo-Stickers consacré à la saison précédente." },
+    en: { title: "The Collector", description: "The sporting director with the most complete Cyclo-Stickers album dedicated to the previous season." },
   },
   injury_rider: {
     tone: "slate",

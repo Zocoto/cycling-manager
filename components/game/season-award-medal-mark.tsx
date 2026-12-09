@@ -70,5 +70,6 @@ function AwardIcon({ icon }: { icon: SeasonAwardIcon }) {
   if (icon === "junior") return <svg {...props}><circle cx="16" cy="10" r="5" /><path d="M8 28c0-7 3-11 8-11s8 4 8 11M5 7l3 2M27 7l-3 2M16 2v3" /><path d="m13 10 2 2 4-4" /></svg>;
   if (icon === "podium") return <svg {...props}><path d="M4 27h24M5 19h7v8H5zM12 13h8v14h-8zM20 17h7v10h-7z" /><path d="m16 5 1.2 2.5L20 8l-2 2 .5 3-2.5-1.4-2.5 1.4.5-3-2-2 2.8-.5L16 5Z" /></svg>;
   if (icon === "runner_up") return <svg {...props} data-season-award-icon="runner-up"><path d="M8 5 5 13l3 9M24 5l3 8-3 9M5 13l4-1M6 18l4-1M27 13l-4-1M26 18l-4-1M10 28h12M16 24v4" /><path d="M12 10a4 4 0 0 1 8 0c0 3-8 5-8 9h8" /></svg>;
+  if (icon === "album") return <svg {...props} strokeWidth={1.6} data-season-award-icon="album"><rect x="5" y="3" width="23" height="26" rx="2" /><path d="M10 3v26M4 9h3M4 16h3M4 23h3" /><rect x="13" y="7" width="12" height="10" rx="1" /><circle cx="16" cy="13" r="1.7" /><circle cx="22" cy="13" r="1.7" /><path d="m16 13 3-4 3 4h-6M18 9h2" /><rect x="13" y="21" width="4" height="4" rx=".5" /><rect x="21" y="21" width="4" height="4" rx=".5" /></svg>;
   return <svg {...props}><path d="M16 27C6 21 4 16 4 11a6 6 0 0 1 11-3 6 6 0 0 1 13 3c0 5-2 10-12 16Z" /></svg>;
 }
