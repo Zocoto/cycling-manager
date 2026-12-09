@@ -16,6 +16,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - This registry identifies the scope of requested bulk work; it does not activate a recurring bot or authorize unrelated gameplay actions.
 - When the owner requests full-season programmes for these accounts, plan every current rider toward 30 season race days, with at least 25 where the real calendar permits. Verify each rider's native projected total before declaring the account finished; a busy team calendar alone is insufficient.
 - Preserve sponsor priorities and prefer Elite and world events for Elite or highly ranked teams, with their leading riders on the major events. When the owner changes priorities mid-operation, leave already completed accounts unchanged if requested.
+- Audit sporting suitability separately from race-day totals: check the best relevant specialists against each major event, including hybrid profile variants and actual stage segments. Do not treat today's low form as a lasting handicap for an event several weeks away; plan recovery and use a realistic future condition assessment.
 
 ## Sponsor jersey assets
 
