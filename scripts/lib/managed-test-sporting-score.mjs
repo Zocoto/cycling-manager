@@ -2,7 +2,7 @@
 import { getRaceFavoriteScore } from '../../lib/game/race-favorites.ts';
 import { applyEliteNativeRatingPremium, getEliteNativeRatingPremium } from '../../lib/game/elite-native-ratings.ts';
 import { ensureCompleteRaceSegments, resolveRaceProfileType } from '../../lib/game/race-profiles.ts';
-import { normalizeUrbanCobblesSegments } from '../../lib/game/urban-cobbles.ts';
+import { isUrbanCobbles, normalizeUrbanCobblesSegments } from '../../lib/game/urban-cobbles.ts';
 
 const STAT = { mountain: 'mountain', hills: 'hills', flat: 'flat', cobbles: 'cobbles', sprint: 'sprint', acceleration: 'acceleration',
   downhill: 'downhill', endurance: 'endurance', resistance: 'resistance', recovery: 'recovery', breakaway: 'breakaway', time_trial: 'timeTrial', prologue: 'prologue' };
@@ -36,11 +36,13 @@ export function createManagedSportingScorer(snapshot, segmentRows) {
         profileType:stage.profile_type,seed:stage.id});
       const resolved=resolveRaceProfileType(stage.profile_type,complete);
       const segments=normalizeUrbanCobblesSegments({stageType:stage.stage_type,profileType:resolved,segments:complete});
+      const needsRouteGeometry=stage.profile_variant || (resolved==='hilly'
+        && segments.some(segment=>segment.surface==='cobbles'&&!isUrbanCobbles(segment)));
       return { id: stage.id, stageNumber: stage.stage_number, stageType: stage.stage_type,
-      // The hilly-only forecast omits paved surfaces. For declared hybrids use
-      // the native route-based branch, which weighs the actual paved sectors
-      // and climbs rather than the label or an invented 50/50 split.
-      profileType: stage.profile_variant ? 'mixed' : resolved,
+      // The hilly-only forecast omits cobbles. Declared hybrids and actual rough
+      // cobbles on resolved hilly routes need the native route-based branch.
+      // Derive urban tags first so rolling city circuits retain native scoring.
+      profileType: needsRouteGeometry ? 'mixed' : resolved,
       distanceKm: stage.distance_km, segments };}) }]));
   return (rider, race) => {
     const key = `${rider.id}:${race.id}`;
