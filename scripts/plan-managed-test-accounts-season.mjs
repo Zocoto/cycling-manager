@@ -35,6 +35,7 @@ const riders=rawRiders.map(row=>({ ...row.rider,...row.ratings,...jdc.get(row.ri
 const stage=row=>({...row,day:Number(row.day),day_number:Number(row.day),slot:row.day_slot,profile:row.profile_type});
 const calendar=[...read('calendar'),...read('special_calendar')].map(row=>({ ...row.edition,id:row.edition.id,race_id:row.race.id,
   name:row.edition.display_name,race_name:row.edition.display_name,category:row.category.code,category_code:row.category.code,
+  preparation_only:row.preparation_only===true||['local','regional'].includes(row.category.code),
   competition_type:row.race.competition_type,race_format:row.race.race_format,race_slug:row.race.slug,country_id:row.edition.host_country_id??row.race.country_id,
   country_code:row.country_code,continent_code:row.continent_code,minimum_roster_size:row.category.minimum_roster_size,maximum_roster_size:row.category.maximum_roster_size,
   stages:row.stages.map(stage),days:[...new Set(row.stages.map(s=>Number(s.day)))].sort((a,b)=>a-b),stage_count:row.stages.length,

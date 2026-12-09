@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {PGlite} from 'file:///C:/Dev/tmp/rnd-postgres-validation/node_modules/@electric-sql/pglite/dist/index.js';
 import {compileManagedTestBatchSql} from './managed-test-action-sql.mjs';
+import {buildManagedTestCorrectionExecution} from '../prepare-managed-test-correction-execution.mjs';
 
 const id=n=>`10000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const identities=Array.from({length:20},(_,i)=>({director_id:id(100+i),auth_user_id:id(200+i),team_id:id(300+i),team_season_id:id(400+i)}));
@@ -13,6 +15,7 @@ const register=()=>action('save_current_team_competition_roster_with_roles',{p_r
 const camp=()=>action('book_current_team_form_camps',{p_rider_ids:riders,p_camp_type:'classic',p_start_day_number:9,p_end_day_number:10},{max_cash_cost:8000,min_cash:15000,min_projected:25000});
 const recon=()=>action('book_current_team_stage_reconnaissance',{p_stage_id:stage,p_rider_ids:riders,p_start_day_number:9,p_preparer_contract_id:null},{max_cash_cost:5000});
 const preparation=()=>action('save_current_team_race_preparation_with_sprint',{p_race_edition_id:race,p_stage_id:stage,p_roles:roster,p_strategy:strategy});
+const individualWithdrawal=()=>action('withdraw_current_team_national_championship_rider',{p_race_edition_id:race,p_rider_id:riders[0]},{max_cash_cost:0});
 const compile=actions=>compileManagedTestBatchSql({identities,seasonId,currentDay:6,actions});
 
 test('one scoped transaction retains native RPCs, bounded locks, local JWTs and transient receipts',()=>{
@@ -52,6 +55,20 @@ test('parameter validation rejects SQL injection, missing ceilings, invalid rost
   assert.doesNotThrow(()=>compile([tt]));
   assert.throws(()=>compile([{...tt,args:{...tt.args,p_plan:[{...tt.args.p_plan[0],relaySharePct:49},tt.args.p_plan[1]]}}]),/100 percent/);
   assert.throws(()=>compile([{...preparation(),args:{...preparation().args,p_strategy:{...strategy,protectorRiderId:riders[0],lieutenantRiderId:riders[0]}}}]),/Duplicate special mission/);
+  assert.throws(()=>compile([{...individualWithdrawal(),max_cash_cost:1}]),/must be free/);
+  assert.throws(()=>compile([{...individualWithdrawal(),args:{...individualWithdrawal().args,p_rider_id:"';delete"}}]),/UUID/);
+});
+
+test('final-roster replay guards are confined to free removal-only optimistic deltas with valid roles',()=>{
+  const release=action('update_current_team_race_roster_with_roles',{p_race_edition_id:race,p_roster:[roster[0]],p_expected_roster:roster},
+    {max_cash_cost:0,skip_if_final_roster:[roster[0],{riderId:id(6),role:'domestique'}]});
+  assert.match(compile([release]),/already_completed/);
+  assert.throws(()=>compile([{...register(),skip_if_final_roster:roster}]),/only permitted for an optimistic roster update/);
+  assert.throws(()=>compile([{...release,max_cash_cost:1}]),/must be free/);
+  assert.throws(()=>compile([{...release,args:{...release.args,p_roster:[{...roster[0],role:'sprinter'}]}}]),/preserve every retained role/);
+  assert.throws(()=>compile([{...release,skip_if_final_roster:[roster[0],roster[0]]}]),/Duplicate rider/);
+  assert.throws(()=>compile([{...register(),skip_if_reviewed_rosters:[roster]}]),/require a final-roster guard/);
+  assert.throws(()=>compile([{...release,skip_if_reviewed_rosters:[[roster[0],roster[0]]]}]),/Duplicate rider/);
 });
 
 async function database(){
@@ -147,6 +164,66 @@ async function database(){
 async function run(db,actions){return (await db.exec(compile(actions))).find(result=>result.fields?.some(field=>field.name==='action_key'))?.rows;}
 async function rejected(db,sql,pattern){await assert.rejects(db.exec(sql),pattern);await db.exec('rollback');}
 
+async function nationalChampionshipDatabase(){
+  const db=await database();
+  const source=readFileSync(new URL('../../supabase/migrations/20261009180000_clear_stale_national_championship_rosters.sql',import.meta.url),'utf8');
+  const native=source.match(/create or replace function public\.withdraw_current_team_national_championship_rider\([\s\S]*?\n\$\$;/)?.[0];assert.ok(native);
+  await db.exec(`alter table seasons add column game_year integer default 6;alter table team_seasons add column status text default 'active';
+    alter table race_editions add column race_id uuid;alter table race_editions add column status text default 'registration_open';
+    alter table stages add column stage_number integer default 1;alter table stages add column departure_at timestamptz default now()+interval '3 days';
+    create table races(id uuid primary key,country_id uuid,competition_type text);
+    create table riders(id uuid primary key,status text,country_id uuid);
+    create table rider_contracts(team_id uuid,rider_id uuid,status text,start_season_id uuid,end_season_id uuid);
+    create table national_championship_rider_preferences(race_edition_id uuid,rider_id uuid,team_season_id uuid,is_selected boolean,updated_at timestamptz,primary key(race_edition_id,rider_id));
+    create table national_championship_rider_withdrawals(race_edition_id uuid,rider_id uuid,team_season_id uuid,withdrawn_at timestamptz,primary key(race_edition_id,rider_id));
+    insert into races values('${id(40)}','${id(50)}','national_time_trial'),('${id(41)}','${id(50)}','national_road');
+    update race_editions set race_id='${id(40)}' where id='${race}';
+    insert into race_editions(id,season_id,race_id) values('${id(42)}','${seasonId}','${id(41)}');
+    insert into stages(id,race_edition_id) values('${id(43)}','${id(42)}');
+    ${riders.map(riderId=>`insert into riders values('${riderId}','active','${id(50)}');insert into rider_contracts values('${team.team_id}','${riderId}','active','${seasonId}','${seasonId}');`).join('\n')}
+    ${native}`);
+  await run(db,[register(),{...register(),key:'cn-road-registration',args:{...register().args,p_race_edition_id:id(42)}}]);
+  return db;
+}
+
+test('individual national championship withdrawal persists the native opt-out and preserves road and other riders',async()=>{
+  const db=await nationalChampionshipDatabase();try{
+    assert.equal((await run(db,[individualWithdrawal()]))[0].status,'applied');
+    const preference=(await db.query('select * from national_championship_rider_preferences')).rows;assert.equal(preference.length,1);assert.equal(preference[0].is_selected,false);
+    assert.equal(preference[0].race_edition_id,race);assert.equal(preference[0].rider_id,riders[0]);assert.equal(preference[0].team_season_id,team.team_season_id);
+    assert.equal((await db.query('select count(*)::integer count from national_championship_rider_withdrawals')).rows[0].count,1);
+    const active=(await db.query("select reg.race_edition_id,rr.rider_id from race_rosters rr join race_registrations reg on reg.id=rr.race_registration_id where rr.status in('selected','confirmed')")).rows;
+    assert.equal(active.filter(row=>row.race_edition_id===race).length,1);assert.equal(active.find(row=>row.race_edition_id===race).rider_id,riders[1]);
+    assert.equal(active.filter(row=>row.race_edition_id===id(42)).length,2);
+    await db.exec("update national_championship_rider_preferences set updated_at='2000-01-01';update national_championship_rider_withdrawals set withdrawn_at='2000-01-01'");
+    assert.equal((await run(db,[individualWithdrawal()]))[0].status,'already_applied');
+    assert.equal((await db.query('select extract(year from updated_at)::integer as stored_year from national_championship_rider_preferences')).rows[0].stored_year,2000);
+    assert.equal((await db.query(`select cash_balance from team_seasons where id='${team.team_season_id}'`)).rows[0].cash_balance,'500000');
+  }finally{await db.close();}
+});
+
+test('individual national championship withdrawal blocks foreign riders, ordinary races and departed championships',async()=>{
+  const db=await nationalChampionshipDatabase();try{
+    const foreign={...individualWithdrawal(),args:{...individualWithdrawal().args,p_rider_id:id(999)}};
+    await rejected(db,compile([foreign]),/outside the current owned roster/);
+    await db.exec(`update races set competition_type='standard' where id='${id(40)}'`);
+    await rejected(db,compile([individualWithdrawal()]),/not a national championship/);
+    await db.exec(`update races set competition_type='national_time_trial' where id='${id(40)}';update stages set departure_at=now()-interval '1 second' where id='${stage}'`);
+    await rejected(db,compile([individualWithdrawal()]),/championnat a déjà débuté/);
+    assert.equal((await db.query('select count(*)::integer count from national_championship_rider_preferences')).rows[0].count,0);
+  }finally{await db.close();}
+});
+
+test('incomplete individual national championship withdrawal is rejected and rolled back by postconditions',async()=>{
+  const db=await nationalChampionshipDatabase();try{
+    await db.exec(`create or replace function public.withdraw_current_team_national_championship_rider(p_race_edition_id uuid,p_rider_id uuid) returns void language plpgsql as $$
+      begin update race_rosters rr set status='withdrawn' from race_registrations reg where reg.id=rr.race_registration_id and reg.race_edition_id=p_race_edition_id and rr.rider_id=p_rider_id;end $$;`);
+    await rejected(db,compile([individualWithdrawal()]),/not persisted completely/);
+    assert.equal((await db.query("select count(*)::integer count from race_rosters where status in('selected','confirmed')")).rows[0].count,4);
+    assert.equal((await db.query('select count(*)::integer count from national_championship_rider_withdrawals')).rows[0].count,0);
+  }finally{await db.close();}
+});
+
 test('real registration uses the reviewed identity; replay is inferred from exact persisted roster and roles',async()=>{
   const db=await database();try{
     const first=await run(db,[register()]);assert.equal(first[0].status,'applied');
@@ -159,6 +236,102 @@ test('real registration uses the reviewed identity; replay is inferred from exac
     await rejected(db,compile([{...register(),args:{...register().args,p_roster:changed}}]),/existing registration differs/);
     const update=action('update_current_team_race_roster_with_roles',{p_race_edition_id:race,p_roster:changed,p_expected_roster:roster});
     assert.equal((await run(db,[update]))[0].status,'applied');assert.equal((await run(db,[update]))[0].status,'already_applied');
+  }finally{await db.close();}
+});
+
+test('committed surplus release, partial replay and completed replay use native optimistic guards and never restore the temporary roster',async()=>{
+  const db=await database();try{
+    const initial=[...roster,{riderId:id(7),role:'domestique'}],interim=[initial[0],initial[2]],final=[...interim,{riderId:id(6),role:'domestique'}];
+    await run(db,[{...register(),args:{...register().args,p_roster:initial}}]);
+    // The local native stand-in enforces the same category minimum before
+    // mutating anything; all actual changes still pass its optimistic guard.
+    const native=(await db.query("select pg_get_functiondef('public.update_current_team_race_roster_with_roles(uuid,jsonb,jsonb)'::regprocedure) definition")).rows[0].definition;
+    await db.exec(native.replace('select r.id into reg',"if jsonb_array_length(p_roster)<2 then raise exception 'native roster minimum';end if; select r.id into reg"));
+    const release=action('update_current_team_race_roster_with_roles',{p_race_edition_id:race,p_roster:interim,p_expected_roster:initial},{key:'release:cycle',max_cash_cost:0,skip_if_final_roster:final});
+    const finish=action('update_current_team_race_roster_with_roles',{p_race_edition_id:race,p_roster:final,p_expected_roster:interim},{key:'final:cycle',max_cash_cost:0});
+    await rejected(db,compile([{...release,args:{...release.args,p_roster:[initial[0]]}}]),/native roster minimum/);
+    assert.equal((await db.query('select count(*)::int count from race_rosters')).rows[0].count,3,'The native minimum rejection rolls back the release');
+    assert.equal((await run(db,[release]))[0].status,'applied');
+    assert.equal((await run(db,[release]))[0].status,'already_applied','A crash after the release must resume from the exact interim roster');
+    assert.equal((await db.query('select count(*)::int count from race_rosters')).rows[0].count,2);
+    assert.equal((await run(db,[finish]))[0].status,'applied');
+    assert.equal((await run(db,[release]))[0].status,'already_completed','A final roster must never be replaced with its interim roster on replay');
+    assert.equal((await run(db,[finish]))[0].status,'already_applied');
+    const actual=(await db.query('select rider_id,race_role from race_rosters order by rider_id')).rows.map(row=>({riderId:row.rider_id,role:row.race_role}));
+    assert.deepEqual(actual,[...final].sort((a,b)=>a.riderId.localeCompare(b.riderId)));
+    assert.equal((await db.query('select count(*)::int count from local_native_calls')).rows[0].count,3,'Only registration, release and final update invoke native gameplay');
+    assert.equal((await db.query(`select cash_balance from team_seasons where id='${team.team_season_id}'`)).rows[0].cash_balance,'500000');
+    await db.exec(`update race_rosters set race_role='free_agent' where rider_id='${id(6)}'`);
+    await rejected(db,compile([release]),/native optimistic concurrency guard/);
+    assert.equal((await db.query(`select race_role from race_rosters where rider_id='${id(6)}'`)).rows[0].race_role,'free_agent');
+    await db.exec(`update sporting_directors set status='inactive' where id='${team.director_id}'`);
+    await rejected(db,compile([release]),/identity or active season changed/);
+  }finally{await db.close();}
+});
+
+test('a same-slot reciprocal exchange passes native conflict checks only after the reviewed surplus release and remains replayable',async()=>{
+  const db=await database();try{
+    const secondRace=id(20),oldA=[...roster,{riderId:id(7),role:'domestique'}],oldB=[{riderId:id(8),role:'domestique'},{riderId:id(9),role:'leader'},{riderId:id(10),role:'domestique'}];
+    const finalA=[oldA[0],oldB[0],oldA[2]],finalB=[oldA[1],oldB[1],oldB[2]];
+    await db.exec(`insert into race_editions values('${secondRace}','${seasonId}');
+      create table local_stage_slots(race_edition_id uuid,slot text);insert into local_stage_slots values('${race}','7:early'),('${secondRace}','7:early');`);
+    await run(db,[{...register(),key:'seed:race-a',args:{...register().args,p_roster:oldA}},
+      {...register(),key:'seed:race-b',args:{...register().args,p_race_edition_id:secondRace,p_roster:oldB}}]);
+    const native=(await db.query("select pg_get_functiondef('public.update_current_team_race_roster_with_roles(uuid,jsonb,jsonb)'::regprocedure) definition")).rows[0].definition;
+    await db.exec(native.replace('delete from race_rosters',`if jsonb_array_length(p_roster)<2 then raise exception 'native minimum';end if;
+      if exists(select 1 from jsonb_array_elements(p_roster) wanted
+        join race_rosters rr on rr.rider_id=(wanted->>'riderId')::uuid and rr.status in('selected','confirmed')
+        join race_registrations other on other.id=rr.race_registration_id and other.status='accepted' and other.id<>reg
+        join local_stage_slots other_slot on other_slot.race_edition_id=other.race_edition_id
+        join local_stage_slots target_slot on target_slot.race_edition_id=p_race_edition_id and target_slot.slot=other_slot.slot)
+      then raise exception 'native half-day conflict';end if; delete from race_rosters`));
+    const contexts=identities.map((row,index)=>({...row,season_id:seasonId,current_day_number:6,bot_key:`account${index}`}));
+    const calendar=[race,secondRace].map((edition,index)=>({id:edition,competition_type:'standard',category:'continental',race_format:'one_day',
+      status:'registration_open',registration_policy:'open',registration_closes_at:'2026-12-10T00:00:00Z',withdrawal_closes_at:'2026-12-10T01:00:00Z',minimum_roster_size:2,maximum_roster_size:3,
+      stages:[{id:id(30+index),day:7,slot:'early',status:'planned',stage_type:'road',departure_at:'2026-12-10T13:00:00Z'}]}));
+    const actual=(await db.query('select * from race_registrations order by race_edition_id')).rows.map(reg=>({...reg,team_id:team.team_id,roles:reg.race_edition_id===race?oldA:oldB,rider_ids:(reg.race_edition_id===race?oldA:oldB).map(row=>row.riderId)}));
+    const snapshot={now:'2026-12-09T10:00:00Z',context:contexts,calendar,riders:[...oldA,...oldB].map(row=>({id:row.riderId,team_id:team.team_id,status:'active'})),registrations:actual};
+    const correctionPlan={season_id:seasonId,current_day:6,registrations:[],roster_updates:actual.map(reg=>({key:`cycle:${reg.race_edition_id}`,team_id:team.team_id,race_edition_id:reg.race_edition_id,
+      expected_roles:reg.roles,roles:reg.race_edition_id===race?finalA:finalB})),preparation_targets:actual.map(reg=>({team_id:team.team_id,race_edition_id:reg.race_edition_id,leader_rider_id:reg.roles.find(row=>row.role==='leader').riderId}))};
+    const built=buildManagedTestCorrectionExecution({identities:contexts,snapshot,correctionPlan}),actions=built.execution.teams[0].actions;
+    assert.equal(built.summary.temporary_releases,1);assert.equal(actions.length,3);
+    await rejected(db,compile([action('update_current_team_race_roster_with_roles',{p_race_edition_id:race,p_roster:finalA,p_expected_roster:oldA})]),/native half-day conflict/);
+    assert.deepEqual((await run(db,actions)).map(row=>row.status),['applied','applied','applied']);
+    const replay=await run(db,actions);assert.equal(replay.find(row=>row.action_key===actions[0].key).status,'already_completed');
+    assert.ok(replay.filter(row=>row.action_key!==actions[0].key).every(row=>row.status==='already_applied'));
+    assert.equal((await db.query('select count(*)::int count from local_native_calls')).rows[0].count,5);
+    assert.equal((await db.query('select count(*)::int count from race_rosters')).rows[0].count,6);
+  }finally{await db.close();}
+});
+
+test('multiple committed native interim states replay safely from the exact latest reviewed state and from final completion',async()=>{
+  const db=await database();try{
+    const initial=[...roster,{riderId:id(7),role:'domestique'},{riderId:id(9),role:'domestique'}];
+    const first=[initial[0],initial[2],initial[3]],second=[initial[0],initial[3],{riderId:id(6),role:'domestique'}];
+    const final=[initial[0],{riderId:id(6),role:'domestique'},{riderId:id(8),role:'domestique'}];
+    await run(db,[{...register(),args:{...register().args,p_roster:initial}}]);
+    const firstAction=action('update_current_team_race_roster_with_roles',{p_race_edition_id:race,p_roster:first,p_expected_roster:initial},
+      {key:'phase:1',max_cash_cost:0,skip_if_final_roster:final,skip_if_reviewed_rosters:[second]});
+    const secondAction=action('update_current_team_race_roster_with_roles',{p_race_edition_id:race,p_roster:second,p_expected_roster:first},{key:'phase:2',max_cash_cost:0,skip_if_final_roster:final});
+    const lastAction=action('update_current_team_race_roster_with_roles',{p_race_edition_id:race,p_roster:final,p_expected_roster:second},{key:'phase:3',max_cash_cost:0});
+    assert.equal((await run(db,[firstAction]))[0].status,'applied');assert.equal((await run(db,[secondAction]))[0].status,'applied');
+    const resume=await run(db,[firstAction,secondAction,lastAction]);
+    assert.equal(resume.find(row=>row.action_key==='phase:1').status,'already_completed');
+    assert.equal(resume.find(row=>row.action_key==='phase:2').status,'already_applied');assert.equal(resume.find(row=>row.action_key==='phase:3').status,'applied');
+    const finished=await run(db,[firstAction,secondAction,lastAction]);assert.equal(finished.filter(row=>row.status==='already_completed').length,2);
+    assert.equal((await db.query('select count(*)::int count from local_native_calls')).rows[0].count,4);
+    await db.exec(`update race_rosters set race_role='free_agent' where rider_id='${id(8)}'`);
+    await rejected(db,compile([firstAction]),/native optimistic concurrency guard/);
+    assert.equal((await db.query(`select race_role from race_rosters where rider_id='${id(8)}'`)).rows[0].race_role,'free_agent');
+    // A real temporary helper remains a normal authenticated native update.
+    const bufferInitial=final,buffer=[initial[0],{riderId:id(6),role:'domestique'},{riderId:id(99),role:'domestique'}],bufferFinal=[...final.slice(0,2),{riderId:id(100),role:'domestique'}];
+    await db.exec(`update race_rosters set race_role='domestique' where rider_id='${id(8)}'`);
+    const bufferAction=action('update_current_team_race_roster_with_roles',{p_race_edition_id:race,p_roster:buffer,p_expected_roster:bufferInitial},
+      {key:'buffer:1',max_cash_cost:0,skip_if_final_roster:bufferFinal});
+    assert.equal((await run(db,[bufferAction]))[0].status,'applied');
+    assert.equal((await run(db,[action('update_current_team_race_roster_with_roles',{p_race_edition_id:race,p_roster:bufferFinal,p_expected_roster:buffer},{key:'buffer:2'})]))[0].status,'applied');
+    assert.equal((await run(db,[bufferAction]))[0].status,'already_completed');
+    assert.equal((await db.query(`select count(*)::int count from race_rosters where rider_id='${id(99)}'`)).rows[0].count,0);
   }finally{await db.close();}
 });
 

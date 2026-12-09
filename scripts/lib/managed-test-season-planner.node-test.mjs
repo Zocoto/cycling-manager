@@ -283,6 +283,21 @@ test('national championships are only prepared from their existing automatic ent
   assert.deepEqual(planned.existing_preparation_targets[0].objective_ids, ['objective-CN']);
 });
 
+test('preparation-only local and regional editions preserve existing four-rider targets without new entries', () => {
+  for (const category of ['local', 'regional']) {
+    const snapshot = fixture(); snapshot.context[0].sponsored = false;
+    snapshot.calendar = [race('existing-low-tier', 10, { category, preparation_only: true, maximum_roster_size: 6 }),
+      race('other-low-tier', 17, { category, preparation_only: true, maximum_roster_size: 6 })];
+    const roles = snapshot.riders.map((rider, index) => ({ riderId: rider.id, role: index ? 'auto' : 'leader' }));
+    snapshot.registrations = [{ id: 'existing', team_id: 'team-0', bot_key: 'account-0', team_season_id: 'ts-0', race_edition_id: 'existing-low-tier',
+      status: 'accepted', rider_ids: roles.map(row => row.riderId), roles }];
+    const planned = planManagedTestSeason(snapshot, options);
+    assert.equal(planned.registrations.length, 0);assert.equal(planned.preparation_targets.length, 1);
+    assert.equal(planned.preparation_targets[0].existing, true);assert.equal(planned.preparation_targets[0].rider_ids.length, 4);
+    assert.equal(planned.preparation_targets[0].race_edition_id, 'existing-low-tier');
+  }
+});
+
 test('a known mission quote is charged once even when the remaining budget could pay for only one individual price', () => {
   const snapshot = fixture(); snapshot.calendar = [race('target', 12)]; snapshot.objectives = [objective(snapshot, 'target')];
   snapshot.context[0].cash_balance = 34000; snapshot.context[0].projected_budget = 29000;

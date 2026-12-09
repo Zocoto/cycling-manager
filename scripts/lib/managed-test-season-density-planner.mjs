@@ -72,11 +72,11 @@ export function densifyManagedTestSeason(snapshot, firstPlan, supplied = {}) {
   };
   const install = (source, fresh = false) => {
     const race = raceById.get(source.race_edition_id), team = teams.get(source.team_id);
-    if (!race || !team || !race.stage_count) return;
+    if (!race || !team || !race.stage_count || (fresh && race.preparation_only === true)) return;
     const key = raceKey(team.team_id, race.id), entry = { ...structuredClone(source), key,
       rider_ids: unique(source.rider_ids ?? []), roles: structuredClone(source.roles ?? []), fresh,
       expected_rider_ids: unique(source.rider_ids ?? []).sort(), expected_roles: structuredClone(source.roles ?? []),
-      mutable: source.status === 'accepted' && race.competition_type === 'standard' && race.first_day > currentDay
+      mutable: race.preparation_only !== true && source.status === 'accepted' && race.competition_type === 'standard' && race.first_day > currentDay
         && Date.parse(race.registration_closes_at) > options.now && Date.parse(race.withdrawal_closes_at ?? race.registration_closes_at) > options.now,
       protected: new Set() };
     const leader = leaderFor(entry, race); entry.leader_rider_id = leader?.id;
@@ -96,12 +96,13 @@ export function densifyManagedTestSeason(snapshot, firstPlan, supplied = {}) {
     if (entry.status === 'pending') for (const id of entry.rider_ids) pendingLoad.set(id, pendingLoad.get(id) + race.stage_count);
     if (source.id) knownBusyIds.add(source.id);
     for (const id of entry.rider_ids) if (byId.has(id)) book(id, key, race.mask);
+    return true;
   };
   for (const entry of snapshot.registrations ?? []) if (active(entry)) install(entry);
   for (const entry of firstPlan.registrations ?? []) {
     const key = raceKey(entry.team_id, entry.race_edition_id);
     if (programme.has(key) || withdrawn.has(key)) continue;
-    install({ ...entry, id: null, status: entry.expected_status ?? 'accepted' }, true);
+    if (!install({ ...entry, id: null, status: entry.expected_status ?? 'accepted' }, true)) continue;
     entries.set(entry.race_edition_id, entries.get(entry.race_edition_id) + 1);
     for (const id of entry.rider_ids) load.set(id, load.get(id) + raceById.get(entry.race_edition_id).stage_count);
   }
@@ -114,7 +115,7 @@ export function densifyManagedTestSeason(snapshot, firstPlan, supplied = {}) {
   }
   for (const rider of riders) book(rider.id, 'existing_camps', dayMask(rider.camp_days ?? []));
   const before = new Map(load), versions = new Map(context.map(team => [team.team_id, 0])), raceVersions = new Map(races.map(race => [race.id, 0]));
-  const eligible = (team, race) => race.competition_type === 'standard' && race.first_day > currentDay
+  const eligible = (team, race) => race.preparation_only !== true && race.competition_type === 'standard' && race.first_day > currentDay
     && race.last_day <= seasonDays && race.stage_count > 0 && race.registration_policy === 'open'
     && ['planned', 'scheduled', 'registration_open'].includes(race.status) && Date.parse(race.registration_closes_at) > options.now
     && race.minimum_reputation != null && num(team.reputation_points) >= num(race.minimum_reputation)

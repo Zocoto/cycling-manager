@@ -17,6 +17,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - When the owner requests full-season programmes for these accounts, plan every current rider toward 30 season race days, with at least 25 where the real calendar permits. Verify each rider's native projected total before declaring the account finished; a busy team calendar alone is insufficient.
 - Preserve sponsor priorities and prefer Elite and world events for Elite or highly ranked teams, with their leading riders on the major events. When the owner changes priorities mid-operation, leave already completed accounts unchanged if requested.
 - Audit sporting suitability separately from race-day totals: check the best relevant specialists against each major event, including hybrid profile variants and actual stage segments. Do not treat today's low form as a lasting handicap for an event several weeks away; plan recovery and use a realistic future condition assessment.
+- Orient each rider's programme toward their actual strengths: climbers on mountain stages and suitable tours, puncheurs on hilly races, cobbled specialists on cobbles, rouleurs on time trials and rolling support, sprinters on genuine sprint opportunities. Assess useful secondary qualities and explicit support duties separately; never merge mountain and hills or use a blanket rating threshold to approve every terrain. Normalize route segments through the same native functions as the application before comparing profiles.
 
 ## Sponsor jersey assets
 

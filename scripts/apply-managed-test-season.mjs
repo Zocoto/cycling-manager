@@ -30,11 +30,14 @@ export function managedExecutionBatches(actions){
 function normalizedAction(action,teamId,{preparation=false}={}){
   assert.equal(uuid(action.team_id),teamId,'Foreign action in selected team');
   const result={key:action.key,team_id:teamId,rpc:action.rpc,args:action.args,max_cash_cost:preparation?0:action.max_cash_cost??0};
-  if(!preparation)for(const key of ['min_cash','min_projected'])if(action[key]!==undefined)result[key]=action[key];
+  if(!preparation)for(const key of ['min_cash','min_projected','skip_if_final_roster','skip_if_reviewed_rosters'])if(action[key]!==undefined)result[key]=action[key];
   return result;
 }
 
-/** Read actual team lineups and current stage state, never another team's roster. */
+/** Read actual team lineups and current stage state, never another team's roster.
+ * Native road/TT saves exclude every edition/rider in the unavailability ledger.
+ * Keep the original entry for diagnostics; only future preparations use the active IDs.
+ */
 export function managedFreshStateSql(identity,snapshot,seasonId,currentDay){
   uuid(seasonId);assert.ok(Number.isInteger(currentDay)&&currentDay>=1&&currentDay<=35,'Invalid current day');
   const raceIds=[...new Set(snapshot.calendar.map(race=>uuid(race.id)))];
@@ -52,8 +55,11 @@ export function managedFreshStateSql(identity,snapshot,seasonId,currentDay){
     )
     select
       coalesce((select jsonb_agg(jsonb_build_object('id',r.id,'team_id',${quoteUuid(identity.team_id)},'team_season_id',r.team_season_id,'race_edition_id',r.race_edition_id,'status',r.status,'entry_method',r.entry_method,
-        'rider_ids',coalesce((select jsonb_agg(rr.rider_id order by rr.rider_id) from public.race_rosters rr where rr.race_registration_id=r.id and rr.status in('selected','confirmed')),'[]'::jsonb),
-        'roles',coalesce((select jsonb_agg(jsonb_build_object('riderId',rr.rider_id,'role',coalesce(rr.race_role,'auto')) order by rr.rider_id) from public.race_rosters rr where rr.race_registration_id=r.id and rr.status in('selected','confirmed')),'[]'::jsonb)) order by r.id) from regs r),'[]'::jsonb) registrations,
+        'registered_rider_ids',coalesce((select jsonb_agg(rr.rider_id order by rr.rider_id) from public.race_rosters rr where rr.race_registration_id=r.id and rr.status in('selected','confirmed')),'[]'::jsonb),
+        'rider_ids',coalesce((select jsonb_agg(rr.rider_id order by rr.rider_id) from public.race_rosters rr where rr.race_registration_id=r.id and rr.status in('selected','confirmed')
+          and not exists(select 1 from public.stage_rider_unavailabilities unavailable where unavailable.race_edition_id=r.race_edition_id and unavailable.rider_id=rr.rider_id)),'[]'::jsonb),
+        'roles',coalesce((select jsonb_agg(jsonb_build_object('riderId',rr.rider_id,'role',coalesce(rr.race_role,'auto')) order by rr.rider_id) from public.race_rosters rr where rr.race_registration_id=r.id and rr.status in('selected','confirmed')
+          and not exists(select 1 from public.stage_rider_unavailabilities unavailable where unavailable.race_edition_id=r.race_edition_id and unavailable.rider_id=rr.rider_id)),'[]'::jsonb)) order by r.id) from regs r),'[]'::jsonb) registrations,
       coalesce((select jsonb_agg(jsonb_build_object('id',st.id,'race_edition_id',st.race_edition_id,'status',st.status,'departure_at',st.departure_at,
         'has_official_simulation',exists(select 1 from public.official_stage_simulations os where os.stage_id=st.id)) order by st.id)
         from public.stages st where st.race_edition_id in(select race_edition_id from regs)),'[]'::jsonb) stages
@@ -109,7 +115,7 @@ export function runManagedTestSeason(argv){
     const stateRows=run(freshFile);assert.equal(stateRows.length,1,'Team identity, season or day changed');const state=stateRows[0];saveJson(path.join(output,'actual-state.json'),state);
     const preparations=managedFreshPreparationInput(snapshot,plan,teamId,state);saveJson(path.join(output,'actual-preparations.json'),preparations);
     for(const [index,batch] of managedExecutionBatches(preparations.actions).entries()){const file=path.join(output,`preparation-${String(index+1).padStart(3,'0')}.sql`);writeFileSync(file,compile(batch));record('preparation',file,run(file));}
-    const summary={team_id:teamId,completed:true,execution_sha256:expectedHash,completed_at:new Date().toISOString(),applied:receipts.filter(row=>row.status==='applied').length,already_applied:receipts.filter(row=>row.status==='already_applied').length,pending:state.registrations.filter(reg=>reg.status==='pending').length,prepared_stages:preparations.actions.length,skipped_preparations:preparations.skipped};
+    const summary={team_id:teamId,completed:true,execution_sha256:expectedHash,completed_at:new Date().toISOString(),applied:receipts.filter(row=>row.status==='applied').length,already_applied:receipts.filter(row=>row.status==='already_applied').length,already_completed:receipts.filter(row=>row.status==='already_completed').length,pending:state.registrations.filter(reg=>reg.status==='pending').length,prepared_stages:preparations.actions.length,skipped_preparations:preparations.skipped};
     saveJson(path.join(output,'summary.json'),summary);return summary;
   }catch(error){const message=String(error.message).replace(/(?:postgres(?:ql)?|https?):\/\/\S+/gi,'[redacted-url]').slice(0,2000);saveJson(path.join(output,'summary.json'),{team_id:teamId,completed:false,error:message,last_sql:lastSql,execution_sha256:expectedHash});throw new Error(`${message}; last SQL: ${lastSql}`,{cause:error});}
 }

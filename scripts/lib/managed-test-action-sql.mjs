@@ -10,6 +10,7 @@ const DEFINITIONS=Object.freeze({
   save_current_team_competition_roster_with_roles:{p_race_edition_id:'uuid',p_roster:'roles',p_commitment_amount:'commitment'},
   update_current_team_race_roster_with_roles:{p_race_edition_id:'uuid',p_roster:'roles',p_expected_roster:'roles'},
   withdraw_current_team_from_race:{p_race_edition_id:'uuid'},
+  withdraw_current_team_national_championship_rider:{p_race_edition_id:'uuid',p_rider_id:'uuid'},
   save_current_team_race_preparation_with_sprint:{p_race_edition_id:'uuid',p_stage_id:'uuid',p_roles:'roles',p_strategy:'strategy'},
   save_current_team_time_trial_preparation:{p_race_edition_id:'uuid',p_stage_id:'uuid',p_plan:'plan'},
   book_current_team_form_camps:{p_rider_ids:'uuid[]',p_camp_type:'camp',p_start_day_number:'day',p_end_day_number:'day'},
@@ -77,7 +78,7 @@ function dollar(value,prefix='managed_json'){
 function json(value){return `${dollar(value)}::jsonb`;}
 function uuidArray(value){return `array[${value.map(u).join(',')}]::uuid[]`;}
 function normalizeAction(action,team,currentDay){
-  exactKeys(action,['key','team_id','rpc','args','max_cash_cost','min_cash','min_projected'],['key','team_id','rpc','args']);
+  exactKeys(action,['key','team_id','rpc','args','max_cash_cost','min_cash','min_projected','skip_if_final_roster','skip_if_reviewed_rosters'],['key','team_id','rpc','args']);
   assert.match(action.key??'',/^[a-z\d][a-z\d:_.-]{0,159}$/i,'Invalid action key');
   assert.equal(uuid(action.team_id),team.team_id,'Action outside the scoped team');
   assert.ok(Object.hasOwn(DEFINITIONS,action.rpc),'RPC is not authorized');
@@ -107,6 +108,22 @@ function normalizeAction(action,team,currentDay){
   }
   const paid=action.rpc==='book_current_team_form_camps'||action.rpc==='book_current_team_stage_reconnaissance'||args.p_commitment_amount>0;
   const maxCost=finiteMoney(action.max_cash_cost??0,'cost ceiling');assert.ok(maxCost>=0,'Negative cost ceiling');
+  let finalRoster;
+  if(Object.hasOwn(action,'skip_if_final_roster')){
+    assert.equal(action.rpc,'update_current_team_race_roster_with_roles','A final-roster skip is only permitted for an optimistic roster update');
+    assert.equal(maxCost,0,'A temporary roster release must be free');finalRoster=roles(action.skip_if_final_roster);
+    const added=args.p_roster.filter(row=>!args.p_expected_roster.some(old=>old.riderId===row.riderId)),temporary=added.filter(row=>!finalRoster.some(final=>final.riderId===row.riderId));
+    assert.ok((added.length||args.p_expected_roster.some(old=>!args.p_roster.some(row=>row.riderId===old.riderId)))
+      &&temporary.length<=1&&temporary.every(row=>row.role==='domestique')
+      &&args.p_roster.every(row=>added.includes(row)||args.p_expected_roster.some(old=>old.riderId===row.riderId&&old.role===row.role)),
+      'A resumable release permits at most one temporary helper and must preserve every retained role');
+  }
+  if(Object.hasOwn(action,'skip_if_reviewed_rosters')){
+    assert.ok(finalRoster,'Later reviewed states require a final-roster guard');
+    assert.ok(Array.isArray(action.skip_if_reviewed_rosters)&&action.skip_if_reviewed_rosters.length<=100,'Too many later reviewed roster states');
+    action={...action,skip_if_reviewed_rosters:action.skip_if_reviewed_rosters.map(roles)};
+  }
+  if(action.rpc==='withdraw_current_team_national_championship_rider')assert.equal(maxCost,0,'Individual championship withdrawal must be free');
   if(paid&&action.rpc.startsWith('book_'))assert.ok(maxCost>0,'Paid camps require an explicit cost ceiling');
   if(Object.hasOwn(args,'p_start_day_number')){
     assert.ok(args.p_start_day_number>currentDay,'Camp must start after the reviewed day');
@@ -115,6 +132,7 @@ function normalizeAction(action,team,currentDay){
     if(action.rpc==='book_current_team_stage_reconnaissance')assert.ok(args.p_start_day_number<=34,'Reconnaissance exceeds the longest season');
   }
   return {...action,args,spec,max_cash_cost:maxCost,
+    ...(finalRoster?{skip_if_final_roster:finalRoster}:{}),
     ...(action.min_cash!==undefined?{min_cash:finiteMoney(action.min_cash,'cash floor')} : paid?{min_cash:0}:{}),
     ...(action.min_projected!==undefined?{min_projected:finiteMoney(action.min_projected,'projected cash floor')}:{}),
   };
@@ -164,6 +182,8 @@ function actionSql(action,team,seasonId,currentDay){
   if(rpc==='save_current_team_competition_roster_with_roles'||rpc==='update_current_team_race_roster_with_roles'){
     const exact=desiredRolesSql(a.p_roster);
     pre+=`select rr.id,rr.status into v_registration_id,v_registration_status from public.race_registrations rr where rr.race_edition_id=${u(a.p_race_edition_id)} and rr.team_season_id=${u(team.team_season_id)};
+      ${action.skip_if_final_roster?`if v_registration_status='accepted' and (${[action.skip_if_final_roster,...action.skip_if_reviewed_rosters??[]].map(final=>`${rosterSql()}=${desiredRolesSql(final)}`).join(' or ')}) then
+        ${addReceipt('already_completed',"jsonb_build_object('registration_id',v_registration_id,'registration_status',v_registration_status)")} return;end if;`:''}
       if v_registration_id is not null and v_registration_status in ('accepted','pending') and ${rosterSql()}=${exact} then
         ${addReceipt('already_applied',`jsonb_build_object('registration_id',v_registration_id,'registration_status',v_registration_status,'registered_rider_count',${a.p_roster.length})`)} return;
       end if;
@@ -177,6 +197,19 @@ function actionSql(action,team,seasonId,currentDay){
       if v_registration_id is null or v_registration_status not in ('accepted','pending') then raise exception 'No reviewed active registration can be withdrawn';end if;`;
     post+=`select rr.status into v_registration_status from public.race_registrations rr where rr.id=v_registration_id;
       if v_registration_status is distinct from 'withdrawn' or ${rosterSql()}<>'[]'::jsonb then raise exception 'The native withdrawal left an active registration or roster';end if;`;
+  }
+  if(rpc==='withdraw_current_team_national_championship_rider'){
+    const preference=`exists(select 1 from public.national_championship_rider_preferences p where p.race_edition_id=${u(a.p_race_edition_id)} and p.rider_id=${u(a.p_rider_id)} and p.team_season_id=${u(team.team_season_id)} and p.is_selected=false)`;
+    const withdrawal=`exists(select 1 from public.national_championship_rider_withdrawals w where w.race_edition_id=${u(a.p_race_edition_id)} and w.rider_id=${u(a.p_rider_id)} and w.team_season_id=${u(team.team_season_id)})`;
+    const noActiveRoster=`not exists(select 1 from public.race_rosters rr join public.race_registrations reg on reg.id=rr.race_registration_id where reg.race_edition_id=${u(a.p_race_edition_id)} and rr.rider_id=${u(a.p_rider_id)} and rr.status in('selected','confirmed'))`;
+    pre+=`if not exists(select 1 from public.race_editions e join public.races r on r.id=e.race_id where e.id=${u(a.p_race_edition_id)} and r.competition_type in('national_road','national_time_trial')) then raise exception 'This is not a national championship';end if;
+      if not exists(select 1 from public.rider_contracts c join public.riders r on r.id=c.rider_id and r.status='active'
+        join public.seasons current_season on current_season.id=${u(seasonId)}
+        join public.seasons start_season on start_season.id=c.start_season_id and start_season.game_year<=current_season.game_year
+        join public.seasons end_season on end_season.id=c.end_season_id and end_season.game_year>=current_season.game_year
+        where c.team_id=${u(team.team_id)} and c.rider_id=${u(a.p_rider_id)} and c.status='active') then raise exception 'The championship rider is outside the current owned roster';end if;
+      if ${preference} and ${withdrawal} and ${noActiveRoster} then ${addReceipt('already_applied')} return;end if;`;
+    post+=`if not(${preference} and ${withdrawal} and ${noActiveRoster}) then raise exception 'The native individual championship withdrawal was not persisted completely';end if;`;
   }
   if(rpc==='book_current_team_form_camps'){
     pre+=campCountsSql(action,team,seasonId);

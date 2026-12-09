@@ -10,6 +10,7 @@ const season=identities[0].season_id;assert.ok(identities.every(t=>t.season_id==
 const teamIds=identities.map(t=>uuid(t.team_id)).join(',');
 const teamSeasonIds=identities.map(t=>uuid(t.team_season_id)).join(',');
 const directorIds=identities.map(t=>uuid(t.director_id)).join(',');
+const managedRaceEntry=`EXISTS(SELECT 1 FROM public.race_registrations managed_registration WHERE managed_registration.race_edition_id=e.id AND managed_registration.team_season_id IN(${teamSeasonIds}) AND managed_registration.status IN('accepted','pending'))`;
 const owned=`owned AS MATERIALIZED(SELECT DISTINCT rc.rider_id,rc.team_id FROM public.rider_contracts rc
 JOIN public.seasons active_season ON active_season.id=${uuid(season)} AND active_season.status='active'
 JOIN public.seasons start_season ON start_season.id=rc.start_season_id AND start_season.game_year<=active_season.game_year
@@ -43,14 +44,14 @@ const queries={
   registrations:`SELECT to_jsonb(reg) AS registration,ts.team_id FROM public.race_registrations reg JOIN public.team_seasons ts ON ts.id=reg.team_season_id
     WHERE ts.id IN(${teamSeasonIds}) ORDER BY reg.id LIMIT 1500`,
   press:`SELECT to_jsonb(p) AS press FROM public.pre_race_press_conferences p WHERE p.team_id IN(${teamIds}) AND p.status IN('published','settled') LIMIT 400`,
-  calendar:`SELECT to_jsonb(e) AS edition,to_jsonb(r) AS race,to_jsonb(cat) AS category,c.iso_alpha2 AS country_code,c.continent_code,
+  calendar:`SELECT to_jsonb(e) AS edition,to_jsonb(r) AS race,to_jsonb(cat) AS category,c.iso_alpha2 AS country_code,c.continent_code,cat.code IN('local','regional') AS preparation_only,
     (SELECT jsonb_agg(to_jsonb(st)||jsonb_build_object('day',sd.day_number) ORDER BY st.stage_number) FROM public.stages st JOIN public.season_days sd ON sd.id=st.season_day_id WHERE st.race_edition_id=e.id) AS stages,
     (SELECT count(*) FROM public.race_registrations reg WHERE reg.race_edition_id=e.id AND reg.status IN('pending','accepted')) AS entries
     FROM public.race_editions e JOIN public.races r ON r.id=e.race_id JOIN public.race_categories cat ON cat.id=e.race_category_id
     LEFT JOIN public.countries c ON c.id=coalesce(e.host_country_id,r.country_id)
-    WHERE e.season_id=${uuid(season)} AND e.status<>'cancelled' AND r.competition_type='standard' AND cat.code IN('elite','world','continental','national')
+    WHERE e.season_id=${uuid(season)} AND e.status<>'cancelled' AND r.competition_type='standard' AND (cat.code IN('elite','world','continental','national') OR ${managedRaceEntry})
       AND EXISTS(SELECT 1 FROM public.stages st JOIN public.season_days sd ON sd.id=st.season_day_id WHERE st.race_edition_id=e.id AND sd.day_number>=6)
-    ORDER BY e.id LIMIT 350`,
+    ORDER BY ${managedRaceEntry} DESC,e.id LIMIT 350`,
   engagements:`WITH ${owned} SELECT to_jsonb(reg) AS registration,to_jsonb(rr) AS roster,ts.team_id,
     (SELECT jsonb_agg(jsonb_build_object('id',st.id,'day',sd.day_number,'slot',st.day_slot,'status',st.status,'departure_at',st.departure_at) ORDER BY st.stage_number)
      FROM public.stages st JOIN public.season_days sd ON sd.id=st.season_day_id WHERE st.race_edition_id=reg.race_edition_id) AS stages

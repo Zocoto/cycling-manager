@@ -65,7 +65,7 @@ function namedTargetRiders(targets) {
 }
 
 function eligible(team, race, currentDay, seasonDays, now) {
-  if (race.competition_type !== 'standard' || !CATEGORIES.has(race.category)
+  if (race.preparation_only === true || race.competition_type !== 'standard' || !CATEGORIES.has(race.category)
     || !['planned', 'registration_open', 'scheduled'].includes(race.status)
     || race.registration_policy !== 'open' || race.minimum_reputation == null
     || n(team.reputation_points) < n(race.minimum_reputation) || !race.days.length

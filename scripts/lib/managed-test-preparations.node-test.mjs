@@ -102,6 +102,45 @@ test('a one-day race remains free to use leader-sprinter even if a different lea
   assert.equal(plan.roles.find((row) => row.riderId === f.riders[1].id).role, 'leader_sprinter');
 });
 
+test('an authoritative reviewed hybrid leader survives a stronger pure-hills recommendation', () => {
+  const f = fixture(); f.race.race_format = 'one_day'; f.race.stages = [{ ...f.race.stages[0], profile_type: 'hilly', profile_variant: 'hilly_cobbles' }];
+  f.riders[0].hills = 75; f.riders[0].cobbles = 90; f.riders[0].acceleration = 65;
+  f.riders[1].hills = 85; f.riders[1].cobbles = 30; f.riders[1].acceleration = 85;
+  const unreviewed = build(f); assert.equal(unreviewed.stage_plans[0].leader_rider_id, f.riders[1].id);
+  f.target.sporting_leader_authoritative = true;
+  const reviewed = build(f), plan = reviewed.stage_plans[0];
+  assert.equal(plan.leader_rider_id, f.riders[0].id); assert.equal(plan.roles.find((row) => row.riderId === f.riders[0].id).role, 'leader');
+  assert.equal(plan.roles.filter((row) => ['leader', 'leader_sprinter'].includes(row.role)).length, 1);
+  const missions = ['lieutenantRiderId', 'dangerPacerRiderId', 'protectorRiderId', 'breakawayRiderId'].map((key) => plan.strategy[key]).filter(Boolean);
+  assert.equal(new Set(missions).size, missions.length); assert.ok(!missions.includes(f.riders[0].id));
+  f.target.sporting_leader_authoritative = false; assert.deepEqual(build(f), unreviewed);
+});
+
+test('an authoritative one-day sprint leader receives the combined role and a coherent train', () => {
+  for (const profile of ['flat', 'sprint']) {
+    const f = fixture(); f.race.race_format = 'one_day'; f.race.stages = [{ ...f.race.stages[0], profile_type: profile }];
+    f.target.sporting_leader_authoritative = true;
+    const plan = build(f).stage_plans[0];
+    assert.equal(plan.leader_rider_id, f.target.leader_rider_id);assert.equal(plan.roles.find((row) => row.riderId === f.target.leader_rider_id).role, 'leader_sprinter');
+    assert.equal(plan.roles.filter((row) => ['leader', 'leader_sprinter', 'sprinter'].includes(row.role)).length, 1);
+    assert.equal(plan.strategy.sprintTrainOrder.length, 2);assert.ok(plan.strategy.sprintTrainOrder.every((id) => id !== f.target.leader_rider_id && plan.roles.find((row) => row.riderId === id).role === 'leadout'));
+    assert.ok(!['lieutenantRiderId', 'dangerPacerRiderId', 'protectorRiderId', 'breakawayRiderId'].some((key) => plan.strategy[key] === f.target.leader_rider_id));
+  }
+});
+
+test('authoritative one-day flags never override the native tour leader or its separate stage sprinter', () => {
+  const f = fixture();f.registration.roles = f.riders.map((rider, index) => ({ riderId: rider.id, role: index === 4 ? 'leader' : 'auto' }));
+  const before = build(f);f.target.sporting_leader_authoritative = true;
+  assert.deepEqual(build(f), before);assert.equal(build(f).stage_plans[0].leader_rider_id, f.riders[4].id);
+  assert.equal(build(f).stage_plans[0].roles.find((row) => row.riderId === f.riders[1].id).role, 'sprinter');
+});
+
+test('a reviewed leader removed from the actual one-day roster stops for review instead of silently substituting', () => {
+  const f = fixture(); f.race.race_format = 'one_day'; f.race.stages = [f.race.stages[0]]; f.target.sporting_leader_authoritative = true;
+  f.registration.rider_ids = f.registration.rider_ids.filter((id) => id !== f.target.leader_rider_id);
+  assert.throws(() => build(f), /reviewed one-day leader is no longer in the actual roster/);
+});
+
 test('special missions are distinct helpers and do not sacrifice the protected leader', () => {
   const f = fixture(), result = build(f);
   for (const plan of result.stage_plans) {
@@ -173,6 +212,14 @@ test('an accepted automatic national road championship uses the normal club prep
   assert.equal(result.actions.length, 2);
   assert.ok(result.actions.every((action) => action.rpc === 'save_current_team_race_preparation_with_sprint'));
   assert.equal(JSON.stringify(f.registration.status), '"accepted"');
+});
+
+test('an accepted preparation-only local with four actual riders receives its normal preparation', () => {
+  const f = fixture(); f.race.race_format = 'one_day'; f.race.category = 'local'; f.race.preparation_only = true; f.race.stages = [f.race.stages[0]];
+  f.registration.rider_ids = f.registration.rider_ids.slice(0, 4); f.target.rider_ids = [...f.registration.rider_ids];
+  const result = build(f);
+  assert.equal(result.actions.length, 1);assert.equal(result.actions[0].rpc, 'save_current_team_race_preparation_with_sprint');
+  assert.deepEqual(result.actions[0].args.p_roles.map(role => role.riderId).sort(), [...f.registration.rider_ids].sort());
 });
 
 test('an automatic national time trial can prepare the complete registered roster through the TT RPC', () => {

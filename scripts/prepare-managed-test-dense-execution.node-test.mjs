@@ -60,6 +60,14 @@ test('unrelated past registrations outside the reviewed future calendar are igno
   assert.equal(build(f).summary.roster_update_actions,1);
 });
 
+test('a single free native individual CN withdrawal is emitted before registration changes without broadening the extra-action whitelist',()=>{
+  const f=fixture();f.snapshot.calendar.push({id:id(90),competition_type:'national_time_trial'});
+  f.densePlan.additional_actions=[{key:'cn-withdrawal:test:tt',team_id:f.team.team_id,rpc:'withdraw_current_team_national_championship_rider',args:{p_race_edition_id:id(90),p_rider_id:id(10)},max_cash_cost:0}];
+  const built=build(f);assert.equal(built.summary.individual_cn_withdrawals,1);assert.equal(built.execution.teams[0].actions[0].rpc,'withdraw_current_team_national_championship_rider');
+  assert.equal(built.execution.teams[0].actions[0].max_cash_cost,0);
+  f.densePlan.additional_actions[0].rpc='book_current_team_form_camps';assert.throws(()=>build(f),/Only native individual CN withdrawal/);
+});
+
 test('offline CLI writes a distinct driver-ready review folder and preserves source artifacts',()=>{
   const folder=mkdtempSync(path.join(tmpdir(),'managed-test-dense-adapter-')),output=path.join(folder,'review');
   try{

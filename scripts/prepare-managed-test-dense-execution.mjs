@@ -57,6 +57,15 @@ export function buildManagedTestDenseExecution({identities,snapshot,firstPlan,de
       teamActions.get(entry.team_id).push({key:entry.key,team_id:entry.team_id,rpc:'save_current_team_competition_roster_with_roles',args:{p_race_edition_id:entry.race_edition_id,p_roster:entry.roles,p_commitment_amount:0},max_cash_cost:0});registered++;
     }
   }
+  const extraActions=densePlan.additional_actions??[];assert.ok(Array.isArray(extraActions),'Invalid additional actions');
+  for(const action of extraActions){
+    assert.ok(identityByTeam.has(action.team_id),'Foreign additional-action team');
+    assert.equal(action.rpc,'withdraw_current_team_national_championship_rider','Only native individual CN withdrawal is permitted as an additional action');
+    assert.equal(action.max_cash_cost??0,0,'Additional championship withdrawal must be free');
+    assertEntry({team_id:action.team_id,race_edition_id:action.args?.p_race_edition_id});
+    // Release the individual reservation before any potentially overlapping entries.
+    teamActions.get(action.team_id).unshift({key:action.key,team_id:action.team_id,rpc:action.rpc,args:action.args,max_cash_cost:0});
+  }
   const targetByKey=new Map();
   for(const target of [...firstPlan.preparation_targets??[],...densePlan.preparation_targets??[]]){assertEntry(target);targetByKey.set(key(target),target);}
   for(const [entryKey,entry]of desired){
@@ -69,7 +78,7 @@ export function buildManagedTestDenseExecution({identities,snapshot,firstPlan,de
   const execution={season_id:seasonId,current_day:day,teams};
   // Paid proposals are explicitly omitted; native camps remain in the copied snapshot.
   const plan={...firstPlan,...densePlan,preparation_targets:[...targetByKey.values()],camp_proposals:[],reconnaissance_proposals:[],camp_actions:[],reconnaissance_actions:[]};
-  return {execution,plan,summary:{teams:teams.length,register_actions:registered,roster_update_actions:updated,already_matching:retained,preparation_targets:targetByKey.size,new_paid_actions:0}};
+  return {execution,plan,summary:{teams:teams.length,register_actions:registered,roster_update_actions:updated,individual_cn_withdrawals:extraActions.length,already_matching:retained,preparation_targets:targetByKey.size,new_paid_actions:0}};
 }
 
 export function prepareManagedTestDenseExecution(argv){

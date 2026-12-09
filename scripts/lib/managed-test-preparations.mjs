@@ -48,21 +48,27 @@ function support(rider, stage) {
 }
 
 function routePlan(team, race, stage, riders, target, declaredLeaderId = null) {
+  const reviewedOneDay = !isTour(race) && target.sporting_leader_authoritative === true;
+  const lockedLeaderId = declaredLeaderId ?? (reviewedOneDay ? target.leader_rider_id : null);
+  if (reviewedOneDay) assert.ok(lockedLeaderId && riders.some((rider) => rider.id === lockedLeaderId), 'The reviewed one-day leader is no longer in the actual roster');
   const base = managedS5StagePreparation({ team, race, stage: { ...stage, profile: stageProfile(stage) }, riders,
     preferredLeaderId: target.leader_rider_id ?? null, hasSponsorObjective: objectiveTarget(target) });
   const roles = new Map(base.roles.map((row) => [row.riderId, row.role]));
   const strategy = { ...base.strategy, attackOrders: [], sprintTrainOrder: [...base.strategy.sprintTrainOrder] };
-  if (declaredLeaderId) {
+  if (lockedLeaderId) {
     // The native tour trigger reserves the exact 'leader' role for the rider
     // declared at registration, even when that rider would also win a sprint.
     for (const [id, role] of roles) if (['leader', 'leader_sprinter'].includes(role)) roles.set(id, 'domestique');
-    roles.set(declaredLeaderId, 'leader');
+    const sprintStage = ['flat', 'sprint'].includes(stageProfile(stage));
+    roles.set(lockedLeaderId, reviewedOneDay && sprintStage ? 'leader_sprinter' : 'leader');
     if (['flat', 'sprint'].includes(stageProfile(stage))) {
       for (const [id, role] of roles) if (['sprinter', 'leadout'].includes(role)) roles.set(id, 'domestique');
       const sprintScore = (rider) => .7 * rider.sprint + .2 * rider.acceleration + .1 * rider.flat;
       const leadoutScore = (rider) => .35 * rider.sprint + .3 * rider.acceleration + .2 * rider.flat + .15 * rider.resistance;
-      const available = riders.filter((rider) => rider.id !== declaredLeaderId);
-      const sprinter = [...available].sort((a, b) => sprintScore(b) - sprintScore(a) || byId(a, b))[0];
+      const available = riders.filter((rider) => rider.id !== lockedLeaderId);
+      // An authoritative one-day sprint leader is the sprinter. Tours keep a
+      // separate sprinter while their declared GC leader remains exact 'leader'.
+      const sprinter = reviewedOneDay ? null : [...available].sort((a, b) => sprintScore(b) - sprintScore(a) || byId(a, b))[0];
       if (sprinter) roles.set(sprinter.id, 'sprinter');
       const train = available.filter((rider) => rider.id !== sprinter?.id).sort((a, b) => leadoutScore(b) - leadoutScore(a) || byId(a, b)).slice(0, 2);
       for (const rider of train) roles.set(rider.id, 'leadout');

@@ -61,6 +61,28 @@ test('real partial rosters are completed with exact optimistic roles and preserv
   assert.equal(planned.preparation_targets.find(entry => entry.race_edition_id === existing.id).leader_rider_id, roles[0].riderId);
 });
 
+test('existing local preparation-only entries stay preparable without completing or creating low-tier rosters', () => {
+  const snapshot = fixture(), initial = first();snapshot.context[0].sponsored = false;
+  snapshot.calendar = [race('accepted-local', 3, 'early', { category: 'local', preparation_only: true, maximum_roster_size: 6 }),
+    race('unbooked-regional', 4, 'early', { category: 'regional', preparation_only: true, maximum_roster_size: 6 })];
+  const ids = snapshot.riders.slice(0, 4).map(rider => rider.id), roles = ids.map((riderId, index) => ({ riderId, role: index ? 'auto' : 'leader' }));
+  snapshot.registrations = [{ id: 'existing-local', team_id: 'team-0', team_season_id: 'ts-0', race_edition_id: 'accepted-local', status: 'accepted', rider_ids: ids, roles }];
+  for (const rider of snapshot.riders.slice(0, 4)) rider.projected_season_race_days = 1;
+  const planned = densifyManagedTestSeason(snapshot, initial, options);
+  assert.equal(planned.registrations.length, 0);assert.equal(planned.roster_updates.length, 0);assert.equal(planned.preparation_targets.length, 1);
+  assert.deepEqual(planned.preparation_targets[0].rider_ids, ids);assert.deepEqual(planned.preparation_targets[0].roles, roles);
+  assert.ok(planned.riders.slice(4).every(rider => rider.after.projected_race_days === 0));
+});
+
+test('a stale virtual preparation-only baseline cannot create an entry or inflate projected race days', () => {
+  const snapshot = fixture(1, 4), initial = first();snapshot.calendar = [race('read-only-local', 3, 'early', { category: 'local', preparation_only: true })];
+  initial.registrations = [{ key: 'stale-local-plan', team_id: 'team-0', race_edition_id: 'read-only-local', expected_status: 'accepted',
+    rider_ids: snapshot.riders.map(rider => rider.id), roles: snapshot.riders.map(rider => ({ riderId: rider.id, role: 'auto' })) }];
+  const planned = densifyManagedTestSeason(snapshot, initial, options);
+  assert.equal(planned.registrations.length, 0);assert.equal(planned.preparation_targets.length, 0);
+  assert.ok(planned.riders.every(rider => rider.after.projected_race_days === 0));
+});
+
 test('virtual baseline registrations are merged as creations once, never updated as nonexistent rows', () => {
   const snapshot = fixture(), initial = first(), chosen = snapshot.calendar[0];
   initial.registrations = [{ key: 'original-virtual', team_id: 'team-0', bot_key: 'account-0', team_season_id: 'ts-0', race_edition_id: chosen.id,
