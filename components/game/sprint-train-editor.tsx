@@ -29,7 +29,7 @@ export function SprintTrainEditor({ riders, roles, order, onChange, disabled }: 
       <div>
         <h3 className="text-base font-black text-[#0B302B]">Préparation du sprint final</h3>
         <p className="mt-1 max-w-3xl text-xs font-semibold leading-5 text-[#66877C]">
-          Du premier relais au dernier poisson pilote, tous les lanceurs désignés participent. Aucun nombre imposé.
+          Les premiers relais aident votre sprinteur à se placer. Le dernier poisson pilote lance son sprint.
         </p>
       </div>
       <button type="button" disabled={disabled || !manual} onClick={() => onChange([])}
@@ -63,7 +63,7 @@ export function SprintTrainEditor({ riders, roles, order, onChange, disabled }: 
       {sprinter ? `Sprinteur : ${sprinter.firstName} ${sprinter.lastName}` : "Désignez votre sprinteur dans les rôles en course."}
     </p>
     <p className="mt-2 text-xs font-semibold leading-5 text-[#66877C]">
-      L’ordre automatique tient compte de l’énergie restante dans le final. Les coureurs lâchés ou épuisés sont écartés ; les autres consignes restent prioritaires. Sans sprint, ce réglage est sans effet.
+      L’ordre automatique tient compte des qualités et de l’énergie des lanceurs. Seuls les coureurs encore capables de relayer dans le groupe du sprinteur participent au train.
     </p>
   </section>;
 }

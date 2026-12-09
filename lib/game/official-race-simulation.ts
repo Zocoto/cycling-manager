@@ -103,7 +103,7 @@ export function buildOfficialStageRaceStandings(
 }
 
 export const OFFICIAL_RACE_ENGINE_VERSION =
-  "2026.12-medical-stage-continuation-v67";
+  "2026.12-sprint-trains-and-tight-finishes-v68";
 
 export type LockedOfficialStageSimulation = {
   stageId: string;

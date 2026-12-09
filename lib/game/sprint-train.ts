@@ -3,6 +3,7 @@ export type SprintTrainRider = {
   id: string;
   ratings: { flat: number; sprint: number; acceleration: number };
   energy?: number;
+  injuryPenalty?: number;
 };
 
 export const MINIMUM_SPRINT_TRAIN_ENERGY = 18;
@@ -54,4 +55,30 @@ export function getSprintTrainRelayAdjustment(riders: readonly SprintTrainRider[
   // Preserve the existing collective strength scale. No extra energy charge or
   // stacking of doctrine bonuses; order can only modestly change positioning.
   return Math.max(-3, Math.min(3, ordered - baseline));
+}
+
+/** A pilot first secures a place, then the last available rider launches the sprint. */
+export function getSprintTrainDelivery<T extends SprintTrainRider>(
+  riders: readonly T[],
+  preferredOrder: unknown = [],
+) {
+  const relays = orderSprintTrain(
+    riders.filter((rider) => energy(rider) > MINIMUM_SPRINT_TRAIN_ENERGY),
+    preferredOrder,
+  );
+  if (!relays.length) return { relays, positioning: 0, launch: 0 };
+  const effectiveness = relays.map((rider, index) => {
+    const progress = relays.length === 1 ? 1 : index / (relays.length - 1);
+    const readiness = Math.max(0, Math.min(1, (energy(rider) - MINIMUM_SPRINT_TRAIN_ENERGY) / 32));
+    const rating = relayRating(rider, progress) - (rider.injuryPenalty ?? 0);
+    return readiness * Math.max(0, Math.min(1, (rating - 32) / 53));
+  });
+  // Each extra relay can only help close part of the remaining positioning gap.
+  const remainingGap = effectiveness.reduce((gap, quality) => gap * (1 - 0.4 * quality), 1);
+  const finalRelay = effectiveness.at(-1)!;
+  const positioning = Math.max(0, Math.min(5.8,
+    5.8 * (1 - remainingGap) + getSprintTrainRelayAdjustment(relays) * finalRelay * 0.12,
+  ));
+  const launch = 3.3 * finalRelay;
+  return { relays, positioning, launch };
 }

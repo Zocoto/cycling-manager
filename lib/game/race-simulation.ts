@@ -11,9 +11,8 @@ import type { NationalJerseyDraft } from "./national-jersey-preview";
 import { createRaceTeamWorkRecorder } from "./race-team-work";
 import { getDomestiqueBreakawayInitiativeChance } from "./race-breakaway-initiative";
 import {
-  getSprintTrainRelayAdjustment,
+  getSprintTrainDelivery,
   MINIMUM_SPRINT_TRAIN_ENERGY,
-  orderSprintTrain,
 } from "./sprint-train";
 import type { RaceProfileType } from "./race-calendar";
 import {
@@ -853,8 +852,7 @@ const DROPPED_GROUP_MAX_GAP_SECONDS = DETACHED_ROAD_GROUP_MAX_SPAN_SECONDS;
 const FLAT_RUN_IN_GROUP_SPRINT_MINIMUM_RIDERS = 10;
 const FINAL_MASS_SPRINT_CRASH_MINIMUM_RIDERS = 16;
 const ABSOLUTE_EXHAUSTION_ENERGY = 3.5;
-const MINIMUM_EFFECTIVE_SPRINT_TRAIN_ENERGY = MINIMUM_SPRINT_TRAIN_ENERGY;
-const LEADOUT_FINAL_WORK_DISTANCE_KM = 25;
+const LEADOUT_FINAL_WORK_DISTANCE_KM = 8;
 const RACE_INJURY_PERFORMANCE_PENALTY = {
   minor: 2.5,
   moderate: 6,
@@ -1316,7 +1314,7 @@ function getCrowdSurgeCommentary(
 
 function normalizeStageSimulationInput(
   input: StageSimulationInput,
-): StageSimulationInput {
+): StageSimulationInput & { automaticFavoriteScores: ReadonlyMap<string, number> } {
   validateTimeTrialPlans(input);
   const weather =
     input.weather ??
@@ -1539,6 +1537,7 @@ function normalizeStageSimulationInput(
   );
   const normalizedInput = {
     ...eligibleInput,
+    automaticFavoriteScores,
     riders: assignRaceObjectiveDuties({
       ...eligibleInput,
       riders: resolvedRiders,
@@ -2400,7 +2399,9 @@ function getHardStageAttrition(
   return Math.max(mountain, repeatedHills, cobbles);
 }
 
-function simulateRoadStage(input: StageSimulationInput): StageSimulationResult {
+function simulateRoadStage(
+  input: ReturnType<typeof normalizeStageSimulationInput>,
+): StageSimulationResult {
   const teamWorkRecorder = createRaceTeamWorkRecorder();
   const personalityEvents = new Map<string, RacePersonalityEvent>();
   const recordPersonalityEvent = (event: RacePersonalityEvent) => {
@@ -3369,6 +3370,11 @@ function simulateRoadStage(input: StageSimulationInput): StageSimulationResult {
       lastAnnouncedCooperationBand = cooperationBand;
     }
 
+    const sprintApproachByTeam = likelyMassSprint &&
+      totalDistanceKm - completedDistanceKm - segment.distanceKm < LEADOUT_FINAL_WORK_DISTANCE_KM
+      ? getPrimarySprintContenders(peloton)
+      : null;
+
     for (const state of states.values()) {
       if (state.group === "abandoned") continue;
 
@@ -3590,9 +3596,12 @@ function simulateRoadStage(input: StageSimulationInput): StageSimulationResult {
         });
         const pelotonWorker =
           state.group === "peloton" && pelotonWorkerIds.has(state.rider.id);
+        const leadoutTarget = sprintApproachByTeam?.get(state.rider.teamId);
         const leadoutFinalWork =
-          likelyMassSprint &&
-          state.rider.role === "leadout" &&
+          leadoutTarget !== undefined &&
+          state.group === "peloton" && leadoutTarget.group === state.group &&
+          state.rider.role === "leadout" && state.energy > MINIMUM_SPRINT_TRAIN_ENERGY &&
+          !pelotonWorker && !supportingDetachedLeader &&
           totalDistanceKm - energyCompletedDistanceKm <=
             LEADOUT_FINAL_WORK_DISTANCE_KM;
         const workPeriod = {
@@ -3616,7 +3625,12 @@ function simulateRoadStage(input: StageSimulationInput): StageSimulationResult {
           teamWorkRecorder.record({ ...workPeriod, kind: "peloton", targetRiderIds: [] });
         }
         if (leadoutFinalWork) {
-          teamWorkRecorder.record({ ...workPeriod, kind: "leadout", targetRiderIds: [] });
+          teamWorkRecorder.record({
+            ...workPeriod,
+            startKm: Math.max(workPeriod.startKm, totalDistanceKm - LEADOUT_FINAL_WORK_DISTANCE_KM),
+            kind: "leadout",
+            targetRiderIds: [leadoutTarget.rider.id],
+          });
         }
         const soloDistance =
           state.rider.personalityKey === "franc_tireur" &&
@@ -4250,6 +4264,7 @@ function simulateRoadStage(input: StageSimulationInput): StageSimulationResult {
     attrition,
     finalCommentary,
     input.teamStrategies,
+    finalRoadGroups,
   );
   const terminalPrime = primes.at(-1);
   applySuccessfulFinalClimbAttackGap({
@@ -4271,6 +4286,13 @@ function simulateRoadStage(input: StageSimulationInput): StageSimulationResult {
     segments: input.segments,
     profileType: input.profileType,
     finishMode: roadFinishMode,
+  });
+  applyContestedRoadFinishExecution({
+    scores: finishScores,
+    leadingGroup: finalRoadGroups[0],
+    finishMode: roadFinishMode,
+    profileScores: input.automaticFavoriteScores,
+    seed: `${input.id}:${input.seed}:road-finish-execution`,
   });
   const fixedRoadGroupFinishTimes = buildPreservedRoadGroupFinishTimes({
     groups: finalRoadGroups,
@@ -10020,76 +10042,19 @@ function getRoadFinishScores(
   attrition: number,
   commentary: string[],
   teamStrategies: RaceTeamStrategy[] = [],
+  finishGroups: readonly RaceGroupSnapshot[] = [],
 ) {
   const scores = new Map<string, number>();
   const massSprintFinish = finishMode === "mass_sprint";
   const reducedSprintFinish = finishMode === "reduced_sprint";
   const compactSprintFinish = massSprintFinish || reducedSprintFinish;
-  const peloton = getStatesInGroup(states, "peloton");
-  const trainScores = getSprintTrainScores(peloton, teamStrategies, compactSprintFinish);
+  const sprintPositioning = compactSprintFinish
+    ? getSprintFinishPositioning(states, finishGroups, teamStrategies, commentary)
+    : null;
   const longSummitFinishFactor = getLongSummitFinishFactor(segments);
   const cobblesFinishArchetype =
     profileType === "cobbles" ? getCobblesFinishArchetype(segments) : null;
-  const positionedTeams = [...trainScores.entries()]
-    .filter(([, score]) => score > 0)
-    .sort((first, second) => second[1] - first[1])
-    .map(([teamId]) => teamId);
   const finalAttackScores: Array<{ state: RiderState; score: number }> = [];
-  const sprintContenders = [...peloton]
-    .filter((state) => isRaceSprinterRole(state.rider.role))
-    .sort(
-      (first, second) =>
-        getSprintLaunchRating(second) - getSprintLaunchRating(first),
-    );
-  const borrowedWheelByRiderId = new Map<string, RiderState>();
-  const primaryFavorite = sprintContenders[0];
-
-  if (compactSprintFinish && primaryFavorite) {
-    for (const sprinter of sprintContenders) {
-      const ownTrainRank = positionedTeams.indexOf(sprinter.rider.teamId);
-      if (ownTrainRank >= 0 && ownTrainRank <= 1) continue;
-
-      const rivalTrainLeader = sprintContenders
-        .filter(
-          (candidate) =>
-            candidate.rider.teamId !== sprinter.rider.teamId &&
-            positionedTeams.includes(candidate.rider.teamId),
-        )
-        .sort(
-          (first, second) =>
-            positionedTeams.indexOf(first.rider.teamId) -
-              positionedTeams.indexOf(second.rider.teamId) ||
-            getSprintLaunchRating(second) - getSprintLaunchRating(first),
-        )[0];
-      if (
-        rivalTrainLeader &&
-        getSprintLaunchRating(sprinter) >=
-          getSprintLaunchRating(rivalTrainLeader) - 8
-      ) {
-        borrowedWheelByRiderId.set(sprinter.rider.id, rivalTrainLeader);
-      }
-    }
-
-    const wheelFollowerEntry = [...borrowedWheelByRiderId.entries()]
-      .map(([riderId, target]) => ({ follower: states.get(riderId), target }))
-      .find(
-        (entry): entry is { follower: RiderState; target: RiderState } =>
-          entry.follower !== undefined,
-      );
-    if (wheelFollowerEntry) {
-      commentary.push(
-        `${wheelFollowerEntry.follower.rider.name} n’a pas de train encore opérationnel et choisit la roue de ${wheelFollowerEntry.target.rider.name} pour lancer son sprint.`,
-      );
-    } else if (sprintContenders[1]) {
-      commentary.push(
-        `${primaryFavorite.rider.name} et ${sprintContenders[1].rider.name} se découvrent pour jouer la victoire.`,
-      );
-    } else {
-      commentary.push(
-        `${primaryFavorite.rider.name} lance le sprint en position de favori.`,
-      );
-    }
-  }
 
   for (const state of states.values()) {
     const rider = state.rider;
@@ -10132,20 +10097,7 @@ function getRoadFinishScores(
         finalAttackScores.push({ state, score });
       }
     } else if (massSprintFinish && state.group !== "abandoned") {
-      const trainRank = state.group === "peloton"
-        ? positionedTeams.indexOf(rider.teamId) : -1;
-      const ownTrainBonus =
-        trainRank === 0
-          ? 5
-          : trainRank === 1
-            ? 3
-            : trainRank >= 0 && trainRank < 4
-              ? 1
-              : 0;
-      const borrowedWheel = borrowedWheelByRiderId.has(rider.id);
-      const positioningBonus = borrowedWheel
-        ? Math.max(3.5, ownTrainBonus)
-        : ownTrainBonus;
+      const positioningBonus = sprintPositioning?.get(rider.id) ?? 0;
       const pistardPositioningBonus = hasSpecialAbility(rider, "pistard")
         ? 2
         : 0;
@@ -10154,27 +10106,12 @@ function getRoadFinishScores(
         : rider.role === "leadout"
           ? -3
           : 0;
-      const lostWheelRiskReductionPercentage =
-        rider.indoorTrackSpecialization?.code === "pure_speed"
-          ? getSpecializationScaledPercentage(
-              rider.indoorTrackSpecialization,
-              5,
-            )
-          : 0;
-      const lostWheelPenalty =
-        !hasSpecialAbility(rider, "pistard") &&
-        !borrowedWheel &&
-        trainRank > 2 &&
-        random() < 0.16 * (1 - lostWheelRiskReductionPercentage / 100)
-          ? 4
-          : 0;
       score =
         getFlatSprintFinishBaseScore({ rider, energy: state.energy }) +
         getRaceDayBonus(rider) +
         positioningBonus +
         pistardPositioningBonus +
-        roleFactor -
-        lostWheelPenalty;
+        roleFactor;
       if (
         isRaceSprinterRole(rider.role) &&
         rider.indoorTrackSpecialization?.code === "pure_speed"
@@ -10190,11 +10127,7 @@ function getRoadFinishScores(
     } else if (reducedSprintFinish && state.group !== "abandoned") {
       // Earlier sectors have already selected the group and spent its energy.
       // Never count the course's climbing/cobbles ratings again at a flat sprint.
-      const trainRank = state.group === "peloton"
-        ? positionedTeams.indexOf(rider.teamId) : -1;
-      const positioningBonus = borrowedWheelByRiderId.has(rider.id)
-        ? Math.max(1.6, trainRank === 0 ? 1.8 : trainRank === 1 ? 1 : 0)
-        : trainRank === 0 ? 1.8 : trainRank === 1 ? 1 : trainRank === 2 ? 0.4 : 0;
+      const positioningBonus = (sprintPositioning?.get(rider.id) ?? 0) * 0.62;
       const roleBonus = isRaceSprinterRole(rider.role)
         ? 1.5
         : isRaceLeaderRole(rider.role)
@@ -10209,19 +10142,6 @@ function getRoadFinishScores(
       cobblesFinishArchetype &&
       state.group !== "abandoned"
     ) {
-      const trainRank = positionedTeams.indexOf(rider.teamId);
-      const borrowedWheel = borrowedWheelByRiderId.has(rider.id);
-      const positioningBonus = reducedSprintFinish
-        ? borrowedWheel
-          ? Math.max(1.6, trainRank === 0 ? 1.8 : trainRank === 1 ? 1 : 0)
-          : trainRank === 0
-            ? 1.8
-            : trainRank === 1
-              ? 1
-              : trainRank === 2
-                ? 0.4
-                : 0
-        : 0;
       const roleBonus = getCobblesFinishRoleBonus({
         role: rider.role,
         archetype: cobblesFinishArchetype,
@@ -10239,7 +10159,6 @@ function getRoadFinishScores(
           archetype: cobblesFinishArchetype,
         }) +
         getRaceDayBonus(rider) * 0.55 +
-        positioningBonus +
         roleBonus +
         specialistBonus +
         state.cobblesSectorExecutionBonus * 0.8;
@@ -10798,6 +10717,49 @@ function buildNonMassFinishEffortGaps({
         groups,
       })
     : gapSecondsByRiderId;
+}
+
+/** A close finish can swing on execution. The road clock and gaps are already fixed. */
+export function applyContestedRoadFinishExecution({
+  scores,
+  leadingGroup,
+  finishMode,
+  profileScores,
+  seed,
+}: {
+  scores: Map<string, number>;
+  leadingGroup: Pick<RaceGroupSnapshot, "type" | "riderIds"> | undefined;
+  finishMode: RoadFinishMode;
+  profileScores: ReadonlyMap<string, number>;
+  seed: string;
+}) {
+  if (!leadingGroup || leadingGroup.type === "dropped" || leadingGroup.riderIds.length < 2) return;
+
+  // Sprint positioning already has its own effect, so leave more room for
+  // execution when a small, selected road group is contesting the finish.
+  const maximumExecutionBonus = finishMode === "selective" ? 5 : 3.5;
+  const groupScores = leadingGroup.riderIds.flatMap((id) => {
+    const score = scores.get(id);
+    return score === undefined || !Number.isFinite(score) ? [] : [{ id, score }];
+  });
+  const bestScore = Math.max(...groupScores.map(({ score }) => score));
+  const closeScores = groupScores.filter(({ score }) => bestScore - score < maximumExecutionBonus);
+  // In an already selected group, being present is not enough to earn extra
+  // variation on a course clearly unsuited to the rider. The existing actual
+  // finish score alone qualifies riders in a full peloton sprint.
+  const bestProfileScore = Math.max(...closeScores.map(({ id }) => profileScores.get(id) ?? 0));
+  const contenders = closeScores.filter(({ id }) =>
+    finishMode === "mass_sprint" || bestProfileScore - (profileScores.get(id) ?? 0) <= 8,
+  );
+  if (contenders.length < 2) return;
+
+  for (const { id, score } of contenders) {
+    const random = createSeededRandom(`${seed}:${id}`);
+    // The common offset is neutral between contenders. It keeps riders outside
+    // the profile window from gaining places because a contender got a bad roll.
+    const timing = (random() + random()) * maximumExecutionBonus / 2;
+    scores.set(id, score + timing);
+  }
 }
 
 export function normalizeFinishEffortGapsWithinRoadGroups({
@@ -11423,67 +11385,118 @@ function getExplosiveAccelerationRating(rider: RiderSimulationInput) {
     : rider.ratings.acceleration;
 }
 
-function getSprintTrainScores(
-  states: RiderState[],
-  teamStrategies: RaceTeamStrategy[] = [],
-  useOrderedRelays = false,
-) {
-  const teams = groupBy(states, (state) => state.rider.teamId);
-  const strategyByTeamId = new Map(teamStrategies.map((strategy) => [strategy.teamId, strategy]));
-  const result = new Map<string, number>();
+function getPrimarySprintContenders(states: readonly RiderState[]) {
+  const contendersByTeam = new Map<string, RiderState>();
+  for (const state of states) {
+    if (!isRaceSprinterRole(state.rider.role) || state.energy <= 8) continue;
+    const current = contendersByTeam.get(state.rider.teamId);
+    if (!current || getSprintLaunchRating(state) > getSprintLaunchRating(current)) {
+      contendersByTeam.set(state.rider.teamId, state);
+    }
+  }
+  return contendersByTeam;
+}
 
-  for (const [teamId, teamStates] of teams) {
-    const designatedLeadouts = teamStates.filter(
-      (state) => state.rider.role === "leadout",
-    );
-    const availableLeadouts = designatedLeadouts.filter(
-      (state) => state.energy >= MINIMUM_EFFECTIVE_SPRINT_TRAIN_ENERGY,
-    );
-    const availableDomestiques = teamStates.filter(
-      (state) =>
-        state.rider.role === "domestique" &&
-        state.energy >= MINIMUM_EFFECTIVE_SPRINT_TRAIN_ENERGY,
-    );
-    const helpers =
-      designatedLeadouts.length > 0
-        ? availableLeadouts
-        : availableDomestiques.slice(0, 2);
-    let score = helpers.length
-      ? average(
-          helpers.map(
-            (state) =>
-              state.rider.ratings.flat * 0.33 +
-              state.rider.ratings.sprint * 0.24 +
-              state.rider.ratings.acceleration * 0.18 +
-              state.energy * 0.25,
-          ),
-        ) +
-        helpers.length * 2.5
-      : 0;
-    // No new validation path: unavailable, foreign or stale preferences are
-    // ignored. Ordinary roles and collective work have already run unchanged.
-    if (helpers.length > 1 && useOrderedRelays) {
-      const ordered = orderSprintTrain(helpers.map((state) => ({
-        id: state.rider.id, ratings: state.rider.ratings, energy: state.energy,
-      })), strategyByTeamId.get(teamId)?.sprintTrainOrder);
-      score += getSprintTrainRelayAdjustment(ordered);
+function getSprintFinishPositioning(
+  states: ReadonlyMap<string, RiderState>,
+  groups: readonly RaceGroupSnapshot[],
+  teamStrategies: readonly RaceTeamStrategy[],
+  commentary: string[],
+) {
+  const adjustmentByRiderId = new Map<string, number>();
+  const orderByTeam = new Map(teamStrategies.map((strategy) => [strategy.teamId, strategy.sprintTrainOrder]));
+
+  for (const [groupIndex, group] of groups.entries()) {
+    if (group.type === "dropped" || group.riderIds.length < 2) continue;
+    const groupStates = group.riderIds.flatMap((id) => {
+      const state = states.get(id);
+      return state && state.group !== "abandoned" ? [state] : [];
+    });
+    const groupTeams = groupBy(groupStates, (state) => state.rider.teamId);
+    if (groupTeams.size < 2) continue;
+
+    const contenders = groupStates.filter((state) => isRaceSprinterRole(state.rider.role) && state.energy > 8)
+      .sort((first, second) => getSprintLaunchRating(second) - getSprintLaunchRating(first));
+    const sprinterByTeam = getPrimarySprintContenders(contenders);
+    const trains = [...sprinterByTeam].flatMap(([teamId, sprinter]) => {
+      const teammates = groupTeams.get(teamId)!;
+      const availablePilots = teammates.filter((state) =>
+        state.rider.role === "leadout" && state.energy > MINIMUM_SPRINT_TRAIN_ENERGY);
+      const usesDedicatedPilots = availablePilots.length > 0;
+      const helpers = usesDedicatedPilots ? availablePilots : teammates
+        .filter((state) => state.rider.role === "domestique" && state.energy > MINIMUM_SPRINT_TRAIN_ENERGY)
+        .sort((first, second) =>
+          second.rider.ratings.flat + second.rider.ratings.acceleration + second.energy -
+          first.rider.ratings.flat - first.rider.ratings.acceleration - first.energy,
+        )
+        .slice(0, 1);
+      const delivery = getSprintTrainDelivery(helpers.map((state) => ({
+        id: state.rider.id,
+        ratings: state.rider.ratings,
+        energy: state.energy,
+        injuryPenalty: state.injuryPerformancePenalty,
+      })), orderByTeam.get(teamId));
+      const lastPilot = delivery.relays.at(-1);
+      if (!lastPilot) return [];
+
+      const specialization = sprinter.rider.indoorTrackSpecialization;
+      const multiplier = usesDedicatedPilots
+        ? delivery.relays.length >= 2 && specialization?.code === "leadout_school"
+          ? 1 + getSpecializationScaledPercentage(specialization, 4) / 100
+          : 1
+        : 0.27;
+      return [{
+        sprinter,
+        pilotName: states.get(lastPilot.id)?.rider.name,
+        positioning: delivery.positioning * multiplier,
+        benefit: Math.min(10, (delivery.positioning + delivery.launch) * multiplier),
+        usesDedicatedPilots,
+      }];
+    }).sort((first, second) => second.positioning - first.positioning || second.benefit - first.benefit);
+    for (const train of trains) {
+      adjustmentByRiderId.set(train.sprinter.rider.id, train.benefit);
     }
-    const teamSprinter = teamStates.find((state) =>
-      isRaceSprinterRole(state.rider.role),
-    );
-    const leadoutSpecialization = teamSprinter?.rider.indoorTrackSpecialization;
-    if (
-      score > 0 &&
-      helpers.length >= 2 &&
-      leadoutSpecialization?.code === "leadout_school"
-    ) {
-      score *=
-        1 + getSpecializationScaledPercentage(leadoutSpecialization, 4) / 100;
+
+    // A front wheel is a finite opportunity. An isolated rider cannot take
+    // the same wheel as every other sprinter or receive the full leadout.
+    const openWheels = trains.filter((train) => train.usesDedicatedPilots && train.positioning >= 0.75).slice(0, 3);
+    let firstBorrowedWheel: { follower: RiderState; target: RiderState } | undefined;
+    for (const sprinter of contenders) {
+      const ownBenefit = adjustmentByRiderId.get(sprinter.rider.id) ?? 0;
+      if (ownBenefit >= 0.65) continue;
+      const wheelIndex = openWheels.findIndex(({ sprinter: rival }) =>
+        rival.rider.teamId !== sprinter.rider.teamId &&
+        getSprintLaunchRating(sprinter) >= getSprintLaunchRating(rival) - 8);
+      if (wheelIndex >= 0) {
+        const [wheel] = openWheels.splice(wheelIndex, 1);
+        adjustmentByRiderId.set(sprinter.rider.id, Math.min(1.7, wheel.positioning * 0.5));
+        firstBorrowedWheel ??= { follower: sprinter, target: wheel.sprinter };
+      } else if (groupStates.length >= 4) {
+        const explosivePlacement = getExplosiveAccelerationRating(sprinter.rider);
+        const positioningLoss = clamp(1.4 - (explosivePlacement - 60) * 0.024, 0.45, 1.9);
+        const specialization = sprinter.rider.indoorTrackSpecialization;
+        const placementRelief = specialization?.code === "pure_speed"
+          ? getSpecializationScaledPercentage(specialization, 5) / 100
+          : 0;
+        adjustmentByRiderId.set(sprinter.rider.id, -positioningLoss * (1 - placementRelief));
+      }
     }
-    result.set(teamId, score);
+
+    if (groupIndex !== 0 || !contenders[0]) continue;
+    if (firstBorrowedWheel) {
+      commentary.push(
+        `${firstBorrowedWheel.follower.rider.name} n’a pas de train encore opérationnel et choisit la roue de ${firstBorrowedWheel.target.rider.name} pour lancer son sprint.`,
+      );
+    } else if (trains[0]?.usesDedicatedPilots && trains[0].pilotName) {
+      commentary.push(`${trains[0].pilotName} lance ${trains[0].sprinter.rider.name} après le dernier relais de son train.`);
+    } else if (contenders[1]) {
+      commentary.push(`${contenders[0].rider.name} et ${contenders[1].rider.name} se découvrent pour jouer la victoire.`);
+    } else {
+      commentary.push(`${contenders[0].rider.name} lance le sprint en position de favori.`);
+    }
   }
 
-  return result;
+  return adjustmentByRiderId;
 }
 
 function buildRoadSnapshot({
