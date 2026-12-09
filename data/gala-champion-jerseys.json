@@ -1,0 +1,574 @@
+{
+  "02253cae-09b8-456a-b0c0-d0b62e67365f": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "ZW",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Mille Collines Tech",
+      "imagePath": "/images/gala/champion-jerseys/s5/ges_zim.webp"
+    }
+  ],
+  "035f2053-7aa6-4e49-9de2-f520dc985a09": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "NO",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Mille Collines Tech",
+      "imagePath": "/images/gala/champion-jerseys/s5/ges_nor.webp"
+    }
+  ],
+  "08191e62-24d0-414f-960f-213fdae7ef1b": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "SN",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Teranga Océan",
+      "imagePath": "/images/gala/champion-jerseys/s5/rbh_sen.webp"
+    }
+  ],
+  "08adf392-20d9-43c1-9a03-9cc50641908b": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "GE",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Armonia",
+      "imagePath": "/images/gala/champion-jerseys/s5/car_geo.webp"
+    }
+  ],
+  "178bf434-b41f-4a24-9a85-c8cc4d405a68": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "IS",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Brassel Foods",
+      "imagePath": "/images/gala/champion-jerseys/s5/les_isl.webp"
+    }
+  ],
+  "21623501-7e4d-4b20-b9b4-d4399163fd91": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "MA",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Atlas Racing Lab",
+      "imagePath": "/images/gala/champion-jerseys/s5/jay_mar.webp"
+    }
+  ],
+  "258a7f61-3a0c-4d11-aa1a-93165bd6cdb1": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "JO",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Calder & Wren Motorworks",
+      "imagePath": "/images/gala/champion-jerseys/s5/cof_jor.webp"
+    }
+  ],
+  "2e7d40b9-5160-422a-9643-b05b7222d492": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "ML",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Glen Durnach",
+      "imagePath": "/images/gala/champion-jerseys/s5/igd_mli.webp"
+    }
+  ],
+  "324bfc16-d21c-47f8-925a-5c6f53ae8b98": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "MZ",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Covoare Basarabene",
+      "imagePath": "/images/gala/champion-jerseys/s5/tca_moz.webp"
+    }
+  ],
+  "331d0656-9330-42a8-a1a8-e68650c7f4f2": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "CA",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Jadranska Solana",
+      "imagePath": "/images/gala/champion-jerseys/s5/vnq_can.webp"
+    }
+  ],
+  "353063f7-8650-416f-9e08-183368588a20": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "MN",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Mille Collines Tech",
+      "imagePath": "/images/gala/champion-jerseys/s5/ges_mng.webp"
+    }
+  ],
+  "356771e1-d2df-4564-8eb1-088b50a07e05": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "LY",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Calder & Wren Motorworks",
+      "imagePath": "/images/gala/champion-jerseys/s5/cof_lby.webp"
+    }
+  ],
+  "3b375815-f2fa-4dad-ac59-887289c8f4da": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "PA",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Cortiça Nova",
+      "imagePath": "/images/gala/champion-jerseys/s5/ptv_pan.webp"
+    }
+  ],
+  "3f41a9cb-b2c7-44d3-99ca-bcda163369f6": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "VU",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Calder & Wren Motorworks",
+      "imagePath": "/images/gala/champion-jerseys/s5/cof_vut.webp"
+    }
+  ],
+  "431fc478-7cc4-4d55-bcb2-4c4ef1ebf6de": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "LS",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Musanze Lava Stoneworks",
+      "imagePath": "/images/gala/champion-jerseys/s5/mls_lso.webp"
+    }
+  ],
+  "43ece336-9bb0-46f7-a355-06e5d940fb07": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "US",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Covoare Basarabene",
+      "imagePath": "/images/gala/champion-jerseys/s5/tca_usa.webp"
+    }
+  ],
+  "48d2ec47-b595-4cb4-a79a-2a8fcba6b58b": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "SE",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Jadranska Solana",
+      "imagePath": "/images/gala/champion-jerseys/s5/vnq_swd.webp"
+    }
+  ],
+  "4d440f19-bf62-4193-aade-3d4623483aa5": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "ZM",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Teranga Océan",
+      "imagePath": "/images/gala/champion-jerseys/s5/rbh_zmb.webp"
+    }
+  ],
+  "4dda2ae0-a560-4bd4-b1bb-b906ee8a3fc0": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "UZ",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Kaffa Origins - Summit",
+      "imagePath": "/images/gala/champion-jerseys/s5/kaf_uzb.webp"
+    }
+  ],
+  "4fd2a414-232e-4cc1-8545-4938f53285ad": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "AR",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Bodega Alto Zonda",
+      "imagePath": "/images/gala/champion-jerseys/s5/cjr_arg.webp"
+    }
+  ],
+  "53ba1117-4d8b-482c-9934-7a9d6618de6e": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "HN",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Lilangeni Ingilazi",
+      "imagePath": "/images/gala/champion-jerseys/s5/soq_hnd.webp"
+    }
+  ],
+  "576e528a-0ed7-4a30-8c94-a8ed8b99a197": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "TH",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Cumbre Coca Rush - Andes Salud",
+      "imagePath": "/images/gala/champion-jerseys/s5/ccr_tha.webp"
+    }
+  ],
+  "588ab986-9811-4640-b6d8-043d03e0cc88": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "CV",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Cumbre Coca Rush - Andes Salud",
+      "imagePath": "/images/gala/champion-jerseys/s5/ccr_cpv.webp"
+    }
+  ],
+  "5c9adff5-8227-4dc0-aeba-8363a54c303a": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "JP",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Yuzu Sentō",
+      "imagePath": "/images/gala/champion-jerseys/s5/tvl_jpn.webp"
+    }
+  ],
+  "6381d2f3-cee8-4a73-ab01-08de05d08d2c": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "MK",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Atlas Racing Lab",
+      "imagePath": "/images/gala/champion-jerseys/s5/jay_mkd.webp"
+    }
+  ],
+  "78db8eae-cf56-4f9a-8134-87165c42b3af": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "FJ",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Raftar Brakes",
+      "imagePath": "/images/gala/champion-jerseys/s5/nsn_fji.webp"
+    }
+  ],
+  "795a2c60-9ec6-48e2-8a56-348bcfebc018": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "SS",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Gaborone Diamond Exchange",
+      "imagePath": "/images/gala/champion-jerseys/s5/xat_ssd.webp"
+    }
+  ],
+  "7c957034-b988-49a4-83cb-c69c95ec13ff": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "GQ",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Yuzu Sentō",
+      "imagePath": "/images/gala/champion-jerseys/s5/tvl_gnq.webp"
+    }
+  ],
+  "7d5a2f1f-51e2-4d20-9401-5fa1d009c776": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "GW",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Calder & Wren Motorworks",
+      "imagePath": "/images/gala/champion-jerseys/s5/cof_gnb.webp"
+    }
+  ],
+  "8e8f5aa5-ed3f-47fa-b792-84603f9cc08f": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "BJ",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "louloute",
+      "imagePath": "/images/gala/champion-jerseys/s5/mes_ben.webp"
+    }
+  ],
+  "913a7054-b7d4-4c51-a220-2748a50a2242": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "NE",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Bajja Bitter",
+      "imagePath": "/images/gala/champion-jerseys/s5/baj_ner.webp"
+    }
+  ],
+  "aa8fcf50-2b19-4725-a351-3fad7a7e3417": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "KH",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Yuzu Sentō",
+      "imagePath": "/images/gala/champion-jerseys/s5/tvl_khm.webp"
+    }
+  ],
+  "aac4d7d3-49a5-4402-ab8d-0f1ef66d5710": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "SA",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Nordika Glass",
+      "imagePath": "/images/gala/champion-jerseys/s5/dct_sau.webp"
+    }
+  ],
+  "ae32212a-db75-4b5a-96ba-436365faba32": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "BG",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Abbaye du Lion - Uhuru Baobab Charge",
+      "imagePath": "/images/gala/champion-jerseys/s5/mov_bul.webp"
+    }
+  ],
+  "b68bbdbe-d344-4692-b717-d9517728cf87": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "BT",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Atlas Racing Lab",
+      "imagePath": "/images/gala/champion-jerseys/s5/jay_btn.webp"
+    }
+  ],
+  "ba79a19c-c1f9-4cef-b75f-2afec6ccfc65": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "NA",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Kaffa Origins - Summit",
+      "imagePath": "/images/gala/champion-jerseys/s5/kaf_nam.webp"
+    }
+  ],
+  "bc56b686-b101-42ef-8842-3732cb24a0bb": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "RW",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Mille Collines Tech",
+      "imagePath": "/images/gala/champion-jerseys/s5/ges_rwa.webp"
+    }
+  ],
+  "c1d92574-43fb-4d45-95fc-bae6efa391a5": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "BH",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Gaborone Diamond Exchange",
+      "imagePath": "/images/gala/champion-jerseys/s5/xat_bhr.webp"
+    }
+  ],
+  "c602980e-39b8-48d9-8c66-54b36ad3ecfb": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "PE",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Terroirs Unis · identité S6 à confirmer",
+      "imagePath": "/images/gala/champion-jerseys/s5/loi_per.webp"
+    }
+  ],
+  "c72b6cc6-a43b-4c69-af5c-43885fd385c8": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "ZA",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Kaffa Origins - Summit",
+      "imagePath": "/images/gala/champion-jerseys/s5/kaf_sar.webp"
+    }
+  ],
+  "c8038aa9-6a62-4ab6-9f7e-59a2e7140df5": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "TL",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Musanze Lava Stoneworks",
+      "imagePath": "/images/gala/champion-jerseys/s5/mls_tls.webp"
+    }
+  ],
+  "c9422e53-f066-47b3-8f87-6ddf80097d8f": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "ES",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Teranga Océan",
+      "imagePath": "/images/gala/champion-jerseys/s5/rbh_esp.webp"
+    }
+  ],
+  "cfff3b12-6e6e-4b22-b6d1-3e2263163668": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "PH",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Bajja Bitter",
+      "imagePath": "/images/gala/champion-jerseys/s5/baj_phl.webp"
+    }
+  ],
+  "d5d38fe8-8540-4838-af27-d2c2aa9ca1a1": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "CZ",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Nordika Glass",
+      "imagePath": "/images/gala/champion-jerseys/s5/dct_cze.webp"
+    }
+  ],
+  "da04672e-5058-4068-af05-1a34c850adbb": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "AO",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Abbaye du Lion - Uhuru Baobab Charge",
+      "imagePath": "/images/gala/champion-jerseys/s5/mov_ago.webp"
+    }
+  ],
+  "dbc496dc-06db-4a7f-9ce7-bfa7a8e79dc3": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "TG",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "louloute",
+      "imagePath": "/images/gala/champion-jerseys/s5/mes_tgo.webp"
+    }
+  ],
+  "e33a5442-9406-4175-978f-906f31e1ff06": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "TR",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Nordika Glass",
+      "imagePath": "/images/gala/champion-jerseys/s5/dct_tur.webp"
+    }
+  ],
+  "e77a8f46-05a8-406d-9f33-d6f8b9602d9d": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "KW",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Atlas Racing Lab",
+      "imagePath": "/images/gala/champion-jerseys/s5/jay_kuw.webp"
+    }
+  ],
+  "ebc47165-b33a-4ea8-91b9-91653c625c79": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "FR",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Terroirs Unis · identité S6 à confirmer",
+      "imagePath": "/images/gala/champion-jerseys/s5/loi_fra.webp"
+    }
+  ],
+  "ecfaaf6d-b7b0-4fd9-a2d0-d3c481c36a5f": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "SY",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Calder & Wren Motorworks",
+      "imagePath": "/images/gala/champion-jerseys/s5/cof_syr.webp"
+    }
+  ],
+  "f1a19109-af0d-4a02-806e-3bae1bc4dd86": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "CL",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Savonnerie Calanque",
+      "imagePath": "/images/gala/champion-jerseys/s5/tuk_chl.webp"
+    }
+  ],
+  "fc0ef304-3587-40df-a5a7-bac8e3eb1272": [
+    {
+      "seasonId": "7ea43c15-30fd-4878-b18f-ab2a43ad3be8",
+      "countryCode": "BB",
+      "type": "road",
+      "titleGameYear": 5,
+      "galaGameYear": 5,
+      "teamName": "Savonnerie Calanque",
+      "imagePath": "/images/gala/champion-jerseys/s5/tuk_brb.webp"
+    }
+  ]
+}
