@@ -1,11 +1,16 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createCycloStickersFinalSnapshot } from "@/lib/game/cyclo-stickers-final-snapshot";
 import { createFinalCycloStickersSourceFixture } from "@/lib/game/cyclo-stickers-final-snapshot.fixture";
 import { createCycloStickersPersistentStateFixture } from "@/lib/game/cyclo-stickers-persistence.fixture";
 import { CycloStickersPersistentAlbum } from "./cyclo-stickers-persistent-album";
 import { CycloStickersTrades } from "./cyclo-stickers-trades";
 import { LocaleProvider } from "@/components/i18n/locale-provider";
+
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...await importOriginal<typeof import("next/navigation")>(),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 
 it("renders the authenticated owner and empty server stock without demonstration grants", () => {
   const html = renderToStaticMarkup(<CycloStickersPersistentAlbum authUserId="test-owner" snapshot={createCycloStickersFinalSnapshot(createFinalCycloStickersSourceFixture())} initialState={createCycloStickersPersistentStateFixture()} initialTab="boosters" />);
@@ -105,6 +110,25 @@ it("preselects an available duplicate opened from the doubles inventory", () => 
   expect(html).toContain('data-selected="true"');
   expect(html).toContain('Chargement de tes collections…');
   expect(html).toContain("Chercher un DS par son nom");
+});
+
+it("keeps trade and reader targets in the selected edition of the common workspace", () => {
+  const snapshot = createCycloStickersFinalSnapshot(createFinalCycloStickersSourceFixture());
+  const state = createCycloStickersPersistentStateFixture();
+  const [duplicate, wanted] = snapshot.cards.filter(card => !card.kind);
+  state.owned = [{ cardNumber: duplicate.number, quantity: 2, pasted: false, reserved: 0 }];
+  const workspace = { otherBoosterCount: 0 };
+  const trades = renderToStaticMarkup(<CycloStickersPersistentAlbum authUserId="test-owner" snapshot={snapshot}
+    initialState={state} initialTab="trades" workspace={{ ...workspace, initialTarget: wanted.number }} />);
+  expect(trades).toContain('value="selected" selected=""');
+  expect(trades).toContain(`#${String(wanted.number).padStart(2, "0")} · ${wanted.name}`);
+
+  const reader = renderToStaticMarkup(<CycloStickersPersistentAlbum authUserId="test-owner" snapshot={snapshot}
+    initialState={state} workspace={{ ...workspace, initialCard: wanted.number }} />);
+  expect(reader).toContain(`data-profile="${wanted.profileKey}"`);
+  expect(reader).toContain(`data-album-slot="${wanted.number}"`);
+  expect(reader).not.toContain('data-album-cover');
+  expect(reader).not.toContain("Rubriques de la collection");
 });
 
 it("renders each requested copy on a multi-sticker incoming offer in English", () => {

@@ -1,0 +1,78 @@
+.workspace {
+  max-width: 1230px;
+  margin: 0 auto;
+  padding: clamp(20px, 3.2vw, 40px) clamp(16px, 2.2vw, 26px) 0;
+  color: #233f35;
+}
+
+.workspace h1 {
+  margin: 0 0 16px;
+  font: 700 clamp(28px, 3.4vw, 44px) / 1.06 Georgia, serif;
+  letter-spacing: -.035em;
+}
+
+.primary, .secondary, .seasons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.primary {
+  padding: 5px;
+  border: 1px solid #b8c2b5;
+  border-radius: 12px;
+  background: #f7f8f2;
+}
+
+.secondary { margin-top: 9px; }
+.seasons { margin-top: 9px; }
+
+.primary a, .secondary a, .seasons a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: 740 .875rem / 1.2 system-ui, sans-serif;
+  color: #264639;
+  text-decoration: none;
+}
+
+.primary a[aria-current], .secondary a[aria-current], .seasons a[aria-current] {
+  color: #fff6db;
+  background: #234a3c;
+}
+
+.primary a:not([aria-current]):hover, .secondary a:not([aria-current]):hover,
+.seasons a:not([aria-current]):hover { background: #e3ebe2; }
+
+.primary a:focus-visible, .secondary a:focus-visible, .seasons a:focus-visible {
+  outline: 2px solid #94703b;
+  outline-offset: 2px;
+}
+
+.secondary a, .seasons a { font-size: .79rem; }
+.secondary a { border-color: #bdc9bc; }
+.seasons a { min-width: 44px; border-color: #c0c9bd; background: #f6f7ef; }
+.seasonLabel { margin-right: 5px; font: 720 .78rem / 1.35 system-ui, sans-serif; }
+
+.count {
+  min-width: 20px;
+  border-radius: 20px;
+  padding: 2px 6px;
+  color: #563a19;
+  background: #f3deaa;
+  text-align: center;
+  font-size: .73rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .primary a, .secondary a { flex: 1 1 auto; padding-inline: 8px; }
+  .primary a { font-size: .8rem; }
+}

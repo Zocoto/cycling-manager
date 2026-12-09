@@ -5,13 +5,42 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import type { CollectorCard } from "@/lib/game/collector-album";
 import styles from "./collector-album-paste-menu.module.css";
 
-export function CollectorAlbumPasteMenu({ cards, ready, onPaste, onView, initialOpen = false }: {
+type PasteListProps = {
   cards: readonly CollectorCard[];
   ready: boolean;
   onPaste: (card: CollectorCard) => void;
   onView: (card: CollectorCard) => void;
-  initialOpen?: boolean;
-}) {
+};
+
+function PasteList({ cards, ready, onPaste, onView, en }: PasteListProps & { en: boolean }) {
+  return <ul className={styles.list}>
+    {cards.map(card => <li key={card.number} className={styles.row}>
+      <span className={styles.number} aria-hidden="true">{String(card.number).padStart(2, "0")}</span>
+      <div className={styles.identity}><strong>{card.name}</strong><span>{card.country}</span></div>
+      <div className={styles.actions}>
+        <button type="button" className={styles.view} onClick={() => onView(card)}>{en ? "View page" : "Voir la page"}</button>
+        <button type="button" className={styles.paste} disabled={!ready} aria-label={`${en ? "Paste" : "Coller"} ${card.name}`} onClick={() => onPaste(card)}>{en ? "Paste" : "Coller"}</button>
+      </div>
+    </li>)}
+  </ul>;
+}
+
+export function CollectorAlbumPastePanel(props: PasteListProps) {
+  const { locale } = useLocale();
+  const en = locale === "en";
+  const headingId = useId();
+
+  return <section className={`${styles.panel} ${styles.inlinePanel}`} aria-labelledby={headingId} data-album-paste-panel="true">
+    <header className={styles.heading}>
+      <h2 id={headingId}>{en ? "Stickers to paste" : "Cartes à coller"}</h2>
+    </header>
+    {props.cards.length > 0 ? <PasteList {...props} en={en} /> : (
+      <p className={styles.empty}>{en ? "No stickers to paste in this edition." : "Aucune vignette prête à coller dans cette édition."}</p>
+    )}
+  </section>;
+}
+
+export function CollectorAlbumPasteMenu({ cards, ready, onPaste, onView, initialOpen = false }: PasteListProps & { initialOpen?: boolean }) {
   const { locale } = useLocale();
   const en = locale === "en";
   const [open, setOpen] = useState(initialOpen);
@@ -64,16 +93,7 @@ export function CollectorAlbumPasteMenu({ cards, ready, onPaste, onView, initial
         <h2>{en ? "Stickers to paste" : "Cartes à coller"}</h2>
         <button type="button" className={styles.close} aria-label={en ? "Close stickers to paste" : "Fermer les cartes à coller"} onClick={() => { setOpen(false); trigger.current?.focus(); }}>×</button>
       </header>
-      <ul className={styles.list}>
-        {cards.map(card => <li key={card.number} className={styles.row}>
-          <span className={styles.number} aria-hidden="true">{String(card.number).padStart(2, "0")}</span>
-          <div className={styles.identity}><strong>{card.name}</strong><span>{card.country}</span></div>
-          <div className={styles.actions}>
-            <button type="button" className={styles.view} onClick={() => view(card)}>{en ? "View page" : "Voir la page"}</button>
-            <button type="button" className={styles.paste} disabled={!ready} aria-label={`${en ? "Paste" : "Coller"} ${card.name}`} onClick={() => onPaste(card)}>{en ? "Paste" : "Coller"}</button>
-          </div>
-        </li>)}
-      </ul>
+      <PasteList cards={cards} ready={ready} onPaste={onPaste} onView={view} en={en} />
     </section> : null}
   </div>;
 }

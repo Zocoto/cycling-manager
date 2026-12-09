@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { ALBUM_ACHIEVEMENTS, getAlbumAchievementProgress, type AlbumPilotAction, type CollectorAlbumSnapshot } from "@/lib/game/collector-album";
-import { notifyCycloStickersBoostersChanged, notifyCycloStickersTradesChanged } from "@/lib/game/cyclo-stickers-booster-sync";
+import { getAlbumCardsReadyToPaste } from "@/lib/game/collector-album-paste";
+import { notifyCycloStickersBoostersChanged, notifyCycloStickersInventoryChanged, notifyCycloStickersTradesChanged } from "@/lib/game/cyclo-stickers-booster-sync";
 import { getCycloStickersLeaderboard, type StickerAlbumLeaderboard } from "@/lib/game/cyclo-stickers-leaderboard";
+import { cycloStickersWorkspaceHref } from "@/lib/game/cyclo-stickers-library";
 import { getCycloStickersActionRpc, getCycloStickersOpenRpc, toCycloStickersAlbumView } from "@/lib/game/cyclo-stickers-persistent-view";
-import type { CycloStickersMutation, CycloStickersPersistentState } from "@/lib/game/cyclo-stickers-persistence";
+import type { CycloStickersMutation, CycloStickersPersistentState, CycloStickersTradeWorkspace } from "@/lib/game/cyclo-stickers-persistence";
 import { getCycloStickersConversionAttempt, parseCycloStickersConversionReceipt, type CycloStickersConversionAttempt } from "@/lib/game/cyclo-stickers-conversion";
 import { isCycloStickersTradeWorkspace } from "@/lib/game/cyclo-stickers-cross-trades";
 import type { WeeklyLoginBoosterProgress } from "@/lib/game/weekly-login-boosters";
@@ -28,6 +31,20 @@ const BOOSTER_ACQUISITION_LABELS = new Map([
   ["gala_presenter", "Cadeau de l’animateur du gala"],
   ["global_chat_quiz", "Quizz’o Stratège"],
 ]);
+
+function notifyOtherTradeInventories(tradeState: CycloStickersTradeWorkspace, currentEdition: string) {
+  const counts = new Map(tradeState.editions.filter(edition => edition.editionId !== currentEdition).map(edition => [
+    edition.editionId, { readyToPasteCount: 0, tradableDuplicateCount: 0 },
+  ]));
+  for (const card of tradeState.owned) {
+    const edition = counts.get(card.editionId);
+    if (!edition) continue;
+    if (!card.pasted && card.quantity > card.reserved) edition.readyToPasteCount += 1;
+    edition.tradableDuplicateCount += Math.max(0, card.quantity - 1 - card.reserved);
+  }
+  for (const [editionId, inventory] of counts) notifyCycloStickersInventoryChanged({ editionId, ...inventory });
+}
+
 /** Only RPC responses can replace the collection. Browser demonstration saves are never read. */
 export function CycloStickersPersistentAlbum({
   snapshot,
@@ -39,6 +56,7 @@ export function CycloStickersPersistentAlbum({
   initialPasteOpen = false,
   initialPendingIncomingCount,
   loginBoosterProgress = null,
+  workspace,
 }: {
   snapshot: CollectorAlbumSnapshot;
   authUserId: string;
@@ -49,7 +67,11 @@ export function CycloStickersPersistentAlbum({
   initialPasteOpen?: boolean;
   initialPendingIncomingCount?: number;
   loginBoosterProgress?: WeeklyLoginBoosterProgress | null;
+  workspace?: { otherBoosterCount: number; initialTarget?: number; initialOffer?: number; initialCard?: number };
 }) {
+  const router = useRouter();
+  const managed = Boolean(workspace);
+  const otherBoosterCount = workspace?.otherBoosterCount ?? 0;
   const [state, setState] = useState(initialState);
   const [leaderboard, setLeaderboard] = useState(initialLeaderboard);
   const [busy, setBusy] = useState(false);
@@ -63,9 +85,9 @@ export function CycloStickersPersistentAlbum({
 
   useEffect(() => {
     if (loginBoosterProgress?.boosterAwardedToday) {
-      notifyCycloStickersBoostersChanged(initialState.boosterCount > 0);
+      notifyCycloStickersBoostersChanged(initialState.boosterCount + otherBoosterCount > 0);
     }
-  }, [initialState.boosterCount, loginBoosterProgress?.boosterAwardedToday]);
+  }, [initialState.boosterCount, loginBoosterProgress?.boosterAwardedToday, otherBoosterCount]);
 
   useEffect(() => {
     if (initialPendingIncomingCount !== undefined) notifyCycloStickersTradesChanged(initialPendingIncomingCount);
@@ -104,6 +126,7 @@ export function CycloStickersPersistentAlbum({
         const received = tradeState.incomingOffers.length;
         setIncomingCount(received);
         notifyCycloStickersTradesChanged(received);
+        if (workspace) notifyOtherTradeInventories(tradeState, next.edition.id);
         onTradeState?.(tradeState, { status: result.data.status });
       }
       setState(next);
@@ -144,13 +167,36 @@ export function CycloStickersPersistentAlbum({
     return [{ achievement, progress, claimed, ready: !claimed && progress.value >= progress.target }];
   }).sort((left, right) => Number(right.ready) - Number(left.ready));
 
-  return <CollectorAlbum snapshot={snapshot} storageOwnerId={state.directorId} initialTab={initialTab} initialPasteOpen={initialPasteOpen} runtime={{
+  const achievementReadyCount = achievements.filter(objective => objective.ready).length;
+  const readyToPasteCount = managed ? getAlbumCardsReadyToPaste(view, snapshot.cards).length : 0;
+  const tradableDuplicateCount = managed
+    ? state.owned.reduce((sum, card) => sum + Math.max(0, card.quantity - 1 - card.reserved), 0)
+    : 0;
+  const { boosterCount, edition: { id: editionId } } = state;
+  useEffect(() => {
+    if (!managed) return;
+    notifyCycloStickersInventoryChanged({
+      editionId,
+      unopenedBoosterCount: boosterCount,
+      readyToPasteCount,
+      tradableDuplicateCount,
+      achievementReadyCount,
+    });
+  }, [managed, editionId, boosterCount, readyToPasteCount, tradableDuplicateCount, achievementReadyCount]);
+
+  return <CollectorAlbum snapshot={snapshot} storageOwnerId={state.directorId} initialTab={initialTab} initialPasteOpen={initialPasteOpen} workspace={workspace ? {
+    initialCard: workspace.initialCard,
+    initialTarget: workspace.initialTarget,
+    initialOffer: workspace.initialOffer,
+    onNavigate: (tab, intent) => router.push(cycloStickersWorkspaceHref(tab, state.edition.id, intent)),
+  } : undefined} runtime={{
     state: view, ready: !busy, ownerName: state.owner.displayName,
     boosterCount: state.boosterCount, pendingIncomingCount,
-    achievementReadyCount: achievements.filter(objective => objective.ready).length,
+    achievementReadyCount,
     notice, onAction: send,
     leaderboard, onViewLeaderboard: () => void refreshLeaderboard(),
-    boosters: <PersistentBoosters snapshot={snapshot} state={state} busy={busy} mutate={mutate} loginBoosterProgress={loginBoosterProgress} onPaste={card => send({ type: "paste", card })} />,
+    boosters: <PersistentBoosters snapshot={snapshot} state={state} busy={busy} mutate={mutate} loginBoosterProgress={loginBoosterProgress}
+      otherBoosterCount={otherBoosterCount} onPaste={card => send({ type: "paste", card })} />,
     duplicates: onOffer => <PersistentDuplicates snapshot={snapshot} owned={state.owned} busy={busy} onOffer={onOffer} />,
     converter: <CycloStickersConverter snapshot={snapshot} state={state} busy={busy} mutate={mutate}
       requests={{ get: intent => (conversionAttempt.current = getCycloStickersConversionAttempt(conversionAttempt.current, intent)),
@@ -204,12 +250,13 @@ export function CycloStickersPersistentAlbum({
     />,
   }} />;
 }
-function PersistentBoosters({ snapshot, state, busy, mutate, loginBoosterProgress, onPaste }: {
+function PersistentBoosters({ snapshot, state, busy, mutate, loginBoosterProgress, otherBoosterCount, onPaste }: {
   snapshot: CollectorAlbumSnapshot;
   state: CycloStickersPersistentState;
   busy: boolean;
   mutate: Mutation;
   loginBoosterProgress: WeeklyLoginBoosterProgress | null;
+  otherBoosterCount: number;
   onPaste: (number: number) => void;
 }) {
   const [openedKey, setOpenedKey] = useState<string | null>(null);
@@ -230,7 +277,7 @@ function PersistentBoosters({ snapshot, state, busy, mutate, loginBoosterProgres
     const next = await mutate(rpc.rpcName, rpc.args, "Sachet ouvert : deux vignettes ont rejoint ta collection.");
     if (next) {
       setOpenedKey(`${pack.inventorySource}:${pack.id}`);
-      notifyCycloStickersBoostersChanged(next.boosterCount > 0);
+      notifyCycloStickersBoostersChanged(next.boosterCount + otherBoosterCount > 0);
     }
   };
 

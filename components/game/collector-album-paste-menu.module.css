@@ -8,6 +8,8 @@
 .trigger.available:disabled{cursor:wait;opacity:.65}
 .trigger:focus-visible,.panel button:focus-visible{outline:3px solid #438d79;outline-offset:3px}
 .panel{position:absolute;top:calc(100% + 9px);left:0;z-index:40;width:min(580px,100%);max-height:min(540px,70vh);overflow:auto;padding:18px;border:1px solid #bca673;border-radius:10px;background:#fffaf0;color:#243b33;box-shadow:0 16px 45px #182d2933;text-align:left}
+.inlinePanel{position:static;width:min(760px,100%);max-height:none;overflow:visible;margin-inline:auto;box-shadow:0 6px 20px #182d2912}
+.empty{margin:18px 0 0;color:#655b49;font-size:13px}
 .heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:1px solid #d4c8a6}
 .heading h2{margin:0;font:700 22px Georgia,serif}
 .panel .close{flex:none;display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid #d3c6a6;border-radius:50%;font-size:23px;font-weight:400;line-height:1}

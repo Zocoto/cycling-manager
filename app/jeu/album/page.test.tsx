@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks=vi.hoisted(()=>({auth:vi.fn(),header:vi.fn(),client:vi.fn(),publicReady:false,publicAlbum:vi.fn(),library:vi.fn(),pendingIncoming:vi.fn(),redirect:vi.fn((url:string)=>{throw new Error(`redirect:${url}`);}),notFound:vi.fn(()=>{throw new Error("not-found");})}));
+const mocks=vi.hoisted(()=>({auth:vi.fn(),header:vi.fn(),client:vi.fn(),publicReady:false,publicAlbum:vi.fn(),library:vi.fn(),pendingIncoming:vi.fn(),leaderboard:vi.fn().mockResolvedValue(null),redirect:vi.fn((url:string)=>{throw new Error(`redirect:${url}`);}),notFound:vi.fn(()=>{throw new Error("not-found");})}));
 vi.mock("next/navigation",()=>({redirect:mocks.redirect,notFound:mocks.notFound}));
 vi.mock("@/lib/supabase/authenticated-user",()=>({getAuthenticatedUser:mocks.auth}));
 vi.mock("@/lib/supabase/server",()=>({createSupabaseServerClient:mocks.client}));
@@ -8,7 +8,7 @@ vi.mock("@/components/game/game-header",()=>({GameHeader:()=>null}));
 vi.mock("@/components/game/collector-album",()=>({CollectorAlbum:()=>null}));
 vi.mock("@/components/game/cyclo-stickers-persistent-album",()=>({CycloStickersPersistentAlbum:()=>null}));
 vi.mock("@/services/cyclo-stickers-album",()=>({getPublicCycloStickersAlbum:mocks.publicAlbum,getCycloStickersLibrary:mocks.library,getCycloStickersPendingIncomingCount:mocks.pendingIncoming}));
-vi.mock("@/lib/game/cyclo-stickers-leaderboard",()=>({getCycloStickersLeaderboard:vi.fn().mockResolvedValue(null)}));
+vi.mock("@/lib/game/cyclo-stickers-leaderboard",()=>({getCycloStickersLeaderboard:mocks.leaderboard}));
 vi.mock("@/lib/game/cyclo-stickers-release",async importOriginal=>{
   const original=await importOriginal<typeof import("@/lib/game/cyclo-stickers-release")>();
   return {...original,CYCLO_STICKERS_RELEASE:{...original.CYCLO_STICKERS_RELEASE,get publicReady(){return mocks.publicReady;}}};
@@ -88,8 +88,8 @@ describe("collector album server-side authorization",()=>{
     mocks.publicAlbum.mockResolvedValue(album);
     const page=await Page({});
     expect(mocks.publicAlbum).not.toHaveBeenCalled();
-    expect(page.props.children[1].props.editions).toEqual([publishedS4]);
-    expect(page.props.children[1].props.ownerPreview).toBe(userId==="58140add-54c6-40af-9528-f823d0051d0f");
+    expect(page.props.children[1].props).toMatchObject({ editions: [publishedS4], tab: "library" });
+    expect(page.props.children[2].props.ownerPreview).toBe(userId==="58140add-54c6-40af-9528-f823d0051d0f");
   });
   it("keeps the explicit S3 owner archive out of the public collection even after publication",async()=>{
     mocks.publicReady=true;
@@ -227,9 +227,10 @@ describe("collector album server-side authorization",()=>{
   });
 
   it.each([
-    [{vue:"coller"}, "album", true],
-    [{onglet:"doubles"}, "duplicates", false],
-  ] as const)("opens the relevant older collection from an action link %j", async (params, tab, pasteOpen) => {
+    [{vue:"coller"}, "paste"],
+    [{onglet:"coller"}, "paste"],
+    [{onglet:"doubles"}, "duplicates"],
+  ] as const)("opens the relevant older collection in the workspace from an action link %j", async (params, tab) => {
     mocks.publicReady = true;
     mocks.auth.mockResolvedValue({data:{user:{id:"another-player"}},error:null});
     const publishedS5={...publishedS4,editionId:"final-s5",sourceSeason:5,collectionSeason:6,readyToPasteCount:0,tradableDuplicateCount:0};
@@ -239,7 +240,9 @@ describe("collector album server-side authorization",()=>{
     }));
     const page = await Page({searchParams:Promise.resolve(params)});
     expect(mocks.publicAlbum).toHaveBeenLastCalledWith({}, "final-s4");
-    expect(page.props.children[2].props).toMatchObject({initialTab:tab,initialPasteOpen:pasteOpen});
+    expect(page.props.children[1].props).toMatchObject({tab, selectedEditionId:"final-s4"});
+    expect(page.props.children[2].props).toMatchObject({initialTab:tab});
+    expect(mocks.leaderboard).not.toHaveBeenCalled();
     await Page({searchParams:Promise.resolve({...params,edition:"final-s5"})});
     expect(mocks.publicAlbum).toHaveBeenLastCalledWith({}, "final-s5");
   });
@@ -256,5 +259,32 @@ describe("collector album server-side authorization",()=>{
     expect(mocks.publicAlbum).toHaveBeenLastCalledWith({},"final-s4");
     expect(page.props.children[2].props.initialTab).toBe("converter");
     expect(page.props.children[2].props.snapshot.edition).toBe("final-s4");
+  });
+
+  it("keeps all seasons in the menu but loads only the selected inventory", async () => {
+    mocks.publicReady = true;
+    mocks.auth.mockResolvedValue({data:{user:{id:"another-player"}},error:null});
+    const editions = [6, 5, 4].map(year => ({ ...publishedS4, editionId: `final-s${year}`,
+      sourceSeason: year, collectionSeason: year + 1, unopenedBoosterCount: year - 3 }));
+    mocks.library.mockResolvedValue(editions);
+    mocks.publicAlbum.mockResolvedValue({snapshot:{edition:"final-s5",sourceSeason:5},state:{directorId:"real-owner"}});
+
+    const page = await Page({searchParams:Promise.resolve({edition:"final-s5",onglet:"boosters"})});
+    expect(mocks.publicAlbum).toHaveBeenCalledExactlyOnceWith({},"final-s5");
+    expect(mocks.leaderboard).not.toHaveBeenCalled();
+    expect(page.props.children[1].props).toMatchObject({editions, selectedEditionId:"final-s5", tab:"boosters"});
+    expect(page.props.children[2].props.workspace.otherBoosterCount).toBe(4);
+  });
+
+  it("preserves the sticker and edition when opening a page or preparing an exchange", async () => {
+    mocks.publicReady = true;
+    mocks.auth.mockResolvedValue({data:{user:{id:"another-player"}},error:null});
+    mocks.publicAlbum.mockResolvedValue({snapshot:{edition:"final-s4",sourceSeason:4},state:{directorId:"real-owner"}});
+
+    const book = await Page({searchParams:Promise.resolve({edition:"final-s4",carte:"23"})});
+    expect(book.props.children[2].props.workspace.initialCard).toBe(23);
+    const trade = await Page({searchParams:Promise.resolve({edition:"final-s4",onglet:"echanges",vue:"proposer",carte:"24",offre:"25"})});
+    expect(trade.props.children[2].props.workspace).toMatchObject({initialTarget:24,initialOffer:25});
+    expect(trade.props.children[2].props.initialTradeView).toBe("compose");
   });
 });

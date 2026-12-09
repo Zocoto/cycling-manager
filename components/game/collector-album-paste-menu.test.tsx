@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/i18n/locale-provider";
 import { createCycloStickersFinalSnapshot } from "@/lib/game/cyclo-stickers-final-snapshot";
 import { createFinalCycloStickersSourceFixture } from "@/lib/game/cyclo-stickers-final-snapshot.fixture";
@@ -8,6 +8,11 @@ import { toCycloStickersAlbumView } from "@/lib/game/cyclo-stickers-persistent-v
 import { CycloStickersPersistentAlbum } from "./cyclo-stickers-persistent-album";
 import { CollectorAlbumPasteMenu } from "./collector-album-paste-menu";
 import { CollectorAlbum, type CollectorAlbumTab } from "./collector-album";
+
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...await importOriginal<typeof import("next/navigation")>(),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 
 const snapshot = createCycloStickersFinalSnapshot(createFinalCycloStickersSourceFixture());
 
@@ -42,6 +47,30 @@ describe("paste menu", () => {
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain(`aria-label="Coller ${snapshot.cards.find(card => card.number === 1)?.name}"`);
     expect(html).toContain("Voir la page");
+  });
+
+  it("lists only available stickers in the common paste view", () => {
+    const state = createCycloStickersPersistentStateFixture();
+    state.owned = [
+      { cardNumber: 1, quantity: 3, pasted: false, reserved: 1 },
+      { cardNumber: 2, quantity: 2, pasted: true, reserved: 0 },
+      { cardNumber: 3, quantity: 1, pasted: false, reserved: 1 },
+      { cardNumber: 68, quantity: 1, pasted: false, reserved: 0 },
+    ];
+    const render = () => renderToStaticMarkup(<CycloStickersPersistentAlbum authUserId="test-owner" snapshot={snapshot}
+      initialState={state} initialTab="paste" workspace={{ otherBoosterCount: 0 }} />);
+
+    const html = render();
+    expect(html).toContain('data-album-paste-panel="true"');
+    expect(html).not.toContain('data-album-paste-menu');
+    expect(html).not.toContain('data-album-trades-tab');
+    expect(html).not.toContain("Album de Cyclo-Stickers");
+    expect([...html.matchAll(/aria-label="Coller ([^"]+)"/g)].map(match => match[1])).toEqual(
+      [1, 68].map(number => snapshot.cards.find(card => card.number === number)?.name),
+    );
+
+    state.owned = [];
+    expect(render()).toContain("Aucune vignette prête à coller dans cette édition.");
   });
 
   it("keeps the book's paste shelf consistent with the menu while retaining trade access", () => {

@@ -1,0 +1,47 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { CycloStickersLibraryEntry } from "@/lib/game/cyclo-stickers-library";
+import { CycloStickersWorkspaceNavigation } from "./cyclo-stickers-workspace-navigation";
+
+const editions: CycloStickersLibraryEntry[] = [
+  { editionId: "final-s6", sourceSeasonId: "s6", collectionSeasonId: "s7", sourceSeason: 6, collectionSeason: 7,
+    totalCards: 72, pastedCount: 0, ownedCount: 2, completionPercent: 0, unopenedBoosterCount: 1, readyToPasteCount: 2 },
+  { editionId: "final-s5", sourceSeasonId: "s5", collectionSeasonId: "s6", sourceSeason: 5, collectionSeason: 6,
+    totalCards: 72, pastedCount: 9, ownedCount: 12, completionPercent: 13, unopenedBoosterCount: 2, readyToPasteCount: 3 },
+  { editionId: "final-s4", sourceSeasonId: "s4", collectionSeasonId: "s5", sourceSeason: 4, collectionSeason: 5,
+    totalCards: 72, pastedCount: 68, ownedCount: 72, completionPercent: 94, unopenedBoosterCount: 0, readyToPasteCount: 4 },
+];
+
+describe("menu commun Cyclo-Stickers", () => {
+  it("donne les actions et les compteurs cumulés dès la bibliothèque", () => {
+    const html = renderToStaticMarkup(<CycloStickersWorkspaceNavigation editions={editions} tab="library" pendingIncomingCount={2} />);
+
+    expect(html).toContain('href="/jeu/album?onglet=coller"');
+    expect(html).toMatch(/Vignettes<span[^>]+>9<\/span>/);
+    expect(html).toMatch(/Boosters<span[^>]+>3<\/span>/);
+    expect(html).toMatch(/Échanges<span[^>]+>2<\/span>/);
+    expect(html).toContain('href="/jeu/album?onglet=echanges&amp;vue=recues"');
+    expect(html).not.toContain('aria-label="Changer de saison"');
+  });
+
+  it("garde le même outil quand on change de saison", () => {
+    const html = renderToStaticMarkup(
+      <CycloStickersWorkspaceNavigation editions={editions} tab="paste" pendingIncomingCount={0} selectedEditionId="final-s5" />,
+    );
+
+    for (const season of [4, 5, 6]) {
+      expect(html).toContain(`href="/jeu/album?edition=final-s${season}&amp;onglet=coller"`);
+    }
+    expect(html).toMatch(/aria-current="page"[^>]*href="\/jeu\/album\?edition=final-s5&amp;onglet=coller"[^>]*>S5/);
+    expect(html).toContain('href="/jeu/album?edition=final-s5&amp;onglet=convertisseur"');
+  });
+
+  it("ne limite pas les échanges à une seule saison", () => {
+    const html = renderToStaticMarkup(
+      <CycloStickersWorkspaceNavigation editions={editions} tab="trades" pendingIncomingCount={1} selectedEditionId="final-s5" />,
+    );
+
+    expect(html).toContain('data-sticker-workspace="trades"');
+    expect(html).not.toContain('aria-label="Changer de saison"');
+  });
+});
