@@ -8,7 +8,7 @@ import type {
   SecondarySponsorLogoPlacement,
 } from "@/lib/game/secondary-sponsor";
 import type { Sponsor } from "@/types/sponsor";
-import { SecondarySponsorLogo } from "./secondary-sponsor-logo";
+import { SecondarySponsorJerseyOverlay } from "./secondary-sponsor-jersey-overlay";
 
 type SponsorJersey =
   Sponsor["jerseys"][number];
@@ -65,19 +65,10 @@ export function SponsorJerseyPreview({
         />
       )}
 
-      {secondarySponsor && secondaryLogoPlacement ? (
-        <span
-          data-secondary-sponsor-logo="true"
-          className="pointer-events-none absolute z-10 w-[34%] origin-center"
-          style={{
-            left: `${secondaryLogoPlacement.xPercent}%`,
-            top: `${secondaryLogoPlacement.yPercent}%`,
-            transform: `translate(-50%, -50%) rotate(${secondaryLogoPlacement.rotationDegrees}deg) scale(${secondaryLogoPlacement.scale})`,
-          }}
-        >
-          <SecondarySponsorLogo sponsor={secondarySponsor} colorMode={secondaryLogoPlacement.colorMode} />
-        </span>
-      ) : null}
+      <SecondarySponsorJerseyOverlay
+        sponsor={secondarySponsor}
+        placement={secondaryLogoPlacement}
+      />
     </div>
   );
 }

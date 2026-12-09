@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { CyclogazetteEdition } from "@/lib/game/cyclogazette";
 import type { CyclogazetteInterviewReactionStates } from "@/lib/game/cyclogazette-interview-reactions";
+import type { SecondarySponsorIdentity } from "@/lib/game/secondary-sponsor";
 import { LocaleProvider } from "@/components/i18n/locale-provider";
 
 import { CyclogazetteNewspaper } from "./cyclogazette-newspaper";
@@ -36,6 +37,18 @@ const teamVisual = {
     background: "#F8F3E4",
     text: "#102D25",
   },
+};
+
+const secondarySponsor: SecondarySponsorIdentity = {
+  id: "ardennes-outillage",
+  name: "Ardennes Outillage",
+  countryCode: "BE",
+  countryName: "Belgique",
+  prestige: 2,
+  primaryColor: "#123456",
+  accentColor: "#FEDCBA",
+  logoVariant: "badge",
+  logoPath: "/images/sponsors/ardennes-outillage/logo.webp",
 };
 
 const edition: CyclogazetteEdition = {
@@ -337,6 +350,82 @@ describe("CyclogazetteNewspaper", () => {
     expect(markup).toContain("Incident de course");
     expect(markup).not.toContain("lg:col-span-8");
     expect(markup).not.toContain("lg:col-span-4");
+    expect(markup).not.toContain('data-secondary-sponsor-logo="true"');
+  });
+
+  it("affiche le sponsor secondaire aux placements et couleurs choisis sur la Une et les cartes victoire", () => {
+    const lead = {
+      ...edition.content.lead!,
+      visual: {
+        ...edition.content.lead!.visual!,
+        team: {
+          ...teamVisual,
+          secondarySponsor,
+          secondaryLogoPlacement: {
+            xPercent: 62,
+            yPercent: 44,
+            scale: 0.75,
+            rotationDegrees: -8,
+            colorMode: "white" as const,
+          },
+        },
+      },
+    };
+    const markup = renderToStaticMarkup(
+      <CyclogazetteNewspaper
+        edition={{
+          ...edition,
+          content: {
+            ...edition.content,
+            lead,
+            raceStories: [{
+              ...lead,
+              id: "victory-2",
+              title: "Une deuxième victoire",
+              visual: {
+                ...lead.visual,
+                team: {
+                  ...lead.visual.team,
+                  secondaryLogoPlacement: {
+                    xPercent: 38,
+                    yPercent: 57,
+                    scale: 1.15,
+                    rotationDegrees: 12,
+                    colorMode: "black",
+                  },
+                },
+              },
+            }],
+          },
+        }}
+      />,
+    );
+
+    const frontPageJersey = markup.match(/<div data-gazette-team-jersey="frontpage"[\s\S]*?<\/div>/)?.[0];
+    const compactJersey = markup.match(/<div data-gazette-team-jersey="compact"[\s\S]*?<\/div>/)?.[0];
+
+    expect(markup.match(/data-secondary-sponsor-logo="true"/g)).toHaveLength(2);
+    for (const jersey of [frontPageJersey, compactJersey]) {
+      expect(jersey).toContain('alt="Maillot de Veloria Mobilités"');
+      expect(jersey).toContain('src="/images/sponsors/ardennes-outillage/logo.webp"');
+      expect(jersey).toContain('alt="Logo de Ardennes Outillage"');
+      expect(jersey).toContain("relative shrink-0 overflow-hidden");
+      expect(jersey).toContain("h-full w-full object-contain");
+    }
+    expect(frontPageJersey).toContain("left:62%;top:44%;transform:translate(-50%, -50%) rotate(-8deg) scale(0.75)");
+    expect(frontPageJersey).toContain('data-secondary-logo-color="white"');
+    expect(frontPageJersey).toContain("brightness(0) invert(1)");
+    expect(frontPageJersey).toContain('sizes="112px"');
+    expect(frontPageJersey).toContain("h-28 w-24");
+    expect(frontPageJersey).toContain("sm:h-32 sm:w-28");
+    expect(frontPageJersey).toContain("drop-shadow-[0_12px_12px_rgba(36,31,24,.28)]");
+
+    expect(compactJersey).toContain("left:38%;top:57%;transform:translate(-50%, -50%) rotate(12deg) scale(1.15)");
+    expect(compactJersey).toContain('data-secondary-logo-color="black"');
+    expect(compactJersey).not.toContain("invert(1)");
+    expect(compactJersey).toContain('sizes="56px"');
+    expect(compactJersey).toContain("h-16 w-14");
+    expect(compactJersey).toContain("drop-shadow-[0_8px_8px_rgba(36,31,24,.25)]");
   });
 
   it("présente les récits de course dans une grille compacte", () => {

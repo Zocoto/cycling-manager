@@ -48,6 +48,7 @@ import { loadCyclogazetteHostingStories } from "@/services/cyclogazette-hosting"
 import { getCyclogazetteNewsItems } from "@/services/public-game-news";
 import { loadCyclogazetteJerseyStories } from "@/services/cyclogazette-jerseys";
 import { loadCyclogazetteHumanRaceEditionIds } from "@/services/cyclogazette-participation";
+import { hydrateCyclogazetteSecondarySponsors } from "@/services/cyclogazette-secondary-sponsors";
 
 type SeasonRow = {
   id: string;
@@ -537,9 +538,9 @@ export async function getLatestCyclogazetteEdition(
     .select("name")
     .eq("id", result.data.season_id)
     .maybeSingle<{ name: string }>();
-  return mapGazetteEdition(
-    result.data,
-    seasonResult.data?.name ?? "Saison en cours",
+  return hydrateCyclogazetteSecondarySponsors(
+    mapGazetteEdition(result.data, seasonResult.data?.name ?? "Saison en cours"),
+    result.data.season_id,
   );
 }
 
@@ -564,9 +565,9 @@ export async function getCyclogazetteEditionById(
     .eq("id", result.data.season_id)
     .maybeSingle<{ name: string }>();
 
-  return mapGazetteEdition(
-    result.data,
-    seasonResult.data?.name ?? "Saison archivée",
+  return hydrateCyclogazetteSecondarySponsors(
+    mapGazetteEdition(result.data, seasonResult.data?.name ?? "Saison archivée"),
+    result.data.season_id,
   );
 }
 

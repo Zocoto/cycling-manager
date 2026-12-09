@@ -29,6 +29,10 @@ import {
   isStaffRole,
 } from "@/lib/game/staff";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import {
+  loadPublicGameNewsSecondarySponsors,
+  publicGameNewsTeamSeasonKey,
+} from "@/services/public-game-news-secondary-sponsors";
 
 type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
 
@@ -119,6 +123,7 @@ type RiderAgeRow = {
 type TeamSeasonRow = {
   id: string;
   team_id: string;
+  season_id: string;
   display_name: string;
   created_at: string;
 };
@@ -428,7 +433,7 @@ async function loadRecentPostRaceNews(admin: AdminClient, humanRaceEditionIds: r
       teamIds.length > 0
         ? admin
             .from("team_seasons")
-            .select("id, team_id, display_name, created_at")
+            .select("id, team_id, season_id, display_name, created_at")
             .in("team_id", teamIds)
             .order("created_at", { ascending: false })
             .returns<TeamSeasonRow[]>()
@@ -613,7 +618,7 @@ async function loadRecentVictories(
     teamSeasonIds.length > 0
       ? await admin
           .from("team_seasons")
-          .select("id, team_id, display_name, created_at")
+          .select("id, team_id, season_id, display_name, created_at")
           .in("id", teamSeasonIds)
           .returns<TeamSeasonRow[]>()
       : { data: [] as TeamSeasonRow[], error: null };
@@ -754,7 +759,7 @@ async function loadRecentArrivals(admin: AdminClient): Promise<LoadedNews> {
   if (assignments.length > 0) {
     const teamSeasonsQuery = await admin
       .from("team_seasons")
-      .select("id, team_id, display_name, created_at")
+      .select("id, team_id, season_id, display_name, created_at")
       .in(
         "team_id",
         unique(assignments.map((assignment) => assignment.team_id))
@@ -842,7 +847,7 @@ async function loadRecentRiderMovements(
       .returns<RiderRow[]>(),
     admin
       .from("team_seasons")
-      .select("id, team_id, display_name, created_at")
+      .select("id, team_id, season_id, display_name, created_at")
       .in("team_id", unique(contracts.map((row) => row.team_id)))
       .order("created_at", { ascending: false })
       .returns<TeamSeasonRow[]>(),
@@ -932,7 +937,7 @@ async function loadRecentStaffMovements(
       .returns<StaffMemberRow[]>(),
     admin
       .from("team_seasons")
-      .select("id, team_id, display_name, created_at")
+      .select("id, team_id, season_id, display_name, created_at")
       .in("team_id", unique(contracts.map((row) => row.team_id)))
       .order("created_at", { ascending: false })
       .returns<TeamSeasonRow[]>(),
@@ -1018,7 +1023,7 @@ async function loadRecentSponsorSignatures(
   const [teamSeasonsQuery, sponsorsQuery] = await Promise.all([
     admin
       .from("team_seasons")
-      .select("id, team_id, display_name, created_at")
+      .select("id, team_id, season_id, display_name, created_at")
       .in("team_id", unique(contracts.map((contract) => contract.team_id)))
       .order("created_at", { ascending: false })
       .returns<TeamSeasonRow[]>(),
@@ -1165,7 +1170,7 @@ async function loadTeamVisuals(
   const teamIds = [...latestTeamSeasons.keys()];
   if (teamIds.length === 0) return new Map();
 
-  const [teamsQuery, contractsQuery] = await Promise.all([
+  const [teamsQuery, contractsQuery, secondaryByTeamSeason] = await Promise.all([
     admin
       .from("teams")
       .select(
@@ -1187,6 +1192,9 @@ async function loadTeamVisuals(
       .eq("status", "active")
       .order("created_at", { ascending: false })
       .returns<TeamSponsorContractRow[]>(),
+    loadPublicGameNewsSecondarySponsors(admin, {
+      teamSeasons: [...latestTeamSeasons.values()],
+    }).catch(() => null),
   ]);
 
   const teamById = teamsQuery.error
@@ -1242,11 +1250,18 @@ async function loadTeamVisuals(
         (jersey) => jersey.id === contract.selected_jersey_id
       ) ?? catalogSponsor?.jerseys[0];
     if (!catalogSponsor || !selectedJersey || !teamSeason) continue;
+    const secondary = secondaryByTeamSeason?.get(
+      publicGameNewsTeamSeasonKey(teamId, teamSeason.season_id),
+    );
 
     visuals.set(teamId, {
       name: teamSeason.display_name,
       logoPath: catalogSponsor.logoPath,
       sponsorName: catalogSponsor.name,
+      ...(secondaryByTeamSeason ? {
+        secondarySponsor: secondary?.secondarySponsor ?? null,
+        secondaryLogoPlacement: secondary?.secondaryLogoPlacement ?? null,
+      } : {}),
       colors: catalogSponsor.colors,
       jerseyArtwork: resolvePublicGameNewsTeamJerseyArtwork({
         amateurJersey:
@@ -1276,6 +1291,8 @@ function createFallbackTeamVisual(
     name,
     logoPath: null,
     sponsorName: null,
+    secondarySponsor: null,
+    secondaryLogoPlacement: null,
     colors: {
       primary: amateurJersey.primaryColor,
       secondary: amateurJersey.secondaryColor,

@@ -9,6 +9,7 @@ import { getGazetteCommentSources, gazetteAnswerCommentKey, gazetteClosingCommen
 
 import { AmateurTeamJersey } from "@/components/game/amateur-team-jersey";
 import { RaceStageProfile } from "@/components/game/race-stage-profile";
+import { SecondarySponsorJerseyOverlay } from "@/components/game/secondary-sponsor-jersey-overlay";
 import { RiderAvatar } from "@/components/game/rider-avatar";
 import { CyclogazetteJerseyReveal } from "@/components/game/cyclogazette-jersey-reveal";
 import { SportingDirectorAvatar } from "@/components/game/sporting-director-avatar";
@@ -1616,14 +1617,23 @@ function WinningTeamJersey({
 
   if (team.jerseyArtwork.kind === "sponsor") {
     return (
-      <Image
-        src={team.jerseyArtwork.imagePath}
-        alt={locale === "en" ? `${team.name} jersey` : `Maillot de ${team.name}`}
-        width={600}
-        height={750}
-        sizes={compact ? "56px" : "112px"}
-        className={className}
-      />
+      <div
+        data-gazette-team-jersey={compact ? "compact" : "frontpage"}
+        className={`relative shrink-0 overflow-hidden ${className}`}
+      >
+        <Image
+          src={team.jerseyArtwork.imagePath}
+          alt={locale === "en" ? `${team.name} jersey` : `Maillot de ${team.name}`}
+          width={600}
+          height={750}
+          sizes={compact ? "56px" : "112px"}
+          className="h-full w-full object-contain"
+        />
+        <SecondarySponsorJerseyOverlay
+          sponsor={team.secondarySponsor}
+          placement={team.secondaryLogoPlacement}
+        />
+      </div>
     );
   }
 

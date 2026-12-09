@@ -2,6 +2,10 @@ import type { RaceStageSegment } from "@/lib/game/race-profiles";
 import { getEstimatedStageFinishAt } from "@/lib/game/race-live";
 import type { StaffRole } from "@/lib/game/staff";
 import type { AmateurJerseyConfig } from "@/lib/amateur-team";
+import type {
+  SecondarySponsorIdentity,
+  SecondarySponsorLogoPlacement,
+} from "@/lib/game/secondary-sponsor";
 import {
   createAmateurRiderJersey,
   createSponsoredRiderJersey,
@@ -33,6 +37,8 @@ export type PublicGameNewsTeamVisual = {
   sponsorName: string | null;
   jersey: RiderJerseyAppearance;
   jerseyArtwork: PublicGameNewsTeamJerseyArtwork;
+  secondarySponsor?: SecondarySponsorIdentity | null;
+  secondaryLogoPlacement?: SecondarySponsorLogoPlacement | null;
   colors: {
     primary: string;
     secondary: string;
