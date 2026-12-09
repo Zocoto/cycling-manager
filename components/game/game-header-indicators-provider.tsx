@@ -431,7 +431,7 @@ export function GameHeaderIndicatorsProvider({
           );
       }
       let hasSubscribed = false;
-      subscribedChannel = channel.subscribe((status) => {
+      subscribedChannel = channel.subscribe((status: string) => {
         if (status !== "SUBSCRIBED" || !canReceive()) return;
         // A settlement can happen after the snapshot but before the channel joins.
         if (hasSubscribed || row?.global_chat_quiz_unread_until) refreshQuizIndicator();
