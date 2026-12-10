@@ -140,6 +140,10 @@ try {
   await db.query(`insert into public.races(country_id,slug,name,competition_type,race_format)
     select country_id,slug,min(display_name),min(competition_type),case when count(*)>1 then 'stage_race' else 'one_day' end
     from jsonb_to_recordset($1::jsonb) r${fields} group by country_id,slug`,[JSON.stringify(sourceStages)]);
+  await db.exec(`update public.races race set
+    is_grand_tour = race.slug in ('corsa-delle-regioni','boucle-des-provinces','ruta-de-las-sierras'),
+    is_monument = plan.monument
+    from private.s5_elite_calendar_plan() plan where race.slug=plan.slug;`);
   await db.query(`insert into public.race_editions(id,race_id,season_id,race_category_id,display_name,status,
     registration_closes_at,withdrawal_closes_at,wildcard_closes_at)
     select distinct x.race_edition_id,r.id,$2::uuid,c.id,x.display_name,x.status,registration_closes_at,withdrawal_closes_at,wildcard_closes_at
@@ -212,6 +216,61 @@ try {
   assert.equal(await scalar(`select to_char(edition.registration_closes_at at time zone 'Europe/Paris','YYYY-MM-DD HH24:MI') ${schedule}
     where race.slug='corsa-delle-regioni' and stage.stage_number=1`),"2027-01-02 08:00");
 
+  const monumentMoves = [
+    { slug: "classique-des-hauts-cols", old_day: 17, new_day: 16, slot: "early" },
+    { slug: "couronne-des-ardennes", old_day: 6, new_day: 21, slot: "late" },
+    { slug: "doyenne-des-collines", old_day: 16, new_day: 17, slot: "early" },
+    { slug: "enfer-des-dunes", old_day: 7, new_day: 33, slot: "late" },
+  ];
+  const movedSlugs = monumentMoves.map(move => move.slug);
+  const stageSnapshot = `select race.slug,stage.*, day.day_number,day.calendar_date::text,
+    to_jsonb(stage) - array['season_day_id','departure_at'] as metadata,
+    edition.registration_closes_at,edition.withdrawal_closes_at,edition.wildcard_closes_at
+    ${schedule} where edition.season_id=$1 and race.slug=any($2::text[]) order by race.slug,stage.id`;
+  const stagesBefore = await rows(stageSnapshot,[s7,movedSlugs]);
+  const unaffectedSnapshot = `select md5(string_agg(to_jsonb(snapshot)::text,'|' order by snapshot.id)) from (
+    select stage.*,edition.registration_closes_at,edition.withdrawal_closes_at,edition.wildcard_closes_at
+    ${schedule} where not (edition.season_id=$1 and race.slug=any($2::text[]))
+  ) snapshot`;
+  const unaffectedBefore = await scalar(unaffectedSnapshot,[s7,movedSlugs]);
+  const raceDays = `select day.day_number ${schedule} where edition.season_id=$1
+    and edition.status<>'cancelled' and stage.status<>'cancelled'`;
+  const overlaps = `select count(*)::integer from (${raceDays} and race.is_monument) monument_days
+    where monument_days.day_number in (${raceDays} and race.is_grand_tour)`;
+  assert.equal(await scalar(overlaps,[s7]),3);
+
+  const separateMonuments = sqlFile("20261210130000_schedule_monuments_outside_grand_tours");
+  const anchorDefinition = "select pg_get_functiondef('private.long_season_elite_targets()'::regprocedure)";
+  const anchorsBefore = await scalar(anchorDefinition);
+  await db.query(`insert into public.race_registrations (race_edition_id,status)
+    select id,'pending' from public.race_editions where id=$1`,[stagesBefore[0].race_edition_id]);
+  await assert.rejects(() => db.exec(separateMonuments), /A Season 7 race or destination is already committed/);
+  await db.exec("rollback");
+  await db.query("delete from public.race_registrations where race_edition_id=$1",[stagesBefore[0].race_edition_id]);
+  assert.equal(await scalar(anchorDefinition),anchorsBefore);
+  assert.deepEqual(await rows(stageSnapshot,[s7,movedSlugs]),stagesBefore);
+  assert.equal(await scalar(overlaps,[s7]),3);
+
+  await db.exec(separateMonuments);
+  const stagesAfter = await rows(stageSnapshot,[s7,movedSlugs]);
+  assert.deepEqual(stagesAfter.map((stage, index) => ({
+    slug: stage.slug, old_day: stagesBefore[index].day_number, new_day: stage.day_number, slot: stage.day_slot,
+  })),monumentMoves);
+  assert.deepEqual(stagesAfter.map(stage => stage.metadata),stagesBefore.map(stage => stage.metadata));
+  assert.equal(await scalar(unaffectedSnapshot,[s7,movedSlugs]),unaffectedBefore);
+  assert.equal(await scalar(overlaps,[s7]),0);
+  assert.equal(await scalar(`select count(distinct day_number)::integer from (${raceDays} and race.is_monument) days`,[s7]),6);
+  assert.equal(await scalar(`select count(*)::integer ${schedule} where edition.season_id=$1 and race.slug=any($2::text[])
+    and (stage.departure_at at time zone 'Europe/Paris') = day.calendar_date::timestamp
+      + case stage.day_slot when 'early' then time '14:00' else time '18:00' end
+    and (edition.registration_closes_at at time zone 'Europe/Paris') = day.calendar_date::timestamp
+      + case stage.day_slot when 'early' then time '08:00' else time '12:00' end
+    and edition.withdrawal_closes_at=edition.registration_closes_at
+    and edition.wildcard_closes_at=stage.departure_at-interval '24 hours'`,[s7,movedSlugs]),4);
+  assert.equal(await scalar("select private.prepare_long_season_race_calendar($1)",[s7]),0);
+  assert.deepEqual(await rows(stageSnapshot,[s7,movedSlugs]),stagesAfter);
+  assert.equal(await scalar("select status from public.seasons where id=$1",[s7]),"planned");
+
   // The actual junior generator must place edition dates and linked stages together.
   await scalar("select public.ensure_development_race_calendar($1)",[s7]);
   assert.deepEqual(await rows(`select competition_type,min(stage.day_number)::integer as first,max(stage.day_number)::integer last
@@ -247,7 +306,7 @@ try {
     select day.day_number,stage.day_slot,count(*) stages ${schedule}
     where race.competition_type='standard' group by day.day_number,stage.day_slot
   ) slots`);
-  console.log(`S7 races: ${initialStageCount} stages preserved. Exact activation ${activatedInMs} ms. Peak standard stages per slot: ${peakStandardSlot}. 35-day layout, pro/junior championships and federation reservations verified.`);
+  console.log(`S7 races: ${initialStageCount} stages preserved. Exact activation ${activatedInMs} ms. Peak standard stages per slot: ${peakStandardSlot}. 35-day layout, pro/junior championships, federation reservations and Monument dates verified.`);
 } catch (error) {
   console.error(error.message, error.detail ?? "", error.where?.split("\n").slice(-7).join("\n") ?? "",
     error.stack?.split("\n").find(line => line.includes("test-long-season-race-calendar-sql.mjs:")) ?? "");
