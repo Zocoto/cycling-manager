@@ -6292,5 +6292,18 @@
   "Votre équipe évolue désormais sous son identité amateur. En fin de saison, de nouvelles propositions pourront être signées uniquement pour la saison suivante. Leur activation restera différée jusqu’au jour 1.": "Your team has returned to its amateur identity. You can sign an offer during the end-of-season window, with the new deal taking effect on day 1 of the following season.",
   "Votre équipe ne figure pas sur la liste électorale arrêtée à l’ouverture des candidatures.": "Your team is not on the voter list established when applications opened.",
   "Progression top 10": "Top 10 progression",
-  "Niveau global": "Overall rating"
+  "Niveau global": "Overall rating",
+  "Ne pas signer en fin de saison": "Do not sign at the end of the season",
+  "Signature pro non prévue": "No pro signing planned",
+  "Le junior poursuit sa saison à l’école. Vous pouvez encore le faire signer.": "The rider will finish the season at the academy. You can still sign them.",
+  "Réactiver le rappel de signature": "Restore the signing reminder",
+  "junior de 18 ans en attente d’une décision": "18-year-old junior awaiting a decision",
+  "juniors de 18 ans en attente d’une décision": "18-year-old juniors awaiting a decision",
+  "Choisissez quels juniors signer pour la saison prochaine.": "Choose which juniors to sign for next season.",
+  "La décision de signature est invalide.": "Invalid signing decision.",
+  "Vous devez être connecté pour enregistrer cette décision.": "Sign in to save this decision.",
+  "Le junior et la décision sont obligatoires.": "Select a junior and a signing decision.",
+  "Aucune saison active ne permet d’enregistrer cette décision.": "A season must be active to save this decision.",
+  "Ce junior ne peut plus faire l’objet de cette décision.": "You can no longer set this decision for this junior.",
+  "Cette décision est réservée aux juniors de 18 ans.": "You can only set this decision for 18-year-old juniors."
 }

@@ -6,6 +6,7 @@ import { RiderMoraleGauge } from "@/components/game/rider-morale-gauge";
 import { RiderPersonalityBadge } from "@/components/game/rider-personality";
 import { SpecialAbilityMedallion } from "@/components/game/special-ability-medallion";
 import { YouthPromotionForm } from "@/components/game/youth-promotion-form";
+import { YouthPromotionDecisionForm } from "@/components/game/youth-promotion-decision-form";
 import { YouthTrainingMiniGame } from "@/components/game/youth-training-mini-game";
 import { TrainingPersonalityBonusNotice } from "@/components/game/training-personality-bonus-notice";
 import { YouthDismissalSelectionField, YouthTrainingSettingsFields } from "@/components/game/youth-training-bulk-editor";
@@ -21,14 +22,18 @@ export function AcademyRiderCard({
   currency,
   canSchedulePromotion,
   rosterLimit,
+  preserveFinalYearFilter = false,
 }: {
   rider: AcademyYouth;
   gameYear: number;
   currency: string;
   canSchedulePromotion: boolean;
   rosterLimit: number;
+  preserveFinalYearFilter?: boolean;
 }) {
   const releasePending = rider.status === "release_pending";
+  const canDecidePromotion = rider.age === 18 && rider.status === "active";
+  const promotionSkipped = canDecidePromotion && Boolean(rider.skipPromotionSeasonId);
   const fullName = `${rider.firstName} ${rider.lastName}`;
   const trainingStatus = rider.trainingMode === "manual"
     ? <>{rider.manualTraining.completedSlotCount}/2 · <span>Manuel</span></>
@@ -66,6 +71,7 @@ export function AcademyRiderCard({
         <div className="flex flex-wrap gap-1.5 px-3 pb-2.5 sm:px-4">
           {rider.nativeSpecialAbility ? <span title={rider.nativeSpecialAbility.effect} className="rounded-md border border-[#D6A93D]/25 bg-[#FFF8DD] px-2 py-1 text-[10px] font-extrabold text-[#806114]">{rider.nativeSpecialAbility.name}</span> : null}
           {rider.age === 18 ? <span className="rounded-md bg-[#FFF0C7] px-2 py-1 text-[10px] font-extrabold text-[#806114]">Dernière année</span> : null}
+          {promotionSkipped ? <span className="rounded-md bg-[#EEF3F1] px-2 py-1 text-[10px] font-extrabold text-[#526B62]">Signature pro non prévue</span> : null}
           {rider.status === "recruited" ? <span className="rounded-md bg-[#E5F4EC] px-2 py-1 text-[10px] font-extrabold text-[#176951]">Passage pro la saison prochaine · {rider.promotionGameYear}</span> : null}
           {releasePending ? <span className="rounded-md bg-[#FFF0DD] px-2 py-1 text-[10px] font-extrabold text-[#986A17]">Départ programmé · fin de saison {gameYear}</span> : null}
         </div>
@@ -107,7 +113,7 @@ export function AcademyRiderCard({
           </AcademyRiderSection>
         ) : null}
 
-        <AcademyRiderSection section="management" title="Gestion" riderName={fullName} detail={releasePending ? "Départ programmé" : "Scolarité et avenir"} attention={!releasePending && rider.age === 18 && rider.status !== "recruited"}>
+        <AcademyRiderSection section="management" title="Gestion" riderName={fullName} detail={releasePending ? "Départ programmé" : "Scolarité et avenir"} attention={canDecidePromotion && !promotionSkipped}>
           {releasePending ? (
             <div className="rounded-xl border border-[#D99A2B]/25 bg-[#FFF9EA] p-3">
               <p className="text-xs font-black text-[#986A17]">Départ programmé · fin de saison {gameYear}</p>
@@ -124,6 +130,7 @@ export function AcademyRiderCard({
                     <p className="mt-1 font-semibold">Contrat pro d’une saison.</p>
                   </div>
                 ) : rider.canRecruit ? canSchedulePromotion ? <YouthPromotionForm academyRiderId={rider.id} nextGameYear={gameYear + 1} /> : <p className="rounded-lg bg-[#FFF0EE] px-3 py-2.5 text-xs font-bold text-[#8A2F2F]">Promotion impossible · {rosterLimit} places déjà engagées.</p> : <p className="text-xs font-bold text-[#60756E]">Recrutable à partir de 17 ans.</p>}
+                {canDecidePromotion ? <YouthPromotionDecisionForm academyRiderId={rider.id} skipped={promotionSkipped} preserveFinalYearFilter={preserveFinalYearFilter} /> : null}
               </div>
               <NaturalizationCard eligibility={rider.naturalization} subjectName={fullName} subjectId={rider.id} subjectIdField="academyRiderId" action={naturalizeYouthRiderAction} compact />
               <details className="group rounded-xl border border-[#C94848]/20 bg-[#FFF8F6] lg:col-span-2">

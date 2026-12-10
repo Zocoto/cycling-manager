@@ -796,6 +796,7 @@ function AcademyTab({
                     currency={overview.currency}
                     canSchedulePromotion={overview.canScheduleYouthPromotion}
                     rosterLimit={overview.rosterLimit}
+                    preserveFinalYearFilter={activeFilter === "final_year"}
                   />
                 ))}
               </YouthTrainingRosterFilter>

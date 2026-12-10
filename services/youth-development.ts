@@ -276,6 +276,7 @@ type AcademyRow = Omit<
     | "free_agent"
     | "released";
   promotion_game_year: number | null;
+  skip_promotion_season_id: string | null;
   promoted_rider_id: string | null;
   morale: number | string;
 };
@@ -441,6 +442,7 @@ export type AcademyYouth = {
   tuitionPerSeason: number;
   status: AcademyRow["status"];
   promotionGameYear: number | null;
+  skipPromotionSeasonId: string | null;
   canRecruit: boolean;
   naturalization: NaturalizationEligibility;
   latestTrainingReport: {
@@ -1201,6 +1203,10 @@ async function loadOverview(admin: AdminClient, context: Context) {
       tuitionPerSeason: toNumber(rider.tuition_per_season),
       status: rider.status,
       promotionGameYear: rider.promotion_game_year,
+      skipPromotionSeasonId:
+        rider.status === "active" && rider.skip_promotion_season_id === context.seasonId
+          ? context.seasonId
+          : null,
       canRecruit: rider.status === "active" && age >= 17,
       naturalization,
       latestTrainingReport: latestByRider.get(rider.id) ?? null,

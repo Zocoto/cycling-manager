@@ -549,7 +549,7 @@ describe("dashboard DS assistant", () => {
     expect(groups.alerts.at(-1)).toEqual(
       expect.objectContaining({
         id: "youth-alerts",
-        title: "junior de 18 ans à recruter",
+        title: "junior de 18 ans en attente d’une décision",
         href: "/jeu/centre-de-formation?onglet=ecole&age=18",
       }),
     );

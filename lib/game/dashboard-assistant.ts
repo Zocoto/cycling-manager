@@ -786,10 +786,10 @@ export function buildDashboardAssistantLines({
       metric: String(snapshot.youthAlertCount),
       title: pluralize(
         snapshot.youthAlertCount,
-        "junior de 18 ans à recruter",
-        "juniors de 18 ans à recruter",
+        "junior de 18 ans en attente d’une décision",
+        "juniors de 18 ans en attente d’une décision",
       ),
-      detail: "Le passage professionnel doit être programmé avant la fin de saison.",
+      detail: "Choisissez quels juniors signer pour la saison prochaine.",
       href: "/jeu/centre-de-formation?onglet=ecole&age=18",
     });
   }

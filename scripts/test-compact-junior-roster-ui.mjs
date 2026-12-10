@@ -57,7 +57,7 @@ const bundle = await build({
         personalityKey:'fidele',morale:76,moraleEvents:[{label:'Victoire',delta:3,occurredAt:'2026-11-20T06:00:00.000Z'}],ratings,
         trainingPriority:'climber',trainingMode:'manual',trainingModePreference:'manual',pendingTrainingMode:null,
         manualTraining:{currentSlot:'manual_am',currentSlotLabel:'Matin',currentSlotCompleted:false,completedSlotCount:0,gameType:'rhythm'},
-        tuitionPerSeason:10000,status:'in_academy',promotionGameYear:null,canRecruit:true,naturalization,
+        tuitionPerSeason:10000,status:'active',promotionGameYear:null,skipPromotionSeasonId:null,canRecruit:true,naturalization,
         latestTrainingReport:{dayNumber:15,ratingChanges:gains,trainingMode:'manual',slot:'manual_am',score:720},
         seasonTrainingReport:{ratingChanges:gains,sessionCount:18,automaticSessionCount:10,manualSessionCount:8,fromDayNumber:1,toDayNumber:15}};
       const riders = [base,
@@ -67,10 +67,12 @@ const bundle = await build({
         {...base,id:'qa-junior-3',firstName:'Ismaël',lastName:'Ndiaye',age:18,avatarSeed:'junior-qa-3',status:'release_pending',canRecruit:false}];
       function Harness({locale='fr',before=false,variant='normal',revision=0}) {
         const Card = before ? OriginalCard : AcademyRiderCard;
-        const visible = variant==='young' ? [{...base,id:'qa-junior-1',age:16,canRecruit:false,manualTraining:{...base.manualTraining,currentSlotCompleted:true,completedSlotCount:1}}]
+        const visible = variant==='final-year'||variant==='final-year-skipped'
+          ? [{...base,age:18,skipPromotionSeasonId:variant==='final-year-skipped'?'qa-current-season':null}]
+          : variant==='young' ? [{...base,id:'qa-junior-1',age:16,canRecruit:false,manualTraining:{...base.manualTraining,currentSlotCompleted:true,completedSlotCount:1}}]
           : variant==='capacity' ? [base] : riders;
         const cards=visible.map(rider=><Card key={rider.id} rider={rider} gameYear={2026} currency='EUR'
-          canSchedulePromotion={variant!=='capacity'} rosterLimit={30}/>);
+          canSchedulePromotion={variant!=='capacity'} rosterLimit={30} preserveFinalYearFilter/>);
         return <LocaleProvider initialLocale={locale} key={locale+'-'+before+'-'+variant+'-'+revision}>
           <main className='min-h-screen bg-[#EAF5F3] text-[#082A2A]'>
             <section className='mx-auto max-w-[1500px] px-5 py-8 sm:px-8 sm:py-12'>
@@ -109,7 +111,8 @@ const bundle = await build({
           : path === "link" ? `import React,{forwardRef} from 'react';export default forwardRef(function Link({href,children,...props},ref){return <a {...props} ref={ref} href={typeof href==='string'?href:href.pathname}>{children}</a>;});`
           : `const action=async(...args)=>{window.qaActionCalls.push(args);throw Error('Server actions are disabled in offline QA');};
             export const naturalizeYouthRiderAction=action,recruitYouthRiderInlineAction=action,startYouthManualTrainingAction=action,
-              completeYouthManualTrainingAction=action,dismissYouthRidersBulkAction=action,saveYouthTrainingSettingsBulkAction=action;`;
+              completeYouthManualTrainingAction=action,dismissYouthRidersBulkAction=action,saveYouthTrainingSettingsBulkAction=action,
+              setYouthRiderPromotionDecisionAction=action;`;
         return { contents, loader: "tsx", resolveDir: process.cwd() };
       });
     },
@@ -123,9 +126,11 @@ const measurements = [];
 const widths = flags.find(flag=>flag.startsWith('--widths='))?.slice(9).split(',').map(Number) ?? [320, 360, 390, 768, 1280, 1440];
 let checks = 0;
 let modeFilterChecks = 0;
+let promotionDecisionChecks = 0;
 let revision = 0;
 const check = (condition, message) => { assert(condition, message); checks++; };
 const checkFilter = (condition, message) => { check(condition, message); modeFilterChecks++; };
+const checkPromotionDecision = (condition, message) => { check(condition, message); promotionDecisionChecks++; };
 try {
   for (const width of widths) {
     const context = await browser.newContext({ viewport: { width, height: width < 768 ? 844 : 1000 }, isMobile: width < 768, hasTouch: width < 768 });
@@ -224,6 +229,9 @@ try {
       check(/Dernière année|Final year|Last year/i.test(await second.innerText()), `${width}/${locale}: final-year status remains visible`);
       check(/Départ programmé|Scheduled departure|Departure scheduled/i.test(await released.innerText()), `${width}/${locale}: pending departure remains visible`);
       check(await released.locator('select').count()===0, `${width}/${locale}: pending departure has no training settings`);
+      checkPromotionDecision(await first.locator('input[name="skipPromotion"]').count()===0, `${width}/${locale}: an under-18 junior is not offered a final-year decision`);
+      checkPromotionDecision(await second.locator('input[name="skipPromotion"]').count()===0, `${width}/${locale}: a signed junior is not offered a conflicting decision`);
+      checkPromotionDecision(await released.locator('input[name="skipPromotion"]').count()===0, `${width}/${locale}: scheduled departure is not confused with the promotion reminder`);
       check(await released.getByRole('button',{name:/Préparer|Prepare/i}).count()===0, `${width}/${locale}: pending departure has no mini-game`);
       if (locale==='en') {
         const labels=await sections.locator(':scope > summary').allTextContents();
@@ -376,6 +384,32 @@ try {
     check(/Promotion impossible/.test(await card().textContent()), `${width}: full next-season roster restriction retained`);
     check(await card().locator('form').count()===1, `${width}: capacity restriction removes only promotion form`);
     await layout('after-fr-capacity');
+    for (const locale of locales) {
+      for (const skipped of [false,true]) {
+        await mount({locale,variant:skipped?'final-year-skipped':'final-year'});
+        const first=card();
+        const management=first.locator('[data-academy-section="management"]');
+        checkPromotionDecision(await first.locator('input[name="skipPromotion"]').count()===1, `${width}/${locale}: one reversible decision form exists for the final-year junior`);
+        checkPromotionDecision(await management.locator(':scope > summary span[aria-hidden="true"]').count()===(skipped?0:1), `${width}/${locale}: the management attention marker follows the recorded decision`);
+        await management.locator(':scope > summary').click();
+        const decision=first.locator('form').filter({has:page.locator('input[name="skipPromotion"]')});
+        const payload=await decision.evaluate(form=>{
+          const data=new FormData(form);
+          return {academyRiderId:data.get('academyRiderId'),skipPromotion:data.get('skipPromotion'),age:data.get('age'),nested:!!form.querySelector('form')};
+        });
+        checkPromotionDecision(payload.academyRiderId==='qa-junior-1'&&payload.skipPromotion===(skipped?'false':'true'), `${width}/${locale}: decision targets the correct junior and desired state`);
+        checkPromotionDecision(payload.age==='18'&&!payload.nested, `${width}/${locale}: decision preserves the final-year filter without nesting the signing form`);
+        const decisionButton=decision.getByRole('button');
+        checkPromotionDecision(await decisionButton.isEnabled(), `${width}/${locale}: decision or cancellation is accessible`);
+        if(locale==='en') checkPromotionDecision(!/Ne pas signer|Réactiver le rappel/.test(await decisionButton.innerText()), `${width}: promotion decision action is translated`);
+        const signButton=first.getByRole('button',{name:/Recruter pour la saison|Recruit.*season/i});
+        checkPromotionDecision(await signButton.count()===1&&await signButton.isEnabled(), `${width}/${locale}: real signing remains available even after deciding not to sign`);
+        checkPromotionDecision(await first.locator('[data-academy-section="training"] select').count()===2, `${width}/${locale}: the decision does not remove training settings`);
+        await layout(`after-${locale}-promotion-${skipped?'skipped':'undecided'}`);
+        if(screenshotDirectory&&(width===320||width===390||width===1440)) await page.screenshot({path:join(screenshotDirectory,`academy-promotion-${width}-${locale}-${skipped?'skipped':'undecided'}.png`),fullPage:true});
+        checkPromotionDecision(await page.evaluate(()=>window.qaSubmitEvents.length===0&&window.qaActionCalls.length===0), `${width}/${locale}: reading the decision or signing choices never submits a form`);
+      }
+    }
     check(errors.length===0, `${width}: browser errors: ${errors.join('; ')}`);
     check(networkCalls===0, `${width}: cards make no network requests`);
     console.log(`${width}px: compact roster, disclosures, staged training and management passed.`);
@@ -385,4 +419,4 @@ try {
   await browser.close();
   if (screenshotDirectory) writeFileSync(join(screenshotDirectory,baselineOnly?'baseline-measurements.json':'measurements.json'),JSON.stringify(measurements,null,2));
 }
-console.log(`PASS ${checks} isolated ${baselineOnly?'baseline':'compact academy'} checks (${modeFilterChecks} mode-filter checks) across ${widths.join('/')}px${baselineOnly?'':', FR/EN, training state, management, promotion and departure variants'}.`);
+console.log(`PASS ${checks} isolated ${baselineOnly?'baseline':'compact academy'} checks (${modeFilterChecks} mode-filter checks, ${promotionDecisionChecks} promotion-decision checks) across ${widths.join('/')}px${baselineOnly?'':', FR/EN, training state, management, promotion and departure variants'}.`);

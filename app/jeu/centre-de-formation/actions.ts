@@ -223,6 +223,37 @@ export async function completeYouthManualTrainingAction(input: {
   return { ok: true as const, report };
 }
 
+export async function setYouthRiderPromotionDecisionAction(formData: FormData) {
+  const academyRiderId = readValue(formData, "academyRiderId");
+  const skipPromotion = readValue(formData, "skipPromotion");
+  const preserveFinalYearFilter = readFinalYearFilter(formData);
+  if (!isUuid(academyRiderId) || (skipPromotion !== "true" && skipPromotion !== "false")) {
+    redirectWithMessage(
+      "ecole",
+      "erreur",
+      "La décision de signature est invalide.",
+      preserveFinalYearFilter,
+    );
+  }
+
+  const supabase = await authenticatedClient();
+  const result = await supabase.rpc("set_youth_rider_promotion_decision", {
+    p_academy_rider_id: academyRiderId,
+    p_skip_promotion: skipPromotion === "true",
+  });
+  if (result.error) {
+    redirectWithMessage(
+      "ecole",
+      "erreur",
+      getInteractiveActionErrorMessage(result.error.message),
+      preserveFinalYearFilter,
+    );
+  }
+
+  revalidatePath(CENTER_PATH);
+  revalidatePath("/jeu");
+}
+
 export type RecruitYouthRiderActionState = {
   status: "idle" | "success" | "error";
   message: string;
