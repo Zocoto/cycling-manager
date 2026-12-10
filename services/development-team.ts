@@ -3,6 +3,7 @@ import "server-only";
 import { parseRiderPersonalityKey, type RiderPersonalityKey } from "@/lib/game/rider-personalities";
 
 import type { AmateurJerseyConfig } from "@/lib/amateur-team";
+import { rankNationRidersByMetric } from "@/lib/game/nation-rider-ranking";
 import {
   RIDER_RATING_AXES,
   getRiderSportingProfile,
@@ -763,7 +764,7 @@ export async function getDevelopmentTeamOverview(
       secondaryColor: context.teamSecondaryColor,
       accentColor: context.teamAccentColor,
     },
-    eligibleRiders: riders,
+    eligibleRiders: rankNationRidersByMetric(riders, "overall"),
     team: teamRow ? toDevelopmentTeamIdentity(teamRow) : null,
     roster,
     races,

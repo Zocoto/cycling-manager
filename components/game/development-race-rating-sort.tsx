@@ -3,8 +3,11 @@
 import { useState, type ReactNode } from "react";
 
 import { useLocale } from "@/components/i18n/locale-provider";
+import { rankNationRidersByMetric } from "@/lib/game/nation-rider-ranking";
 import { RIDER_RATING_AXES, type RiderRatingKey } from "@/lib/game/rider-profile";
 import type { DevelopmentRider } from "@/services/development-team";
+
+type RatingSort = RiderRatingKey | "overall" | "roster";
 
 export function DevelopmentRaceRatingSort({
   riders,
@@ -15,16 +18,19 @@ export function DevelopmentRaceRatingSort({
 }) {
   const { locale } = useLocale();
   const isEnglish = locale === "en";
-  const [ratingKey, setRatingKey] = useState<RiderRatingKey | "roster">("roster");
+  const [ratingKey, setRatingKey] = useState<RatingSort>("overall");
   const [descending, setDescending] = useState(true);
-  const sortedRiders =
-    ratingKey === "roster"
-      ? riders
-      : [...riders].sort((left, right) =>
-          descending
-            ? right.ratings[ratingKey] - left.ratings[ratingKey]
-            : left.ratings[ratingKey] - right.ratings[ratingKey],
-        );
+  let sortedRiders = riders;
+  if (ratingKey === "overall") {
+    const ranked = rankNationRidersByMetric(riders, "overall");
+    sortedRiders = descending ? ranked : ranked.sort((left, right) => left.overall - right.overall);
+  } else if (ratingKey !== "roster") {
+    sortedRiders = [...riders].sort((left, right) =>
+      descending
+        ? right.ratings[ratingKey] - left.ratings[ratingKey]
+        : left.ratings[ratingKey] - right.ratings[ratingKey],
+    );
+  }
 
   return (
     <>
@@ -34,10 +40,11 @@ export function DevelopmentRaceRatingSort({
           <select
             value={ratingKey}
             onChange={(event) =>
-              setRatingKey(event.currentTarget.value as RiderRatingKey | "roster")
+              setRatingKey(event.currentTarget.value as RatingSort)
             }
             className="min-h-11 max-w-full rounded-xl border border-[#315B3E]/15 bg-white px-3 text-xs text-[#183F37]"
           >
+            <option value="overall">{isEnglish ? "Overall rating" : "Niveau global"}</option>
             <option value="roster">Ordre de l’effectif</option>
             {RIDER_RATING_AXES.map((axis) => (
               <option key={axis.key} value={axis.key}>
