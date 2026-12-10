@@ -9,7 +9,9 @@ import {
   normalizeHexColor,
   type AmateurJerseyConfig,
 } from "@/lib/amateur-team";
+import { selectDevelopmentRaceRoster } from "@/lib/game/development-race-auto-selection";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getDevelopmentTeamOverview } from "@/services/development-team";
 
 const CENTER_PATH = "/jeu/centre-de-formation";
 
@@ -27,7 +29,7 @@ export async function createDevelopmentTeamAction(formData: FormData) {
     redirectWithMessage("effectif", "erreur", "Le maillot choisi est invalide.");
   }
 
-  const supabase = await authenticatedClient();
+  const { supabase } = await authenticatedContext();
   const result = await supabase.rpc("create_current_development_team", {
     p_academy_rider_ids: riderIds,
     p_jersey_pattern: jersey.pattern,
@@ -58,7 +60,7 @@ export async function updateDevelopmentTeamRosterAction(formData: FormData) {
     );
   }
 
-  const supabase = await authenticatedClient();
+  const { supabase } = await authenticatedContext();
   const result = await supabase.rpc("update_current_development_team_roster", {
     p_academy_rider_ids: riderIds,
   });
@@ -89,7 +91,7 @@ export async function updateDevelopmentTeamJerseyAction(formData: FormData) {
     redirectWithMessage("maillot", "erreur", "Le maillot choisi est invalide.");
   }
 
-  const supabase = await authenticatedClient();
+  const { supabase } = await authenticatedContext();
   const result = await supabase.rpc("update_current_development_team_jersey", {
     p_jersey_pattern: jersey.pattern,
     p_jersey_primary_color: jersey.primaryColor,
@@ -140,7 +142,7 @@ export async function registerDevelopmentRacesAction(
     selections.push({ raceEditionId, riderIds });
   }
 
-  const supabase = await authenticatedClient();
+  const { supabase } = await authenticatedContext();
   const { error } = await supabase.rpc("register_current_development_races", {
     p_updates: selections,
   });
@@ -152,14 +154,62 @@ export async function registerDevelopmentRacesAction(
   return { ok: true };
 }
 
-async function authenticatedClient() {
+export async function autoRegisterDevelopmentRacesAction(
+  draftRaceIds: unknown = [],
+): Promise<{ ok: true; registeredCount: number; skippedCount: number } | { ok: false; message: string }> {
+  if (!Array.isArray(draftRaceIds) || draftRaceIds.length > 100 ||
+    draftRaceIds.some((id: unknown) => typeof id !== "string" || !isUuid(id))) {
+    return { ok: false, message: "La liste des inscriptions juniors est invalide." };
+  }
+
+  const { supabase, userId } = await authenticatedContext();
+  let overview;
+  try {
+    // The effectif view provides the full race and rider inputs without results or race-day projections.
+    overview = await getDevelopmentTeamOverview(userId, "effectif");
+  } catch {
+    return { ok: false, message: "Impossible de préparer les inscriptions automatiques." };
+  }
+
+  if (overview?.team?.status !== "active") {
+    return { ok: false, message: "L’équipe de développement doit être active pour inscrire des juniors." };
+  }
+
+  const draftIds = new Set(draftRaceIds.map((id: string) => id.toLowerCase()));
+  const races = overview.races.filter((race) =>
+    race.canRegister && race.competitionType === "open" && !race.registration,
+  );
+  const selections: Array<{ raceEditionId: string; riderIds: string[] }> = [];
+  for (const race of races) {
+    if (draftIds.has(race.id)) continue;
+    const riderIds = selectDevelopmentRaceRoster(race, overview.roster);
+    if (riderIds.length) selections.push({ raceEditionId: race.id, riderIds });
+  }
+
+  if (selections.length === 0) {
+    return { ok: true, registeredCount: 0, skippedCount: races.length };
+  }
+
+  const { data, error } = await supabase.rpc("register_unentered_current_development_races", {
+    p_updates: selections,
+  });
+  if (error) return { ok: false, message: error.message.slice(0, 280) };
+  if (typeof data !== "number" || !Number.isInteger(data) || data < 0 || data > selections.length) {
+    return { ok: false, message: "Impossible de confirmer les inscriptions automatiques." };
+  }
+
+  revalidateDevelopmentTeam();
+  return { ok: true, registeredCount: data, skippedCount: races.length - data };
+}
+
+async function authenticatedContext() {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
     error,
   } = await supabase.auth.getUser();
   if (error || !user) redirect("/connexion");
-  return supabase;
+  return { supabase, userId: user.id };
 }
 
 function readRiderIds(formData: FormData) {

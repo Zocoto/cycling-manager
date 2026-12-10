@@ -68,13 +68,22 @@ describe("Development Team UI", () => {
 
   it("expose le calendrier, les inscriptions et les résultats bruts", () => {
     expect(panel).toContain("<DevelopmentRaceSelectionForm");
-    expect(panel).toContain("<DevelopmentRaceRegistrationEditor>");
+    expect(panel).toContain("automaticRaceEditionIds={automaticRaceEditionIds}");
     expect(registrationEditor).toContain("await registerDevelopmentRacesAction(");
     expect(selectionForm).toContain("<DevelopmentRaceRatingSort");
     expect(panel).toContain("{overview.races.length} rendez-vous juniors");
     expect(panel).toContain("Résultats bruts");
     expect(panel).toContain("Classement général final");
     expect(panel).toContain("formatRaceTime");
+  });
+
+  it("inscrit automatiquement les courses de club encore ouvertes et conserve les brouillons", () => {
+    expect(panel).toContain("race.canRegister");
+    expect(panel).toContain('race.competitionType === "open"');
+    expect(panel).toContain("!race.registration");
+    expect(registrationEditor).toContain('disabled={pending || !canRegisterAutomatically}');
+    expect(registrationEditor).toContain("await autoRegisterDevelopmentRacesAction(");
+    expect(registrationEditor).toContain("entries.map(([raceEditionId]) => raceEditionId)");
   });
 
   it("crée une fiche junior cohérente avec les fiches professionnelles", () => {

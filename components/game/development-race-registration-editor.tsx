@@ -3,7 +3,10 @@
 import { createContext, useContext, useState, useTransition } from "react";
 import type { ReactNode } from "react";
 
-import { registerDevelopmentRacesAction } from "@/app/jeu/centre-de-formation/development-actions";
+import {
+  autoRegisterDevelopmentRacesAction,
+  registerDevelopmentRacesAction,
+} from "@/app/jeu/centre-de-formation/development-actions";
 import { useUnsavedManagementChanges } from "./use-management-draft";
 
 type RegistrationDraft = { riderIds: string[]; complete: boolean };
@@ -20,17 +23,34 @@ export function useDevelopmentRaceRegistrationDrafts() {
   return editor;
 }
 
-export function DevelopmentRaceRegistrationEditor({ children }: { children: ReactNode }) {
+export function DevelopmentRaceRegistrationEditor({
+  automaticRaceEditionIds,
+  children,
+  internationalLink,
+}: {
+  automaticRaceEditionIds: string[];
+  children: ReactNode;
+  internationalLink: ReactNode;
+}) {
   const [drafts, setDrafts] = useState<Record<string, RegistrationDraft>>({});
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+  const [automaticFeedback, setAutomaticFeedback] = useState<{
+    ok: boolean;
+    message: string;
+    detail?: string;
+  } | null>(null);
+  const [operation, setOperation] = useState<"manual" | "automatic">("manual");
   const [pending, startTransition] = useTransition();
   const entries = Object.entries(drafts);
   const count = entries.length;
   const incomplete = entries.some(([, draft]) => !draft.complete);
+  const canRegisterAutomatically = automaticRaceEditionIds.some((id) => !drafts[id]);
+  const registeringAutomatically = pending && operation === "automatic";
   useUnsavedManagementChanges(count > 0);
 
   function setDraft(raceEditionId: string, draft: RegistrationDraft | null) {
     setFeedback(null);
+    setAutomaticFeedback(null);
     setDrafts((current) => {
       const next = { ...current };
       if (draft) next[raceEditionId] = draft;
@@ -41,7 +61,9 @@ export function DevelopmentRaceRegistrationEditor({ children }: { children: Reac
 
   function save() {
     if (pending || incomplete || count === 0) return;
+    setOperation("manual");
     setFeedback(null);
+    setAutomaticFeedback(null);
     startTransition(async () => {
       try {
         const result = await registerDevelopmentRacesAction(
@@ -59,8 +81,65 @@ export function DevelopmentRaceRegistrationEditor({ children }: { children: Reac
     });
   }
 
+  function registerAutomatically() {
+    if (pending || !canRegisterAutomatically) return;
+    setOperation("automatic");
+    setFeedback(null);
+    setAutomaticFeedback(null);
+    startTransition(async () => {
+      try {
+        const result = await autoRegisterDevelopmentRacesAction(
+          entries.map(([raceEditionId]) => raceEditionId),
+        );
+        if (!result.ok) {
+          setAutomaticFeedback({ ok: false, message: result.message });
+          return;
+        }
+
+        const { registeredCount, skippedCount } = result;
+        setAutomaticFeedback({
+          ok: true,
+          message: registeredCount === 0
+            ? "Aucune nouvelle inscription."
+            : registeredCount === 1
+              ? "1 inscription automatique enregistrée."
+              : `${registeredCount} inscriptions automatiques enregistrées.`,
+          detail: skippedCount === 0
+            ? undefined
+            : skippedCount === 1
+              ? "1 course à vérifier."
+              : `${skippedCount} courses à vérifier.`,
+        });
+      } catch {
+        setAutomaticFeedback({ ok: false, message: "L’enregistrement a échoué. Réessayez." });
+      }
+    });
+  }
+
   return (
     <RegistrationContext.Provider value={{ drafts, pending, setDraft }}>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={pending || !canRegisterAutomatically}
+          onClick={registerAutomatically}
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#176951] px-4 text-center text-xs font-black uppercase tracking-[0.08em] text-white transition hover:bg-[#0B302B] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {registeringAutomatically ? "Inscription automatique en cours…" : "Inscription automatique"}
+        </button>
+        {internationalLink}
+      </div>
+      {automaticFeedback ? (
+        <div
+          role={automaticFeedback.ok ? "status" : "alert"}
+          className={automaticFeedback.ok
+            ? "mb-3 rounded-xl bg-[#E5F4ED] px-4 py-3 text-sm font-bold text-[#176951]"
+            : "mb-3 rounded-xl bg-[#FDEBE9] px-4 py-3 text-sm font-bold text-[#8F302C]"}
+        >
+          <p>{automaticFeedback.message}</p>
+          {automaticFeedback.detail ? <p>{automaticFeedback.detail}</p> : null}
+        </div>
+      ) : null}
       <div role="status" className={feedback?.ok ? "mb-3 rounded-xl bg-[#E5F4ED] px-4 py-3 text-sm font-bold text-[#176951]" : undefined}>
         {feedback?.ok ? feedback.message : null}
       </div>
@@ -99,7 +178,7 @@ export function DevelopmentRaceRegistrationEditor({ children }: { children: Reac
                     onClick={save}
                     className="min-h-11 rounded-xl bg-[#F2C94C] px-4 text-xs font-black uppercase tracking-[0.08em] text-[#0B302B] disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {pending ? "Enregistrement…" : "Enregistrer les inscriptions"}
+                    {pending && operation === "manual" ? "Enregistrement…" : "Enregistrer les inscriptions"}
                   </button>
                 </div>
               </div>

@@ -268,6 +268,14 @@ function DevelopmentRoster({ overview }: { overview: DevelopmentTeamOverview }) 
 }
 
 function DevelopmentCalendar({ overview }: { overview: DevelopmentTeamOverview }) {
+  const automaticRaceEditionIds = overview.races
+    .filter((race) =>
+      race.canRegister &&
+      race.competitionType === "open" &&
+      !race.registration,
+    )
+    .map((race) => race.id);
+
   return (
     <section>
       <SectionTitle
@@ -275,14 +283,18 @@ function DevelopmentCalendar({ overview }: { overview: DevelopmentTeamOverview }
         title="Le programme complet de la relève"
         detail="Les courses de club se composent ici ; les CM, CC et Nations Cup juniors relèvent des sélections fédérales. Chaque étape d’un tour est publiée le jour où elle se dispute."
       />
-      <Link
-        href="/jeu/championnats-internationaux/juniors"
-        className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl border border-[#176951]/25 bg-white px-4 text-xs font-black uppercase tracking-[0.08em] text-[#176951] transition hover:bg-[#EEF8F4]"
-      >
-        Profils et sélections internationales juniors →
-      </Link>
       <div className="mt-4 space-y-3">
-        <DevelopmentRaceRegistrationEditor>
+        <DevelopmentRaceRegistrationEditor
+          automaticRaceEditionIds={automaticRaceEditionIds}
+          internationalLink={(
+            <Link
+              href="/jeu/championnats-internationaux/juniors"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#176951]/25 bg-white px-4 text-center text-xs font-black uppercase tracking-[0.08em] text-[#176951] transition hover:bg-[#EEF8F4]"
+            >
+              Profils et sélections internationales juniors →
+            </Link>
+          )}
+        >
           <div className="space-y-3">
             {overview.races.map((race) => (
               <RaceRegistrationCard key={race.id} race={race} overview={overview} />
