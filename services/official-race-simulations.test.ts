@@ -147,6 +147,56 @@ describe("official simulations across a batch of tours", () => {
     expect(fixture.snapshotPopularity).toHaveBeenCalledOnce();
   });
 
+  it("uses fitness recorded before each fresh stage while preserving locked and earlier starts", async () => {
+    const sample = createDemoSimulationInput("sprint-littoral", "stage-fitness");
+    const riders = sample.riders.slice(0, 3).map((rider, index) => ({
+      ...rider, id: `fitness-${index}`, form: 79,
+    }));
+    const stages = [
+      { dayNumber: 3, departureAt: "2026-12-06T13:00:00Z" },
+      { dayNumber: 4, departureAt: "2026-12-07T13:00:00Z" },
+      { dayNumber: 5, departureAt: "2026-12-08T13:00:00Z" },
+      { dayNumber: 5, departureAt: "2026-12-08T17:00:00Z" },
+    ].map((departure, index) => ({ ...departure, id: `fitness-stage-${index + 1}`,
+      stageNumber: index + 1, distanceKm: 154, stageType: "road",
+      status: "planned", segments: sample.segments,
+    }));
+    const firstInput = { ...sample, id: stages[0].id, riders, isStageRace: true };
+    const firstLocked = {
+      stage_id: stages[0].id, race_edition_id: "fitness-edition",
+      engine_version: "historical-engine", seed: "historical-first-stage",
+      input_data: firstInput, simulation_data: simulateRaceStage(firstInput),
+    };
+    const originalReplay = structuredClone(firstLocked);
+    fixture.tables.official_stage_simulations = [firstLocked];
+    const currentRaceFormByRiderId = {
+      "fitness-0": { form: 98.21, updatedAt: "2026-12-08T11:00:00Z" },
+      "fitness-1": { form: 93.65, updatedAt: "2026-12-08T13:10:00Z" },
+    };
+    const calendar = {
+      seasonId: "season", gameYear: 6, currentDayNumber: 5, currentRaceFormByRiderId,
+      editions: [{ id: "fitness-edition", raceFormat: "stage_race", status: "in_progress",
+        engagedRiders: riders, stages }],
+    } as unknown as SeasonRaceCalendar;
+
+    const runs = await ensureLockedOfficialRaceSimulations(calendar, new Date("2026-12-08T17:01:00Z"));
+    expect(runs["fitness-edition"].map(run => run.input.riders.map(rider => rider.form))).toEqual([
+      [79, 79, 79],
+      [79, 79, 79],
+      [98, 79, 79],
+      [98, 94, 79],
+    ]);
+    expect(runs["fitness-edition"][2].simulation.resolvedRiders.find(rider => rider.id === "fitness-0")?.form).toBe(98);
+    expect(runs["fitness-edition"][3].simulation.resolvedRiders.find(rider => rider.id === "fitness-1")?.form).toBe(94);
+    expect(fixture.tables.official_stage_simulations[0]).toEqual(originalReplay);
+
+    const writes = [...fixture.writes];
+    const retry = await ensureLockedOfficialRaceSimulations({ ...calendar, currentRaceFormByRiderId: {} },
+      new Date("2026-12-08T18:00:00Z"));
+    expect(retry).toEqual(runs);
+    expect(fixture.writes).toEqual(writes);
+  });
+
   it("allows care before the next start without reviving a healed abandonment or a missed start", async () => {
     const sample = createDemoSimulationInput("sprint-littoral", "injury-continuation");
     const riders = sample.riders.slice(0, 4).map((rider, index) => ({

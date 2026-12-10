@@ -464,6 +464,8 @@ type RiderMoraleConditionRow = {
   rider_id: string;
   season_day_id: string;
   morale: number | string;
+  form?: number | string | null;
+  updated_at?: string | null;
 };
 
 type RiderPerformancePreparationRow = {
@@ -515,6 +517,7 @@ type ActiveSeasonCalendarLoadOptions = {
   includeCancelledEditions?: boolean;
   includeEngagedCounts?: boolean;
   includeEngagedRiders?: boolean;
+  includeCurrentRaceForm?: boolean;
   includeDetectionFinalization?: boolean;
   /** Resolved late so the header and calendar can keep loading in parallel. */
   viewerTeamId?: string | null | Promise<string | null>;
@@ -1685,11 +1688,22 @@ export async function getActiveSeasonRaceCalendar(
   );
 
   const dayById = new Map(dayRows.map((day) => [day.id, day]));
-  const moraleDayIds = dayRows
-    .filter((day) => day.day_number <= (season.current_day_number ?? 1))
+  const persistedDayNumber = season.current_day_number ?? 1;
+  const currentDayNumber = getEffectiveSeasonDay({
+    gameYear: season.game_year,
+    startsOn: season.starts_on,
+    persistedDayNumber: season.current_day_number,
+    parisDate: formatParisDate(now),
+  });
+  const includeCurrentRaceForm = options.includeCurrentRaceForm === true;
+  const conditionDayIds = dayRows
+    .filter((day) =>
+      day.day_number <= persistedDayNumber ||
+      (includeCurrentRaceForm && day.day_number === currentDayNumber),
+    )
     .map((day) => day.id);
   const moraleConditionResult =
-    engagedRiderIds.length > 0 && moraleDayIds.length > 0
+    engagedRiderIds.length > 0 && conditionDayIds.length > 0
       ? await collectChunkedPaginatedRows<
           RiderMoraleConditionRow,
           { message: string },
@@ -1700,10 +1714,13 @@ export async function getActiveSeasonRaceCalendar(
           fetchPage: async (chunk, from, to) => {
             const query = await raceDataAdmin
               .from("rider_condition_states")
-              .select("rider_id, season_day_id, morale")
+              .select(includeCurrentRaceForm
+                ? "rider_id, season_day_id, morale, form, updated_at"
+                : "rider_id, season_day_id, morale")
               .in("rider_id", chunk)
-              .in("season_day_id", moraleDayIds)
+              .in("season_day_id", conditionDayIds)
               .order("rider_id", { ascending: true })
+              .order("season_day_id", { ascending: true })
               .range(from, to)
               .returns<RiderMoraleConditionRow[]>();
             return { data: query.data, error: query.error };
@@ -1718,8 +1735,20 @@ export async function getActiveSeasonRaceCalendar(
     string,
     { dayNumber: number; morale: number }
   >();
+  const currentRaceFormByRiderId: NonNullable<SeasonRaceCalendar["currentRaceFormByRiderId"]> = {};
   for (const condition of moraleConditionResult.data ?? []) {
     const dayNumber = dayById.get(condition.season_day_id)?.day_number ?? 0;
+    if (includeCurrentRaceForm && dayNumber === currentDayNumber) {
+      const { form: rawForm, updated_at: updatedAt } = condition;
+      const form = typeof rawForm === "number" || (typeof rawForm === "string" && rawForm.trim())
+        ? Number(rawForm)
+        : NaN;
+      if (Number.isFinite(form) && form >= 0 && form <= 100 &&
+        typeof updatedAt === "string" && Number.isFinite(Date.parse(updatedAt))) {
+        currentRaceFormByRiderId[condition.rider_id] = { form, updatedAt };
+      }
+    }
+    if (dayNumber > persistedDayNumber) continue;
     const current = latestMoraleByRiderId.get(condition.rider_id);
     if (!current || dayNumber > current.dayNumber) {
       latestMoraleByRiderId.set(condition.rider_id, {
@@ -2085,12 +2114,6 @@ export async function getActiveSeasonRaceCalendar(
       .filter((event): event is SeasonCalendarEvent => event !== null),
   );
 
-  const currentDayNumber = getEffectiveSeasonDay({
-    gameYear: season.game_year,
-    startsOn: season.starts_on,
-    persistedDayNumber: season.current_day_number,
-    parisDate: formatParisDate(now),
-  });
   const juniorChampionshipEditions =
     season.game_year >= 3 &&
     options.includeJuniorChampionships === true &&
@@ -2110,6 +2133,7 @@ export async function getActiveSeasonRaceCalendar(
     startsOn: season.starts_on,
     endsOn: season.ends_on,
     currentDayNumber,
+    ...(includeCurrentRaceForm ? { currentRaceFormByRiderId } : {}),
     days,
     events,
     editions: [...editions, ...juniorChampionshipEditions],

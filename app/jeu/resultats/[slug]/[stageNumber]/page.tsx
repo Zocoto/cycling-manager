@@ -86,6 +86,7 @@ export default async function RaceLivePage({
       raceSlug: slug,
       includeEngagedRiders: true,
       includeIneligibleRegionalRaces: true,
+      includeCurrentRaceForm: true,
       viewerTeamId: headerDataPromise.then((header) => header.teamId),
     }),
   ]);

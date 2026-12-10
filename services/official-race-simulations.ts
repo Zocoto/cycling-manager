@@ -217,8 +217,26 @@ export async function ensureLockedOfficialRaceSimulations(
                     })),
                   )
                 : null;
+            // The roster stores the first start of the tour. A new stage uses
+            // the form observed on its own day before the rider departed.
+            const currentRaceForm = edition.raceFormat === "stage_race" &&
+              stage.stageNumber > 1 && stage.dayNumber === calendar.currentDayNumber
+              ? calendar.currentRaceFormByRiderId
+              : undefined;
+            const departureTimestamp = stage.departureAt ? Date.parse(stage.departureAt) : NaN;
+            const stageEdition = currentRaceForm && Number.isFinite(departureTimestamp)
+              ? {
+                  ...edition,
+                  engagedRiders: edition.engagedRiders.map((rider) => {
+                    const condition = currentRaceForm[rider.id];
+                    return condition && Date.parse(condition.updatedAt) <= departureTimestamp
+                      ? { ...rider, form: Math.round(condition.form) }
+                      : rider;
+                  }),
+                }
+              : edition;
             const input = await snapshotCrowdSurgePopularity(createCalendarSimulationInput({
-              edition,
+              edition: stageEdition,
               stage,
               seed: `${edition.id}:${stage.id}:official`,
               unavailableRiderIds,
@@ -235,7 +253,7 @@ export async function ensureLockedOfficialRaceSimulations(
             const officialInput: StageSimulationInput = {
               ...input,
               careerAchievementFavorites: buildRaceFavorites({
-                edition,
+                edition: stageEdition,
                 riders: input.riders.filter(rider => !unavailableRiderIds.has(rider.id)),
                 limit: 10,
               }).map(favorite => favorite.rider.id),

@@ -235,6 +235,7 @@ export async function precomputeDueOfficialRaceSimulations(
       includeIneligibleRegionalRaces: true,
       includeNationsCupHeats: true,
       includeDetectionFinalization: detectionEditionIds.length > 0,
+      includeCurrentRaceForm: true,
       raceEditionIds: targetedEditionIds,
     },
   );

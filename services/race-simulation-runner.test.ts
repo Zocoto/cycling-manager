@@ -95,6 +95,7 @@ describe("filling the startlist before its first official snapshot", () => {
       expect(mocks.fill.mock.invocationCallOrder[0]).toBeLessThan(mocks.calendar.mock.invocationCallOrder[1]);
       expect(mocks.calendar).toHaveBeenNthCalledWith(2, expect.anything(), new Date("2026-11-18T13:01:00Z"), expect.objectContaining({
         includeDetectionFinalization: true,
+        includeCurrentRaceForm: true,
         raceEditionIds: ["underway", "finalized", "fresh", "national", "pending", "regional", "shortage"],
       }));
       expect(mocks.simulate).toHaveBeenCalledWith(expect.objectContaining({

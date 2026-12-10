@@ -38,6 +38,7 @@ describe("Nations Cup settlement allowlist",()=>{
     const result=await settleDueStandardRaceResults({now,raceEditionIds:["nc"]});
     expect(result.completedEditions).toBe(1);
     expect(order).toEqual(["prizes","settlement-committed","prizes"]);
+    expect(mocks.calendar).toHaveBeenNthCalledWith(2, expect.anything(), now, expect.objectContaining({includeCurrentRaceForm:true,raceEditionIds:["nc"]}));
     expect(mocks.rpc.mock.calls.filter(([name])=>name==="settle_nations_cup_federation_prizes")).toHaveLength(2);
   });
 

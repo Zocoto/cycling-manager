@@ -563,6 +563,8 @@ export type SeasonRaceCalendar = {
   startsOn: string;
   endsOn: string;
   currentDayNumber: number;
+  /** Current-day condition for official simulation inputs, requested by the race engine only. */
+  currentRaceFormByRiderId?: Record<string, { form: number; updatedAt: string }>;
   days: SeasonCalendarDay[];
   events: SeasonCalendarEvent[];
   editions: RaceCalendarEdition[];

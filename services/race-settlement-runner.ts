@@ -221,6 +221,7 @@ export async function settleDueStandardRaceResults({
     includeIneligibleRegionalRaces: true,
     includeNationsCupHeats: true,
     includeSimulationEnhancements: false,
+    includeCurrentRaceForm: true,
     raceEditionIds: claimedEditionIds,
   });
   if (!settlementCalendar) {
