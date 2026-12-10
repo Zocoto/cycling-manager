@@ -21,10 +21,14 @@ import { getAuthenticatedUser } from "@/lib/supabase/authenticated-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getDevelopmentRiderProfile } from "@/services/development-team";
 import { getGameHeaderData } from "@/services/game-header-data";
+import {
+  getPublishedJuniorRiderProfile,
+  type PublishedJuniorRiderProfile,
+} from "@/services/published-junior-rider-profile";
 
 export const metadata: Metadata = {
   title: "Fiche junior",
-  description: "Consultez le profil et la carrière junior d’un coureur de l’équipe de développement.",
+  description: "Consultez le profil et les résultats des coureurs juniors.",
 };
 
 type Props = {
@@ -42,11 +46,24 @@ export default async function DevelopmentRiderPage({ params }: Props) {
   } = await getAuthenticatedUser(supabase);
   if (error || !user) redirect("/connexion");
 
-  const [profile, headerData] = await Promise.all([
-    getDevelopmentRiderProfile(user.id, academyRiderId),
+  const profilePromise = getDevelopmentRiderProfile(user.id, academyRiderId);
+  const [profile, publishedProfile, headerData] = await Promise.all([
+    profilePromise,
+    profilePromise.then((profile) => profile ? null : getPublishedJuniorRiderProfile(supabase, academyRiderId)),
     getGameHeaderData(supabase, user.id),
   ]);
-  if (!profile) notFound();
+  const header = (
+    <GameHeader
+      simulatorEmail={user.email}
+      displayName={headerData.displayName}
+      sponsor={headerData.teamSponsorVisual}
+      maxWidth="wide"
+    />
+  );
+  if (!profile) {
+    if (!publishedProfile) notFound();
+    return <PublishedJuniorResults profile={publishedProfile} header={header} />;
+  }
 
   const team = profile.currentDevelopmentTeam;
   const jersey = profile.championshipTitle?.level === "world"
@@ -69,12 +86,7 @@ export default async function DevelopmentRiderPage({ params }: Props) {
 
   return (
     <main className="min-h-screen bg-[#EAF5F3] text-[#082A2A]">
-      <GameHeader
-        simulatorEmail={user.email}
-        displayName={headerData.displayName}
-        sponsor={headerData.teamSponsorVisual}
-        maxWidth="wide"
-      />
+      {header}
       <section className="mx-auto max-w-[1450px] px-5 py-8 sm:px-8 sm:py-11">
         <Link
           href={`/jeu/equipes/${profile.teamId}`}
@@ -292,6 +304,53 @@ export default async function DevelopmentRiderPage({ params }: Props) {
           ) : (
             <p className="mt-4 rounded-xl bg-[#F3F8F5] px-4 py-5 text-sm font-semibold text-[#60756E]">Ce junior n’a pas encore disputé d’épreuve avec l’équipe de développement.</p>
           )}
+        </section>
+      </section>
+    </main>
+  );
+}
+
+function PublishedJuniorResults({ profile, header }: {
+  profile: PublishedJuniorRiderProfile;
+  header: React.ReactNode;
+}) {
+  return (
+    <main className="min-h-screen bg-[#EAF5F3] text-[#082A2A]">
+      {header}
+      <section className="mx-auto max-w-[960px] px-4 py-6 sm:px-8 sm:py-10">
+        <Link
+          href="/jeu/classements?circuit=juniors&vue=individuel"
+          className="inline-flex min-h-10 items-center text-sm font-black text-[#315B3E] hover:text-[#176951]"
+        >
+          ← Classement UCI juniors
+        </Link>
+        <header className="mt-3 rounded-[2rem] bg-[linear-gradient(130deg,#071A17,#176951)] p-6 text-white sm:p-9">
+          <p className="text-[10px] font-black uppercase tracking-[0.15em] text-[#BDE4D6]">Coureur junior</p>
+          <h1 className="mt-2 text-3xl font-black tracking-[-0.045em] sm:text-5xl">{profile.riderName}</h1>
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-bold">
+            <IdentityBadge>
+              <span aria-hidden="true" className={`fi fi-${profile.countryCode.toLowerCase()} mr-2 rounded-sm`} />
+              {profile.teamName}
+            </IdentityBadge>
+          </div>
+        </header>
+        <section className="mt-5 rounded-[2rem] border border-[#315B3E]/12 bg-white p-4 shadow-sm sm:p-7">
+          <h2 className="text-2xl font-black text-[#183F37]">Palmarès junior</h2>
+          <ol className="mt-4 grid gap-2">
+            {profile.results.map((result) => (
+              <li key={result.id} className="grid grid-cols-[2.4rem_minmax(0,1fr)] items-center gap-3 rounded-xl border border-[#315B3E]/10 bg-[#FAFCFB] px-3 py-3 sm:px-4">
+                <span className={`text-lg font-black ${result.rank <= 3 ? "text-[#9A6D00]" : "text-[#176951]"}`}>
+                  {result.rank}{result.rank === 1 ? "er" : "e"}
+                </span>
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-black text-[#183F37]">{result.raceName}</p>
+                  <p className="mt-1 break-words text-xs font-semibold text-[#60756E]">
+                    {result.seasonName} · {result.scope === "general" ? "Classement final" : (result.stageName ?? "Étape")}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </section>
       </section>
     </main>
