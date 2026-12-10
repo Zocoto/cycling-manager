@@ -15,6 +15,9 @@ const originalProgression = migration('20260822100000_add_development_podium_pro
 const recalibration = migration('20260824130000_recalibrate_youth_progression');
 const potentialCaps = migration('20261011133000_enforce_training_potential_stat_caps');
 const stageReward = migration('20261124190000_reward_junior_stage_winners');
+const topTenReward = migration('20261210120000_reward_junior_top_ten');
+const firstSeason = '00000000-0000-4000-8000-000000000001';
+const nextSeason = '00000000-0000-4000-8000-000000000002';
 const statKeys = [
   'mountain', 'hills', 'flat', 'time_trial', 'cobbles', 'sprint', 'acceleration',
   'downhill', 'endurance', 'resistance', 'recovery', 'breakaway', 'prologue',
@@ -43,10 +46,10 @@ async function academyRider(potential = 8, baseRating = 2.5) {
   return record.id;
 }
 
-async function edition(profile, format) {
+async function edition(profile, format, season = firstSeason) {
   const [record] = await query(
-    'insert into public.development_race_editions(profile_type,race_format) values($1,$2) returning id',
-    [profile, format],
+    'insert into public.development_race_editions(profile_type,race_format,season_id) values($1,$2,$3) returning id',
+    [profile, format, season],
   );
   return record.id;
 }
@@ -116,7 +119,8 @@ try {
       ${statKeys.map(key => key + ' numeric(5,3) not null').join(', ')}
     );
     create table public.development_race_editions (
-      id uuid primary key default gen_random_uuid(), profile_type text not null, race_format text not null
+      id uuid primary key default gen_random_uuid(), profile_type text not null, race_format text not null,
+      season_id uuid not null, status text not null default 'planned'
     );
     create table public.development_teams (id uuid primary key);
     create function public.current_user_manages_team(uuid) returns boolean language sql as 'select false';
@@ -236,7 +240,73 @@ try {
   assert.deepEqual(await ratings(aboveCap), aboveCapRatings, 'A legacy rating above talent cap cannot grow or be reduced');
   assert.ok((await awards(aboveCap)).every(row => row.projected_rating_changes.cobbles === undefined));
 
-  console.log('Junior stage winner progression passed in isolated PGlite.');
+  const historicalFourth = await academyRider();
+  const historicalFourthEdition = await edition('mountain', 'one_day');
+  const historicalFourthResult = await result(historicalFourthEdition, null, 4, historicalFourth);
+  await query("update public.development_race_editions set status='completed' where id=$1", [historicalFourthEdition]);
+  const historicalBeforeTopTen = await ratings(historicalFourth);
+  await db.exec(topTenReward);
+  assert.deepEqual(await awards(historicalFourth), [], 'No historical retroactive grants on migration');
+  await query('delete from public.development_race_results where id=$1', [historicalFourthResult]);
+  await result(historicalFourthEdition, null, 4, historicalFourth);
+  assert.deepEqual(await ratings(historicalFourth), historicalBeforeTopTen, 'A replayed completed edition does not pay retroactively');
+
+  const rankings = await edition('mountain', 'one_day');
+  const tiers = [[4, 0.20], [5, 0.16], [6, 0.12], [7, 0.12], [8, 0.08], [9, 0.08], [10, 0.08]];
+  for (const [rank, gain] of tiers) {
+    const rider = await academyRider();
+    const before = await ratings(rider);
+    const resultId = await result(rankings, null, rank, rider);
+    const [reward] = await awards(rider);
+    const after = await ratings(rider);
+    assert.deepEqual(reward.projected_rating_changes, { mountain: gain });
+    assert.equal(reward.final_rank, rank);
+    assert.deepEqual(after, { ...before, mountain: Math.round((before.mountain + gain / 8) * 1000) / 1000 });
+    await query('delete from public.development_race_results where id=$1', [resultId]);
+    await result(rankings, null, rank, rider);
+    assert.deepEqual(await ratings(rider), after, 'Reinserting the same top-10 result cannot pay twice');
+  }
+  const outside = await academyRider();
+  await result(rankings, null, 11, outside);
+  await result(rankings, null, 1, null);
+  assert.deepEqual(await awards(outside), []);
+  const podiumRider = await academyRider();
+  await result(rankings, null, 2, podiumRider);
+  const [podiumReward] = await awards(podiumRider);
+  assert.equal(podiumReward.projected_rating_changes.mountain, 0.6);
+  assert.ok(podiumReward.projected_rating_changes.recovery > 0);
+
+  const secondTour = await edition('mixed', 'stage_race');
+  const secondTourStage = await stage(secondTour, 1, 'sprint');
+  const stageFourth = await academyRider();
+  await result(secondTour, secondTourStage, 4, stageFourth);
+  assert.deepEqual(await awards(stageFourth), [], 'Stage places do not create another set of top-10 bonuses');
+  const stageWinner = await academyRider();
+  await assertStageWin(secondTour, secondTourStage, stageWinner, 1, 'sprint', 'sprint', 'sprint', 0.248);
+  await result(secondTour, null, 8, stageFourth);
+  assert.deepEqual((await awards(stageFourth))[0].projected_rating_changes, { endurance: 0.08 });
+
+  const seasonalRider = await academyRider();
+  for (let index = 0; index < 12; index += 1) {
+    const race = await edition(index % 2 ? 'mountain' : 'hilly', 'one_day');
+    await result(race, null, 4, seasonalRider);
+  }
+  const seasonalGain = rows => rows.reduce((gain, row) => gain + (row.projected_rating_changes[row.primary_rating_key] ?? 0), 0);
+  const beforeNextSeason = await awards(seasonalRider);
+  assert.ok(Math.abs(seasonalGain(beforeNextSeason) - 1.496) < 1e-9, 'The same season shares one allowance across stats and cannot overshoot after rounding');
+  await result(await edition('hilly', 'one_day', nextSeason), null, 4, seasonalRider);
+  assert.ok(Math.abs(seasonalGain(await awards(seasonalRider)) - 1.696) < 1e-9, 'A new season starts a fresh allowance');
+  await result(await edition('cobbles', 'one_day'), null, 1, seasonalRider);
+  assert.ok((await awards(seasonalRider)).some(row => row.final_rank === 1 && row.projected_rating_changes.cobbles === 1), 'Existing podium rewards are independent of the additional allowance');
+
+  const developing = await academyRider(1, 4.491);
+  await result(await edition('hilly', 'one_day'), null, 4, developing);
+  assert.equal((await ratings(developing)).hills, 4.5, 'Top-10 progression respects the potential cap');
+  assert.equal((await awards(developing))[0].projected_rating_changes.hills, 0.072);
+  const alreadyCapped = await academyRider(1, 4.75);
+  await result(await edition('hilly', 'one_day'), null, 4, alreadyCapped);
+  assert.equal((await ratings(alreadyCapped)).hills, 4.75, 'The new reward never reduces a legacy note above the potential cap');
+  console.log('Junior final top-10, podium and stage progression passed in isolated PGlite.');
 } catch (error) {
   console.error(error.message);
   if (error.where) console.error(error.where);

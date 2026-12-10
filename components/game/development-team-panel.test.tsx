@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { translateUiText } from "@/lib/i18n/ui-translations";
 
 import { DevelopmentPodiumProgressionBadge } from "./development-podium-progression-badge";
 import {
@@ -8,6 +9,10 @@ import {
 } from "./development-team-panel";
 
 describe("DevelopmentPodiumProgressionBadge", () => {
+  it("traduit le libellé top 10 dans le catalogue réellement utilisé par l’interface", () => {
+    expect(translateUiText("Progression top 10")).toBe("Top 10 progression");
+  });
+
   it.each([
     [2, "Victoire d’étape"],
     [null, "Progression podium"],
@@ -26,6 +31,62 @@ describe("DevelopmentPodiumProgressionBadge", () => {
 
     expect(markup).toContain(label);
     expect(markup).toContain("+0,248");
+  });
+
+  it.each([4, 5, 6, 7, 8, 9, 10])("affiche le gain réel du top 10 final à la place %i", (rank) => {
+    const markup = renderToStaticMarkup(
+      <DevelopmentPodiumProgressionBadge
+        progression={{
+          stageNumber: null,
+          rank,
+          profileType: "mountain",
+          primaryRatingKey: "mountain",
+          ratingChanges: { mountain: 0.008 },
+        }}
+      />,
+    );
+
+    expect(markup).toContain("Progression top 10");
+    expect(markup).toContain("+0,008");
+    expect(markup).toContain("MON");
+    expect(markup).not.toContain("Progression podium");
+    expect(markup).not.toContain("Victoire d’étape");
+    expect(markup).not.toContain("REC");
+  });
+
+  it.each([1, 2, 3])("conserve le libellé et les statistiques du podium final à la place %i", (rank) => {
+    const markup = renderToStaticMarkup(
+      <DevelopmentPodiumProgressionBadge
+        progression={{
+          stageNumber: null,
+          rank,
+          profileType: "mountain",
+          primaryRatingKey: "mountain",
+          ratingChanges: { mountain: 0.248, recovery: 0.045 },
+        }}
+      />,
+    );
+
+    expect(markup).toContain("Progression podium");
+    expect(markup).toContain("+0,248");
+    expect(markup).toContain("+0,045");
+    expect(markup).not.toContain("Progression top 10");
+  });
+
+  it("n’annonce aucun gain de top 10 lorsque le relevé ne contient aucune progression", () => {
+    const markup = renderToStaticMarkup(
+      <DevelopmentPodiumProgressionBadge
+        progression={{
+          stageNumber: null,
+          rank: 10,
+          profileType: "mountain",
+          primaryRatingKey: "mountain",
+          ratingChanges: {},
+        }}
+      />,
+    );
+
+    expect(markup).toBe("");
   });
 });
 

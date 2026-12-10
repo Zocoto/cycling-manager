@@ -16,11 +16,16 @@ export function DevelopmentPodiumProgressionBadge({
   });
 
   if (gains.length === 0) return null;
+  const progressionLabel = progression.stageNumber !== null
+    ? "Victoire d’étape"
+    : progression.rank >= 4 && progression.rank <= 10
+      ? "Progression top 10"
+      : "Progression podium";
 
   return (
     <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[9px] font-black text-[#8A6714]">
       <span className="uppercase tracking-[0.1em]">
-        {progression.stageNumber === null ? "Progression podium" : "Victoire d’étape"}
+        {progressionLabel}
       </span>
       {gains.map((gain) => (
         <span
