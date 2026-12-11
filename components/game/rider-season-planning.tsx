@@ -1,5 +1,6 @@
 import Link from "@/components/ui/app-link";
 import { RiderAvatar } from "@/components/game/rider-avatar";
+import { RACE_CATEGORY_CODES, RACE_CATEGORY_STYLE, type RaceCategoryCode } from "@/lib/game/race-calendar";
 import { ETAPOVORE_RACE_LOAD_BONUS_LABEL, RACE_LOAD_FREE_DAYS, getRaceLoadRuleDescription, getRaceLoadPenaltyLabel } from "@/lib/game/rider-race-load";
 import {
   assignRiderPlanningEventLanes,
@@ -20,16 +21,24 @@ const EVENT_TYPE_LABELS: Record<RiderPlanningEventType, string> = {
   injury: "Blessure",
 };
 
-// The timeline identifies activities, not race categories. Keep its bars,
-// detail badges and legend on the same palette, independently of the calendar.
-const EVENT_TYPE_STYLES: Record<
-  RiderPlanningEventType,
-  { background: string; foreground: string; border: string }
-> = {
+type PlanningEventStyle = { background: string; foreground: string; border: string };
+
+const RACE_LEVELS_ASCENDING = [...RACE_CATEGORY_CODES].reverse();
+
+const RACE_LEVEL_STYLES: Record<RaceCategoryCode, PlanningEventStyle> = {
+  local: { background: "#DBEBFD", foreground: "#163251", border: "#8BAED7" },
+  regional: { background: "#AECDF2", foreground: "#163251", border: "#688FBD" },
+  national: { background: "#79A6DB", foreground: "#102A49", border: "#416FAD" },
+  continental: { background: "#3D6DAE", foreground: "#FFFFFF", border: "#234878" },
+  world: { background: "#284D8A", foreground: "#FFFFFF", border: "#172E56" },
+  elite: { background: "#142653", foreground: "#FFFFFF", border: "#445B93" },
+};
+
+const EVENT_TYPE_STYLES: Record<RiderPlanningEventType, PlanningEventStyle> = {
   race: {
-    background: "#2457C5",
-    foreground: "#FFFFFF",
-    border: "#163B91",
+    background: "#E5EAF1",
+    foreground: "#23354B",
+    border: "#9FAFC5",
   },
   form_camp: {
     background: "#278B70",
@@ -114,7 +123,7 @@ export function RiderSeasonPlanning({
               : <>30 JDC sans malus, puis −1 de moral par JDC supplémentaire hors capacité Étapovore. Le compteur repart à zéro chaque saison.</>}
           </p>
         ) : null}
-        <PlanningLegend />
+        <PlanningLegend hasUnclassifiedRaces={events.some((event) => event.type === "race" && !event.raceCategoryCode)} />
       </header>
 
       {planning.riders.length ? (
@@ -352,14 +361,19 @@ function PlanningEventBar({
 }: {
   event: RiderPlanningEvent & { lane: number };
 }) {
-  const style = EVENT_TYPE_STYLES[event.type];
+  const category = event.type === "race" ? event.raceCategoryCode : null;
+  const style = getPlanningEventStyle(event);
+  const days = event.endDay > event.startDay
+    ? `J${event.startDay}–J${event.endDay}`
+    : `J${event.startDay}`;
+  const completedStyle = event.type === "race" ? "border-dashed" : "opacity-75";
   const className = `relative z-10 mx-0.5 flex min-w-0 items-center truncate rounded-lg border px-2 text-[9px] font-black shadow-sm transition ${
-    event.status === "completed" ? "opacity-75" : ""
+    event.status === "completed" ? completedStyle : ""
   } ${event.href ? "hover:-translate-y-0.5 hover:shadow-md" : ""}`;
   const content = (
     <>
       <span className="mr-1.5 shrink-0" aria-hidden="true">
-        {eventIcon(event.type)}
+        {event.type === "race" && event.status === "completed" ? "◇" : eventIcon(event.type)}
       </span>
       <span className="truncate">{event.title}</span>
     </>
@@ -367,6 +381,7 @@ function PlanningEventBar({
   const sharedProps = {
     className,
     "data-planning-event-type": event.type,
+    "data-planning-race-category": category ?? undefined,
     style: {
       gridColumn: `${event.startDay} / ${event.endDay + 1}`,
       gridRow: event.lane + 1,
@@ -374,10 +389,14 @@ function PlanningEventBar({
       borderColor: style.border,
       color: style.foreground,
     },
-    title: `${event.title} · ${event.detail} · J${event.startDay}${
-      event.endDay > event.startDay ? `–J${event.endDay}` : ""
-    }`,
-    "aria-label": `${EVENT_TYPE_LABELS[event.type]} : ${event.title}, J${event.startDay} à J${event.endDay}`,
+    title: `${event.title} · ${event.detail} · ${days} · ${EVENT_STATUS_LABELS[event.status]}`,
+    "aria-label": [
+      EVENT_TYPE_LABELS[event.type],
+      category ? RACE_CATEGORY_STYLE[category].label : null,
+      event.title,
+      days,
+      EVENT_STATUS_LABELS[event.status],
+    ].filter(Boolean).join(" · "),
   };
 
   return event.href ? (
@@ -411,7 +430,7 @@ function RiderEventDetails({ rider }: { rider: RiderPlanningEntry }) {
       {rider.events.length ? (
         <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {rider.events.map((event) => {
-            const style = EVENT_TYPE_STYLES[event.type];
+            const style = getPlanningEventStyle(event);
             const content = (
               <article className="h-full rounded-2xl border border-[#315B3E]/10 bg-white p-4 transition hover:border-[#278B70]/35 hover:shadow-sm">
                 <div className="flex items-start justify-between gap-3">
@@ -459,10 +478,28 @@ function RiderEventDetails({ rider }: { rider: RiderPlanningEntry }) {
   );
 }
 
-function PlanningLegend() {
+function getPlanningEventStyle(event: RiderPlanningEvent) {
+  return event.type === "race" && event.raceCategoryCode
+    ? RACE_LEVEL_STYLES[event.raceCategoryCode]
+    : EVENT_TYPE_STYLES[event.type];
+}
+
+function PlanningLegend({ hasUnclassifiedRaces }: { hasUnclassifiedRaces: boolean }) {
   return (
-    <div className="mt-5 flex flex-wrap gap-2">
-      {RIDER_PLANNING_EVENT_TYPES.map((type) => (
+    <div className="mt-5 flex flex-wrap items-start gap-2">
+      <div role="group" aria-label="Catégories de course" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-white/10 bg-white/10 px-3 py-1.5">
+        <span className="text-[9px] font-black uppercase tracking-[0.11em] text-[#F4F8F5]">Courses</span>
+        {RACE_LEVELS_ASCENDING.map((category) => (
+          <RaceLegendSwatch
+            key={category}
+            category={category}
+            label={RACE_CATEGORY_STYLE[category].label}
+            background={RACE_LEVEL_STYLES[category].background}
+          />
+        ))}
+        {hasUnclassifiedRaces ? <RaceLegendSwatch label="Sans catégorie" background={EVENT_TYPE_STYLES.race.background} /> : null}
+      </div>
+      {RIDER_PLANNING_EVENT_TYPES.filter((type) => type !== "race").map((type) => (
         <span
           key={type}
           className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 py-1.5 text-[9px] font-black uppercase tracking-[0.11em] text-[#F4F8F5]"
@@ -476,6 +513,24 @@ function PlanningLegend() {
         </span>
       ))}
     </div>
+  );
+}
+
+function RaceLegendSwatch({ category, label, background }: {
+  category?: RaceCategoryCode;
+  label: string;
+  background: string;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-bold text-[#F4F8F5]">
+      <span
+        aria-hidden="true"
+        className="h-2.5 w-2.5 rounded-[3px] border border-white/40"
+        data-planning-legend-race-category={category ?? "unclassified"}
+        style={{ backgroundColor: background }}
+      />
+      {label}
+    </span>
   );
 }
 

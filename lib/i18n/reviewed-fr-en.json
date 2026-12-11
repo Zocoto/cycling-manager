@@ -6326,5 +6326,7 @@
   "Une convocation n’a pas pu être validée.": "One call-up could not be confirmed.",
   "Validation des convocations…": "Confirming call-ups…",
   "Valider toutes les convocations": "Confirm all call-ups",
-  "Voir les conflits de calendrier": "View schedule conflicts"
+  "Voir les conflits de calendrier": "View schedule conflicts",
+  "Catégories de course": "Race categories",
+  "Sans catégorie": "Unclassified"
 }
