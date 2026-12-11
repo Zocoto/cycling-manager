@@ -309,7 +309,7 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
       <button type="button" className={incomingCount > 0 ? undefined : styles.start} aria-controls={`${id}-compose`} onClick={startTrade}><span aria-hidden="true">＋</span> {t.compose}</button>
     </div></header>
     {view === "inbox" && pasteEditions.length > 0 ? <nav className={styles.pasteActions} aria-label={locale === "en" ? "Stickers to paste" : "Cartes à coller"}>
-      {pasteEditions.map(edition => <Link key={edition.editionId} href={`${cycloStickersEditionHref(edition.editionId)}&vue=coller`}>
+      {pasteEditions.map(edition => <Link key={edition.editionId} scroll href={`${cycloStickersEditionHref(edition.editionId)}&vue=coller`}>
         {locale === "en" ? "To paste" : "À coller"} <span>S{edition.sourceSeason}</span>
       </Link>)}
     </nav> : null}
@@ -325,7 +325,7 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
         {stock.length ? <><p>{give.length ? t.chooseOffer : t.intro}</p>{picker(stock, give, changeOffer, true)}</>
           : workspaceReady && !availableDuplicates.length ? <div className={styles.emptyStock}><p><strong>{t.emptyStock}</strong></p><p>{t.emptyStockHelp}</p>
             {onViewBoosters ? <button type="button" className={styles.primary} data-trade-start-target onClick={onViewBoosters}>{t.openBoosters}</button>
-              : <Link className={styles.primary} data-trade-start-target href={`${cycloStickersEditionHref(state.edition.id)}&onglet=boosters`}>{t.openBoosters}</Link>}</div> : null}
+              : <Link className={styles.primary} data-trade-start-target scroll href={`${cycloStickersEditionHref(state.edition.id)}&onglet=boosters`}>{t.openBoosters}</Link>}</div> : null}
         {stock.length && (initialTarget || wanted.length || wantedScope === null) ? <div className={styles.searchTools}>
           <label>{t.searchOptions}<select value={scope} onChange={event => { setScope(event.target.value as typeof scope); setManualQuery(""); clearSelection(); }}>
             <option value="missing">{t.missing}</option>{wanted.length ? <option value="saved">{t.saved} ({wanted.length})</option> : null}

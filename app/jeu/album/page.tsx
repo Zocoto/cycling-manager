@@ -40,7 +40,7 @@ export default async function CollectorAlbumPage({searchParams}: {searchParams?:
     if (tab === "library") {
       const header = await getGameHeaderData(supabase, user.id);
       return <main className="min-h-screen bg-[#e8efed] text-[#172d29]">
-        <GameHeader simulatorEmail={user.email} displayName={header.displayName} sponsor={header.teamSponsorVisual} maxWidth="wide" collectorAlbumAvailable={editions.length > 0 || ownerPreview} />
+        <GameHeader simulatorEmail={user.email} displayName={header.displayName} sponsor={header.teamSponsorVisual} maxWidth="wide" floatingChatOnMobile={false} collectorAlbumAvailable={editions.length > 0 || ownerPreview} />
         <CycloStickersWorkspaceNavigation key="library" editions={editions} tab="library" pendingIncomingCount={pendingIncomingCount ?? 0} />
         <CycloStickersLibrary editions={editions} ownerPreview={ownerPreview} />
       </main>;
@@ -67,7 +67,7 @@ export default async function CollectorAlbumPage({searchParams}: {searchParams?:
       ]);
       const routeKey = `${album.snapshot.edition}:${tab}:${params?.vue ?? ""}:${card ?? ""}:${offer ?? ""}`;
       return <main className="min-h-screen bg-[#e8efed] text-[#172d29]">
-        <GameHeader simulatorEmail={user.email} displayName={header.displayName} sponsor={header.teamSponsorVisual} maxWidth="wide" collectorAlbumAvailable />
+        <GameHeader simulatorEmail={user.email} displayName={header.displayName} sponsor={header.teamSponsorVisual} maxWidth="wide" floatingChatOnMobile={false} collectorAlbumAvailable />
         <CycloStickersWorkspaceNavigation key={`nav:${routeKey}`} editions={editions} tab={tab}
           selectedEditionId={album.snapshot.edition} pendingIncomingCount={pendingIncomingCount ?? 0} />
         <CycloStickersPersistentAlbum
@@ -104,7 +104,7 @@ export default async function CollectorAlbumPage({searchParams}: {searchParams?:
   if (!legacyS3 && (catalogue.sourceSeason !== 4 || catalogue.ratingsFrozenFromSeason !== 4 || catalogue.cards.length !== 72)) notFound();
   const previewTab = tab === "boosters" || tab === "achievements" || tab === "trades" ? tab : "album";
   return <main className="min-h-screen bg-[#e8efed] text-[#172d29]">
-    <GameHeader simulatorEmail={user.email} displayName={header.displayName} sponsor={header.teamSponsorVisual} maxWidth="wide" collectorAlbumAvailable />
+    <GameHeader simulatorEmail={user.email} displayName={header.displayName} sponsor={header.teamSponsorVisual} maxWidth="wide" floatingChatOnMobile={false} collectorAlbumAvailable />
     <CollectorAlbum snapshot={catalogue} storageOwnerId={user.id} initialTab={previewTab} initialIntroduction={!legacyS3&&params?.onglet==="introduction"} />
   </main>;
 }

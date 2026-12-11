@@ -70,6 +70,7 @@ export function CycloStickersWorkspaceNavigation({ editions, tab, selectedEditio
                 href={cycloStickersWorkspaceHref(key, undefined,
                   key === "trades" && incomingCount > 0 ? { tradeView: "inbox" } : undefined)}
                 prefetch={false}
+                scroll
                 aria-current={active ? "page" : undefined}
               >
                 {label}
@@ -84,6 +85,7 @@ export function CycloStickersWorkspaceNavigation({ editions, tab, selectedEditio
                   key={key}
                   href={cycloStickersWorkspaceHref(key, key === "converter" ? selectedEditionId : undefined)}
                   prefetch={false}
+                  scroll
                   aria-current={tab === key ? "page" : undefined}
                 >
                   {label}
@@ -102,6 +104,7 @@ export function CycloStickersWorkspaceNavigation({ editions, tab, selectedEditio
                     key={edition.editionId}
                     href={cycloStickersWorkspaceHref(tab, edition.editionId)}
                     prefetch={false}
+                    scroll
                     aria-current={edition.editionId === selectedEditionId ? "page" : undefined}
                   >
                     S{edition.sourceSeason}

@@ -37,6 +37,7 @@ describe("collector album server-side authorization",()=>{
     const page=await Page({searchParams:Promise.resolve({saison:"4",onglet:"introduction"})});
     const children=page.props.children;
     expect(children[0].props.collectorAlbumAvailable).toBe(true);
+    expect(children[0].props.floatingChatOnMobile).toBe(false);
     expect(children[1].props.initialTab).toBe("album");
     expect(children[1].props.initialIntroduction).toBe(true);
     expect(children[1].props.snapshot).toMatchObject({sourceSeason:4,ratingsFrozenFromSeason:4,presentationSeason:4,collectionSeason:5,launchSeason:5,sourceSeasonStatus:"active"});
@@ -88,6 +89,7 @@ describe("collector album server-side authorization",()=>{
     mocks.publicAlbum.mockResolvedValue(album);
     const page=await Page({});
     expect(mocks.publicAlbum).not.toHaveBeenCalled();
+    expect(page.props.children[0].props.floatingChatOnMobile).toBe(false);
     expect(page.props.children[1].props).toMatchObject({ editions: [publishedS4], tab: "library" });
     expect(page.props.children[2].props.ownerPreview).toBe(userId==="58140add-54c6-40af-9528-f823d0051d0f");
   });

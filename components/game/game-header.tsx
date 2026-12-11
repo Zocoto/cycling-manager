@@ -37,6 +37,7 @@ type GameHeaderProps = {
   gazetteIsOpen?: boolean;
   mailboxIsOpen?: boolean;
   compactMobile?: boolean;
+  floatingChatOnMobile?: boolean;
   /** Standalone server readiness; other pages reuse the consolidated shared snapshot. */
   collectorAlbumAvailable?: boolean;
 };
@@ -57,6 +58,7 @@ export function GameHeader({
   gazetteIsOpen = false,
   mailboxIsOpen = false,
   compactMobile = false,
+  floatingChatOnMobile = true,
   collectorAlbumAvailable = false,
 }: GameHeaderProps) {
   const { locale } = useLocale();
@@ -214,7 +216,7 @@ export function GameHeader({
 
             <DirectorMailboxShortcut mailboxIsOpen={mailboxIsOpen} />
 
-            <GlobalChatShortcut chatIsOpen={chatIsOpen} floatingOnMobile />
+            <GlobalChatShortcut chatIsOpen={chatIsOpen} floatingOnMobile={floatingChatOnMobile} />
 
             <CyclogazetteShortcut gazetteIsOpen={gazetteIsOpen} />
 

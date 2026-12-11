@@ -43,7 +43,7 @@ function Book({ edition }: { edition: CycloStickersLibraryEntry }) {
   const [background, ink] = inks[edition.sourceSeason % inks.length];
   const href = cycloStickersEditionHref(edition.editionId);
   return <li className={styles.bookSlot} data-library-edition={edition.editionId} data-source-season={edition.sourceSeason}>
-    <Link className={styles.spine} href={href} prefetch={false} style={{ "--spine": background, "--spine-ink": ink } as CSSProperties}
+    <Link className={styles.spine} href={href} prefetch={false} scroll style={{ "--spine": background, "--spine-ink": ink } as CSSProperties}
       aria-label={`Ouvrir l’album S${edition.sourceSeason} · ${edition.pastedCount} sur ${edition.totalCards} vignettes collées · ${edition.completionPercent} %`}>
       <SpineContents season={edition.sourceSeason} />
     </Link>
