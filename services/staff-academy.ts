@@ -7,7 +7,6 @@ import {
 } from "@/lib/game/federation-infrastructure-effects";
 import {
   getStaffAcademyTalentCapacity,
-  calculateStaffAcademyTraining,
   getStaffAcademyCapacity,
   type StaffAcademyEducatorBonuses,
   type StaffAcademyImprovementType,
@@ -55,6 +54,17 @@ type TalentRow = {
   talent_code: string;
 };
 
+type EducatorRow = {
+  contract_id: string;
+  member_id: string;
+  full_name: string;
+  level: number;
+  duration_reduction_percentage: number | string;
+  mentorship_reduction_days: number;
+  talent_choice_count: number;
+  extra_capacity: number;
+};
+
 type TrainingRow = {
   id: string;
   staff_contract_id: string;
@@ -75,6 +85,8 @@ type TrainingRow = {
   federal_duration_reduction_percentage: number | string;
   educator_mentorship_reduction_days: number;
   educator_talent_choice_count: number;
+  educator_name: string | null;
+  educator_level: number | null;
   talent_choice_codes: string[];
 };
 
@@ -90,6 +102,9 @@ export type StaffAcademyTraining = {
   contractId: string;
   memberId: string;
   memberName: string;
+  memberRoleLabel: string;
+  trainerName: string | null;
+  trainerLevel: number | null;
   improvementType: StaffAcademyImprovementType;
   improvementLabel: string;
   previousLevel: number;
@@ -97,6 +112,8 @@ export type StaffAcademyTraining = {
   cost: number;
   durationDays: number;
   remainingDays: number;
+  startGameYear: number;
+  startDayNumber: number;
   completionGameYear: number;
   completionDayNumber: number;
   progressPercentage: number;
@@ -124,12 +141,18 @@ export type StaffAcademyMember = {
   trainerSpecialtyLabel: string | null;
   talents: StaffAcademyTalentLine[];
   availableTalentLabels: string[];
-  levelTraining: ReturnType<typeof calculateStaffAcademyTraining>;
-  talentTraining: ReturnType<typeof calculateStaffAcademyTraining>;
   canImproveLevel: boolean;
   canAddTalent: boolean;
   activeTrainingId: string | null;
   federalDurationReductionPercentage: number;
+};
+
+export type StaffAcademyEducator = {
+  contractId: string;
+  memberId: string;
+  fullName: string;
+  level: number;
+  bonuses: StaffAcademyEducatorBonuses;
 };
 
 export type StaffAcademyOverview = {
@@ -138,6 +161,7 @@ export type StaffAcademyOverview = {
   capacity: number;
   activeTrainingCount: number;
   educatorBonuses: StaffAcademyEducatorBonuses;
+  educators: StaffAcademyEducator[];
   members: StaffAcademyMember[];
   activeTrainings: StaffAcademyTraining[];
   pendingTalentChoices: StaffAcademyTraining[];
@@ -157,7 +181,7 @@ export async function getStaffAcademyOverview(
     contractsResult,
     trainingsResult,
     activeTrainingsResult,
-    educatorBonusesResult,
+    educatorsResult,
     federalStaffInstituteResult,
     federalStaffSpecializationResult,
   ] =
@@ -192,9 +216,7 @@ export async function getStaffAcademyOverview(
         .order("created_at", { ascending: true })
         .limit(100)
         .returns<TrainingRow[]>(),
-      admin.rpc("get_team_staff_academy_educator_bonuses", {
-        p_team_id: context.teamId,
-      }),
+      supabase.rpc("get_current_team_staff_academy_educators"),
       admin
         .from("national_federation_infrastructures")
         .select("level")
@@ -213,7 +235,7 @@ export async function getStaffAcademyOverview(
   assertQuery(contractsResult.error, "les contrats du staff");
   assertQuery(trainingsResult.error, "les stages de l’Académie");
   assertQuery(activeTrainingsResult.error, "les stages actifs de l’Académie");
-  assertQuery(educatorBonusesResult.error, "les bonus des formateurs");
+  assertQuery(educatorsResult.error, "les formateurs de l’équipe");
   assertQuery(federalStaffInstituteResult.error, "l’Institut fédéral du staff");
   assertQuery(
     federalStaffSpecializationResult.error,
@@ -264,9 +286,15 @@ export async function getStaffAcademyOverview(
       .filter((training) => training.status === "active")
       .map((training) => [training.staff_member_id, training]),
   );
-  const educatorBonuses = normalizeEducatorBonuses(
-    educatorBonusesResult.data,
-  );
+  const educatorRows: EducatorRow[] = Array.isArray(educatorsResult.data) ? educatorsResult.data : [];
+  const educators = educatorRows.map(toEducator);
+  const academyLevel = infrastructureResult.data?.level ?? 0;
+  const educatorBonuses: StaffAcademyEducatorBonuses = {
+    activeEducatorCount: educators.length,
+    costReductionPercentage: 0,
+    durationReductionPercentage: Math.max(0, ...educators.map(educator => educator.bonuses.durationReductionPercentage)),
+    extraCapacity: Number(academyLevel >= 2 && educators.some(educator => educator.bonuses.extraCapacity > 0)),
+  };
   const federalStaffInstituteLevel = Number(
     federalStaffInstituteResult.data?.level ?? 0,
   );
@@ -321,35 +349,6 @@ export async function getStaffAcademyOverview(
         role,
         isNationalStaff: member.country_id === context.registrationCountryId,
       });
-    const applyFederalDurationReduction = (
-      training: ReturnType<typeof calculateStaffAcademyTraining>,
-    ) => ({
-      ...training,
-      durationDays: Math.max(
-        1,
-        Math.ceil(
-          training.durationDays *
-            (1 - federalDurationReductionPercentage / 100),
-        ),
-      ),
-    });
-    const levelTraining = applyFederalDurationReduction(
-      calculateStaffAcademyTraining({
-        improvementType: "level",
-        staffLevel: member.level,
-        talentCount: talents.length,
-        educatorBonuses,
-      }),
-    );
-    const talentTraining = applyFederalDurationReduction(
-      calculateStaffAcademyTraining({
-        improvementType: "talent",
-        staffLevel: member.level,
-        talentCount: talents.length,
-        educatorBonuses,
-      }),
-    );
-
     return [
       {
         contractId: contract.id,
@@ -368,8 +367,6 @@ export async function getStaffAcademyOverview(
         availableTalentLabels: availableTalentCodes.map(
           (code) => STAFF_TALENT_DEFINITIONS[code].label,
         ),
-        levelTraining,
-        talentTraining,
         canImproveLevel: member.level < 5,
         canAddTalent:
           talents.length < getStaffAcademyTalentCapacity(role, member.level) &&
@@ -388,7 +385,6 @@ export async function getStaffAcademyOverview(
       return [toTraining(training, member, currentGameDay)];
     },
   );
-  const academyLevel = infrastructureResult.data?.level ?? 0;
   const baseCapacity = getStaffAcademyCapacity(academyLevel);
 
   return {
@@ -397,6 +393,7 @@ export async function getStaffAcademyOverview(
     capacity: baseCapacity + educatorBonuses.extraCapacity,
     activeTrainingCount: trainings.filter(isTrainingInProgress).length,
     educatorBonuses,
+    educators,
     members: members.sort((left, right) =>
       left.roleLabel.localeCompare(right.roleLabel, "fr") ||
       left.fullName.localeCompare(right.fullName, "fr"),
@@ -472,6 +469,7 @@ function toTraining(
       currentGameDay - training.starts_game_day_index,
     ),
   );
+  const start = gameDateFromDayIndex(training.starts_game_day_index);
   const completion = gameDateFromDayIndex(training.completes_game_day_index);
   const awardedTalentCode =
     training.awarded_talent_code &&
@@ -484,6 +482,9 @@ function toTraining(
     contractId: training.staff_contract_id,
     memberId: training.staff_member_id,
     memberName: `${member.first_name} ${member.last_name}`,
+    memberRoleLabel: isStaffRole(member.role) ? STAFF_ROLE_DEFINITIONS[member.role].label : "Membre du staff",
+    trainerName: training.educator_name ?? null,
+    trainerLevel: training.educator_level ?? null,
     improvementType: training.improvement_type,
     improvementLabel:
       training.improvement_type === "level"
@@ -499,11 +500,13 @@ function toTraining(
       training.status === "active"
         ? Math.max(0, training.completes_game_day_index - currentGameDay)
         : 0,
+    startGameYear: start.gameYear,
+    startDayNumber: start.dayNumber,
     completionGameYear: completion.gameYear,
     completionDayNumber: completion.dayNumber,
     progressPercentage:
       training.status === "active"
-        ? Math.max(4, (elapsedDays / training.duration_days) * 100)
+        ? Math.round((elapsedDays / Math.max(1, training.duration_days)) * 100)
         : 100,
     status: training.status,
     awardedTalentLabel: awardedTalentCode
@@ -531,29 +534,20 @@ function toTraining(
   };
 }
 
-function normalizeEducatorBonuses(value: unknown): StaffAcademyEducatorBonuses {
-  const record =
-    value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : {};
-
+function toEducator(row: EducatorRow): StaffAcademyEducator {
   return {
-    activeEducatorCount: Math.max(
-      0,
-      Math.floor(toNumber(record.activeEducatorCount)),
-    ),
-    costReductionPercentage: clampPercentage(
-      toNumber(record.costReductionPercentage),
-    ),
-    durationReductionPercentage: clampPercentage(
-      toNumber(record.durationReductionPercentage),
-    ),
-    extraCapacity: Math.min(
-      1,
-      Math.max(0, Math.floor(toNumber(record.extraCapacity))),
-    ),
-    mentorshipReductionDays: Math.min(3, Math.max(0, Math.floor(toNumber(record.mentorshipReductionDays)))),
-    talentChoiceCount: Math.min(3, Math.max(1, Math.floor(toNumber(record.talentChoiceCount)))),
+    contractId: row.contract_id,
+    memberId: row.member_id,
+    fullName: row.full_name,
+    level: row.level,
+    bonuses: {
+      activeEducatorCount: 1,
+      costReductionPercentage: 0,
+      durationReductionPercentage: toNumber(row.duration_reduction_percentage),
+      extraCapacity: row.extra_capacity,
+      mentorshipReductionDays: row.mentorship_reduction_days,
+      talentChoiceCount: row.talent_choice_count,
+    },
   };
 }
 
@@ -561,11 +555,7 @@ function isTrainingInProgress(training: StaffAcademyTraining) {
   return training.status === "active" && training.talentChoices.length < 2;
 }
 
-const STAFF_ACADEMY_TRAINING_COLUMNS = "id, staff_contract_id, staff_member_id, improvement_type, previous_level, previous_talent_count, cost, duration_days, starts_game_day_index, completes_game_day_index, status, awarded_talent_code, completed_at, created_at, educator_cost_reduction_percentage, educator_duration_reduction_percentage, federal_duration_reduction_percentage, educator_mentorship_reduction_days, educator_talent_choice_count, talent_choice_codes";
-
-function clampPercentage(value: number) {
-  return Math.min(50, Math.max(0, value));
-}
+const STAFF_ACADEMY_TRAINING_COLUMNS = "id, staff_contract_id, staff_member_id, improvement_type, previous_level, previous_talent_count, cost, duration_days, starts_game_day_index, completes_game_day_index, status, awarded_talent_code, completed_at, created_at, educator_cost_reduction_percentage, educator_duration_reduction_percentage, federal_duration_reduction_percentage, educator_mentorship_reduction_days, educator_talent_choice_count, educator_name, educator_level, talent_choice_codes";
 
 function toTrainerSpecialty(value: string | null): TrainerSpecialty | null {
   return value && isTrainerSpecialty(value) ? value : null;

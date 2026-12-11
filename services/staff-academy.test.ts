@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getStaffAcademyOverview } from "@/services/staff-academy";
 
-const mocks = vi.hoisted(() => ({ createAdmin: vi.fn() }));
+const mocks = vi.hoisted(() => ({ createAdmin: vi.fn(), loadEducators: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: mocks.createAdmin }));
 type Row = Record<string, unknown>;
 
@@ -46,12 +46,14 @@ function fixture(trainings: Row[], role = "mechanic", level = 1) {
     };
     return query;
   });
-  mocks.createAdmin.mockReturnValue({from, rpc: vi.fn(async () => ({
-    data: { activeEducatorCount: 1, costReductionPercentage: 0, durationReductionPercentage: 6,
-      mentorshipReductionDays: 1, talentChoiceCount: 2, extraCapacity: 0 }, error: null,
-  }))});
+  mocks.createAdmin.mockReturnValue({from});
+  mocks.loadEducators.mockResolvedValue({
+    data: [{ contract_id: "educator-contract", member_id: "educator", full_name: "Marie École", level: 2,
+      duration_reduction_percentage: "6.0", mentorship_reduction_days: 1, talent_choice_count: 2, extra_capacity: 0 }],
+    error: null,
+  });
 }
-const overview = () => getStaffAcademyOverview({} as Parameters<typeof getStaffAcademyOverview>[0], "owner");
+const overview = () => getStaffAcademyOverview({rpc: mocks.loadEducators} as unknown as Parameters<typeof getStaffAcademyOverview>[0], "owner");
 beforeEach(() => vi.clearAllMocks());
 
 describe("staff academy overview", () => {
@@ -71,8 +73,8 @@ describe("staff academy overview", () => {
     expect(result?.pendingTalentChoices[0].talentChoices.map(choice => choice.code))
       .toEqual(["mechanic_wheel_efficiency","mechanic_frame_efficiency"]);
     expect(result?.members[0].activeTrainingId).toBe("stage");
-    expect(result?.members[0].levelTraining.durationDays).toBe(4);
-    expect(result?.members[0].talentTraining.talentChoiceCount).toBe(2);
+    expect(result?.educators[0]).toMatchObject({ contractId: "educator-contract", fullName: "Marie École",
+      bonuses: { durationReductionPercentage: 6, mentorshipReductionDays: 1, talentChoiceCount: 2 } });
   });
 
   it("does not hide pending choices behind the 30 most recent completed courses", async () => {
@@ -93,6 +95,18 @@ describe("staff academy overview", () => {
     expect(result?.activeTrainingCount).toBe(1);
     expect(result?.pendingTalentChoices).toHaveLength(0);
     expect(result?.activeTrainings[0]).toMatchObject({cost: 525000, durationDays: 13,
-      educatorCostReductionPercentage: 25, educatorDurationReductionPercentage: 35, educatorTalentChoiceCount: 1});
+      educatorCostReductionPercentage: 25, educatorDurationReductionPercentage: 35, educatorTalentChoiceCount: 1,
+      trainerName: null, trainerLevel: null});
+  });
+
+  it("returns the original educator and the actual schedule of the course", async () => {
+    fixture([training({ starts_game_day_index: 120, completes_game_day_index: 129,
+      educator_name: "Alice Mentor", educator_level: 4 })]);
+    const result = await overview();
+    expect(result?.activeTrainings[0]).toMatchObject({
+      memberName: "Jean Test", memberRoleLabel: "Mécanicien", trainerName: "Alice Mentor", trainerLevel: 4,
+      startGameYear: 4, startDayNumber: 9, completionGameYear: 4, completionDayNumber: 18,
+      remainingDays: 6, progressPercentage: 33,
+    });
   });
 });

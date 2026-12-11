@@ -129,10 +129,14 @@ export async function startInfrastructureProjectAction(formData: FormData) {
 
 export async function startStaffAcademyTrainingAction(formData: FormData) {
   const staffContractId = readValue(formData, "staffContractId");
+  const trainerContractId = readValue(formData, "trainerContractId");
   const improvementType = readValue(formData, "improvementType");
 
   if (!isUuid(staffContractId)) {
     redirectStaffTrainingWithMessage("erreur", "Le membre du staff sélectionné est invalide.");
+  }
+  if (!isUuid(trainerContractId)) {
+    redirectStaffTrainingWithMessage("erreur", "Choisissez un formateur pour ce stage.");
   }
   if (!isStaffAcademyImprovementType(improvementType)) {
     redirectStaffTrainingWithMessage("erreur", "Le type de stage est invalide.");
@@ -144,6 +148,7 @@ export async function startStaffAcademyTrainingAction(formData: FormData) {
     {
       p_staff_contract_id: staffContractId,
       p_improvement_type: improvementType,
+      p_educator_contract_id: trainerContractId,
     },
   );
   if (result.error) {

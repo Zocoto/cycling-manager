@@ -2,7 +2,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { calculateStaffAcademyTraining } from "@/lib/game/staff-academy";
 import type { StaffAcademyOverview, StaffAcademyTraining } from "@/services/staff-academy";
 import { StaffAcademyCard } from "./staff-academy-card";
 
@@ -27,14 +26,26 @@ function academy(educators = 1): StaffAcademyOverview {
     activeTrainings: [],
     pendingTalentChoices: [],
     recentTrainings: [],
+    educators: educators > 0 ? [{
+      contractId: "educator-contract",
+      memberId: "educator-member",
+      fullName: "Ada Formatrice",
+      level: 4,
+      bonuses: {
+        activeEducatorCount: 1,
+        costReductionPercentage: 0,
+        durationReductionPercentage: 0,
+        extraCapacity: 0,
+        mentorshipReductionDays: 2,
+        talentChoiceCount: 3,
+      },
+    }] : [],
     members: [{
       contractId: "contract-1", memberId: "member-1",
       firstName: "Jean", lastName: "Test", fullName: "Jean Test",
       role: "mechanic", roleLabel: "Mécanicien", level: 1,
       trainerSpecialty: null, trainerSpecialtyLabel: null,
       talents: [], availableTalentLabels: ["Roues"],
-      levelTraining: calculateStaffAcademyTraining({ improvementType: "level", staffLevel: 1, talentCount: 0 }),
-      talentTraining: calculateStaffAcademyTraining({ improvementType: "talent", staffLevel: 1, talentCount: 0 }),
       canImproveLevel: true, canAddTalent: true, activeTrainingId: null,
       federalDurationReductionPercentage: 0,
     }],
@@ -53,6 +64,21 @@ function trainingForms(html: string) {
     .filter((form) => form.includes('name="staffContractId"'));
 }
 
+function completedTraining(overrides: Partial<StaffAcademyTraining> = {}): StaffAcademyTraining {
+  return {
+    id: "historic", contractId: "contract-1", memberId: "member-1", memberName: "Jean Test",
+    memberRoleLabel: "Mécanicien", trainerName: null, trainerLevel: null,
+    improvementType: "level", improvementLabel: "Étoile", previousLevel: 1, previousTalentCount: 1,
+    cost: 0, durationDays: 5, remainingDays: 0, startGameYear: 3, startDayNumber: 28,
+    completionGameYear: 4, completionDayNumber: 5, progressPercentage: 100, status: "completed",
+    awardedTalentLabel: null, completedAt: null,
+    educatorCostReductionPercentage: 0, educatorDurationReductionPercentage: 0,
+    federalDurationReductionPercentage: 0, educatorMentorshipReductionDays: 0,
+    educatorTalentChoiceCount: 1, talentChoices: [],
+    ...overrides,
+  };
+}
+
 describe("free staff academy courses", () => {
   it("offers both free courses with a negative cash balance, without financial confirmation", () => {
     const forms = trainingForms(render());
@@ -63,6 +89,8 @@ describe("free staff academy courses", () => {
       expect(form).not.toContain('disabled=""');
       expect(form).not.toContain("data-financial-expense");
       expect(form).not.toContain("Trésorerie insuffisante");
+      expect(form).toContain('name="staffContractId" value="contract-1"');
+      expect(form).toContain('name="trainerContractId" value="educator-contract"');
     }
   });
 
@@ -94,16 +122,10 @@ describe("free staff academy courses", () => {
 
   it("preserves historical paid courses and labels new courses as free", () => {
     const value = academy();
-    const historic: StaffAcademyTraining = {
-      id: "historic", contractId: "contract-1", memberId: "member-1", memberName: "Jean Test",
-      improvementType: "level", improvementLabel: "Étoile", previousLevel: 1, previousTalentCount: 1,
-      cost: 525_000, durationDays: 5, remainingDays: 0, completionGameYear: 4,
-      completionDayNumber: 5, progressPercentage: 100, status: "completed",
-      awardedTalentLabel: null, completedAt: null,
+    const historic = completedTraining({
+      cost: 525_000,
       educatorCostReductionPercentage: 10, educatorDurationReductionPercentage: 15,
-      federalDurationReductionPercentage: 0,
-      educatorMentorshipReductionDays: 0, educatorTalentChoiceCount: 1, talentChoices: [],
-    };
+    });
     value.recentTrainings = [historic, { ...historic, id: "free", cost: 0, educatorCostReductionPercentage: 0 }];
     const html = render(value);
     expect(html).toContain("525");
@@ -113,20 +135,15 @@ describe("free staff academy courses", () => {
 
   it("shows fixed talent choices inline without charging or consuming a training slot", () => {
     const value = academy();
-    value.pendingTalentChoices = [{
-      id: "pending", contractId: "contract-1", memberId: "member-1", memberName: "Jean Test",
-      improvementType: "talent", improvementLabel: "Nouveau talent", previousLevel: 1, previousTalentCount: 1,
-      cost: 0, durationDays: 6, remainingDays: 0, completionGameYear: 4,
-      completionDayNumber: 10, progressPercentage: 100, status: "active",
-      awardedTalentLabel: null, completedAt: null,
-      educatorCostReductionPercentage: 0, educatorDurationReductionPercentage: 0,
-      federalDurationReductionPercentage: 0, educatorMentorshipReductionDays: 0,
+    value.pendingTalentChoices = [completedTraining({
+      id: "pending", improvementType: "talent", improvementLabel: "Nouveau talent",
+      durationDays: 6, completionDayNumber: 10, status: "active",
       educatorTalentChoiceCount: 2,
       talentChoices: [
         {code: "mechanic_wheel_efficiency",label: "Roues",description: "Bonus roues"},
         {code: "mechanic_frame_efficiency",label: "Cadre",description: "Bonus cadre"},
       ],
-    }];
+    })];
     value.members[0].activeTrainingId = "pending";
     const html = render(value);
     expect(html).toContain("place de formation libérée");
@@ -135,5 +152,55 @@ describe("free staff academy courses", () => {
     expect(html).toContain('name="talentCode" value="mechanic_frame_efficiency"');
     expect(html.match(/Choisir ce talent/g)).toHaveLength(2);
     expect(html).toContain("1 emplacement(s) disponible(s)");
+  });
+
+  it("uses the chosen instructor’s mentorship for the displayed duration", () => {
+    const forms = trainingForms(render());
+    expect(forms[0]).toContain("3 jours");
+    expect(forms[1]).toContain("6 jours");
+  });
+
+  it("lets a manager choose between multiple instructors before launching a course", () => {
+    const value = academy(2);
+    value.educators.push({
+      ...value.educators[0], contractId: "other-contract", memberId: "other-member", fullName: "Autre Formateur",
+    });
+    const html = render(value);
+    expect(html).toContain("Choisir le formateur");
+    expect(html).toContain("Ada Formatrice");
+    expect(html).toContain("Autre Formateur");
+    for (const form of trainingForms(html)) {
+      expect(form).toContain('name="trainerContractId" value=""');
+      expect(form).toContain('disabled=""');
+      expect(form).toContain("Choisissez un formateur.");
+    }
+  });
+
+  it("prevents the trainee from being selected as their own instructor", () => {
+    const value = academy();
+    value.members[0].memberId = value.educators[0].memberId;
+    const html = render(value);
+    expect(html).not.toContain('value="educator-contract"');
+    expect(html).toContain("Choisissez un autre membre à former");
+  });
+
+  it("shows saved instructors, dates and progress on active courses and handles legacy courses", () => {
+    const value = academy();
+    value.activeTrainings = [
+      completedTraining({
+        id: "new", status: "active", trainerName: "Lou Formateur", trainerLevel: 3,
+        startGameYear: 4, startDayNumber: 2, completionDayNumber: 8,
+        durationDays: 6, remainingDays: 3, progressPercentage: 50,
+      }),
+      completedTraining({ status: "active", memberName: "Ancien stagiaire", remainingDays: 2 }),
+    ];
+    const html = render(value);
+    expect(html).toContain("Lou Formateur · 3★");
+    expect(html).toContain("Mécanicien");
+    expect(html).toContain("S4 · J2");
+    expect(html).toContain("S4 · J8");
+    expect(html).toContain('aria-valuenow="50"');
+    expect(html).toContain("Jours restants");
+    expect(html).toContain("Non renseigné");
   });
 });

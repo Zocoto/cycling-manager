@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { verifyStaffAcademyEducatorSelection } from "./test-staff-academy-educator-selection.mjs";
 
 if (!process.env.STAFF_ACADEMY_SQL_TEST_MODULE) throw new Error("An isolated PGlite module is required.");
 const { PGlite } = await import(pathToFileURL(process.env.STAFF_ACADEMY_SQL_TEST_MODULE).href);
@@ -272,6 +273,7 @@ try {
   assert.equal(Number(await scalar("select cash_balance from team_seasons")),-402000);
   assert.equal(Number(await scalar("select count(*) from team_finance_transactions")),1);
   console.log("PASS: educator tiers, existing affix conversion, unchanged ongoing courses, fixed choices, available capacity, mail, ownership, duplicate prevention, automatic single choice and double-click idempotency.");
+  await verifyStaffAcademyEducatorSelection(db, id);
 } catch (error) {
   console.error(JSON.stringify({ message: error.message, code: error.code, detail: error.detail, where: error.where }));
   process.exitCode = 1;

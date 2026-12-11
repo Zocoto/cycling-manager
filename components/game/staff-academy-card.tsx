@@ -1,8 +1,6 @@
 "use client";
 
 import { StaffAdditionalSkills } from "./staff-skills";
-import { getStaffAcademyTalentCapacity } from "@/lib/game/staff-academy";
-
 import { useState, type ReactNode } from "react";
 
 import {
@@ -15,6 +13,8 @@ import { InfrastructureBuildingHero } from "@/components/game/infrastructure-bui
 import { InfrastructureSubmitButton } from "@/components/game/infrastructure-submit-button";
 import { StaffAcademySubmitButton } from "@/components/game/staff-academy-submit-button";
 import {
+  calculateStaffAcademyTraining,
+  getStaffAcademyTalentCapacity,
   STAFF_ACADEMY_LEVELS,
 } from "@/lib/game/staff-academy";
 import {
@@ -25,7 +25,7 @@ import {
 } from "@/lib/game/infrastructure";
 import { calculateConstructionWithArchitect } from "@/lib/game/staff";
 import { getInfrastructureConstructionOptions } from "@/lib/game/infrastructure-construction";
-import type { StaffAcademyOverview } from "@/services/staff-academy";
+import type { StaffAcademyOverview, StaffAcademyTraining } from "@/services/staff-academy";
 import type {
   InfrastructureArchitect,
   InfrastructureProject,
@@ -59,9 +59,8 @@ export function StaffAcademyCard({
     architects,
     activeProjects,
   });
-  const [selectedContractId, setSelectedContractId] = useState(
-    academy.members[0]?.contractId ?? "",
-  );
+  const [selectedContractId, setSelectedContractId] = useState("");
+  const [selectedTrainerContractId, setSelectedTrainerContractId] = useState("");
   const architect =
     architects.find(
       (candidate) => candidate.contractId === architectContractId,
@@ -69,7 +68,7 @@ export function StaffAcademyCard({
   const member =
     academy.members.find(
       (candidate) => candidate.contractId === selectedContractId,
-    ) ?? academy.members[0] ?? null;
+    ) ?? (academy.members.length === 1 ? academy.members[0] : null);
   const nextLevel = getTeamInfrastructureLevelDefinition(
     "staff_academy",
     academy.academyLevel + 1,
@@ -104,7 +103,38 @@ export function StaffAcademyCard({
           : null;
   const capacityReached =
     academy.activeTrainingCount >= academy.capacity;
-  const missingEducator = academy.educatorBonuses.activeEducatorCount <= 0;
+  const eligibleEducators = academy.educators.filter(
+    (candidate) => candidate.memberId !== member?.memberId,
+  );
+  const educator =
+    eligibleEducators.find(
+      (candidate) => candidate.contractId === selectedTrainerContractId,
+    ) ?? (eligibleEducators.length === 1 ? eligibleEducators[0] : null);
+  const trainerSelectionBlockReason = academy.educators.length === 0
+    ? "Recrutez un formateur actif pour lancer un stage."
+    : eligibleEducators.length === 0
+      ? "Choisissez un autre membre à former ou recrutez un autre formateur."
+      : !educator
+        ? "Choisissez un formateur."
+        : null;
+  const levelTraining = member && educator
+    ? calculateStaffAcademyTraining({
+        improvementType: "level",
+        staffLevel: member.level,
+        talentCount: member.talents.length,
+        educatorBonuses: educator.bonuses,
+      })
+    : null;
+  const talentTraining = member && educator
+    ? calculateStaffAcademyTraining({
+        improvementType: "talent",
+        staffLevel: member.level,
+        talentCount: member.talents.length,
+        educatorBonuses: educator.bonuses,
+      })
+    : null;
+  const compatibleTalentCount = member?.availableTalentLabels.length ?? 0;
+  const talentChoiceCount = Math.min(compatibleTalentCount, talentTraining?.talentChoiceCount ?? 0);
 
   return (
     <article className="overflow-hidden rounded-[2rem] border border-[#315B3E]/15 bg-white shadow-[0_18px_50px_rgba(19,60,46,0.1)]">
@@ -173,29 +203,17 @@ export function StaffAcademyCard({
                   : "Aucun formateur actif"}
               </p>
               <p className="mt-1 max-w-2xl text-xs font-semibold leading-5 text-[#60756E]">
-                Le métier se débloque dès la construction de l’Académie. Les
-                stages sont gratuits. Un formateur actif est obligatoire ; sa
-                pédagogie accélérée et son mentorat se combinent dans la limite
-                de 50 % de réduction. Les propositions de talent sont figées à
-                la fin du stage.
+                Le formateur choisi peut réduire la durée du stage et proposer plusieurs talents.
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <QuoteMetric
-                label="Délai"
-                value={`−${formatPercentage(academy.educatorBonuses.durationReductionPercentage)}`}
-              />
-              <QuoteMetric
-                label="Places"
-                value={`+${academy.educatorBonuses.extraCapacity}`}
-              />
-              <QuoteMetric label="Mentorat étoile" value={`−${academy.educatorBonuses.mentorshipReductionDays ?? 0} j`} />
-              <QuoteMetric label="Choix du talent" value={
-                (academy.educatorBonuses.talentChoiceCount ?? 1) > 1
-                  ? `${academy.educatorBonuses.talentChoiceCount} propositions`
-                  : "Aléatoire"
-              } />
-            </div>
+            {academy.educatorBonuses.extraCapacity > 0 ? (
+              <dl>
+                <QuoteMetric
+                  label="Places supplémentaires"
+                  value={`+${academy.educatorBonuses.extraCapacity}`}
+                />
+              </dl>
+            ) : null}
           </div>
         </div>
 
@@ -322,90 +340,69 @@ export function StaffAcademyCard({
             ) : null}
 
             {academy.activeTrainings.length ? (
-              <div className="mt-5 grid gap-3 lg:grid-cols-2">
-                {academy.activeTrainings.map((training) => (
-                  <div
-                    key={training.id}
-                    className="rounded-2xl border border-[#F2C94C]/40 bg-[#FFF9E5] p-4"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="font-black text-[#071A17]">
-                          {training.memberName}
-                        </p>
-                        <p className="mt-1 text-xs font-bold text-[#7B6B37]">
-                          {training.improvementLabel}
-                        </p>
-                      </div>
-                      <span className="rounded-full bg-[#F2C94C]/25 px-3 py-1 text-[10px] font-black text-[#71580A]">
-                        {training.remainingDays} j
-                      </span>
-                    </div>
-                    <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#E8DCA8]">
-                      <div
-                        className="h-full rounded-full bg-[#E4B72E]"
-                        style={{ width: `${training.progressPercentage}%` }}
-                      />
-                    </div>
-                    <p className="mt-2 text-[10px] font-bold text-[#7B6B37]">
-                      Fin prévue en saison {training.completionGameYear}, J
-                      {training.completionDayNumber} · le staff reste actif
-                    </p>
-                    {(training.cost > 0 &&
-                      training.educatorCostReductionPercentage > 0) ||
-                    training.educatorDurationReductionPercentage > 0 ? (
-                      <p className="mt-1 text-[10px] font-black text-[#8B5FA8]">
-                        Formateur · {training.cost > 0 &&
-                        training.educatorCostReductionPercentage > 0
-                          ? `coût −${formatPercentage(training.educatorCostReductionPercentage)} · `
-                          : ""}délai −
-                        {formatPercentage(
-                          training.educatorDurationReductionPercentage,
-                        )}
-                      </p>
-                    ) : null}
-                    {training.federalDurationReductionPercentage > 0 ? (
-                      <p className="mt-1 text-[10px] font-black text-[#176951]">
-                        Institut fédéral · délai −
-                        {formatPercentage(
-                          training.federalDurationReductionPercentage,
-                        )}
-                      </p>
-                    ) : null}
-                    {training.educatorMentorshipReductionDays > 0 ? (
-                      <p className="mt-1 text-[10px] font-black text-[#8B5FA8]">Mentorat ciblé · −{training.educatorMentorshipReductionDays} jour(s)</p>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
+              <section className="mt-5" aria-label="Stages en cours">
+                <h4 className="text-xs font-black uppercase tracking-[0.16em] text-[#60756E]">
+                  Stages en cours
+                </h4>
+                <div className="mt-3 grid gap-3 lg:grid-cols-2">
+                  {academy.activeTrainings.map((training) => (
+                    <ActiveTraining key={training.id} training={training} />
+                  ))}
+                </div>
+              </section>
             ) : null}
 
-            {member ? (
+            {academy.members.length ? (
               <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(280px,0.42fr)_minmax(0,1fr)]">
                 <div>
-                  <label>
-                    <span className="text-[10px] font-black uppercase tracking-[0.15em] text-[#60756E]">
-                      Membre du staff
-                    </span>
-                    <select
-                      value={member.contractId}
-                      onChange={(event) =>
-                        setSelectedContractId(event.target.value)
-                      }
-                      className="mt-2 min-h-12 w-full rounded-xl border border-[#315B3E]/15 bg-white px-3 text-sm font-bold text-[#183F37] outline-none focus:border-[#278B70]"
-                    >
-                      {academy.members.map((candidate) => (
-                        <option
-                          key={candidate.contractId}
-                          value={candidate.contractId}
-                        >
-                          {candidate.fullName} · {candidate.roleLabel} · {candidate.level}★
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+                    <label>
+                      <span className="text-[10px] font-black uppercase tracking-[0.15em] text-[#60756E]">
+                        Membre à former
+                      </span>
+                      <select
+                        value={member?.contractId ?? ""}
+                        onChange={(event) => {
+                          const contractId = event.target.value;
+                          setSelectedContractId(contractId);
+                          const nextMember = academy.members.find(
+                            (candidate) => candidate.contractId === contractId,
+                          );
+                          if (educator && nextMember?.memberId === educator.memberId) {
+                            setSelectedTrainerContractId("");
+                          }
+                        }}
+                        className="mt-2 min-h-12 w-full rounded-xl border border-[#315B3E]/15 bg-white px-3 text-sm font-bold text-[#183F37] outline-none focus:border-[#278B70]"
+                      >
+                        <option value="" disabled>Choisir le membre à former</option>
+                        {academy.members.map((candidate) => (
+                          <option key={candidate.contractId} value={candidate.contractId}>
+                            {candidate.fullName} · {candidate.roleLabel} · {candidate.level}★
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <span className="text-[10px] font-black uppercase tracking-[0.15em] text-[#60756E]">
+                        Formateur
+                      </span>
+                      <select
+                        value={educator?.contractId ?? ""}
+                        onChange={(event) => setSelectedTrainerContractId(event.target.value)}
+                        disabled={eligibleEducators.length === 0}
+                        className="mt-2 min-h-12 w-full rounded-xl border border-[#315B3E]/15 bg-white px-3 text-sm font-bold text-[#183F37] outline-none focus:border-[#278B70] disabled:cursor-not-allowed disabled:opacity-65"
+                      >
+                        <option value="" disabled>Choisir le formateur</option>
+                        {eligibleEducators.map((candidate) => (
+                          <option key={candidate.contractId} value={candidate.contractId}>
+                            {candidate.fullName} · {candidate.level}★
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
 
-                  <div className="mt-4 rounded-2xl bg-[#0B302B] p-5 text-white">
+                  {member ? <div className="mt-4 rounded-2xl bg-[#0B302B] p-5 text-white">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="text-lg font-black">{member.fullName}</p>
@@ -431,12 +428,13 @@ export function StaffAcademyCard({
                         {formatPercentage(member.federalDurationReductionPercentage)}
                       </p>
                     ) : null}
-                  </div>
+                  </div> : null}
                 </div>
 
-                <div className="grid gap-4 lg:grid-cols-2">
+                {member ? <div className="grid gap-4 lg:grid-cols-2">
                   <TrainingOption
                     contractId={member.contractId}
+                    trainerContractId={educator?.contractId ?? ""}
                     improvementType="level"
                     eyebrow="Progression"
                     title={
@@ -445,16 +443,12 @@ export function StaffAcademyCard({
                         : "Niveau maximal atteint"
                     }
                     description="La nouvelle étoile augmente l’efficacité de toutes les compétences actuelles du staff."
-                    durationDays={member.levelTraining.durationDays}
-                    mentorshipReductionDays={member.levelTraining.mentorshipReductionDays}
-                    disabled={
-                      missingEducator ||
-                      capacityReached ||
-                      Boolean(member.activeTrainingId) ||
-                      !member.canImproveLevel
-                    }
+                    durationDays={levelTraining
+                      ? applyFederalDurationReduction(levelTraining.durationDays, member.federalDurationReductionPercentage)
+                      : null}
+                    mentorshipReductionDays={levelTraining?.mentorshipReductionDays}
                     disabledReason={getTrainingBlockReason({
-                      missingEducator,
+                      trainerSelectionBlockReason,
                       capacityReached,
                       alreadyTraining: Boolean(member.activeTrainingId),
                       eligible: member.canImproveLevel,
@@ -464,25 +458,32 @@ export function StaffAcademyCard({
                   />
                   <TrainingOption
                     contractId={member.contractId}
+                    trainerContractId={educator?.contractId ?? ""}
                     improvementType="talent"
                     eyebrow="Spécialisation"
-                    title={member.talentTraining.talentChoiceCount > 1 ? "Ajouter un talent au choix" : "Ajouter un bonus aléatoire"}
+                    title={
+                      talentChoiceCount > 1
+                        ? "Ajouter un talent au choix"
+                        : talentTraining && compatibleTalentCount > 1
+                          ? "Ajouter un bonus aléatoire"
+                          : "Ajouter un talent"
+                    }
                     description={
-                      member.availableTalentLabels.length
-                        ? member.talentTraining.talentChoiceCount > 1
-                          ? `À la fin du stage, choisissez parmi ${Math.min(member.availableTalentLabels.length, member.talentTraining.talentChoiceCount)} proposition(s) compatible(s). Un seul talent disponible sera attribué automatiquement.`
-                          : `Tirage parmi les domaines manquants : ${member.availableTalentLabels.join(", ")}.`
-                        : "Aucun domaine compatible supplémentaire n’est disponible."
+                      compatibleTalentCount === 0
+                        ? "Aucun domaine compatible supplémentaire n’est disponible."
+                        : !talentTraining
+                          ? "Les propositions dépendent du formateur choisi."
+                          : talentChoiceCount > 1
+                            ? `À la fin du stage, choisissez parmi ${talentChoiceCount} talents proposés.`
+                            : compatibleTalentCount === 1
+                              ? "Le seul talent disponible sera attribué à la fin du stage."
+                              : `Tirage parmi les domaines manquants : ${member.availableTalentLabels.join(", ")}.`
                     }
-                    durationDays={member.talentTraining.durationDays}
-                    disabled={
-                      missingEducator ||
-                      capacityReached ||
-                      Boolean(member.activeTrainingId) ||
-                      !member.canAddTalent
-                    }
+                    durationDays={talentTraining
+                      ? applyFederalDurationReduction(talentTraining.durationDays, member.federalDurationReductionPercentage)
+                      : null}
                     disabledReason={getTrainingBlockReason({
-                      missingEducator,
+                      trainerSelectionBlockReason,
                       capacityReached,
                       alreadyTraining: Boolean(member.activeTrainingId),
                       eligible: member.canAddTalent,
@@ -493,7 +494,7 @@ export function StaffAcademyCard({
                     })}
                     buttonLabel="Ajouter une ligne"
                   />
-                </div>
+                </div> : null}
               </div>
             ) : (
               <p className="mt-6 rounded-2xl bg-[#F6F8F6] p-5 text-sm font-bold text-[#60756E]">
@@ -575,24 +576,24 @@ export function StaffAcademyCard({
 
 function TrainingOption({
   contractId,
+  trainerContractId,
   improvementType,
   eyebrow,
   title,
   description,
   durationDays,
   mentorshipReductionDays = 0,
-  disabled,
   disabledReason,
   buttonLabel,
 }: {
   contractId: string;
+  trainerContractId: string;
   improvementType: "level" | "talent";
   eyebrow: string;
   title: string;
   description: string;
-  durationDays: number;
+  durationDays: number | null;
   mentorshipReductionDays?: number;
-  disabled: boolean;
   disabledReason: string | null;
   buttonLabel: string;
 }) {
@@ -602,6 +603,7 @@ function TrainingOption({
       className="flex flex-col rounded-2xl border border-[#315B3E]/12 bg-[#F6F8F6] p-5"
     >
       <input type="hidden" name="staffContractId" value={contractId} />
+      <input type="hidden" name="trainerContractId" value={trainerContractId} />
       <input type="hidden" name="improvementType" value={improvementType} />
       <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#278B70]">
         {eyebrow}
@@ -612,14 +614,14 @@ function TrainingOption({
       </p>
       <dl className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-white p-3">
         <QuoteMetric label="Stage" value="Gratuit" />
-        <QuoteMetric label="Durée" value={`${durationDays} jours`} />
+        <QuoteMetric label="Durée" value={durationDays === null ? "—" : formatTrainingDuration(durationDays)} />
       </dl>
       {mentorshipReductionDays > 0 ? (
         <p className="mt-2 text-[10px] font-bold text-[#8B5FA8]">Mentorat ciblé : {mentorshipReductionDays} jour(s) gagné(s), déjà inclus dans la durée.</p>
       ) : null}
       <div className="mt-4">
         <StaffAcademySubmitButton
-          disabled={disabled}
+          disabled={Boolean(disabledReason)}
           pendingLabel="Inscription au stage…"
         >
           {buttonLabel}
@@ -635,23 +637,110 @@ function TrainingOption({
 }
 
 function getTrainingBlockReason({
-  missingEducator,
+  trainerSelectionBlockReason,
   capacityReached,
   alreadyTraining,
   eligible,
   ineligibleReason,
 }: {
-  missingEducator: boolean;
+  trainerSelectionBlockReason: string | null;
   capacityReached: boolean;
   alreadyTraining: boolean;
   eligible: boolean;
   ineligibleReason: string;
 }) {
   if (alreadyTraining) return "Ce membre suit déjà un stage.";
-  if (missingEducator) return "Recrutez un formateur actif pour lancer un stage.";
   if (capacityReached) return "Tous les emplacements sont occupés.";
   if (!eligible) return ineligibleReason;
+  if (trainerSelectionBlockReason) return trainerSelectionBlockReason;
   return null;
+}
+
+function ActiveTraining({ training }: { training: StaffAcademyTraining }) {
+  const trainer = training.trainerName
+    ? training.trainerLevel
+      ? `${training.trainerName} · ${training.trainerLevel}★`
+      : training.trainerName
+    : "Non renseigné";
+  const progress = Math.round(training.progressPercentage);
+
+  return (
+    <article className="rounded-2xl border border-[#F2C94C]/40 bg-[#FFF9E5] p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-black text-[#071A17]">{training.memberName}</p>
+          <p className="mt-1 text-xs font-semibold text-[#60756E]">
+            {training.memberRoleLabel}
+          </p>
+          <p className="mt-1 text-sm font-bold text-[#7B6B37]">
+            {training.improvementLabel}
+          </p>
+        </div>
+        <div className="shrink-0 rounded-xl bg-[#F2C94C]/25 px-3 py-1 text-right text-[#71580A]">
+          <p className="text-[10px] font-semibold">Jours restants</p>
+          <p className="text-sm font-black tabular-nums">{training.remainingDays}</p>
+        </div>
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-3 border-y border-[#F2C94C]/35 py-3 sm:grid-cols-4">
+        <TrainingDetail label="Formateur" value={trainer} />
+        <TrainingDetail label="Début" value={formatTrainingDay(training.startGameYear, training.startDayNumber)} />
+        <TrainingDetail label="Fin prévue" value={formatTrainingDay(training.completionGameYear, training.completionDayNumber)} />
+        <TrainingDetail label="Durée totale" value={formatTrainingDuration(training.durationDays)} />
+      </dl>
+      <div
+        role="progressbar"
+        aria-label="Progression du stage"
+        aria-valuenow={progress}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="mt-3 h-2 overflow-hidden rounded-full bg-[#E8DCA8]"
+      >
+        <div
+          className="h-full rounded-full bg-[#E4B72E]"
+          style={{ width: `${progress}%` }}
+        />
+      </div>
+      {(training.cost > 0 && training.educatorCostReductionPercentage > 0) ||
+      training.educatorDurationReductionPercentage > 0 ? (
+        <p className="mt-2 text-[10px] font-black text-[#8B5FA8]">
+          Bonus formateur : {training.cost > 0 && training.educatorCostReductionPercentage > 0
+            ? `coût −${formatPercentage(training.educatorCostReductionPercentage)} · `
+            : ""}délai −{formatPercentage(training.educatorDurationReductionPercentage)}
+        </p>
+      ) : null}
+      {training.educatorMentorshipReductionDays > 0 ? (
+        <p className="mt-1 text-[10px] font-black text-[#8B5FA8]">
+          Mentorat ciblé · −{training.educatorMentorshipReductionDays} jour(s)
+        </p>
+      ) : null}
+      {training.federalDurationReductionPercentage > 0 ? (
+        <p className="mt-1 text-[10px] font-black text-[#176951]">
+          Institut fédéral · délai −{formatPercentage(training.federalDurationReductionPercentage)}
+        </p>
+      ) : null}
+    </article>
+  );
+}
+
+function TrainingDetail({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-[10px] font-semibold text-[#7B6B37]">{label}</dt>
+      <dd className="mt-1 text-xs font-bold text-[#183F37]">{value}</dd>
+    </div>
+  );
+}
+
+function applyFederalDurationReduction(days: number, reductionPercentage: number) {
+  return Math.max(1, Math.ceil(days * (1 - reductionPercentage / 100)));
+}
+
+function formatTrainingDay(gameYear: number, dayNumber: number) {
+  return `S${gameYear} · J${dayNumber}`;
+}
+
+function formatTrainingDuration(days: number) {
+  return days === 1 ? "1 jour" : `${days} jours`;
 }
 
 function QuoteMetric({ label, value }: { label: string; value: string }) {
