@@ -5,9 +5,13 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { getInternationalSelectionsHref } from "@/lib/game/international-championship-navigation";
+import type { FederationCallup } from "@/lib/game/federation-callups";
 import { parseAnsweredInternationalSelectionDecisions } from "@/lib/game/international-selection-batch";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { respondToInternationalChampionshipSelections } from "@/services/international-championship-selections";
+import {
+  getCurrentDirectorInternationalSelections,
+  respondToInternationalChampionshipSelections,
+} from "@/services/international-championship-selections";
 
 const raceEditionFilter = z.string().uuid().optional();
 
@@ -16,6 +20,11 @@ const federationCallupInput = z.object({
   audience: z.enum(["professional", "junior"]).default("professional"),
   epreuve: raceEditionFilter,
 });
+const bulkCallupInput = federationCallupInput.omit({ memberId: true }).extend({
+  memberIds: z.array(z.string().uuid()),
+});
+
+type PendingFederationCallup = Pick<FederationCallup, "member_id" | "race_edition_id" | "response_status" | "can_respond">;
 
 function federationCallupHref({
   audience,
@@ -96,20 +105,106 @@ function revalidateFederationCallupViews() {
   revalidatePath("/jeu/centre-de-formation/development/[academyRiderId]", "page");
 }
 
-export async function answerInternationalSelectionsAction(formData: FormData) {
-  const { data: epreuve } = raceEditionFilter.safeParse(formData.get("epreuve") || undefined);
+function readInternationalSelectionBatch(formData: FormData, decisionOverride?: "confirm") {
   const candidateIds = formData
     .getAll("candidateId")
     .filter((value): value is string => typeof value === "string");
-  const parsed = parseAnsweredInternationalSelectionDecisions(
+  return parseAnsweredInternationalSelectionDecisions(
     candidateIds.map((candidateId) => ({
       candidateId,
-      decision: formData.get(`decision:${candidateId}`),
+      decision: decisionOverride ?? formData.get(`decision:${candidateId}`),
       acknowledgedConflicts: formData
         .getAll(`acknowledgedConflict:${candidateId}`)
         .filter((value): value is string => typeof value === "string"),
     })),
   );
+}
+
+export async function acceptAllInternationalCallupsAction(formData: FormData) {
+  const input = bulkCallupInput.safeParse({
+    audience: formData.get("audience") ?? undefined,
+    epreuve: formData.get("epreuve") ?? undefined,
+    memberIds: formData.getAll("memberId"),
+  });
+  const parsed = formData.has("candidateId") ? readInternationalSelectionBatch(formData, "confirm") : null;
+  if (!input.success || (parsed && !parsed.success)) {
+    redirect(federationCallupHref({ audience: "professional", erreur: "La décision transmise est invalide." }));
+  }
+
+  const { audience } = input.data;
+  const epreuve = input.data.epreuve?.toLowerCase();
+  const requestedMembers = new Set(input.data.memberIds.map(id => id.toLowerCase()));
+  const requestedSelections = parsed?.decisions ?? [];
+  const href = getInternationalSelectionsHref({ audience, raceEditionId: epreuve });
+
+  const supabase = await createSupabaseServerClient();
+  const { data: { user }, error: authenticationError } = await supabase.auth.getUser();
+  if (authenticationError || !user) redirect("/connexion");
+
+  const [federation, legacy] = await Promise.allSettled([
+    requestedMembers.size > 0
+      ? supabase.rpc("get_current_director_federation_callups")
+          .select("member_id,race_edition_id,response_status,can_respond")
+          .eq("response_status", "pending")
+          .eq("can_respond", true)
+          .returns<PendingFederationCallup[]>()
+      : { data: [], error: null },
+    requestedSelections.length > 0
+      ? getCurrentDirectorInternationalSelections({ authUserId: user.id, processDue: false })
+      : [],
+  ]);
+
+  let confirmed = 0;
+  let attempted = false;
+  if (federation.status === "fulfilled" && !federation.value.error) {
+    const rows: PendingFederationCallup[] = Array.isArray(federation.value.data) ? federation.value.data : [];
+    const pendingMembers = new Set(rows
+      .filter(callup => callup.can_respond && callup.response_status === "pending" && (!epreuve || callup.race_edition_id === epreuve))
+      .map(callup => callup.member_id));
+
+    // Responses to the same selection lock its list and rebuild its startlist.
+    for (const memberId of requestedMembers) {
+      if (!pendingMembers.has(memberId)) continue;
+      attempted = true;
+      try {
+        const { data, error } = await supabase.rpc("respond_to_national_federation_preselection", {
+          p_member_id: memberId,
+          p_accept: true,
+        });
+        if (!error && data === "confirmed") confirmed++;
+        if (error) console.warn("federation_bulk_callup_response_failed", error.code);
+      } catch (error) {
+        console.warn("federation_bulk_callup_response_failed", error instanceof Error ? error.name : "unknown");
+      }
+    }
+  }
+
+  if (legacy.status === "fulfilled" && requestedSelections.length > 0) {
+    const pendingCandidates = new Set(legacy.value
+      .filter(selection => selection.canRespond && (!epreuve || selection.raceEditionId === epreuve))
+      .map(selection => selection.candidateId));
+    const decisions = requestedSelections.filter(decision => pendingCandidates.has(decision.candidateId))
+      .map(({ candidateId, acknowledgedConflicts }) => ({ candidateId, accept: true, acknowledgedConflicts }));
+    if (decisions.length > 0) {
+      attempted = true;
+      try {
+        confirmed += await respondToInternationalChampionshipSelections({ supabase, decisions });
+      } catch (error) {
+        console.warn("legacy_bulk_callup_response_failed", error instanceof Error ? error.name : "unknown");
+      }
+    }
+  }
+
+  if (attempted) revalidateFederationCallupViews();
+  const ignored = requestedMembers.size + requestedSelections.length - confirmed;
+  const feedback = new URLSearchParams({ decision: "confirmees", validees: String(confirmed) });
+  if (ignored > 0) feedback.set("ignorees", String(ignored));
+  redirect(`${href}${href.includes("?") ? "&" : "?"}${feedback}`);
+}
+
+export async function answerInternationalSelectionsAction(formData: FormData) {
+  const { data: epreuve } = raceEditionFilter.safeParse(formData.get("epreuve") || undefined);
+  const parsed = readInternationalSelectionBatch(formData);
 
   if (!parsed.success) {
     const message =

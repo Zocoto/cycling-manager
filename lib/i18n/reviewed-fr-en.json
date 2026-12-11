@@ -6312,5 +6312,19 @@
   "Saison en cours": "Current season",
   "Succès Cyclo-Stickers": "Cyclo-Stickers achievements",
   "Voir mes succès ↗": "View my achievements ↗",
-  "XP · +": "XP · +"
+  "XP · +": "XP · +",
+  "{{0}} convocations n’ont pas pu être validées.": "{{0}} call-ups could not be confirmed.",
+  "{{0}} convocations ont été validées.": "{{0}} call-ups were confirmed.",
+  "Aucune convocation n’était encore ouverte.": "There were no open call-ups.",
+  "Aucune convocation en attente dans cette catégorie": "No pending call-ups in this category",
+  "Convocations en attente pour cette épreuve": "Pending call-ups for this event",
+  "Convocations en attente, pros et juniors": "Pending professional and junior call-ups",
+  "convocations n’ont pas pu être validées.": "call-ups could not be confirmed.",
+  "convocations ont été validées.": "call-ups were confirmed.",
+  "Les engagements et stages en conflit peuvent être annulés.": "Conflicting race entries and training camps may be cancelled.",
+  "Une convocation a été validée.": "One call-up was confirmed.",
+  "Une convocation n’a pas pu être validée.": "One call-up could not be confirmed.",
+  "Validation des convocations…": "Confirming call-ups…",
+  "Valider toutes les convocations": "Confirm all call-ups",
+  "Voir les conflits de calendrier": "View schedule conflicts"
 }

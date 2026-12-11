@@ -3,7 +3,7 @@ import Link from "@/components/ui/app-link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { answerInternationalSelectionsAction } from "./actions";
+import { acceptAllInternationalCallupsAction, answerInternationalSelectionsAction } from "./actions";
 import { GameHeader } from "@/components/game/game-header";
 import { FederationCallupCard } from "@/components/game/federation-callup-card";
 import {
@@ -39,6 +39,8 @@ type InternationalSelectionsPageProps = {
     erreur?: string | string[];
     categorie?: string | string[];
     epreuve?: string | string[];
+    validees?: string | string[];
+    ignorees?: string | string[];
   }>;
 };
 
@@ -113,21 +115,38 @@ export default async function InternationalSelectionsPage({
   ]);
 
   if (federationResult.error) console.error("Chargement des convocations fédérales :", federationResult.error.message);
-  const matchingFederationCallups = filterFederationCallupsByCategory(
-    Array.isArray(federationResult.data) ? federationResult.data : [],
-    audience,
-  ).filter((callup) => !raceEditionId || callup.race_edition_id === raceEditionId);
+  const scopedFederationCallups = (Array.isArray(federationResult.data) ? federationResult.data : [])
+    .filter((callup) => !raceEditionId || callup.race_edition_id === raceEditionId);
+  const matchingFederationCallups = filterFederationCallupsByCategory(scopedFederationCallups, audience);
   const federation = splitFederationCallups(matchingFederationCallups);
-  const matchingSelections = audience === "professional"
-    ? selections.filter((selection) => !raceEditionId || selection.raceEditionId === raceEditionId)
-    : [];
+  const scopedSelections = selections.filter((selection) => !raceEditionId || selection.raceEditionId === raceEditionId);
+  const matchingSelections = audience === "professional" ? scopedSelections : [];
   const { pendingSelections, historicalSelections } = splitDirectorInternationalSelections(
     matchingSelections,
   );
   const pendingCount = pendingSelections.length + federation.pending.length;
+  const bulkPendingFederation = splitFederationCallups(scopedFederationCallups).pending;
+  const bulkPendingSelections = scopedSelections.filter((selection) => selection.canRespond);
+  const bulkPendingCount = bulkPendingFederation.length + bulkPendingSelections.length;
+  const bulkConflicts = [
+    ...bulkPendingFederation.map((callup) => ({
+      key: callup.member_id,
+      riderName: callup.rider_name,
+      competition: callup.competition_label,
+      names: callup.conflicting_race_names,
+    })),
+    ...bulkPendingSelections.map((selection) => ({
+      key: selection.candidateId,
+      riderName: selection.riderName,
+      competition: selection.championshipName,
+      names: [...selection.conflictingRaceNames, ...selection.conflictingWildcardRaceNames, ...selection.conflictingCampNames],
+    })),
+  ].filter((conflict) => conflict.names.length > 0);
   const historyCount = historicalSelections.length + federation.history.length;
   const decision = readSingleSearchParam(resolvedSearchParams.decision);
   const errorMessage = readSingleSearchParam(resolvedSearchParams.erreur);
+  const acceptedCount = readResponseCount(resolvedSearchParams.validees);
+  const skippedCount = readResponseCount(resolvedSearchParams.ignorees);
 
   return (
     <main className="min-h-screen bg-[#EAF5F3] text-[#082A2A]">
@@ -229,6 +248,17 @@ export default async function InternationalSelectionsPage({
           </FeedbackBanner>
         ) : null}
 
+        {decision === "confirmees" ? (
+          <FeedbackBanner tone={acceptedCount > 0 ? "success" : "neutral"}>
+            {acceptedCount > 0 ? (
+              <p>{acceptedCount === 1 ? "Une convocation a été validée." : `${acceptedCount} convocations ont été validées.`}</p>
+            ) : skippedCount === 0 ? <p>Aucune convocation n’était encore ouverte.</p> : null}
+            {skippedCount > 0 ? (
+              <p>{skippedCount === 1 ? "Une convocation n’a pas pu être validée." : `${skippedCount} convocations n’ont pas pu être validées.`}</p>
+            ) : null}
+          </FeedbackBanner>
+        ) : null}
+
         {decision === "refusee" ? (
           <FeedbackBanner tone="neutral">
             Le refus est enregistré. Le coureur suivant au classement de sa
@@ -248,6 +278,42 @@ export default async function InternationalSelectionsPage({
 
         <section className="mt-7 space-y-6">
           {federationResult.error ? <FeedbackBanner tone="error">Les convocations fédérales n’ont pas pu être chargées. Veuillez réessayer.</FeedbackBanner> : null}
+          {bulkPendingCount > 0 && !federationResult.error ? (
+            <form action={acceptAllInternationalCallupsAction} className="flex flex-col gap-3 rounded-2xl border border-[#315B3E]/15 bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:p-5">
+              <input type="hidden" name="audience" value={audience} />
+              {raceEditionId ? <input type="hidden" name="epreuve" value={raceEditionId} /> : null}
+              {bulkPendingFederation.map((callup) => (
+                <input key={callup.member_id} type="hidden" name="memberId" value={callup.member_id} />
+              ))}
+              {bulkPendingSelections.map((selection) => (
+                <SelectionResponseInputs key={selection.candidateId} selection={selection} />
+              ))}
+              <div>
+                <p className="text-sm font-black text-[#183F37]">
+                  {raceEditionId
+                    ? "Convocations en attente pour cette épreuve"
+                    : "Convocations en attente, pros et juniors"}{" "}
+                  <span className="rounded-full bg-[#EEF5F1] px-2 py-0.5 text-[#315B3E]">{bulkPendingCount}</span>
+                </p>
+                <p className="mt-1 text-xs font-semibold leading-5 text-[#60756E]">
+                  Les engagements et stages en conflit peuvent être annulés.
+                </p>
+                {bulkConflicts.length > 0 ? (
+                  <details className="mt-2 text-xs font-semibold leading-5 text-[#7A5B09]">
+                    <summary className="cursor-pointer font-black">Voir les conflits de calendrier</summary>
+                    <ul className="mt-1 list-disc space-y-1 pl-4">
+                      {bulkConflicts.map(({ key, riderName, competition, names }) => (
+                        <li key={key}>{riderName} · {competition} · {names.join(", ")}</li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : null}
+              </div>
+              <InternationalSelectionSubmitButton variant="confirm" pendingLabel="Validation des convocations…">
+                Valider toutes les convocations
+              </InternationalSelectionSubmitButton>
+            </form>
+          ) : null}
           {federation.pending.map((callup) => <FederationCallupCard key={callup.member_id} callup={callup} raceEditionFilter={raceEditionId} />)}
           {pendingSelections.length > 0 ? (
             <form
@@ -285,13 +351,16 @@ export default async function InternationalSelectionsPage({
           ) : pendingCount === 0 && federation.confirmed.length === 0 && !federationResult.error ? (
             <div className="rounded-[2rem] border border-dashed border-[#315B3E]/25 bg-white px-6 py-12 text-center shadow-[0_16px_45px_rgba(19,60,46,0.06)]">
               <p className="text-xl font-black text-[#183F37]">
-                {raceEditionId && historyCount === 0 ? "Aucune convocation pour cette épreuve" : "Aucune convocation en attente"}
+                {bulkPendingCount > 0 ? "Aucune convocation en attente dans cette catégorie"
+                  : raceEditionId && historyCount === 0 ? "Aucune convocation pour cette épreuve" : "Aucune convocation en attente"}
               </p>
-              <p className="mx-auto mt-2 max-w-2xl text-sm font-semibold leading-6 text-[#60756E]">
-                {historyCount > 0
-                  ? "Toutes les convocations reçues ont déjà été traitées. Vous pouvez retrouver leur détail dans l’historique ci-dessous."
-                  : "Les convocations apparaîtront ici dès leur publication par la fédération."}
-              </p>
+              {bulkPendingCount === 0 ? (
+                <p className="mx-auto mt-2 max-w-2xl text-sm font-semibold leading-6 text-[#60756E]">
+                  {historyCount > 0
+                    ? "Toutes les convocations reçues ont déjà été traitées. Vous pouvez retrouver leur détail dans l’historique ci-dessous."
+                    : "Les convocations apparaîtront ici dès leur publication par la fédération."}
+                </p>
+              ) : null}
             </div>
           ) : null}
 
@@ -512,35 +581,7 @@ function SelectionCard({
               Décision du DS
             </legend>
             <p className="text-xs font-semibold leading-5 text-[#60756E]">Chaque convocation refusée retire 5 points de moral au coureur. Les refus de convocations distinctes se cumulent.</p>
-            <input
-              type="hidden"
-              name="candidateId"
-              value={selection.candidateId}
-            />
-            {selection.conflictingRaceNames.map((raceName) => (
-              <input
-                key={`race:${raceName}`}
-                type="hidden"
-                name={`acknowledgedConflict:${selection.candidateId}`}
-                value={`course:${raceName}`}
-              />
-            ))}
-            {selection.conflictingWildcardRaceNames.map((raceName) => (
-              <input
-                key={`wildcard:${raceName}`}
-                type="hidden"
-                name={`acknowledgedConflict:${selection.candidateId}`}
-                value={`wildcard:${raceName}`}
-              />
-            ))}
-            {selection.conflictingCampNames.map((campName) => (
-              <input
-                key={`camp:${campName}`}
-                type="hidden"
-                name={`acknowledgedConflict:${selection.candidateId}`}
-                value={`activité:${campName}`}
-              />
-            ))}
+            <SelectionResponseInputs selection={selection} />
             <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-[#278B70]/25 bg-[#E8F7F1] px-4 py-3 text-sm font-black text-[#176951] transition hover:bg-[#DDF3EA] has-[:checked]:border-[#176951] has-[:checked]:ring-2 has-[:checked]:ring-[#176951]/20">
               <input
                 type="radio"
@@ -583,6 +624,23 @@ function SelectionCard({
         )}
       </div>
     </article>
+  );
+}
+
+function SelectionResponseInputs({ selection }: { selection: InternationalChampionshipSelection }) {
+  return (
+    <>
+      <input type="hidden" name="candidateId" value={selection.candidateId} />
+      {selection.conflictingRaceNames.map((raceName) => (
+        <input key={`race:${raceName}`} type="hidden" name={`acknowledgedConflict:${selection.candidateId}`} value={`course:${raceName}`} />
+      ))}
+      {selection.conflictingWildcardRaceNames.map((raceName) => (
+        <input key={`wildcard:${raceName}`} type="hidden" name={`acknowledgedConflict:${selection.candidateId}`} value={`wildcard:${raceName}`} />
+      ))}
+      {selection.conflictingCampNames.map((campName) => (
+        <input key={`camp:${campName}`} type="hidden" name={`acknowledgedConflict:${selection.candidateId}`} value={`activité:${campName}`} />
+      ))}
+    </>
   );
 }
 
@@ -633,6 +691,11 @@ function formatResponseDate(value: string) {
 
 function readSingleSearchParam(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
+}
+
+function readResponseCount(value: string | string[] | undefined) {
+  const count = Number(readSingleSearchParam(value));
+  return Number.isSafeInteger(count) && count > 0 ? count : 0;
 }
 
 function getFormBadgeClasses(form: number) {
