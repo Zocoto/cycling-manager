@@ -1506,8 +1506,9 @@ function TeamManagementSection() {
       <div className="mt-7">
         <RuleCard title="Laboratoire R&D et prototypes">
           Un ingénieur disponible peut rechercher une pièce libre dans les
-          catégories débloquées par le laboratoire. La recherche est gratuite ;
-          la pièce est indisponible jusqu’au résultat. Un prototype peut être
+          catégories débloquées par le laboratoire. Vous pouvez financer une
+          recherche pour gagner jusqu’à 15 points de réussite, avec un taux
+          final plafonné à 95 %. La pièce reste indisponible jusqu’au résultat. Un prototype peut être
           retravaillé plusieurs fois et conserve son nom. La durée dépend de sa
           note globale actuelle, soit la somme de ses bonus et malus : 2 jours
           par point jusqu’à +6, puis 4 jours par point supplémentaire, jusqu’au

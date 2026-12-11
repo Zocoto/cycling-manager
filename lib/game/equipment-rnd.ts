@@ -20,6 +20,14 @@ export const EQUIPMENT_RND_SPECIALTIES = [
 ] as const satisfies readonly EquipmentRndSpecialty[];
 
 export const EQUIPMENT_RND_MAX_BONUS = 10;
+export const EQUIPMENT_RND_MAX_SUCCESS_RATE = 95;
+export const EQUIPMENT_RND_INVESTMENT_TIERS = [
+  { amount: 0, bonus: 0 },
+  { amount: 25_000, bonus: 6 },
+  { amount: 50_000, bonus: 10 },
+  { amount: 75_000, bonus: 13 },
+  { amount: 100_000, bonus: 15 },
+] as const;
 export const EQUIPMENT_RND_BASE_EXCEPTIONAL_CHANCE_PERCENTAGE = 1;
 export const EQUIPMENT_RND_EXCEPTIONAL_CHANCE_PER_ENGINEER_LEVEL = 0.5;
 export const EQUIPMENT_PROTOTYPE_NAME_MIN_LENGTH = 3;
@@ -96,11 +104,24 @@ export function getEquipmentRndExceptionalChancePercentage(
   );
 }
 
+export function getAvailableEquipmentRndInvestmentTiers(
+  baseSuccessRate: number,
+  balance = Infinity,
+) {
+  const firstCappedTier = EQUIPMENT_RND_INVESTMENT_TIERS.findIndex(
+    (tier) => baseSuccessRate + tier.bonus >= EQUIPMENT_RND_MAX_SUCCESS_RATE,
+  );
+  return EQUIPMENT_RND_INVESTMENT_TIERS
+    .slice(0, firstCappedTier < 0 ? undefined : firstCappedTier + 1)
+    .filter((tier) => tier.amount === 0 || tier.amount <= balance);
+}
+
 export function estimateEquipmentRndResearch(args: {
   labLevel: number;
   existingBonusTotal?: number;
   labEfficiencyBonusPercentage?: number;
   engineer?: EquipmentRndEngineer | null;
+  investmentAmount?: number;
 }) {
   const engineer = args.engineer ?? null;
   const specialties = getEngineerSpecialties(engineer);
@@ -108,8 +129,8 @@ export function estimateEquipmentRndResearch(args: {
     specialties.includes(specialty);
   const affinity = engineer?.nationalityMultiplier ?? 1;
   const federal = engineer?.federalMultiplier ?? 1;
-  const successRate = Math.min(
-    95,
+  const baseSuccessRate = Math.min(
+    EQUIPMENT_RND_MAX_SUCCESS_RATE,
     45 +
       Math.round(
         applyInfrastructureEfficiencyBonus(
@@ -119,6 +140,9 @@ export function estimateEquipmentRndResearch(args: {
       ) +
       (engineer && hasSpecialty("research_success") ? Math.round(engineer.level * 3 * affinity * federal) : 0),
   );
+  const tier = getAvailableEquipmentRndInvestmentTiers(baseSuccessRate)
+    .find((option) => option.amount === args.investmentAmount) ?? EQUIPMENT_RND_INVESTMENT_TIERS[0];
+  const successRate = Math.min(EQUIPMENT_RND_MAX_SUCCESS_RATE, baseSuccessRate + tier.bonus);
   const baseDurationDays = getEquipmentRndBaseDurationDays(
     args.existingBonusTotal ?? 0,
   );
@@ -131,7 +155,7 @@ export function estimateEquipmentRndResearch(args: {
       (engineer && hasSpecialty("research_time") ? engineer.level * affinity : 0)),
   ) / federal));
 
-  return { successRate, durationDays, cost: 0 };
+  return { successRate, baseSuccessRate, investmentBonus: successRate - baseSuccessRate, durationDays, cost: tier.amount };
 }
 
 export function getEquipmentRndBonusTotal(

@@ -7,6 +7,7 @@ import {
   getEquipmentRndBaseDurationDays,
   getEquipmentRndBonusTotal,
   getEquipmentRndExceptionalChancePercentage,
+  getAvailableEquipmentRndInvestmentTiers,
   isEquipmentPrototypeNameValid,
   normalizeEquipmentPrototypeName,
   EQUIPMENT_RND_FOCUSES,
@@ -29,7 +30,7 @@ const engineer = (overrides: Partial<EquipmentRndEngineer> = {}) => ({
 
 describe("equipment R&D engineer talents", () => {
   it("matches national and federal server bonuses without changing the lab contribution",()=>{
-    expect(estimateEquipmentRndResearch({labLevel:1,existingBonusTotal:4,engineer:engineer({nationalityMultiplier:1.1,federalMultiplier:1.05})})).toEqual({successRate:57,durationDays:6,cost:0});
+    expect(estimateEquipmentRndResearch({labLevel:1,existingBonusTotal:4,engineer:engineer({nationalityMultiplier:1.1,federalMultiplier:1.05})})).toEqual({successRate:57,baseSuccessRate:57,investmentBonus:0,durationDays:6,cost:0});
     expect(getEquipmentRndExceptionalChancePercentage(engineer({level:2,specialties:["research_exceptional_chance"],nationalityMultiplier:1.1}))).toBe(2.1);
     expect(estimateEquipmentRndResearch({labLevel:7,engineer:engineer({level:5,nationalityMultiplier:1.1,federalMultiplier:1.2})}).successRate).toBe(95);
   });
@@ -51,7 +52,7 @@ describe("equipment R&D engineer talents", () => {
   it("keeps research free and uses the unmodified item baseline", () => {
     expect(
       estimateEquipmentRndResearch({ labLevel: 1 }),
-    ).toEqual({ successRate: 50, durationDays: 1, cost: 0 });
+    ).toEqual({ successRate: 50, baseSuccessRate: 50, investmentBonus: 0, durationDays: 1, cost: 0 });
   });
 
   it("applies the building efficiency bonus to the laboratory contribution", () => {
@@ -60,7 +61,7 @@ describe("equipment R&D engineer talents", () => {
         labLevel: 5,
         labEfficiencyBonusPercentage: 10,
       }),
-    ).toEqual({ successRate: 73, durationDays: 1, cost: 0 });
+    ).toEqual({ successRate: 73, baseSuccessRate: 73, investmentBonus: 0, durationDays: 1, cost: 0 });
   });
 
   it("applies every unlocked engineer talent cumulatively", () => {
@@ -70,7 +71,7 @@ describe("equipment R&D engineer talents", () => {
         existingBonusTotal: 3,
         engineer: engineer(),
       }),
-    ).toEqual({ successRate: 56, durationDays: 4, cost: 0 });
+    ).toEqual({ successRate: 56, baseSuccessRate: 56, investmentBonus: 0, durationDays: 4, cost: 0 });
   });
 
   it("keeps an incompressible one-day research minimum", () => {
@@ -93,7 +94,7 @@ describe("equipment R&D engineer talents", () => {
           specialty: "research_success",
         }),
       }),
-    ).toEqual({ successRate: 56, durationDays: 2, cost: 0 });
+    ).toEqual({ successRate: 56, baseSuccessRate: 56, investmentBonus: 0, durationDays: 2, cost: 0 });
   });
 
   it.each([
@@ -167,5 +168,28 @@ describe("equipment R&D engineer talents", () => {
         engineer({ level: 5, specialties: ["research_exceptional_chance"] }),
       ),
     ).toEqual(["3,5 % de chance de prototype +3"]);
+  });
+});
+
+describe("equipment R&D investment", () => {
+  it.each([[0, 0], [25_000, 6], [50_000, 10], [75_000, 13], [100_000, 15]])(
+    "adds %i of funding at the agreed tier without affecting the duration",
+    (investmentAmount, bonus) => {
+      expect(estimateEquipmentRndResearch({ labLevel: 3, existingBonusTotal: 7, investmentAmount }))
+        .toEqual({ baseSuccessRate: 60, successRate: 60 + bonus, investmentBonus: bonus, cost: investmentAmount, durationDays: 16 });
+    },
+  );
+
+  it("caps the effective gain and keeps only the cheapest tier that reaches the ceiling", () => {
+    expect(getAvailableEquipmentRndInvestmentTiers(87).map((tier) => tier.amount)).toEqual([0, 25_000, 50_000]);
+    expect(getAvailableEquipmentRndInvestmentTiers(95).map((tier) => tier.amount)).toEqual([0]);
+    const levelFour = engineer({ level: 4, specialties: ["research_success"] });
+    expect(estimateEquipmentRndResearch({ labLevel: 7, engineer: levelFour, investmentAmount: 25_000 }))
+      .toMatchObject({ baseSuccessRate: 92, successRate: 95, investmentBonus: 3, cost: 25_000 });
+  });
+
+  it("filters out unaffordable tiers and always allows a free launch", () => {
+    expect(getAvailableEquipmentRndInvestmentTiers(60, 49_999).map((tier) => tier.amount)).toEqual([0, 25_000]);
+    expect(getAvailableEquipmentRndInvestmentTiers(60, -200).map((tier) => tier.amount)).toEqual([0]);
   });
 });

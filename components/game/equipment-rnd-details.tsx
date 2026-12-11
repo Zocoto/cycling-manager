@@ -41,3 +41,6 @@ export function EquipmentRndEngineerSummary({ engineer, compact = false }: { eng
     <p className="mt-2 text-[11px] font-semibold leading-5 text-[#60756E]">{equipmentRndAffinitySummary(engineer)}</p>
   </div>;
 }
+export function formatEquipmentRndCost(value: number, currency: string) {
+  return new Intl.NumberFormat("fr-FR", { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value);
+}

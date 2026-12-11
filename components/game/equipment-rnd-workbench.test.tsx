@@ -34,4 +34,14 @@ describe("R&D history outcome labels", () => {
     expect(html).toContain("Amélioration +2");expect(html).not.toContain("Succès modéré +2");
     expect(html).not.toContain("Succès modéré : 10 %");
   });
+  it("displays the cost of funded projects in progress and in the history", () => {
+    const paidProject = { ...project, researchCost: 25_000 };
+    const html = renderToStaticMarkup(<EquipmentRndWorkbench overview={{
+      ...overview,
+      activeProjects: [{ ...paidProject, status: "active" }],
+      recentProjects: [paidProject],
+    }} />);
+    expect(html.match(/Coût de recherche/g)).toHaveLength(2);
+    expect(html.match(/25\s000\s€/g)).toHaveLength(2);
+  });
 });

@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getAuthenticatedUser } from "@/lib/supabase/authenticated-user";
 import {
+  EQUIPMENT_RND_INVESTMENT_TIERS,
   EQUIPMENT_PROTOTYPE_NAME_MAX_LENGTH,
   EQUIPMENT_PROTOTYPE_NAME_MIN_LENGTH,
   isEquipmentPrototypeNameValid,
@@ -25,6 +26,12 @@ export async function startEquipmentRndAction(formData: FormData) {
     formData.get("prototypeName"),
   );
   const focus = String(formData.get("researchFocus") ?? "").trim();
+  const submittedInvestment = formData.get("researchInvestment");
+  const investment = typeof submittedInvestment === "string" ? Number(submittedInvestment) : 0;
+  if ((submittedInvestment !== null && typeof submittedInvestment !== "string") ||
+    !EQUIPMENT_RND_INVESTMENT_TIERS.some((tier) => tier.amount === investment)) {
+    redirect(`/jeu/materiel/laboratoire?erreur=${encodeURIComponent("Le budget de recherche est invalide.")}`);
+  }
   if (focus && !isEquipmentRndFocus(focus)) redirect("/jeu/materiel/laboratoire?erreur=Orientation%20invalide.");
   if (!UUID_PATTERN.test(equipmentItemId)) {
     redirect("/jeu/materiel/laboratoire?erreur=Équipement%20invalide.");
@@ -51,11 +58,12 @@ export async function startEquipmentRndAction(formData: FormData) {
   } = await getAuthenticatedUser(supabase);
   if (authenticationError || !user) redirect("/connexion");
 
-  const { error } = await supabase.rpc("start_current_team_equipment_rnd", {
+  const { error } = await supabase.rpc("start_current_team_equipment_rnd_with_investment", {
     p_equipment_item_id: equipmentItemId,
     p_engineer_contract_id: engineerContractId,
     p_prototype_name: prototypeName || null,
     p_research_focus: focus || null,
+    p_research_investment: investment,
   });
   if (error) {
     redirect(
@@ -67,6 +75,7 @@ export async function startEquipmentRndAction(formData: FormData) {
   revalidatePath("/jeu/inventaire");
   revalidatePath("/jeu/materiel/equiper");
   revalidatePath("/jeu/materiel/laboratoire");
+  if (investment > 0) revalidatePath("/jeu/finances");
   revalidatePath("/jeu");
   redirect("/jeu/materiel/laboratoire?recherche=lancee");
 }

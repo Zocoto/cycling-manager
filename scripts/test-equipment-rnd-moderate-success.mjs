@@ -11,7 +11,7 @@ export async function verifyRndModerateSuccess(db, { uuid, scalar, check }) {
   await db.exec('create schema if not exists private');
   const before = await rows('select * from equipment_rnd_projects order by id');
   const stock = await rows('select * from team_equipment_inventory order by equipment_item_id');
-  await db.exec(readFileSync('supabase/migrations/20261029110000_add_engineer_moderate_success.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261029110000_add_engineer_moderate_success.sql', 'utf8').replaceAll('\r', ''));
   check(await rows('select * from equipment_rnd_projects order by id'), before);
   check(await rows('select * from team_equipment_inventory order by equipment_item_id'), stock);
 
