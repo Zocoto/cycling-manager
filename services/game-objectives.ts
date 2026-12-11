@@ -14,9 +14,12 @@ type SupabaseServerClient = Awaited<
 >;
 
 export async function getCurrentGameObjectives(
-  supabase: SupabaseServerClient
+  supabase: SupabaseServerClient,
+  { withSeasons = false }: { withSeasons?: boolean } = {},
 ): Promise<GameObjective[]> {
-  const { data, error } = await supabase.rpc("get_current_game_objectives");
+  const { data, error } = await supabase.rpc(
+    withSeasons ? "get_current_game_objectives_with_seasons" : "get_current_game_objectives",
+  );
 
   if (error) {
     throw new Error(`Impossible de charger les objectifs : ${error.message}`);

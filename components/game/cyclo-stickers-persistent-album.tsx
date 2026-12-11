@@ -62,7 +62,7 @@ export function CycloStickersPersistentAlbum({
   authUserId: string;
   initialState: CycloStickersPersistentState;
   initialLeaderboard?: StickerAlbumLeaderboard | null;
-  initialTab?: CollectorAlbumTab;
+  initialTab?: Exclude<CollectorAlbumTab, "achievements">;
   initialTradeView?: "compose" | "inbox";
   initialPasteOpen?: boolean;
   initialPendingIncomingCount?: number;
@@ -75,7 +75,6 @@ export function CycloStickersPersistentAlbum({
   const [state, setState] = useState(initialState);
   const [leaderboard, setLeaderboard] = useState(initialLeaderboard);
   const [busy, setBusy] = useState(false);
-  const [pendingAchievementId, setPendingAchievementId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [incomingCount, setIncomingCount] = useState(initialPendingIncomingCount ?? initialState.incomingOffers.length);
   const pendingIncomingCount = useCycloStickersPendingIncomingCount(incomingCount);
@@ -106,7 +105,6 @@ export function CycloStickersPersistentAlbum({
   const mutate: Mutation = async (name, args, message, onError, onTradeState, onConversion) => {
     if (locked.current) return null;
     locked.current = true; setBusy(true); setNotice("");
-    setPendingAchievementId(name === "claim_current_cyclo_stickers_achievement" && typeof args.p_achievement_id === "string" ? args.p_achievement_id : null);
     try {
       const client = createSupabaseBrowserClient();
       const before = await client.auth.getSession();
@@ -141,33 +139,25 @@ export function CycloStickersPersistentAlbum({
       if (onError) onError(reason);
       else setNotice(reason);
       return null;
-    } finally { locked.current = false; setBusy(false); setPendingAchievementId(null); }
+    } finally { locked.current = false; setBusy(false); }
   };
   const send = (action: AlbumPilotAction) => {
+    if (action.type !== "paste") return;
     try {
       const rpc = getCycloStickersActionRpc(state.edition.id, action);
-      void mutate(rpc.rpcName, rpc.args, action.type === "paste" ? "Vignette collée dans ton album." : "Récompense enregistrée dans ton compte.");
+      void mutate(rpc.rpcName, rpc.args, "Vignette collée dans ton album.");
     } catch (error) { setNotice(error instanceof Error ? error.message : "Action indisponible."); }
   };
   const view = toCycloStickersAlbumView(state);
-  const achievements = state.edition.achievements.flatMap(config => {
+  const achievementReadyCount = managed ? state.edition.achievements.filter(config => {
+    if (state.claimedAchievements.includes(config.id)) return false;
     const definition = ALBUM_ACHIEVEMENTS.find(row => row.id === config.id);
-    if (!definition) return [];
-    const achievement = {
-      ...definition,
-      name: config.name,
-      target: config.target ?? definition.target,
-      cash: config.cash,
-      xp: config.xp,
-      reputation: config.reputation,
-      trophy: config.trophy,
-    };
-    const progress = getAlbumAchievementProgress(achievement, view, snapshot.cards);
-    const claimed = state.claimedAchievements.includes(achievement.id);
-    return [{ achievement, progress, claimed, ready: !claimed && progress.value >= progress.target }];
-  }).sort((left, right) => Number(right.ready) - Number(left.ready));
-
-  const achievementReadyCount = achievements.filter(objective => objective.ready).length;
+    if (!definition) return false;
+    const progress = getAlbumAchievementProgress({
+      ...definition, target: config.target ?? definition.target, trophy: config.trophy,
+    }, view, snapshot.cards);
+    return progress.value >= progress.target;
+  }).length : 0;
   const readyToPasteCount = managed ? getAlbumCardsReadyToPaste(view, snapshot.cards).length : 0;
   const tradableDuplicateCount = managed
     ? state.owned.reduce((sum, card) => sum + Math.max(0, card.quantity - 1 - card.reserved), 0)
@@ -192,7 +182,6 @@ export function CycloStickersPersistentAlbum({
   } : undefined} runtime={{
     state: view, ready: !busy, ownerName: state.owner.displayName,
     boosterCount: state.boosterCount, pendingIncomingCount,
-    achievementReadyCount,
     notice, onAction: send,
     leaderboard, onViewLeaderboard: () => void refreshLeaderboard(),
     boosters: <PersistentBoosters snapshot={snapshot} state={state} busy={busy} mutate={mutate} loginBoosterProgress={loginBoosterProgress}
@@ -202,34 +191,6 @@ export function CycloStickersPersistentAlbum({
       requests={{ get: intent => (conversionAttempt.current = getCycloStickersConversionAttempt(conversionAttempt.current, intent)),
         clear: () => { conversionAttempt.current = null; } }}
       onPaste={card => send({ type: "paste", card })} />,
-    achievements: (
-      <section className={styles.achievementDesk}>
-        <header className={styles.sectionHeading}>
-          <p>LE LIVRE D’OR</p>
-          <h2>Les souvenirs de ta collection.</h2>
-          <span>Chaque récompense est attribuée une seule fois pour cette édition.</span>
-        </header>
-        <div className={styles.achievementGrid}>
-          {achievements.map(({ achievement, progress, claimed, ready }) => (
-            <article className={`${styles.achievement}${ready ? ` ${styles.achievementPending}` : claimed ? ` ${styles.claimed}` : ""}`} key={achievement.id}>
-              {ready ? <span className={styles.claimStatus}>À récupérer</span> : null}
-              <h3>{achievement.name}</h3>
-              <p>{achievement.description}</p>
-              <progress aria-label={achievement.name} value={Math.min(progress.value, progress.target)} max={progress.target} />
-              <p>{Math.min(progress.value, progress.target)} / {progress.target}</p>
-              <div className={styles.rewardLine}>
-                <strong>{achievement.cash.toLocaleString("fr-FR")} €</strong>
-                <span>{achievement.xp} XP · {achievement.reputation} réputation</span>
-                {achievement.trophy ? <span>Trophée{" · S"}{state.edition.sourceSeason}</span> : null}
-              </div>
-              <button type="button" aria-busy={pendingAchievementId === achievement.id} disabled={busy || !ready} onClick={() => send({ type: "claim-achievement", id: achievement.id })}>
-                {pendingAchievementId === achievement.id ? "Attribution…" : claimed ? "Récompense reçue" : ready ? "Récupérer la récompense" : "À compléter"}
-              </button>
-            </article>
-          ))}
-        </div>
-      </section>
-    ),
     trades: (requestedCard, wanted, offeredCard, onViewBoosters, inboxRequest) => <CycloStickersTrades
       key={`${requestedCard ?? ""}:${offeredCard ?? ""}:${inboxRequest}`}
       snapshot={snapshot}

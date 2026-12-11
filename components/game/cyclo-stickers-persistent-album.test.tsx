@@ -181,18 +181,15 @@ it("shows available and reserved duplicate copies while excluding single sticker
   expect(html).toContain("Échanger ce double");
 });
 
-it("keeps the album reward highlighted and counted until it has been claimed", () => {
+it("links a completed album to general achievements", () => {
   const snapshot = createCycloStickersFinalSnapshot(createFinalCycloStickersSourceFixture());
   const state = createCycloStickersPersistentStateFixture();
-  state.owned = [{ cardNumber: 1, quantity: 1, pasted: true, reserved: 0 }];
-  const render = () => renderToStaticMarkup(
-    <CycloStickersPersistentAlbum authUserId="test-owner" snapshot={snapshot} initialState={state} initialTab="achievements" />,
+  state.owned = snapshot.cards.map(card => ({ cardNumber: card.number, quantity: 1, pasted: true, reserved: 0 }));
+  const html = renderToStaticMarkup(
+    <CycloStickersPersistentAlbum authUserId="test-owner" snapshot={snapshot} initialState={state}
+      workspace={{ otherBoosterCount: 0, initialCard: 1 }} />,
   );
 
-  expect(render()).toMatch(/title="Récompenses à récupérer">1/);
-  expect(render()).toContain(">À récupérer</span>");
-  state.claimedAchievements = ["count-1"];
-  expect(render()).not.toContain("Récompenses à récupérer");
-  expect(render()).not.toContain(">À récupérer</span>");
-  expect(render()).toContain("Récompense reçue");
+  expect(html).toMatch(/href="\/jeu\/objectifs\?onglet=objectifs&amp;groupe=cyclo_stickers#objectives-list"[^>]*>Voir mes succès/);
+  expect(html).not.toContain("Récupérer la récompense");
 });

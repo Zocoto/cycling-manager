@@ -17,7 +17,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
 const snapshot = createCycloStickersFinalSnapshot(createFinalCycloStickersSourceFixture());
 
 describe("paste menu", () => {
-  it.each<CollectorAlbumTab>(["album", "boosters", "trades", "achievements", "duplicates", "leaderboard"])("highlights only two ready slots from %s", initialTab => {
+  it.each<Exclude<CollectorAlbumTab, "achievements">>(["album", "boosters", "trades", "duplicates", "leaderboard"])("highlights only two ready slots from %s", initialTab => {
     const state = createCycloStickersPersistentStateFixture();
     state.owned = [
       { cardNumber: 1, quantity: 3, pasted: false, reserved: 1 },
@@ -83,7 +83,7 @@ describe("paste menu", () => {
     ];
     const html = renderToStaticMarkup(<CollectorAlbum snapshot={snapshot} storageOwnerId={state.directorId} initialProfile="tours" runtime={{
       state: toCycloStickersAlbumView(state), ready: true, ownerName: "Collectionneur", boosterCount: 0, pendingIncomingCount: 0,
-      notice: "", onAction: () => {}, boosters: null, achievements: null, trades: () => null, duplicates: () => null,
+      notice: "", onAction: () => {}, boosters: null, trades: () => null, duplicates: () => null,
     }} />);
     expect(html).toContain('aria-label="Cartes à coller (2)"');
     expect([...html.matchAll(/data-album-paste-card="(\d+)"/g)].map(match => Number(match[1]))).toEqual([1, 68]);

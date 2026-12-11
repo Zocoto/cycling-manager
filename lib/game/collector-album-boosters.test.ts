@@ -62,8 +62,8 @@ describe("seasonal collection achievement preview",()=>{
   it("has 19 unique achievements and an explicit large final reward, without rewarding cards or boosters",()=>{
     expect(ALBUM_ACHIEVEMENTS).toHaveLength(19);expect(new Set(ALBUM_ACHIEVEMENTS.map(a=>a.id)).size).toBe(19);
     const final=ALBUM_ACHIEVEMENTS.find(a=>a.id==='count-50')!;
-    expect(final).toMatchObject({cash:250000,xp:1000,reputation:100,trophy:true});
-    expect(ALBUM_ACHIEVEMENTS.reduce((sum,a)=>sum+a.cash,0)).toBe(712500);
+    expect(final).toMatchObject({cash:500000,xp:1000,reputation:100,trophy:true});
+    expect(ALBUM_ACHIEVEMENTS.reduce((sum,a)=>sum+a.cash,0)).toBe(962500);
     expect(ALBUM_ACHIEVEMENTS.some(a=>'booster' in a || 'cards' in a)).toBe(false);
   });
   it("counts distinct pasted cards rather than copies, and claims an unlocked preview once",()=>{

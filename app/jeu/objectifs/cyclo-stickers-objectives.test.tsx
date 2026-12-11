@@ -43,7 +43,7 @@ const finalObjective = {
   title: "Mémoire du peloton",
   current_value: 72,
   target_value: 72,
-  reward_cash: 250000,
+  reward_cash: 500000,
   reward_experience: 1000,
   reward_reputation: 100,
   trophy: true,
@@ -76,6 +76,7 @@ const careerObjective: GameObjectiveRow = {
   display_order: 1,
   claimed_at: null,
   is_completed: true,
+  season_number: 6,
 };
 
 function stubObjectives(
@@ -85,7 +86,7 @@ function stubObjectives(
   mocks.rpc.mockImplementation((name: string) =>
     name === "get_current_cyclo_stickers_reward_objectives"
       ? { abortSignal: async () => ({ data: rows, error: null }) }
-      : Promise.resolve({ data: name === "get_current_game_objectives" ? careerRows : [], error: null }),
+      : Promise.resolve({ data: name === "get_current_game_objectives_with_seasons" ? careerRows : [], error: null }),
   );
 }
 
@@ -104,14 +105,21 @@ describe("Cyclo-Stickers objectives", () => {
     expect(html).toContain("Récompenses Cyclo-Stickers à récupérer");
     expect(html).toContain("Trophée · Mémoire du peloton");
     expect(html).toContain("1000 XP");
-    expect(html).toMatch(/250\s000\s€/);
+    expect(html).toMatch(/500\s000\s€/);
     expect(html).toContain("100 réputation");
+    expect(html).toContain('title="Saison de l’album">Saison 4');
     expect(html).toContain('name="achievementId" value="count-50"');
     expect(html).toContain("Récupérer la récompense");
   });
 
+  it("links an incomplete album achievement to the relevant collection", async () => {
+    stubObjectives([{ ...finalObjective, current_value: 60, is_completed: false }]);
+    const html = renderToStaticMarkup(await ObjectivesPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain(`href="/jeu/album?edition=${editionId}"`);
+  });
+
   it("clears the alert and keeps the trophy objective in the catalogue after claiming", async () => {
-    stubObjectives([{ ...finalObjective, claimed_at: "2026-11-16T10:00:00Z" }]);
+    stubObjectives([{ ...finalObjective, claimed_at: "2026-11-16T10:00:00Z", reward_cash: 250000 }]);
     const html = renderToStaticMarkup(await ObjectivesPage({
       searchParams: Promise.resolve({ groupe: "cyclo_stickers" }),
     }));
@@ -119,6 +127,8 @@ describe("Cyclo-Stickers objectives", () => {
     expect(html).not.toContain("name=\"achievementId\"");
     expect(html).toContain("Récompense récupérée le");
     expect(html).toContain("Trophée · Mémoire du peloton");
+    expect(html).toMatch(/250\s000\s€/);
+    expect(html).toContain('title="Saison de l’album">Saison 4');
   });
 
   it("uses the same game date for receipts across server and browser timezones", async () => {
@@ -131,7 +141,7 @@ describe("Cyclo-Stickers objectives", () => {
     stubObjectives([finalObjective], [
       { ...careerObjective, objective_key: "future", title: "Objectif encore en cours", is_completed: false, current_value: 0 },
       careerObjective,
-      { ...careerObjective, objective_key: "past", title: "Objectif déjà récupéré", claimed_at: "2026-11-16T10:00:00Z" },
+      { ...careerObjective, objective_key: "past", title: "Objectif déjà récupéré", claimed_at: "2026-11-16T10:00:00Z", season_number: 5 },
     ]);
     const html = renderToStaticMarkup(await ObjectivesPage({ searchParams: Promise.resolve({}) }));
 
@@ -145,6 +155,8 @@ describe("Cyclo-Stickers objectives", () => {
     expect(html).toContain('name="objectiveKey" value="recruit_first_rider"');
     expect(html).toContain('name="editionId" value="cyclo-stickers-s4-v1"');
     expect(html.match(/Récupérer la récompense/g)).toHaveLength(2);
+    expect(html.match(/title="Saison en cours">Saison 6/g)).toHaveLength(2);
+    expect(html).toContain('title="Saison de récupération">Saison 5');
   });
 
   it("applies the status, type and group filters while preserving global ready totals", async () => {

@@ -566,6 +566,22 @@ try{
   await db.query('insert into cyclo_stickers_collections(edition_id,sporting_director_id) values($1,$2)', [nextEdition,id('a')]);
   await db.query(`insert into cyclo_stickers_card_inventory(edition_id,sporting_director_id,card_number,quantity,pasted)
     select edition_id,$2,card_number,1,true from cyclo_stickers_cards where edition_id=$1`, [nextEdition,id('a')]);
+  const installedEditions = () => rows(`select edition_id,snapshot_sha256,configuration
+    from cyclo_stickers_editions order by edition_id`);
+  const expectedEditions = await installedEditions();
+  for (const installed of expectedEditions) {
+    installed.configuration.achievements.find(achievement => achievement.id === 'count-50').cash = 500000;
+  }
+  const ledgerCount = await scalar('select count(*)::int from reward_events');
+  await db.exec(await read('20261211120000_raise_cyclo_stickers_album_completion_reward'));
+  eq(await installedEditions(),expectedEditions,'migration updates only the final cash reward in both installed editions');
+  eq(await scalar(`select (achievement->>'cash')::int
+    from jsonb_array_elements(private.cyclo_stickers_default_configuration()->'achievements') as achievement
+    where achievement->>'id'='count-50'`),500000,'future editions use the new reward');
+  eq(await scalar('select count(*)::int from reward_events'),ledgerCount,'migration itself pays no one');
+  await service();
+  await install({enabled:true,publicApproved:true});
+  await admin();
   const previousXp = await scalar('select experience_points from sporting_directors where id=$1', [id('a')]);
   const previousReputation = await scalar('select reputation_points::int from sporting_directors where id=$1', [id('a')]);
   await as('a');
@@ -574,15 +590,19 @@ try{
   const objectivesBefore = await list();
   eq(objectivesBefore.length,38,'objective catalogue includes 19 successes for each owned published edition');
   const nextCompletion = objectivesBefore.find(row => row.edition_id === nextEdition && row.achievement_id === 'count-50');
-  eq([nextCompletion.source_season,nextCompletion.current_value,nextCompletion.target_value,nextCompletion.is_completed,nextCompletion.claimed_at,nextCompletion.trophy],
-    [5,69,69,true,null,true],'new edition completion has its own ready objective at the real album size');
+  eq([nextCompletion.source_season,nextCompletion.current_value,nextCompletion.target_value,nextCompletion.is_completed,nextCompletion.claimed_at,nextCompletion.trophy,Number(nextCompletion.reward_cash)],
+    [5,69,69,true,null,true,500000],'new edition completion has its own ready objective at the real album size');
+  const oldCompletion = objectivesBefore.find(row => row.edition_id === edition && row.achievement_id === 'count-50');
+  eq(Number(oldCompletion.reward_cash),250000,'the already claimed objective shows the actual settlement');
   eq(objectivesBefore.some(row => row.edition_id === edition && row.achievement_id === 'count-5' && row.is_completed && !row.claimed_at),
     true,'unclaimed older edition objective remains visible');
   const [summaryBefore] = await summary();
   eq(summaryBefore.total_count,238,'desktop summary reuses the general count and includes both albums');
   const claimNext = () => rpc('claim_current_cyclo_stickers_achievement', [nextEdition,'count-50']);
-  eq((await claim('count-50')).alreadyClaimed,true,'the previously claimed S4 reward remains paid');
-  eq((await claimNext()).alreadyClaimed,false,'the completed S5 album has its own reward');
+  const previousClaim = await claim('count-50');
+  eq([previousClaim.alreadyClaimed,previousClaim.reward.cash],[true,250000],'a previous claim keeps its actual settlement');
+  const nextClaim = await claimNext();
+  eq([nextClaim.alreadyClaimed,nextClaim.reward.cash],[false,500000],'the completed S5 album has its own reward');
   eq((await claimNext()).alreadyClaimed,true,'the S5 completion also pays only once');
   eq((await list()).some(row => row.edition_id === nextEdition && row.achievement_id === 'count-50' && row.claimed_at !== null),
     true,'a collection claim clears only its own pending objective');
@@ -595,9 +615,20 @@ try{
   eq(await rows("select trophy_key from sporting_director_trophies where trophy_key like 'cyclo_stickers_s%' order by trophy_key"),
     [{trophy_key:'cyclo_stickers_s4'},{trophy_key:'cyclo_stickers_s5'}],'each album awards its own source-season trophy');
   eq(await scalar("select count(*)::int from sporting_director_trophy_notifications where trophy_key='cyclo_stickers_s5'"),1,'one notification is produced for the S5 trophy');
-  eq(await scalar('select cash_balance::int from team_seasons where id=$1', [id('ts-a-s6')]),250000,'the completion pays the S5 edition cash in the current season');
+  eq(await scalar('select cash_balance::int from team_seasons where id=$1', [id('ts-a-s6')]),500000,'the completion pays the S5 edition cash in the current season');
   eq(await scalar('select experience_points from sporting_directors where id=$1', [id('a')]),previousXp+1000,'the S5 edition pays its own XP');
   eq(await scalar('select reputation_points::int from sporting_directors where id=$1', [id('a')]),previousReputation+100,'the S5 edition pays its own reputation');
+  await db.query('insert into team_seasons(id,team_id,season_id) values($1,$2,$3)', [id('ts-c-s6'),id('team-c'),id('s6')]);
+  for (let card = 1; card <= 68; card++) await seedCard('c',card,1,true);
+  await as('c');
+  await rejects(()=>claim('count-50'),/pas encore terminé/,'the higher reward still requires every card in the older album');
+  await admin();
+  await seedCard('c',69,1,true);
+  await as('c');
+  eq((await claim('count-50')).reward.cash,500000,'the new reward also applies to an older album without a previous claim');
+  eq((await claim('count-50')).alreadyClaimed,true,'retrying the older album claim does not pay it twice');
+  await admin();
+  eq(await scalar('select cash_balance::int from team_seasons where id=$1', [id('ts-c-s6')]),500000,'the older album pays the current team once');
   await as('a');
   const s4Objectives = (await list()).filter(row => row.edition_id === edition);
   eq(s4Objectives.length,19,'all S4 successes are in the public catalogue');

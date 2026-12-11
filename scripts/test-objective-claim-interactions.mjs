@@ -71,6 +71,7 @@ try {
   const all = { type: "all", status: "all", group: "all" };
   const owner = "dom-test-owner";
   const claimedAt = "2026-11-26T10:00:00.000Z";
+  const objectivesRpc = "get_current_game_objectives_with_seasons";
   let runtime;
   let props;
   let container;
@@ -79,13 +80,13 @@ try {
   function deferred() { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; }
   function objective(key, extra = {}) {
     return { key, type: "secondary", group: "transfers", title: `Reward ${key}`, description: "Interaction fixture", currentValue: 1, targetValue: 1, progressPercent: 100,
-      reward: { cash: 1000, experience: 10, reputation: 1, itemName: null, itemKind: null }, displayOrder: 1, completed: true, claimedAt: null, ...extra };
+      reward: { cash: 1000, experience: 10, reputation: 1, itemName: null, itemKind: null }, displayOrder: 1, completed: true, claimedAt: null, seasonNumber: 5, ...extra };
   }
   function row(item) {
     return { objective_key: item.key, objective_type: item.type, objective_group: item.group, title: item.title, description: item.description,
       current_value: item.currentValue, target_value: item.targetValue, reward_cash: item.reward.cash, reward_experience: item.reward.experience,
       reward_reputation: item.reward.reputation, reward_item_name: item.reward.itemName, reward_item_kind: item.reward.itemKind,
-      display_order: item.displayOrder, claimed_at: item.claimedAt, is_completed: item.completed };
+      display_order: item.displayOrder, claimed_at: item.claimedAt, is_completed: item.completed, season_number: item.seasonNumber };
   }
   function newRuntime() {
     const queues = new Map();
@@ -194,17 +195,18 @@ try {
   {
     const oldRefresh = deferred(); const newRefresh = deferred();
     runtime.enqueue("claim_current_game_objective", receipt("a"));
-    runtime.enqueue("get_current_game_objectives", oldRefresh.promise);
+    runtime.enqueue(objectivesRpc, oldRefresh.promise);
     await click("a"); await waitForRefresh();
     check(runtime.calls.length === 2, "Progress reconciliation must run in the background after confirmation");
     runtime.enqueue("claim_current_game_objective", receipt("b"));
-    runtime.enqueue("get_current_game_objectives", newRefresh.promise);
+    runtime.enqueue(objectivesRpc, newRefresh.promise);
     await click("b");
     await settle(oldRefresh, { data: [row(objective("a")), row(objective("b")), row({ ...progressing, title: "STALE PROGRESSION" })], error: null });
     check(metric("Réclamés") === "2" && !container.textContent.includes("STALE PROGRESSION"), "Old background response must not undo later claims or replace progression");
     await waitForRefresh();
-    await settle(newRefresh, { data: [row(objective("a")), row(objective("b")), row({ ...progressing, title: "FRESH PROGRESSION", currentValue: 40 })], error: null });
+    await settle(newRefresh, { data: [row(objective("a")), row(objective("b", { claimedAt, seasonNumber: 6 })), row({ ...progressing, title: "FRESH PROGRESSION", currentValue: 40, seasonNumber: 6 })], error: null });
     check(metric("Réclamés") === "2" && container.textContent.includes("FRESH PROGRESSION"), "Current refresh must update progression while retaining local receipts absent from its snapshot");
+    check(card("a").querySelector('[title="Saison de récupération"]')?.textContent === "Saison 5" && card("b").querySelector('[title="Saison de récupération"]')?.textContent === "Saison 6", "Updated season attribution must follow each claim's own history");
     transportUntouched();
   }
   console.log("PASS concurrent background response: stale result ignored and confirmed receipts retained");
@@ -213,7 +215,7 @@ try {
   {
     const pendingRefresh = deferred();
     runtime.enqueue("claim_current_game_objective", receipt("ssr"));
-    runtime.enqueue("get_current_game_objectives", pendingRefresh.promise);
+    runtime.enqueue(objectivesRpc, pendingRefresh.promise);
     await click("ssr"); await waitForRefresh();
     await rerender({ objectives: [objective("ssr"), { ...progressing, title: "NEW SERVER PROGRESSION", currentValue: 70 }] });
     check(metric("Réclamés") === "1" && container.textContent.includes("NEW SERVER PROGRESSION"), "Fresh server props must reconcile without dropping a locally confirmed claim");

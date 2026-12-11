@@ -85,7 +85,6 @@ describe("the private album as a book", () => {
       notice: "",
       onAction: vi.fn(),
       boosters: null,
-      achievements: null,
       trades,
       leaderboard: {
         entries,

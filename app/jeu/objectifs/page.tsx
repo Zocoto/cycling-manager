@@ -59,7 +59,7 @@ export default async function ObjectivesPage({
   const [headerData, careerObjectives, trophyGallery, dailyRewards, albumObjectives] =
     await Promise.all([
       getGameHeaderData(supabase, user.id),
-      selectedTab === "objectifs" ? getCurrentGameObjectives(supabase) : Promise.resolve([]),
+      selectedTab === "objectifs" ? getCurrentGameObjectives(supabase, { withSeasons: true }) : Promise.resolve([]),
       selectedTab === "trophees" ? getSportingDirectorTrophyGallery(user.id) : Promise.resolve(null),
       selectedTab === "quotidiennes" ? getCurrentDailyRewardOverview(supabase) : Promise.resolve(null),
       getCurrentCycloStickersRewardObjectives(supabase),

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 describe("critical page request budgets", () => {
   it("never loads a trophy career or daily rewards on the objectives tab", () => {
     const source=readFileSync("app/jeu/objectifs/page.tsx","utf8");
-    expect(source).toContain('selectedTab === "objectifs" ? getCurrentGameObjectives(supabase)');
+    expect(source).toContain('selectedTab === "objectifs" ? getCurrentGameObjectives(supabase, { withSeasons: true })');
     expect(source).toContain('selectedTab === "trophees" ? getSportingDirectorTrophyGallery(user.id)');
     expect(source).toContain('selectedTab === "quotidiennes" ? getCurrentDailyRewardOverview(supabase)');
   });

@@ -21,7 +21,17 @@ describe("menu commun Cyclo-Stickers", () => {
     expect(html).toMatch(/Boosters<span[^>]+>3<\/span>/);
     expect(html).toMatch(/Échanges<span[^>]+>2<\/span>/);
     expect(html).toContain('href="/jeu/album?onglet=echanges&amp;vue=recues"');
+    expect(html).toContain('href="/jeu/objectifs?onglet=objectifs&amp;groupe=cyclo_stickers#objectives-list"');
+    expect(html).not.toContain("onglet=succes");
     expect(html).not.toContain('aria-label="Changer de saison"');
+  });
+
+  it("renvoie les récompenses disponibles vers les succès à récupérer", () => {
+    const withRewards = editions.map((edition, index) => ({ ...edition, achievementReadyCount: index }));
+    const html = renderToStaticMarkup(<CycloStickersWorkspaceNavigation editions={withRewards} tab="album" pendingIncomingCount={0} />);
+
+    expect(html).toContain('href="/jeu/objectifs?onglet=objectifs&amp;groupe=cyclo_stickers&amp;statut=completed#objectives-list"');
+    expect(html).toMatch(/Récompenses à récupérer<span[^>]+>3<\/span>/);
   });
 
   it("garde le même outil quand on change de saison", () => {

@@ -22,6 +22,18 @@ describe("collector album server-side authorization",()=>{
     await expect(Page({})).rejects.toThrow("redirect:/connexion");
     expect(mocks.header).not.toHaveBeenCalled();
   });
+  it.each([{ onglet: "succes" }, { onglet: "succes", edition: "final-s4" }, { onglet: "succes", saison: "4" }])(
+    "redirects old public achievement links to general achievements %j",
+    async (searchParams) => {
+      mocks.publicReady = true;
+      mocks.auth.mockResolvedValue({data:{user:{id:"another-player"}},error:null});
+      await expect(Page({searchParams:Promise.resolve(searchParams)})).rejects.toThrow(
+        "redirect:/jeu/objectifs?onglet=objectifs&groupe=cyclo_stickers#objectives-list",
+      );
+      expect(mocks.library).not.toHaveBeenCalled();
+      expect(mocks.publicAlbum).not.toHaveBeenCalled();
+    },
+  );
   it("is unavailable to every other player, even with the direct URL",async()=>{
     mocks.auth.mockResolvedValue({data:{user:{id:"another-player",email:"paul.leblanc22@gmail.com"}},error:null});
     await expect(Page({})).rejects.toThrow("not-found");
@@ -97,9 +109,10 @@ describe("collector album server-side authorization",()=>{
     mocks.publicReady=true;
     mocks.auth.mockResolvedValue({data:{user:{id:"58140add-54c6-40af-9528-f823d0051d0f"}},error:null});
     mocks.publicAlbum.mockResolvedValue({snapshot:{edition:"final-s4",sourceSeason:4},state:{directorId:"real-owner"}});
-    const page=await Page({searchParams:Promise.resolve({saison:"3"})});
+    const page=await Page({searchParams:Promise.resolve({saison:"3",onglet:"succes"})});
     expect(page.props.children[1].props.snapshot.sourceSeason).toBe(3);
     expect(page.props.children[1].props.snapshot.cards).toHaveLength(50);
+    expect(page.props.children[1].props.initialTab).toBe("achievements");
     expect(mocks.publicAlbum).not.toHaveBeenCalled();
   });
   it("refuses incoming mail if the public catalogue is unavailable instead of falling back to the demo",async()=>{

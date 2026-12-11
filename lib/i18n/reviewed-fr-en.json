@@ -6306,5 +6306,11 @@
   "Aucune saison active ne permet d’enregistrer cette décision.": "A season must be active to save this decision.",
   "Ce junior ne peut plus faire l’objet de cette décision.": "You can no longer set this decision for this junior.",
   "Cette décision est réservée aux juniors de 18 ans.": "You can only set this decision for 18-year-old juniors.",
-  "Le bloc des alertes juniors du résumé du Bureau a changé.": "The junior alerts section of the DS Office summary has changed."
+  "Le bloc des alertes juniors du résumé du Bureau a changé.": "The junior alerts section of the DS Office summary has changed.",
+  "Saison de l’album": "Album season",
+  "Saison de récupération": "Season when claimed",
+  "Saison en cours": "Current season",
+  "Succès Cyclo-Stickers": "Cyclo-Stickers achievements",
+  "Voir mes succès ↗": "View my achievements ↗",
+  "XP · +": "XP · +"
 }

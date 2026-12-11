@@ -7,6 +7,7 @@ import {
   type CycloStickersInventoryChangedDetail,
 } from "@/lib/game/cyclo-stickers-booster-sync";
 import {
+  cycloStickersObjectivesHref,
   cycloStickersWorkspaceHref,
   getCycloStickersActionCount,
   type CycloStickersLibraryEntry,
@@ -49,7 +50,6 @@ export function CycloStickersWorkspaceNavigation({ editions, tab, selectedEditio
     { key: "paste", label: "Vignettes", active: inStickers, count: ready },
     { key: "boosters", label: "Boosters", active: tab === "boosters", count: unopened },
     { key: "trades", label: "Échanges", active: tab === "trades", count: incomingCount },
-    { key: "achievements", label: "Récompenses", active: tab === "achievements", count: rewards },
     { key: "leaderboard", label: "Classement", active: tab === "leaderboard" },
   ] as const;
   const stickerLinks = [
@@ -78,6 +78,12 @@ export function CycloStickersWorkspaceNavigation({ editions, tab, selectedEditio
               </Link>
             ))}
           </nav>
+          {rewards > 0 || tab === "library" ? (
+            <Link className={styles.objectivesLink} href={cycloStickersObjectivesHref(rewards > 0)} prefetch={false}>
+              {rewards > 0 ? "Récompenses à récupérer" : "Succès Cyclo-Stickers"}
+              {rewards > 0 ? <span className={styles.count}>{rewards}</span> : null}
+            </Link>
+          ) : null}
           {inStickers ? (
             <nav className={styles.secondary} aria-label="Gérer les vignettes">
               {stickerLinks.map(({ key, label, ...item }) => (

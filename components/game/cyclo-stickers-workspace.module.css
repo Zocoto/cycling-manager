@@ -61,6 +61,17 @@
 .seasons a { min-width: 44px; border-color: #c0c9bd; background: #f6f7ef; }
 .seasonLabel { margin-right: 5px; font: 720 .78rem / 1.35 system-ui, sans-serif; }
 
+.objectivesLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  color: #264639;
+  font: 740 .875rem / 1.2 system-ui, sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .count {
   min-width: 20px;
   border-radius: 20px;

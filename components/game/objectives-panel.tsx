@@ -7,6 +7,7 @@ import { ObjectiveClaimButton } from "@/components/game/objective-claim-button";
 import { ObjectiveFilters } from "@/components/game/objective-filters";
 import Link from "@/components/ui/app-link";
 import { getAchievementTrophyForObjective, getAlbumCompletionTrophy } from "@/lib/game/achievement-trophies";
+import { cycloStickersEditionHref } from "@/lib/game/cyclo-stickers-library";
 import { PATRIOT_OBJECTIVE_KEY } from "@/lib/game/patriot-achievement";
 import { getProspectiveAchievement } from "@/lib/game/prospective-achievements";
 import { claimRewardObjective, type ObjectiveClaimReceipt } from "@/lib/game/objective-claim-client";
@@ -75,7 +76,7 @@ export function ObjectivesClaimProvider({ initialObjectives, ownerUserId, childr
       const supabase = createSupabaseBrowserClient();
       const { data: { session } } = await supabase.auth.getSession();
       if (!session || session.user.id !== ownerUserId) return;
-      const result = await supabase.rpc("get_current_game_objectives").abortSignal(controller.signal);
+      const result = await supabase.rpc("get_current_game_objectives_with_seasons").abortSignal(controller.signal);
       if (!active.current || version !== revision.current || controller.signal.aborted) return;
       if (result.error || !Array.isArray(result.data)) throw new Error("Objectives progression refresh failed");
       const { data: { session: currentSession } } = await supabase.auth.getSession();
@@ -262,7 +263,7 @@ const groupLinks: Record<string, { href: string; label: string }> = {
   fan_club: { href: "/jeu/fan-club", label: "Ouvrir le Fan Club" },
   championships: { href: "/jeu/resultats", label: "Voir les championnats" },
   gazette_games: { href: "/jeu/gazette", label: "Jouer dans la Gazette" },
-  cyclo_stickers: { href: "/jeu/album?onglet=succes", label: "Ouvrir l’album" },
+  cyclo_stickers: { href: "/jeu/album", label: "Ouvrir l’album" },
 };
 
 function ObjectiveSection({
@@ -336,11 +337,13 @@ const ObjectiveCard = memo(function ObjectiveCard({
 }) {
   const ready = objective.completed && !objective.claimedAt;
   const claimed = Boolean(objective.claimedAt);
+  const season = objective.album?.sourceSeason ?? objective.seasonNumber;
+  const seasonContext = objective.album ? "Saison de l’album" : claimed ? "Saison de récupération" : "Saison en cours";
   // Cet objectif historique est encore rattaché au groupe `onboarding` en
   // base. Son action doit néanmoins ouvrir le centre des didacticiels, pas le
   // profil du Directeur Sportif associé au reste de l'onboarding.
   const groupLink =
-    objective.album ? { href: `/jeu/album?edition=${encodeURIComponent(objective.album.editionId)}&onglet=succes`, label: "Ouvrir l’album" }
+    objective.album ? { href: cycloStickersEditionHref(objective.album.editionId), label: "Ouvrir l’album" }
     : objective.key === "complete_tutorial"
       ? groupLinks.tutorials
       : objective.group === "transfers" ? { href: "/jeu/transferts", label: "Voir les transferts" }
@@ -395,8 +398,12 @@ const ObjectiveCard = memo(function ObjectiveCard({
           </span>
           <span className="rounded-full bg-[#EFF4F1] px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[#60756E]">
             {groupLabels[objective.group] ?? objective.group}
-            {objective.album ? ` · S${objective.album.sourceSeason}` : null}
           </span>
+          {season != null ? (
+            <span className="rounded-full bg-[#EFF4F1] px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[#60756E]" title={seasonContext}>
+              Saison {season}
+            </span>
+          ) : null}
           {longTermTier ? (
             <span
               className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-[0.14em] ${

@@ -8,7 +8,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getGameHeaderData } from "@/services/game-header-data";
 import { CYCLO_STICKERS_RELEASE } from "@/lib/game/cyclo-stickers-release";
 import { getCycloStickersLeaderboard } from "@/lib/game/cyclo-stickers-leaderboard";
-import { getCycloStickersActionCount, getCycloStickersWorkspaceTab } from "@/lib/game/cyclo-stickers-library";
+import { cycloStickersObjectivesHref, getCycloStickersActionCount, getCycloStickersWorkspaceTab } from "@/lib/game/cyclo-stickers-library";
 import { CycloStickersLibrary } from "@/components/game/cyclo-stickers-library";
 import { CycloStickersWorkspaceNavigation } from "@/components/game/cyclo-stickers-workspace-navigation";
 
@@ -32,6 +32,7 @@ export default async function CollectorAlbumPage({searchParams}: {searchParams?:
   if (legacyS3 && (!ownerPreview || params?.edition)) notFound();
   const tab = getCycloStickersWorkspaceTab(params);
   if (!legacyS3 && CYCLO_STICKERS_RELEASE.publicReady) {
+    if (params?.onglet === "succes") redirect(cycloStickersObjectivesHref());
     const { getPublicCycloStickersAlbum, getCycloStickersLibrary, getCycloStickersPendingIncomingCount } = await import("@/services/cyclo-stickers-album");
     const [editions, pendingIncomingCount] = await Promise.all([
       getCycloStickersLibrary(supabase),
@@ -102,7 +103,7 @@ export default async function CollectorAlbumPage({searchParams}: {searchParams?:
   ]);
   const catalogue = snapshot as CollectorAlbumSnapshot;
   if (!legacyS3 && (catalogue.sourceSeason !== 4 || catalogue.ratingsFrozenFromSeason !== 4 || catalogue.cards.length !== 72)) notFound();
-  const previewTab = tab === "boosters" || tab === "achievements" || tab === "trades" ? tab : "album";
+  const previewTab = params?.onglet === "succes" ? "achievements" : tab === "boosters" || tab === "trades" ? tab : "album";
   return <main className="min-h-screen bg-[#e8efed] text-[#172d29]">
     <GameHeader simulatorEmail={user.email} displayName={header.displayName} sponsor={header.teamSponsorVisual} maxWidth="wide" floatingChatOnMobile={false} collectorAlbumAvailable />
     <CollectorAlbum snapshot={catalogue} storageOwnerId={user.id} initialTab={previewTab} initialIntroduction={!legacyS3&&params?.onglet==="introduction"} />

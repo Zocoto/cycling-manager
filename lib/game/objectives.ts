@@ -39,6 +39,7 @@ export type GameObjective = {
   displayOrder: number;
   completed: boolean;
   claimedAt: string | null;
+  seasonNumber?: number | null;
 };
 
 export type GameObjectiveRow = {
@@ -57,6 +58,7 @@ export type GameObjectiveRow = {
   display_order: number | string;
   claimed_at: string | null;
   is_completed: boolean;
+  season_number?: number | null;
 };
 
 export type GameObjectiveRewardSummary = {
@@ -101,6 +103,7 @@ export function normalizeGameObjective(row: GameObjectiveRow): GameObjective {
     displayOrder: toNonNegativeNumber(row.display_order),
     completed: row.is_completed,
     claimedAt: row.claimed_at,
+    seasonNumber: row.season_number,
   };
 }
 

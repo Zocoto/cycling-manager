@@ -94,7 +94,7 @@ export const ALBUM_ACHIEVEMENTS: readonly AlbumAchievement[] = [
   {id:"count-20",name:"Un beau peloton",description:"Coller vingt cartes différentes.",kind:"count",target:20,cash:40000,xp:300,reputation:10},
   {id:"count-30",name:"Collectionneur du dimanche",description:"Coller trente cartes différentes.",kind:"count",target:30,cash:60000,xp:400,reputation:15},
   {id:"count-40",name:"La dernière ligne droite",description:"Coller quarante cartes différentes.",kind:"count",target:40,cash:90000,xp:600,reputation:20},
-  {id:"count-50",name:"Mémoire du peloton",description:"Compléter toutes les vignettes de cette saison.",kind:"count",target:50,cash:250000,xp:1000,reputation:100,trophy:true},
+  {id:"count-50",name:"Mémoire du peloton",description:"Compléter toutes les vignettes de cette saison.",kind:"count",target:50,cash:500000,xp:1000,reputation:100,trophy:true},
   ...ALBUM_PROFILES.map(p => ({id:`profile-${p.id}`,name:`Chapitre complet · ${p.label}`,description:`Compléter la page des ${p.label.toLowerCase()}.`,kind:"profile" as const,target:1,profile:p.id,cash:15000,xp:100,reputation:5})),
   {id:"rarity-bronze",name:"Le charme du bronze",description:"Coller toutes les cartes bronze de la saison.",kind:"rarity",rarity:"bronze",target:30,cash:25000,xp:200,reputation:5},
   {id:"rarity-silver",name:"Les reflets d’argent",description:"Coller toutes les cartes argent de la saison.",kind:"rarity",rarity:"silver",target:15,cash:40000,xp:200,reputation:10},

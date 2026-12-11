@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useReducer, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import Link from "@/components/ui/app-link";
 import { CollectorCardFace } from "./collector-card-face";
 import { isProvisionalCollectorAlbum } from "./collector-album-source-presentation";
 import { CollectorAlbumCover } from "./collector-album-cover";
@@ -14,6 +15,7 @@ import { AlbumProfileArtwork } from "./collector-album-profile-artwork";
 import { getAlbumIntroductionLeaves, getAlbumProfileCards, getAlbumProfileLeaves } from "@/lib/game/collector-album-layout";
 import { getAlbumBookTurn, getAlbumReadingPageIndex, getAlbumReadingPages, getAlbumSwipeDirection, type AlbumBookPosition } from "@/lib/game/collector-album-navigation";
 import { CYCLO_STICKERS_SHOW_BOOSTERS_EVENT } from "@/lib/game/cyclo-stickers-booster-sync";
+import { cycloStickersObjectivesHref } from "@/lib/game/cyclo-stickers-library";
 import type { StickerAlbumLeaderboard } from "@/lib/game/cyclo-stickers-leaderboard";
 import { albumReadingStorageKey, createAlbumReadingState, getNextAlbumChapter, readAlbumReadingState, updateAlbumReading, type AlbumReadingAction } from "@/lib/game/collector-album-reading";
 import {
@@ -45,7 +47,7 @@ type WorkspaceNavigation = {
   initialCard?: number;
   initialTarget?: number;
   initialOffer?: number;
-  onNavigate: (tab: CollectorAlbumTab, intent?: { card?: number; offer?: number; tradeView?: "compose" | "inbox" }) => void;
+  onNavigate: (tab: Exclude<CollectorAlbumTab, "achievements">, intent?: { card?: number; offer?: number; tradeView?: "compose" | "inbox" }) => void;
 };
 
 function getCardBookPosition(cards: readonly CollectorCard[], card: CollectorCard): AlbumBookPosition | null {
@@ -59,9 +61,8 @@ function getCardBookPosition(cards: readonly CollectorCard[], card: CollectorCar
 
 export type CollectorAlbumRuntime = {
   state: AlbumPilotState; ready: boolean; boosterCount: number; pendingIncomingCount: number; ownerName: string;
-  achievementReadyCount?: number;
   notice: string; onAction: (action: AlbumPilotAction) => void;
-  boosters: ReactNode; achievements: ReactNode; trades: (requestedCard: number | null, wanted: readonly number[], offeredCard: number | null, onViewBoosters: () => void, inboxRequest: number) => ReactNode;
+  boosters: ReactNode; trades: (requestedCard: number | null, wanted: readonly number[], offeredCard: number | null, onViewBoosters: () => void, inboxRequest: number) => ReactNode;
   duplicates?: (onOffer: (number: number) => void) => ReactNode;
   converter?: ReactNode;
   leaderboard?: StickerAlbumLeaderboard | null;
@@ -71,11 +72,10 @@ export function CollectorAlbum({ snapshot, storageOwnerId, initialTab = "album",
   const isPersistent = Boolean(runtime);
   const privatePreview = !isPersistent;
   const ownerName = runtime?.ownerName ?? "Abbaye du Lion";
-  const achievementReadyCount = runtime?.achievementReadyCount ?? 0;
   const pendingIncomingCount = runtime?.pendingIncomingCount ?? 0;
   const [localStore, dispatch] = useReducer(reducer, {ready: false, state: runtime?.state ?? createAlbumPilotState(snapshot.collectionSeason,snapshot.cards), cards: snapshot.cards});
   const store = useMemo(() => runtime ? { ...localStore, ready: runtime.ready, state: runtime.state } : localStore, [localStore, runtime]);
-  const [tab, setTab] = useState(initialTab);
+  const [tab, setTab] = useState(initialTab === "achievements" && isPersistent ? "album" : initialTab);
   const [inboxRequest, setInboxRequest] = useState(0);
   const managed = Boolean(workspace);
   useEffect(() => {
@@ -306,7 +306,7 @@ export function CollectorAlbum({ snapshot, storageOwnerId, initialTab = "album",
     if (direction) turnPage(direction);
   };
 
-  const openAction = (action: CollectorAlbumTab) => {
+  const openAction = (action: Exclude<CollectorAlbumTab, "achievements">) => {
     if (workspace) workspace.onNavigate(action);
     else setTab(action);
   };
@@ -348,11 +348,7 @@ export function CollectorAlbum({ snapshot, storageOwnerId, initialTab = "album",
         )}
         {runtime?.converter !== undefined && <button type="button" aria-pressed={tab === "converter"} data-album-converter-tab="true" onClick={() => setTab("converter")}>Convertisseur</button>}
         <button type="button" aria-pressed={tab === "boosters"} onClick={() => setTab("boosters")}>Boosters {closedPackCount > 0 ? <span>{closedPackCount}</span> : null}</button>
-        <button type="button" aria-pressed={tab === "achievements"} onClick={() => setTab("achievements")}
-          className={achievementReadyCount > 0 ? styles.unclaimedTab : undefined}>
-          Vitrine & succès
-          {achievementReadyCount > 0 ? <span className={styles.claimCount} title="Récompenses à récupérer">{achievementReadyCount}</span> : null}
-        </button>
+        {privatePreview && <button type="button" aria-pressed={tab === "achievements"} onClick={() => setTab("achievements")}>Vitrine & succès</button>}
         {leaderboard !== undefined && (
           <button ref={leaderboardButton} type="button" aria-pressed={tab === "leaderboard"} onClick={openLeaderboard}>Classement</button>
         )}
@@ -397,7 +393,12 @@ export function CollectorAlbum({ snapshot, storageOwnerId, initialTab = "album",
       <div className={book.bookControls}><button type="button" onClick={closeBook}>← Refermer l’album</button><span className={book.desktopReaderOnly}>Feuillette les chapitres</span></div>
       <div className={book.desktopReaderOnly}>
         <nav className={`${styles.profiles} ${spread.contents}`} aria-label="Profils de coureurs">{hasIntroduction?<button type="button" aria-pressed={inIntroduction} aria-current={inIntroduction?"page":undefined} onClick={()=>showIntroduction(0,false)}><span className={spread.contentsNumber} aria-hidden="true">00</span><span>La saison S{editionSeason}</span><small>{snapshot.cards.filter(card=>card.kind&&state.pasted.includes(card.number)).length}/{snapshot.cards.filter(card=>card.kind).length}</small></button>:null}{ALBUM_PROFILES.map((entry,index) => <button type="button" key={entry.id} aria-pressed={!inIntroduction&&profile === entry.id} aria-current={!inIntroduction&&profile === entry.id ? "page" : undefined} onClick={()=>switchProfile(entry.id)}><span className={spread.contentsNumber} aria-hidden="true">{String(index+1).padStart(2,"0")}</span><span>{entry.label}</span><small>{snapshot.cards.filter(c=>!c.kind && c.profileKey === entry.id && state.pasted.includes(c.number)).length}/{snapshot.cards.filter(c=>!c.kind && c.profileKey === entry.id).length}</small></button>)}</nav>
-        <div className={book.readingRail}><p>{nextChapter ? <><strong>Ton prochain chapitre ?</strong> Plus que {nextChapter.missing} vignette(s) chez les {ALBUM_PROFILES.find(entry=>entry.id === nextChapter.profile)!.label.toLowerCase()}.</> : <strong>Le peloton est au complet. Chaque page raconte ta saison.</strong>}</p>{nextChapter ? <button type="button" onClick={()=>switchProfile(nextChapter.profile,true)}>Aller au marque-page ↗</button> : <button type="button" onClick={()=>openAction("achievements")}>Voir mon livre d’or ↗</button>}</div>
+        <div className={book.readingRail}>
+          <p>{nextChapter ? <><strong>Ton prochain chapitre ?</strong> Plus que {nextChapter.missing} vignette(s) chez les {ALBUM_PROFILES.find(entry=>entry.id === nextChapter.profile)!.label.toLowerCase()}.</> : <strong>Le peloton est au complet. Chaque page raconte ta saison.</strong>}</p>
+          {nextChapter ? <button type="button" onClick={()=>switchProfile(nextChapter.profile,true)}>Aller au marque-page ↗</button>
+            : privatePreview ? <button type="button" onClick={()=>setTab("achievements")}>Voir mon livre d’or ↗</button>
+            : <Link href={cycloStickersObjectivesHref()} prefetch={false}>Voir mes succès ↗</Link>}
+        </div>
       </div>
       <div className={spread.layout}>
         <div>
@@ -469,7 +470,7 @@ export function CollectorAlbum({ snapshot, storageOwnerId, initialTab = "album",
           <div className={styles.gazetteNote}><span aria-hidden="true">✉</span><h3>Les rendez-vous du collectionneur</h3><p>Les boosters de connexion et de parrainage restent attachés à leur édition. Chaque sachet contient deux vignettes.</p></div>
         </aside>}
       </div>
-    </> : tab === "boosters" ? runtime?.boosters ?? <CollectorAlbumBoosters state={state} ready={store.ready} snapshot={snapshot} onAction={send} onViewAlbum={()=>{setTab("album");if(hasIntroduction&&!reading.lastProfile)showIntroduction();else switchProfile(reading.lastProfile ?? profile);}} onPasteCards={pasteCards} /> : tab === "achievements" ? runtime?.achievements ?? <CollectorAlbumAchievements state={state} ready={store.ready} snapshot={snapshot} onAction={send} /> : runtime?.trades(requestedCard, wanted, offeredCard, () => openAction("boosters"), inboxRequest) ?? <CollectorAlbumTradeDesk key={requestedCard ?? "desk"} state={state} ready={store.ready} snapshot={snapshot} onAction={send} requestedCard={requestedCard} wanted={wanted} onToggleWanted={number=>read({type:"wanted",card:number})} />}
+    </> : tab === "boosters" ? runtime?.boosters ?? <CollectorAlbumBoosters state={state} ready={store.ready} snapshot={snapshot} onAction={send} onViewAlbum={()=>{setTab("album");if(hasIntroduction&&!reading.lastProfile)showIntroduction();else switchProfile(reading.lastProfile ?? profile);}} onPasteCards={pasteCards} /> : tab === "achievements" && privatePreview ? <CollectorAlbumAchievements state={state} ready={store.ready} snapshot={snapshot} onAction={send} /> : runtime?.trades(requestedCard, wanted, offeredCard, () => openAction("boosters"), inboxRequest) ?? <CollectorAlbumTradeDesk key={requestedCard ?? "desk"} state={state} ready={store.ready} snapshot={snapshot} onAction={send} requestedCard={requestedCard} wanted={wanted} onToggleWanted={number=>read({type:"wanted",card:number})} />}
     {privatePreview ? <div className={styles.pilotNote}><span aria-hidden="true">✦</span><p><strong>Ton exemplaire de démonstration.</strong> Deux cartes et deux sachets d’essai. {snapshot.gamesEdition?"Les 19 vignettes d’ouverture sont fournies pour ce test. ":null}Progression et échanges restent dans ce navigateur. Les récompenses sont simulées, sans effet sur ton équipe.</p></div> : null}
     {(!managed || tab === "album") && <footer className={styles.legend}><div><h2>Les finitions de la collection</h2><p>Le classement UCI final S{snapshot.sourceSeason} détermine la finition. Les notes restent celles du coureur, sans bonus d’équipement.</p><div className={styles.rarityLegend}><span>✦ Or <small>1–5</small></span><span>✦ Argent <small>6–20</small></span><span>✦ Bronze <small>{snapshot.cards.filter(card=>!card.kind).length>50?"21+":"21–50"}</small></span></div></div>{privatePreview ? <div className={styles.reset}><p>Aperçu privé · aucun effet sur les courses, les finances ou les inventaires des joueurs.</p>{resetConfirm ? <div><button type="button" onClick={()=>{send({type:"reset"},"La démonstration est réinitialisée : tes deux cartes de départ sont disponibles.");setReading(createAlbumReadingState());setProfile("tours");setInIntroduction(hasIntroduction);setIntroLeaf(0);setBookOpen(false);setRequestedCard(null);setResetConfirm(false);}}>Confirmer la remise à zéro</button><button type="button" onClick={()=>setResetConfirm(false)}>Garder mon essai</button></div> : <button type="button" onClick={()=>setResetConfirm(true)}>Réinitialiser uniquement cet essai</button>}</div> : null}</footer>}
   </div>;

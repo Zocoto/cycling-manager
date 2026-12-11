@@ -2,6 +2,7 @@ import type { CycloStickersEditionSummary } from "./cyclo-stickers-persistence";
 export type CycloStickersLibraryEntry = CycloStickersEditionSummary & {
   readyToPasteCount?: number;
   tradableDuplicateCount?: number;
+  achievementReadyCount?: number;
 };
 
 const actionTabs = {
@@ -10,7 +11,6 @@ const actionTabs = {
   converter: "convertisseur",
   boosters: "boosters",
   trades: "echanges",
-  achievements: "succes",
   leaderboard: "classement",
 } as const;
 
@@ -58,6 +58,10 @@ export function cycloStickersWorkspaceHref(
 
 export function cycloStickersEditionHref(editionId: string) {
   return cycloStickersWorkspaceHref("album", editionId);
+}
+
+export function cycloStickersObjectivesHref(readyOnly = false) {
+  return `/jeu/objectifs?onglet=objectifs&groupe=cyclo_stickers${readyOnly ? "&statut=completed" : ""}#objectives-list`;
 }
 
 /** All visible labels use the season depicted by the stickers, not the year in
