@@ -4,6 +4,11 @@ import { describe, expect, it } from "vitest";
 import { InventoryItemIllustration } from "@/components/game/inventory-item-illustration";
 
 describe("InventoryItemIllustration", () => {
+  it("uses a signed contract for a Bon de sortie without confusing junior promotion", () => {
+    const markup = renderToStaticMarkup(<InventoryItemIllustration name="Bon de sortie" iconKey="contract-release" effectKind="contract_release" />);
+    expect(markup).toContain('data-inventory-illustration="contract-release"');
+    expect(markup).not.toContain('data-inventory-illustration="youth"');
+  });
   it("dessine chaque consommable en SVG natif sans image externe", () => {
     const markup = renderToStaticMarkup(
       <InventoryItemIllustration

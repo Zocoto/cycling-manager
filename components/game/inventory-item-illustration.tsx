@@ -23,6 +23,7 @@ type IllustrationKind =
   | "architect"
   | "medical"
   | "potential"
+  | "contract-release"
   | "object";
 
 /**
@@ -76,6 +77,7 @@ function resolveIllustrationKind({
   category,
   effectKind,
 }: Omit<InventoryItemIllustrationProps, "name" | "compact">): IllustrationKind {
+  if (effectKind === "contract_release" || iconKey === "contract-release") return "contract-release";
   if (effectKind === "scouting_visibility" || iconKey === "scouting-clarity") {
     return "scouting";
   }
@@ -128,6 +130,15 @@ function renderIllustration(kind: IllustrationKind) {
   };
 
   switch (kind) {
+    case "contract-release":
+      return (
+        <g {...common}>
+          <path d="M22 13h39l16 16v61H22Z" fill="#176951" />
+          <path d="M60 13v18h17M34 43h26M34 56h18" />
+          <path d="m43 77 13-3 30-34-10-9-30 33-3 13Z" fill="#F2C94C" stroke="#F2C94C" />
+          <path d="m47 65 9 9M33 82h20" stroke="#0B302B" strokeWidth="3" />
+        </g>
+      );
     case "nutrition":
       return (
         <g {...common}>

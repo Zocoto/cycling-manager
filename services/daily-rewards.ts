@@ -287,6 +287,7 @@ function readEffectKind(value: unknown): DailyRewardEffectKind | null {
     "form_boost",
     "morale_boost",
     "personality_reroll",
+    "contract_release",
     "rider_experience",
     "rating_boost",
     "training_multiplier",

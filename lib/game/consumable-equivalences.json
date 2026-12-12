@@ -1,5 +1,28 @@
 [
   {
+    "key": "free-contract-release",
+    "name": "Bon de sortie",
+    "description": "Permet de libérer un coureur professionnel ou un membre du staff de votre équipe sans indemnité de licenciement. Les salaires déjà dus restent dus.",
+    "effectSummary": "Licencie 1 coureur professionnel ou membre du staff sans indemnité",
+    "iconKey": "contract-release",
+    "importance": 5,
+    "rarity": "uncommon",
+    "members": [
+      {
+        "source": "daily_reward",
+        "key": "free-contract-release",
+        "kind": "contract_release",
+        "payload": { "level": 5 }
+      },
+      {
+        "source": "item",
+        "key": "free-contract-release",
+        "kind": "other",
+        "payload": { "effectKind": "contract_release", "level": 5 }
+      }
+    ]
+  },
+  {
     "key": "secondary-technique",
     "name": "Perfectionnement technique",
     "description": "Un travail ciblé améliore définitivement une qualité secondaire.",

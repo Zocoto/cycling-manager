@@ -1,5 +1,6 @@
 import { redeemDailyRewardAction } from "@/app/jeu/objectifs/actions";
 import { DailyRewardTargetFields } from "@/components/game/daily-reward-target-fields";
+import { ContractReleaseForm } from "@/components/game/contract-release-form";
 import {
   hasDailyRewardRatingTarget,
   isStackableDailyRewardOffer,
@@ -50,6 +51,9 @@ export function DailyRewardRedemptionForm({
   scoutingRevealActiveUntil?: string | null;
   returnPath?: string;
 }) {
+  if (item.effectKind === "contract_release") {
+    return <ContractReleaseForm availableQuantity={item.quantity} />;
+  }
   const targetRiders =
     item.effectKind === "injury_care"
       ? riders.filter(canReceiveInjuryCareItem)

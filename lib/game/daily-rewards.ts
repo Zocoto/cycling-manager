@@ -21,6 +21,7 @@ export type DailyRewardEffectKind =
   | "form_boost"
   | "morale_boost"
   | "personality_reroll"
+  | "contract_release"
   | "rider_experience"
   | "rating_boost"
   | "training_multiplier"

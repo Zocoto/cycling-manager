@@ -633,6 +633,7 @@ function buildDailyRewardFromInventory(
     effectKind !== "staff_level_boost" &&
     effectKind !== "injury_care" &&
     effectKind !== "personality_reroll" &&
+    effectKind !== "contract_release" &&
     effectKind !== "scouting_visibility"
   ) {
     return null;
