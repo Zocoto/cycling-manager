@@ -26,6 +26,30 @@ describe("menu commun Cyclo-Stickers", () => {
     expect(html).not.toContain('aria-label="Changer de saison"');
   });
 
+  it("conserve les destinations sur un navigateur sans URLSearchParams.size", () => {
+    const prototype = URLSearchParams.prototype;
+    const size = Object.getOwnPropertyDescriptor(prototype, "size");
+    Reflect.deleteProperty(prototype, "size");
+
+    try {
+      const library = renderToStaticMarkup(
+        <CycloStickersWorkspaceNavigation editions={editions} tab="library" pendingIncomingCount={2} />,
+      );
+      for (const destination of ["coller", "boosters", "echanges&amp;vue=recues", "classement"]) {
+        expect(library).toContain(`href="/jeu/album?onglet=${destination}"`);
+      }
+
+      const stickers = renderToStaticMarkup(
+        <CycloStickersWorkspaceNavigation editions={editions} tab="paste" selectedEditionId="final-s5" pendingIncomingCount={0} />,
+      );
+      expect(stickers).toContain('href="/jeu/album?onglet=doubles"');
+      expect(stickers).toContain('href="/jeu/album?edition=final-s5&amp;onglet=convertisseur"');
+      expect(stickers).toContain('href="/jeu/album?edition=final-s4&amp;onglet=coller"');
+    } finally {
+      if (size) Object.defineProperty(prototype, "size", size);
+    }
+  });
+
   it("renvoie les récompenses disponibles vers les succès à récupérer", () => {
     const withRewards = editions.map((edition, index) => ({ ...edition, achievementReadyCount: index }));
     const html = renderToStaticMarkup(<CycloStickersWorkspaceNavigation editions={withRewards} tab="album" pendingIncomingCount={0} />);

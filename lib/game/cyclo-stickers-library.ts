@@ -53,7 +53,8 @@ export function cycloStickersWorkspaceHref(
   }
   if ((tab === "album" || tab === "trades") && intent?.card) params.set("carte", String(intent.card));
   if (tab === "trades" && intent?.offer) params.set("offre", String(intent.offer));
-  return params.size ? `/jeu/album?${params}` : "/jeu/album";
+  const query = params.toString();
+  return query ? `/jeu/album?${query}` : "/jeu/album";
 }
 
 export function cycloStickersEditionHref(editionId: string) {
