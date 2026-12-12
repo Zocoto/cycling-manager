@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { verifyGlobalChatQuizVariety } from './test-global-chat-quiz-variety.mjs';
 
 const modulePath = process.argv[2];
 if (!isAbsolute(modulePath ?? '') || !modulePath.replaceAll('\\', '/').endsWith('/@electric-sql/pglite/dist/index.js')) {
@@ -548,6 +549,11 @@ try {
   }
   equal([...awardedCollections].sort(), [seasonId(5), seasonId(6)],
     'the prize draw reaches S4 and S5, even after an approved S6 album is published');
+
+  await verifyGlobalChatQuizVariety({
+    db, rows, scalar, equal, withRole, post, publicState, roundPacks, runFixture, setScheduleTime,
+    account, seasonId,
+  });
 
   console.log(JSON.stringify({ isolatedPostgresChecks: checks, productionAccess: false }));
 } finally {

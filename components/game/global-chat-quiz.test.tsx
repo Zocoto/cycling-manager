@@ -12,6 +12,9 @@ it("pins the prompt while it is open and unpins it once the answer is found", ()
   const round: GlobalChatQuizRound = {
     id: roundId,
     status: "open",
+    questionKind: "portrait",
+    questionSubject: null,
+    questionSeason: null,
     startsAt: new Date(now - 29 * 60_000).toISOString(),
     endsAt: new Date(now + 60_000).toISOString(),
     portraitPath: `${roundId}.webp`,
@@ -50,6 +53,9 @@ it("keeps archived quiz questions, revealing the answer only after settlement", 
     startsAt: "2026-11-08T17:00:00Z",
     endsAt: "2026-11-08T17:30:00Z",
     status: "open",
+    questionKind: "portrait",
+    questionSubject: null,
+    questionSeason: null,
     portraitPath: `${roundId}.webp`,
     answerName: "Le Nom",
     answerRiderId: riderId,
@@ -81,4 +87,31 @@ it("keeps archived quiz questions, revealing the answer only after settlement", 
   expect(expired).toContain("Temps écoulé.");
   expect(expired).toContain("Le Nom");
   expect(expired).not.toContain("@joueur");
+});
+
+it.each([
+  { questionKind: "race_winner", questionSubject: "Tour de France", prompt: "Qui a remporté cette édition ?" },
+  { questionKind: "award_winner", questionSubject: "Révélation de la saison", prompt: "Quel coureur a remporté cet Award ?" },
+] as const)("shows a $questionKind question without a portrait or a premature answer", ({ questionKind, questionSubject, prompt }) => {
+  const now = Date.now();
+  const round: GlobalChatQuizRound = {
+    id: roundId, status: "open",
+    startsAt: new Date(now - 29 * 60_000).toISOString(),
+    endsAt: new Date(now + 60_000).toISOString(),
+    questionKind, questionSubject, questionSeason: 5, portraitPath: null,
+    answerName: "Le Nom", answerRiderId: riderId, winnerUsername: "joueur", winnerSportingDirectorId: directorId,
+  };
+  const portraitUrl = "https://quiz.example/never-render-this.webp";
+  const open = renderToStaticMarkup(<GlobalChatQuiz round={round} portraitUrl={portraitUrl} onReply={vi.fn()} />);
+  const question = renderToStaticMarkup(<GlobalChatQuizQuestion round={round} portraitUrl={portraitUrl} />);
+  for (const html of [open, question]) {
+    expect(html).toContain(prompt);
+    expect(html).toContain(questionSubject);
+    expect(html).toContain("Saison 5");
+    expect(html).not.toContain(portraitUrl);
+    expect(html).not.toContain("Le Nom");
+  }
+  const won = renderToStaticMarkup(<GlobalChatQuizQuestion round={{ ...round, status: "won" }} portraitUrl={null} />);
+  expect(won).toContain("Le Nom");
+  expect(won).toContain("@joueur");
 });

@@ -52,14 +52,14 @@ describe("daily chat quiz portrait preparation", () => {
     ]);
   });
 
-  it("prepares up to three different portraits in a single scheduled run", async () => {
-    const rounds = [round, ...["cccccccc", "dddddddd", "eeeeeeee"].map(prefix => ({
+  it("prepares up to four different portraits in a single scheduled run", async () => {
+    const rounds = [round, ...["cccccccc", "dddddddd", "eeeeeeee", "ffffffff"].map(prefix => ({
       ...round, id: `${prefix}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`,
     }))];
     queueRounds(...rounds);
     expect(await (await GET(request)).json()).toEqual({ status: "prepared" });
-    expect(mocks.portrait.mock.calls.map(([, input]) => input.id)).toEqual(rounds.slice(0, 3).map(input => input.id));
-    expect(mocks.rpc.mock.calls).toEqual(rounds.slice(0, 3).flatMap(input => [
+    expect(mocks.portrait.mock.calls.map(([, input]) => input.id)).toEqual(rounds.slice(0, 4).map(input => input.id));
+    expect(mocks.rpc.mock.calls).toEqual(rounds.slice(0, 4).flatMap(input => [
       ["prepare_global_chat_quiz_round"],
       ["complete_global_chat_quiz_portrait", { p_round_id: input.id, p_portrait_path: `${input.id}.webp` }],
     ]));

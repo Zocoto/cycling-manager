@@ -1752,7 +1752,7 @@ export function GlobalGameChat({
           <GlobalChatQuiz
             key={quizRound.id}
             round={quizRound}
-            portraitUrl={supabase.storage.from(GLOBAL_CHAT_QUIZ_PORTRAIT_BUCKET).getPublicUrl(quizRound.portraitPath).data.publicUrl}
+            portraitUrl={quizRound.portraitPath ? supabase.storage.from(GLOBAL_CHAT_QUIZ_PORTRAIT_BUCKET).getPublicUrl(quizRound.portraitPath).data.publicUrl : null}
             onReply={() => textareaRef.current?.focus({ preventScroll: true })}
           />
         ) : null}
@@ -1851,7 +1851,7 @@ export function GlobalGameChat({
                   key={`quiz-${round.id}`}
                   round={round}
                   timeLabel={formatMessageTime(round.startsAt)}
-                  portraitUrl={supabase.storage.from(GLOBAL_CHAT_QUIZ_PORTRAIT_BUCKET).getPublicUrl(round.portraitPath).data.publicUrl}
+                  portraitUrl={round.portraitPath ? supabase.storage.from(GLOBAL_CHAT_QUIZ_PORTRAIT_BUCKET).getPublicUrl(round.portraitPath).data.publicUrl : null}
                 />
               );
             }

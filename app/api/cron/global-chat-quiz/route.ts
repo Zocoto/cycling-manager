@@ -6,7 +6,7 @@ import { prepareGlobalChatQuizPortrait } from "@/services/global-chat-quiz-portr
 
 export const maxDuration = 90;
 
-const MAX_DAILY_ROUNDS = 3;
+const MAX_DAILY_ROUNDS = 4;
 
 const preparationSchema = z.object({
   id: z.uuid(),

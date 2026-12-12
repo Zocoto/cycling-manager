@@ -9,9 +9,22 @@ import {
   type GlobalChatQuizRound,
 } from "@/lib/game/global-chat-quiz";
 
+function QuizPrompt({ round }: { round: GlobalChatQuizRound }) {
+  if (round.questionKind === "portrait") return "Top ! Je suis, je suis…";
+
+  return (
+    <>
+      {round.questionKind === "race_winner" ? "Qui a remporté cette édition ?" : "Quel coureur a remporté cet Award ?"}
+      <span className="mt-0.5 block break-words text-xs font-semibold">
+        <span data-i18n-skip={round.questionKind === "race_winner" || undefined}>{round.questionSubject}</span>{` · Saison ${round.questionSeason}`}
+      </span>
+    </>
+  );
+}
+
 export function GlobalChatQuiz({ round, portraitUrl, onReply }: {
   round: GlobalChatQuizRound;
-  portraitUrl: string;
+  portraitUrl: string | null;
   onReply: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
@@ -36,12 +49,12 @@ export function GlobalChatQuiz({ round, portraitUrl, onReply }: {
       className="mx-3 mt-2 flex shrink-0 items-center gap-2.5 rounded-xl border border-[#E6AD77]/50 bg-[#192B37] px-2.5 py-2 text-[#FFF1DE] sm:mx-6 sm:gap-3 sm:px-3"
     >
       <Image src="/images/chat/quizz-o-stratege.svg" alt="" width={40} height={40} unoptimized className="size-8 shrink-0 rounded-full object-contain sm:size-10" />
-      <Image src={portraitUrl} alt={open ? "Portrait du coureur à deviner" : ""} width={56} height={56} unoptimized className="size-11 shrink-0 rounded-md border border-[#E6AD77]/50 bg-[#FFF1DE] object-cover sm:size-14" />
+      {round.questionKind === "portrait" && portraitUrl ? <Image src={portraitUrl} alt={open ? "Portrait du coureur à deviner" : ""} width={56} height={56} unoptimized className="size-11 shrink-0 rounded-md border border-[#E6AD77]/50 bg-[#FFF1DE] object-cover sm:size-14" /> : null}
       <div className="min-w-0 flex-1" aria-live="polite">
         <p className="text-[9px] font-black uppercase tracking-[0.1em] text-[#FFC995] sm:text-[10px]" data-i18n-skip>Quizz’o Stratège</p>
         {open ? (
           <>
-            <p className="text-sm font-black leading-tight">Top ! Je suis, je suis…</p>
+            <p className="text-sm font-black leading-tight"><QuizPrompt round={round} /></p>
             <p className="mt-0.5 text-[11px] font-semibold leading-tight text-[#E2E9E8]">Écris son prénom et son nom dans le chat.</p>
           </>
         ) : (
@@ -69,7 +82,7 @@ export function GlobalChatQuiz({ round, portraitUrl, onReply }: {
 
 export function GlobalChatQuizQuestion({ round, portraitUrl, timeLabel }: {
   round: GlobalChatQuizRound;
-  portraitUrl: string;
+  portraitUrl: string | null;
   timeLabel?: string;
 }) {
   const open = round.status === "open";
@@ -95,16 +108,16 @@ export function GlobalChatQuizQuestion({ round, portraitUrl, timeLabel }: {
           {timeLabel ? <time dateTime={round.startsAt} className="text-[9px] font-bold text-[#6D4A80]">{timeLabel}</time> : null}
         </div>
         <div className="mt-2 flex items-start gap-2.5 sm:gap-3">
-          <Image
+          {round.questionKind === "portrait" && portraitUrl ? <Image
             src={portraitUrl}
             alt={open ? "Portrait du coureur à deviner" : ""}
             width={56}
             height={56}
             unoptimized
             className="size-11 shrink-0 rounded-md border border-[#D9C2F3] bg-white object-cover sm:size-14"
-          />
+          /> : null}
           <div className="min-w-0 break-words">
-            <p className="text-sm font-semibold leading-5">Top ! Je suis, je suis…</p>
+            <p className="text-sm font-semibold leading-5"><QuizPrompt round={round} /></p>
             {open ? (
               <p className="mt-0.5 text-[11px] font-semibold leading-tight">Écris son prénom et son nom dans le chat.</p>
             ) : (

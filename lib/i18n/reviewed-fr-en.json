@@ -6363,5 +6363,8 @@
   "Non renseigné": "Unrecorded",
   "Places supplémentaires": "Extra slots",
   "Progression du stage": "Course progress",
-  "Un formateur ne peut pas se former lui-même.": "A trainer cannot train themselves."
+  "Un formateur ne peut pas se former lui-même.": "A trainer cannot train themselves.",
+  "Qui a remporté cette édition ?": "Who won this edition?",
+  "Quel coureur a remporté cet Award ?": "Which rider won this award?",
+  "· Saison {{0}}": "· Season {{0}}"
 }
