@@ -1,7 +1,9 @@
 import { RaceOfficialResults } from "@/components/game/race-official-results";
-import type {
-  RaceCalendarEdition,
-  RaceCalendarStage,
+import { RaceStageProfile } from "@/components/game/race-stage-profile";
+import {
+  getRaceProfileLabel,
+  type RaceCalendarEdition,
+  type RaceCalendarStage,
 } from "@/lib/game/race-calendar";
 import {
   canSimulateRaceEdition,
@@ -70,6 +72,24 @@ export function NationalChampionshipStageResults({
         Classement officiel · aucune diffusion graphique ni replay n’a été
         généré pour cette épreuve.
       </div>
+      <section
+        aria-label="Profil du parcours"
+        className="rounded-2xl border border-[#315B3E]/15 bg-white p-4 sm:p-6"
+      >
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 className="text-lg font-black text-[#183F37]">
+            Profil du parcours
+          </h2>
+          <p className="text-sm font-bold text-[#48665F]">
+            {getRaceProfileLabel(stage)} ·{" "}
+            {stage.distanceKm.toLocaleString("fr-FR", {
+              maximumFractionDigits: 1,
+            })}{" "}
+            km
+          </p>
+        </div>
+        <RaceStageProfile segments={stage.segments} showLegend />
+      </section>
       <RaceOfficialResults
         edition={edition}
         gameYear={gameYear}
