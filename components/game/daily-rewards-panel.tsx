@@ -337,6 +337,7 @@ function getGiftCategoryLabel(kind: DailyRewardInventoryItem["effectKind"]) {
   if (kind === "instant_youth_promotion") return "Promotion junior";
   if (kind === "custom_staff_recruitment") return "Recrutement staff";
   if (kind === "construction_time_reduction") return "Accélération chantier";
+  if (kind === "equipment_rnd_time_reduction") return "Accélération R&D";
   if (kind === "staff_level_boost") return "Perfectionnement du staff";
   if (kind === "contract_release") return "Rupture de contrat";
   if (kind === "injury_care") return "Soin de blessure";

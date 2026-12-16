@@ -19,6 +19,7 @@ import { InventoryConsumableForm } from "@/components/game/inventory-consumable-
 import { InventoryEquipmentSaleForm } from "@/components/game/inventory-equipment-sale-form";
 import { InventoryEquipmentSalePicker } from "@/components/game/inventory-equipment-sale-picker";
 import { InventoryItemIllustration } from "@/components/game/inventory-item-illustration";
+import { EQUIPMENT_RND_TIME_REWARDS, isEquipmentRndTimeRewardKey } from "@/lib/game/equipment-rnd-rewards";
 import { HalloweenInventoryCard } from "@/components/game/halloween-inventory-card";
 import { buildInventoryReturnPath } from "@/lib/game/filtered-page-paths";
 import {
@@ -455,7 +456,9 @@ function InventoryItemCard({
   const christmasAlias = christmasName && christmasName !== item.name ? christmasName : null;
   const allUnitsFromChristmas = christmasQuantity === item.quantity;
   const displayName = christmasAlias && allUnitsFromChristmas ? christmasAlias : item.name;
-  const itemLevel = getInventoryItemLevel(item.effectPayload);
+  const itemLevel = getInventoryItemLevel(item.effectPayload) ??
+    (managementReward?.effectKind === "equipment_rnd_time_reduction" && isEquipmentRndTimeRewardKey(managementReward.key)
+      ? EQUIPMENT_RND_TIME_REWARDS[managementReward.key].level : null);
   const specialAbility =
     item.category === "special_ability"
       ? getSpecialAbilityDefinition(item.effectPayload?.abilityCode)
@@ -630,6 +633,7 @@ function buildDailyRewardFromInventory(
     effectKind !== "instant_youth_promotion" &&
     effectKind !== "custom_staff_recruitment" &&
     effectKind !== "construction_time_reduction" &&
+    effectKind !== "equipment_rnd_time_reduction" &&
     effectKind !== "staff_level_boost" &&
     effectKind !== "injury_care" &&
     effectKind !== "personality_reroll" &&

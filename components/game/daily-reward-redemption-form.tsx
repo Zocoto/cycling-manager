@@ -1,6 +1,8 @@
 import { redeemDailyRewardAction } from "@/app/jeu/objectifs/actions";
 import { DailyRewardTargetFields } from "@/components/game/daily-reward-target-fields";
 import { ContractReleaseForm } from "@/components/game/contract-release-form";
+import { EquipmentRndRewardForm } from "@/components/game/equipment-rnd-reward-form";
+import { isEquipmentRndTimeRewardKey } from "@/lib/game/equipment-rnd-rewards";
 import {
   hasDailyRewardRatingTarget,
   isStackableDailyRewardOffer,
@@ -53,6 +55,11 @@ export function DailyRewardRedemptionForm({
 }) {
   if (item.effectKind === "contract_release") {
     return <ContractReleaseForm availableQuantity={item.quantity} />;
+  }
+  if (item.effectKind === "equipment_rnd_time_reduction") {
+    return isEquipmentRndTimeRewardKey(item.key)
+      ? <EquipmentRndRewardForm rewardKey={item.key} availableQuantity={item.quantity} />
+      : <p className="mt-5 text-xs font-bold text-[#9A453D]">Ce consommable R&D n’est plus disponible.</p>;
   }
   const targetRiders =
     item.effectKind === "injury_care"

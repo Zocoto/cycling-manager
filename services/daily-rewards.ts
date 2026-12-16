@@ -299,6 +299,7 @@ function readEffectKind(value: unknown): DailyRewardEffectKind | null {
     "instant_youth_promotion",
     "custom_staff_recruitment",
     "construction_time_reduction",
+    "equipment_rnd_time_reduction",
     "staff_level_boost",
     "injury_care",
     "scouting_visibility",

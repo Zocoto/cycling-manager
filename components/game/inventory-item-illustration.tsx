@@ -21,6 +21,8 @@ type IllustrationKind =
   | "youth"
   | "staff"
   | "architect"
+  | "research-notebook"
+  | "research-innovation"
   | "medical"
   | "potential"
   | "contract-release"
@@ -91,6 +93,9 @@ function resolveIllustrationKind({
   }
   if (effectKind === "construction_time_reduction" || iconKey === "architect") {
     return "architect";
+  }
+  if (effectKind === "equipment_rnd_time_reduction" || iconKey === "rnd-notebook" || iconKey === "rnd-innovation") {
+    return iconKey === "rnd-innovation" ? "research-innovation" : "research-notebook";
   }
   if (effectKind === "form_boost" || iconKey === "nutrition" || iconKey === "form") {
     return "nutrition";
@@ -243,6 +248,20 @@ function renderIllustration(kind: IllustrationKind) {
           <path d="m73 17 17 17M78 12l17 17-39 39-17 5 5-17Z" stroke="#F2C94C" />
         </g>
       );
+    case "research-notebook":
+    case "research-innovation": {
+      const accent = kind === "research-innovation" ? "#F2C94C" : "#8AD8E8";
+      return (
+        <g {...common}>
+          <rect x="12" y="17" width="47" height="70" rx="6" fill="#176951" />
+          <path d="M22 17v70M31 31h17M31 43h12M31 55h17M31 67h9" />
+          <path d="M35 10v12M46 10v12" stroke={accent} />
+          <circle cx="70" cy="61" r="25" fill="#0B302B" stroke={accent} />
+          <path d="M70 45v16l10 7M65 26h10M70 26v10M87 36l5 5" stroke={accent} />
+          {kind === "research-innovation" ? <path d="m74 9 5 8 10 2-7 7 1 9-9-4-9 4 2-9-7-7 10-2Z" fill={accent} stroke={accent} /> : null}
+        </g>
+      );
+    }
     case "medical":
       return (
         <g {...common}>

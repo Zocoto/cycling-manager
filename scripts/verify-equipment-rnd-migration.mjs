@@ -1,11 +1,14 @@
 // Runs entirely in an isolated, in-memory PostgreSQL instance.
 // Pass a local @electric-sql/pglite module path if it is not installed here.
+// Optional third argument: a local reviewed function-capture JSON for the
+// time-consumable module. Neither argument opens an external database.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { verifyRndWorkbench } from "./test-equipment-rnd-workbench.mjs";
 import { verifyRndModerateSuccess } from "./test-equipment-rnd-moderate-success.mjs";
 import { verifyRndInvestments } from "./test-equipment-rnd-investments.mjs";
+import { verifyRndTimeConsumables } from "./test-equipment-rnd-time-consumables.mjs";
 
 const { PGlite } = await import(process.argv[2]
   ? pathToFileURL(process.argv[2]).href
@@ -163,6 +166,7 @@ try {
   await verifyRndWorkbench(db,{uuid,scalar,check});
   await verifyRndModerateSuccess(db,{uuid,scalar,check});
   await verifyRndInvestments(db,{uuid,scalar,check});
+  await verifyRndTimeConsumables(db,{uuid,scalar,check});
   console.log(`${checks} PostgreSQL R&D integration checks passed (isolated memory database).`);
 } catch (error) {
   console.error(`R&D integration check failed: ${error.message}`);

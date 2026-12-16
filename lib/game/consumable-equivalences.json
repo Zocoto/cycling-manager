@@ -1,5 +1,31 @@
 [
   {
+    "key": "rnd-test-notebook",
+    "name": "Carnet d’essais",
+    "description": "Les relevés du laboratoire raccourcissent les essais d’une recherche R&D en cours.",
+    "effectSummary": "Retire 2 jours à une recherche R&D active · 1 jour minimum restant",
+    "iconKey": "rnd-notebook",
+    "importance": 4,
+    "rarity": "uncommon",
+    "members": [
+      { "source": "daily_reward", "key": "rnd-test-notebook", "kind": "equipment_rnd_time_reduction", "payload": { "days": 2 } },
+      { "source": "item", "key": "rnd-test-notebook", "kind": "other", "payload": { "effectKind": "equipment_rnd_time_reduction", "days": 2, "level": 4 } }
+    ]
+  },
+  {
+    "key": "rnd-innovation-protocol",
+    "name": "Protocole d’innovation",
+    "description": "Une méthode d’expérimentation avancée accélère les essais d’une recherche R&D en cours.",
+    "effectSummary": "Retire 7 jours à une recherche R&D active · 1 jour minimum restant",
+    "iconKey": "rnd-innovation",
+    "importance": 7,
+    "rarity": "rare",
+    "members": [
+      { "source": "daily_reward", "key": "rnd-innovation-protocol", "kind": "equipment_rnd_time_reduction", "payload": { "days": 7 } },
+      { "source": "item", "key": "rnd-innovation-protocol", "kind": "other", "payload": { "effectKind": "equipment_rnd_time_reduction", "days": 7, "level": 7 } }
+    ]
+  },
+  {
     "key": "free-contract-release",
     "name": "Bon de sortie",
     "description": "Permet de libérer un coureur professionnel ou un membre du staff de votre équipe sans indemnité de licenciement. Les salaires déjà dus restent dus.",
