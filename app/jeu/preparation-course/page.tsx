@@ -30,6 +30,7 @@ import { getRaceEquipmentPlanningDataBatch } from "@/services/race-equipment-pla
 import {
   getRacePreparationCalendar,
   getCurrentTeamRacePreparation,
+  getRacePreparationWithTourWear,
 } from "@/services/race-calendar";
 
 export const metadata: Metadata = {
@@ -165,6 +166,17 @@ export default async function RacePreparationPage({
         scheduledStageCount: scheduledStages.length,
       };
     });
+  const fullSelectedEdition = calendarResult.calendar?.editions.find(
+    (edition) => edition.id === selectedCalendarEdition?.id,
+  );
+  const selectedPlan = fullSelectedEdition ? plansByEditionId.get(fullSelectedEdition.id) : null;
+  const planWithWear = fullSelectedEdition && selectedPlan
+    ? getRacePreparationWithTourWear(supabase, fullSelectedEdition, selectedPlan, now)
+      .catch((error: unknown) => {
+        console.error("Impossible de charger l’usure du tour :", error);
+        return selectedPlan;
+      })
+    : null;
   const equipmentPlanningResult = await getRaceEquipmentPlanningDataBatch({
     authUserId: user.id,
     entries: displayedCalendarEditions.map((edition) => ({
@@ -188,6 +200,7 @@ export default async function RacePreparationPage({
       equipmentPlanningResult.error,
     );
   }
+  const selectedPlanWithWear = await planWithWear;
   const editions: RacePreparationWorkspaceEdition[] =
     displayedCalendarEditions.map((edition) => ({
       id: edition.id,
@@ -203,7 +216,7 @@ export default async function RacePreparationPage({
         edition.categoryCode === "elite" &&
         edition.currentTeamRegistration?.status === "pending",
       stages: edition.stages,
-      plan: plansByEditionId.get(edition.id)!,
+      plan: selectedPlanWithWear ?? plansByEditionId.get(edition.id)!,
       equipmentPlanning:
         equipmentPlanningResult.planningByEditionId.get(edition.id) ?? null,
     }));

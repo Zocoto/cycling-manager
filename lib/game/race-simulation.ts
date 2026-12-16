@@ -160,6 +160,13 @@ import {
   getTeamTimeTrialCohesionMultiplier,
   getTeamTimeTrialCoreSize,
 } from "./team-time-trial";
+import {
+  getInitialTourWear,
+  getTourWearAttackMultiplier,
+  getTourWearEnergyMultiplier,
+  getTourWearIncrement,
+  type TourWear,
+} from "./tour-wear";
 
 export {
   RIDER_SPECIAL_ABILITIES,
@@ -275,6 +282,7 @@ export type RiderSimulationInput = {
   classificationJerseyVisual?: StageRaceJerseyVisual | null;
   age: number;
   form: number;
+  tourWear?: TourWear;
   morale?: number;
   popularity?: number;
   crowdSurgeSegmentNumber?: number;
@@ -342,6 +350,8 @@ export type StageSimulationInput = {
   federationHomeAdvantageSpecialization?: HomeAdvantageProgramSpecialization | null;
   gameDayIndex?: number;
   isStageRace: boolean;
+  /** Frozen with the first official simulation of this tour. */
+  tourWearEnabled?: true;
   stageNumber?: number;
   stageCount?: number;
   /** Calendar editions use one road final for the Imprévisible effect. */
@@ -403,12 +413,18 @@ export type RaceInjury = {
   recoveryDays: number;
 };
 
-export type RaceAbandonment = {
+type RaceAbandonmentBase = {
   riderId: string;
   segmentNumber: number;
+};
+
+export type RaceAbandonment = RaceAbandonmentBase & ({
   reason: "crash";
   injury: Omit<RaceInjury, "riderId" | "segmentNumber">;
-};
+} | {
+  reason: "tour_wear";
+  injury?: undefined;
+});
 
 export type RaceTimelineSnapshot = {
   segmentNumber: number;
@@ -416,6 +432,8 @@ export type RaceTimelineSnapshot = {
   groups: RaceGroupSnapshot[];
   /** Whole-percent energy at the checkpoint, in resolvedRiders order. */
   riderEnergies?: number[];
+  /** Whole points of tour wear at the checkpoint, in resolvedRiders order. */
+  riderTourWear?: number[];
   incidents: RaceIncident[];
   abandonments: RaceAbandonment[];
   commentary: string[];
@@ -470,6 +488,7 @@ export type StageSimulationResult = {
     elapsedTimeSeconds: number;
     gapToWinnerSeconds: number;
     energyAfter: number;
+    tourWear?: TourWear;
     injury: RaceInjury | null;
     abandonment: RaceAbandonment | null;
   }>;
@@ -783,6 +802,8 @@ export function getFinalBattleScenario(
 type RiderState = {
   rider: RiderSimulationInput;
   energy: number;
+  tourWear?: TourWear;
+  tourWearAbandonment?: Extract<RaceAbandonment, { reason: "tour_wear" }>;
   raceDayExecutionBonus: number;
   cobblesSectorExecutionBonus: number;
   decisiveAttackBonus: number;
@@ -1079,6 +1100,30 @@ export function getControlledRaceDayExecutionSwing({
 export function simulateRaceStage(
   input: StageSimulationInput,
 ): StageSimulationResult {
+  if (input.isStageRace && input.tourWearEnabled && input.riders.length && input.unavailableRiderIds?.length) {
+    const unavailableRiderIds = new Set(input.unavailableRiderIds);
+    if (input.riders.every((rider) => unavailableRiderIds.has(rider.id))) {
+      // The stage still needs a frozen record so settlement can close the tour.
+      return {
+        stageId: input.id,
+        seed: String(input.seed),
+        resolvedRiders: [],
+        timeline: [{
+          segmentNumber: input.segments[0]?.segmentNumber ?? 1,
+          completedDistanceKm: 0,
+          groups: [],
+          incidents: [],
+          abandonments: [],
+          commentary: ["Aucun coureur ne prend le départ."],
+        }],
+        results: [],
+        primes: [],
+        mountainPoints: {},
+        sprintPoints: {},
+      };
+    }
+  }
+
   const normalizedInput = normalizeStageSimulationInput(input);
 
   let simulation: StageSimulationResult;
@@ -1468,6 +1513,9 @@ function normalizeStageSimulationInput(
 
         return {
           ...rider,
+          ...(input.isStageRace && input.tourWearEnabled
+            ? { tourWear: rider.tourWear ?? getInitialTourWear(rider) }
+            : {}),
           ...(hasSpecialAbility(rider, "crowd_surge") && crowdSurgeSegmentNumber !== undefined
             ? { crowdSurgeSegmentNumber }
             : {}),
@@ -2402,6 +2450,7 @@ function getHardStageAttrition(
 function simulateRoadStage(
   input: ReturnType<typeof normalizeStageSimulationInput>,
 ): StageSimulationResult {
+  const tourWearEnabled = input.isStageRace && input.tourWearEnabled === true;
   const teamWorkRecorder = createRaceTeamWorkRecorder();
   const personalityEvents = new Map<string, RacePersonalityEvent>();
   const recordPersonalityEvent = (event: RacePersonalityEvent) => {
@@ -2425,6 +2474,7 @@ function simulateRoadStage(
       {
         rider,
         energy: clamp(rider.form, 5, 100),
+        tourWear: tourWearEnabled && rider.tourWear ? { ...rider.tourWear } : undefined,
         raceDayExecutionBonus: getRiderRaceDayExecutionBonus(input, rider),
         cobblesSectorExecutionBonus:
           getRiderCobblesSectorExecutionBonus(input, rider),
@@ -2451,6 +2501,7 @@ function simulateRoadStage(
     input.generalClassification,
     input.teamStrategies ?? [],
     input.raceCountryCode,
+    tourWearEnabled ? createSeededRandom(`${input.id}:${input.seed}:tour-wear-attacks`) : undefined,
   );
   const generalClassificationLeaderId = getGeneralClassificationLeaderId(
     input.generalClassification,
@@ -2580,6 +2631,7 @@ function simulateRoadStage(
   let cobblesExecutionCommentaryPublished = false;
 
   input.segments.forEach((segment, segmentIndex) => {
+    if (tourWearEnabled && abandonments.length === states.size) return;
     const commentary: string[] = [];
     const pelotonCatches: RacePelotonCatch[] = [];
     const recordPelotonCatch = (riderId: string, rejoined: boolean) => {
@@ -2705,9 +2757,11 @@ function simulateRoadStage(
       if (canLaunch) {
         const delayedAttackers = [...attackPlan.delayedAttackIds]
           .map((riderId) => states.get(riderId))
-          .filter((state): state is RiderState =>
-            Boolean(state && state.group === "peloton" && state.energy >= 16),
-          );
+          .filter((state): state is RiderState => {
+            if (!state || state.group !== "peloton") return false;
+            const willingness = getStateTourWearAttackMultiplier(state);
+            return willingness > 0 && state.energy >= 16 + (1 - willingness) * 12;
+          });
 
         for (const state of delayedAttackers) {
           state.group = hasLeadingBreakaway ? "chase" : "breakaway";
@@ -3698,6 +3752,20 @@ function simulateRoadStage(
           pelotonWorker,
           leadoutFinalWork,
         });
+        if (state.tourWear) {
+          const relayLoad = breakawayCooperationTicks[tickIndex]?.relayLoadByRiderId[state.rider.id] ?? 1;
+          const effort = supportingDetachedLeader || pelotonWorker ? 0.24
+            : protectingLeader || leadoutFinalWork ? 0.12
+            : state.group === "breakaway" && !breakawayHasGivenUp
+              ? Math.max(0, relayLoad - 1) * 0.25
+              : 0;
+          const abandonment = advanceTourWear(state, tick, effort, leaderProtectionStrength);
+          if (abandonment) {
+            abandonments.push(abandonment);
+            commentary.unshift(`${state.rider.name} abandonne sur usure.`);
+            break;
+          }
+        }
       }
     }
 
@@ -4187,6 +4255,7 @@ function simulateRoadStage(
     timeline.push({
       ...officialSnapshot,
       riderEnergies: snapshotRiderEnergies(states),
+      ...(tourWearEnabled ? { riderTourWear: snapshotRiderTourWear(states) } : {}),
     });
     visualTimeline.push(
       ...progressiveVisualFrames.slice(0, -1),
@@ -4329,7 +4398,7 @@ function simulateRoadStage(
         energyAfter: round(state.energy, 1),
       })),
   });
-  const winnerTime = rawResults[0].elapsedTimeSeconds;
+  const winnerTime = rawResults[0]?.elapsedTimeSeconds ?? 0;
   const results: StageSimulationResult["results"] = rawResults.map(
     (result, index) => ({
       riderId: result.riderId,
@@ -4341,6 +4410,7 @@ function simulateRoadStage(
         Math.round(result.elapsedTimeSeconds - winnerTime),
       ),
       energyAfter: result.energyAfter,
+      ...getTourWearResultFields(states.get(result.riderId)!),
       injury:
         injuries.find((injury) => injury.riderId === result.riderId) ?? null,
       abandonment: null,
@@ -4356,6 +4426,7 @@ function simulateRoadStage(
       elapsedTimeSeconds: Math.round(state.elapsedTimeSeconds),
       gapToWinnerSeconds: 0,
       energyAfter: round(state.energy, 1),
+      ...getTourWearResultFields(state),
       injury:
         injuries.find((injury) => injury.riderId === abandonment.riderId) ??
         null,
@@ -4474,6 +4545,7 @@ function applyTimeTrialEnergyCost(
 function simulateIndividualTimeTrial(
   input: StageSimulationInput,
 ): StageSimulationResult {
+  const tourWearEnabled = input.isStageRace && input.tourWearEnabled === true;
   const random = createSeededRandom(`${input.id}:${input.seed}:itt`);
   const states = new Map<string, RiderState>(
     input.riders.map((rider) => [
@@ -4481,6 +4553,7 @@ function simulateIndividualTimeTrial(
       {
         rider,
         energy: clamp(rider.form, 5, 100),
+        tourWear: tourWearEnabled && rider.tourWear ? { ...rider.tourWear } : undefined,
         raceDayExecutionBonus: getRiderTimeTrialMoraleExecutionBias(
           rider.morale ?? DEFAULT_RIDER_MORALE,
         ),
@@ -4496,6 +4569,7 @@ function simulateIndividualTimeTrial(
     ]),
   );
   const timeline: RaceTimelineSnapshot[] = [];
+  const abandonments: RaceAbandonment[] = [];
   let completedDistanceKm = 0;
   const totalDistanceKm = input.segments.reduce(
     (total, segment) => total + segment.distanceKm,
@@ -4503,7 +4577,9 @@ function simulateIndividualTimeTrial(
   );
 
   input.segments.forEach((segment, segmentIndex) => {
+    if (tourWearEnabled && abandonments.length === states.size) return;
     for (const state of states.values()) {
+      if (state.group === "abandoned") continue;
       const rating = getTimeTrialSegmentRating(
         state.rider,
         segment,
@@ -4542,17 +4618,25 @@ function simulateIndividualTimeTrial(
         baselineEnergyAfter,
         effort.energyCostMultiplier,
       );
+      if (state.tourWear) {
+        const abandonment = advanceTourWear(
+          state, segment, effort.energyCostMultiplier - 1, 0, true,
+        );
+        if (abandonment) abandonments.push(abandonment);
+      }
     }
 
     completedDistanceKm += segment.distanceKm;
-    const ordered = [...states.values()].sort(
-      (first, second) => first.elapsedTimeSeconds - second.elapsedTimeSeconds,
-    );
-    const leaderTime = ordered[0].elapsedTimeSeconds;
+    const ordered = [...states.values()]
+      .filter((state) => state.group !== "abandoned")
+      .sort((first, second) => first.elapsedTimeSeconds - second.elapsedTimeSeconds);
+    const leader = ordered[0];
+    const leaderTime = leader?.elapsedTimeSeconds ?? 0;
     timeline.push({
       segmentNumber: segment.segmentNumber,
       completedDistanceKm: round(completedDistanceKm, 1),
       riderEnergies: snapshotRiderEnergies(states),
+      ...(tourWearEnabled ? { riderTourWear: snapshotRiderTourWear(states) } : {}),
       groups: ordered.map((state, index) => ({
         id: `chrono-${state.rider.id}`,
         label:
@@ -4567,10 +4651,15 @@ function simulateIndividualTimeTrial(
         averageEnergy: round(state.energy, 1),
       })),
       incidents: [],
-      abandonments: [],
+      abandonments: [...abandonments],
       commentary: [
-        `${ordered[0].rider.name} possède le meilleur temps au pointage des ${formatDistance(completedDistanceKm)} km.`,
-        ...getCrowdSurgeCommentary(input.riders, segment),
+        ...(leader
+          ? [`${leader.rider.name} possède le meilleur temps au pointage des ${formatDistance(completedDistanceKm)} km.`]
+          : []),
+        ...getCrowdSurgeCommentary(
+          tourWearEnabled ? ordered.map((state) => state.rider) : input.riders,
+          segment,
+        ),
       ],
     });
   });
@@ -4581,6 +4670,7 @@ function simulateIndividualTimeTrial(
 function simulateTeamTimeTrial(
   input: StageSimulationInput,
 ): StageSimulationResult {
+  const tourWearEnabled = input.isStageRace && input.tourWearEnabled === true;
   const random = createSeededRandom(`${input.id}:${input.seed}:ttt`);
   const teams = groupBy(input.riders, (rider) => rider.teamId);
   const teamGroupTimes = new Map<string, number>();
@@ -4600,6 +4690,7 @@ function simulateTeamTimeTrial(
       {
         rider,
         energy: clamp(rider.form, 5, 100),
+        tourWear: tourWearEnabled && rider.tourWear ? { ...rider.tourWear } : undefined,
         raceDayExecutionBonus: getRiderTimeTrialMoraleExecutionBias(
           rider.morale ?? DEFAULT_RIDER_MORALE,
         ),
@@ -4615,6 +4706,7 @@ function simulateTeamTimeTrial(
     ]),
   );
   const timeline: RaceTimelineSnapshot[] = [];
+  const abandonments: RaceAbandonment[] = [];
   const metronomeEvents = new Map<string, RacePersonalityEvent>();
   let completedDistanceKm = 0;
   const totalDistanceKm = input.segments.reduce(
@@ -4623,6 +4715,7 @@ function simulateTeamTimeTrial(
   );
 
   input.segments.forEach((segment, segmentIndex) => {
+    if (tourWearEnabled && abandonments.length === states.size) return;
     const droppedThisSegment: RiderState[] = [];
     const shelteredThisSegment: RiderState[] = [];
     const waitedForThisSegment: RiderState[] = [];
@@ -4638,6 +4731,7 @@ function simulateTeamTimeTrial(
 
       for (const rider of alreadyDroppedRiders) {
         const state = states.get(rider.id)!;
+        if (state.group === "abandoned") continue;
         const effort =
           TIME_TRIAL_EFFORT_EFFECTS[
             getTimeTrialPlan(input, rider.id).effortMode
@@ -4678,8 +4772,15 @@ function simulateTeamTimeTrial(
           baselineEnergyAfter,
           effort.energyCostMultiplier,
         );
+        if (state.tourWear) {
+          const abandonment = advanceTourWear(
+            state, segment, effort.energyCostMultiplier - 1, 0, true,
+          );
+          if (abandonment) abandonments.push(abandonment);
+        }
       }
 
+      if (activeRiders.length === 0) continue;
       const plannedRelayShares = normalizeTeamTimeTrialRelayShares(
         activeRiders.map((rider) => rider.id),
         input.timeTrialPlans,
@@ -4861,6 +4962,22 @@ function simulateTeamTimeTrial(
           baselineEnergyAfter,
           effort.energyCostMultiplier * (relayLoadMultiplier - relaySaving),
         );
+        if (state.tourWear) {
+          const abandonment = advanceTourWear(
+            state,
+            segment,
+            effort.energyCostMultiplier - 1 + (relayLoadMultiplier - 1) * 0.3,
+            isTeamTimeTrialProtectedRider(rider) && activeRiders.length > 1
+              ? Math.max(0, 1 - normalizedRelayShare / equalRelayShare) * 0.25
+              : 0,
+            true,
+          );
+          if (abandonment) {
+            abandonments.push(abandonment);
+            activeRiderIds.delete(rider.id);
+            continue;
+          }
+        }
         if (relaySaving > 0 && state.energy > 0 && energyBefore > baselineEnergyAfter && !metronomeEvents.has(rider.id)) {
           metronomeEvents.set(rider.id, { kind: "steady_relay", riderId: rider.id, distanceKm: completedDistanceKm });
         }
@@ -4888,11 +5005,11 @@ function simulateTeamTimeTrial(
         });
       }
 
-      if (segmentIndex < input.segments.length - 1 && activeRiders.length > 1) {
+      if (segmentIndex < input.segments.length - 1 && activeRiderIds.size > 1) {
         const minimumCoreSize = getTeamTimeTrialCoreSize(startingRiderCount);
         const availableDropSlots = Math.max(
           0,
-          activeRiders.length - minimumCoreSize,
+          activeRiderIds.size - minimumCoreSize,
         );
         const candidates = dropScores
           .filter(
@@ -4929,7 +5046,8 @@ function simulateTeamTimeTrial(
         .map((rider) => states.get(rider.id)!);
       const droppedStates = riders
         .filter((rider) => !activeIds.has(rider.id))
-        .map((rider) => states.get(rider.id)!);
+        .map((rider) => states.get(rider.id)!)
+        .filter((state) => state.group !== "abandoned");
       const activeGroup =
         activeStates.length > 0
           ? [
@@ -4962,11 +5080,13 @@ function simulateTeamTimeTrial(
         first.elapsedTimeSeconds - second.elapsedTimeSeconds ||
         first.id.localeCompare(second.id),
     );
-    const leaderTime = orderedGroups[0].elapsedTimeSeconds;
+    const leader = orderedGroups[0];
+    const leaderTime = leader?.elapsedTimeSeconds ?? 0;
     timeline.push({
       segmentNumber: segment.segmentNumber,
       completedDistanceKm: round(completedDistanceKm, 1),
       riderEnergies: snapshotRiderEnergies(states),
+      ...(tourWearEnabled ? { riderTourWear: snapshotRiderTourWear(states) } : {}),
       groups: orderedGroups.map((group, index) => ({
         ...group,
         label: index === 0 ? `${group.label} · meilleur temps` : group.label,
@@ -4978,10 +5098,13 @@ function simulateTeamTimeTrial(
         averageEnergy: round(group.averageEnergy, 1),
       })),
       incidents: [],
-      abandonments: [],
+      abandonments: [...abandonments],
       commentary: [
-        `${orderedGroups[0].label} signe le meilleur temps intermédiaire.`,
-        ...getCrowdSurgeCommentary(input.riders, segment),
+        ...(leader ? [`${leader.label} signe le meilleur temps intermédiaire.`] : []),
+        ...getCrowdSurgeCommentary(
+          tourWearEnabled ? input.riders.filter((rider) => states.get(rider.id)?.group !== "abandoned") : input.riders,
+          segment,
+        ),
         ...shelteredThisSegment
           .filter(
             (state, index, entries) =>
@@ -5063,34 +5186,96 @@ function snapshotRiderEnergies(states: ReadonlyMap<string, RiderState>) {
   return Array.from(states.values(), (state) => Math.round(state.energy));
 }
 
+function snapshotRiderTourWear(states: ReadonlyMap<string, RiderState>) {
+  return Array.from(states.values(), (state) => Math.floor(state.tourWear?.value ?? 0));
+}
+
+function getTourWearResultFields(state: RiderState): { tourWear?: TourWear } {
+  const wear = state.tourWear;
+  // Keep the published value below the limit until the rider actually reaches it.
+  return wear ? { tourWear: { ...wear, value: Math.floor(wear.value * 100) / 100 } } : {};
+}
+
+function getStateTourWearAttackMultiplier(state: RiderState) {
+  return state.tourWear
+    ? getTourWearAttackMultiplier(state.tourWear.value, state.rider.form)
+    : 1;
+}
+
+function advanceTourWear(
+  state: RiderState,
+  segment: RaceStageSegment,
+  effort: number,
+  shelter: number,
+  timeTrial = false,
+) {
+  const wear = state.tourWear;
+  if (!wear) return undefined;
+  wear.value = Math.min(wear.limit, wear.value + getTourWearIncrement({
+    distanceKm: segment.distanceKm,
+    terrain: segment.terrain,
+    averageGradientPct: segment.averageGradientPct,
+    cobbles: segment.surface === "cobbles",
+    effort,
+    shelter,
+    timeTrial,
+    breakawayRating: state.rider.ratings.breakaway,
+    inBreakaway: state.group === "breakaway" || state.group === "breakaway_2" || state.group === "chase",
+  }));
+  if (wear.value < wear.limit) return undefined;
+  state.group = "abandoned";
+  state.tourWearAbandonment = {
+    riderId: state.rider.id,
+    segmentNumber: segment.segmentNumber,
+    reason: "tour_wear",
+  };
+  return state.tourWearAbandonment;
+}
+
 function buildTimedResult(
   input: StageSimulationInput,
   states: Map<string, RiderState>,
   timeline: RaceTimelineSnapshot[],
 ): StageSimulationResult {
-  const ordered = [...states.values()].sort(
-    (first, second) => first.elapsedTimeSeconds - second.elapsedTimeSeconds,
-  );
-  const winnerTime = ordered[0].elapsedTimeSeconds;
+  const ordered = [...states.values()]
+    .filter((state) => state.group !== "abandoned")
+    .sort((first, second) => first.elapsedTimeSeconds - second.elapsedTimeSeconds);
+  const winnerTime = ordered[0]?.elapsedTimeSeconds ?? 0;
+  const results: StageSimulationResult["results"] = ordered.map((state, index) => ({
+    riderId: state.rider.id,
+    rank: index + 1,
+    status: "finished",
+    elapsedTimeSeconds: Math.round(state.elapsedTimeSeconds),
+    gapToWinnerSeconds: Math.max(
+      0,
+      Math.round(state.elapsedTimeSeconds - winnerTime),
+    ),
+    energyAfter: round(state.energy, 1),
+    ...getTourWearResultFields(state),
+    injury: null,
+    abandonment: null,
+  }));
+  for (const state of states.values()) {
+    if (!state.tourWearAbandonment) continue;
+    results.push({
+      riderId: state.rider.id,
+      rank: null,
+      status: "did_not_finish",
+      elapsedTimeSeconds: Math.round(state.elapsedTimeSeconds),
+      gapToWinnerSeconds: 0,
+      energyAfter: round(state.energy, 1),
+      ...getTourWearResultFields(state),
+      injury: null,
+      abandonment: state.tourWearAbandonment,
+    });
+  }
 
   return {
     stageId: input.id,
     seed: String(input.seed),
     resolvedRiders: input.riders,
     timeline,
-    results: ordered.map((state, index) => ({
-      riderId: state.rider.id,
-      rank: index + 1,
-      status: "finished" as const,
-      elapsedTimeSeconds: Math.round(state.elapsedTimeSeconds),
-      gapToWinnerSeconds: Math.max(
-        0,
-        Math.round(state.elapsedTimeSeconds - winnerTime),
-      ),
-      energyAfter: round(state.energy, 1),
-      injury: null,
-      abandonment: null,
-    })),
+    results,
     primes: [],
     mountainPoints: {},
     sprintPoints: {},
@@ -5113,6 +5298,7 @@ export function selectStageAttackPlan(
   generalClassification?: StageSimulationInput["generalClassification"],
   teamStrategies: RaceTeamStrategy[] = [],
   raceCountryCode?: string | null,
+  tourWearRandom?: () => number,
 ): StageAttackPlan {
   const strategy = buildStageStrategyContext(riders, segments);
   const strategiesByTeamId = new Map(
@@ -5192,7 +5378,12 @@ export function selectStageAttackPlan(
         random() * 15;
       return { rider, score, favoriteTier };
     })
-    .sort((first, second) => second.score - first.score);
+    .sort((first, second) => second.score - first.score)
+    .filter(({ rider }) => {
+      if (!tourWearRandom || !rider.tourWear) return true;
+      const willingness = getTourWearAttackMultiplier(rider.tourWear.value, rider.form);
+      return willingness >= 1 || (willingness > 0 && tourWearRandom() < willingness);
+    });
   const isSpontaneousDomestique = (rider: RiderSimulationInput) => {
     const teamStrategy = strategiesByTeamId.get(rider.teamId);
     return (rider.role === "domestique" || rider.role === "auto") &&
@@ -5412,6 +5603,7 @@ function attemptPlannedStrategyAttacks({
       !state ||
       state.rider.teamId !== order.teamId ||
       !canLaunchPlannedAttackFromRoadGroup(state.group) ||
+      getStateTourWearAttackMultiplier(state) <= 0 ||
       state.energy < getPlannedAttackMinimumEnergy(order.intensity) ||
       !isPlannedAttackConditionMet({
         order,
@@ -5518,17 +5710,19 @@ function followAttackAsOpportunist({
 }) {
   const explosiveRating = getExplosiveAccelerationRating(attacker.rider);
   const follower = [...states.values()]
-    .filter((state) =>
+    .filter((state) => {
+      const willingness = getStateTourWearAttackMultiplier(state);
+      return willingness > 0 &&
       state.group === "peloton" &&
       state.rider.personalityKey === "opportuniste" &&
       state.rider.teamId !== attacker.rider.teamId &&
       eligibleUnplannedAttackIds.has(state.rider.id) &&
       !isRaceProtectionRole(state.rider.role) &&
       !state.personalityFollowUsed &&
-      state.energy >= Math.max(32, attacker.energy - 12) &&
+      state.energy >= Math.max(32, attacker.energy - 12) + (1 - willingness) * 12 &&
       Math.abs(state.elapsedTimeSeconds - attackStartElapsedTime) <= 3 &&
-      getExplosiveAccelerationRating(state.rider) >= Math.max(62, explosiveRating - 5),
-    )
+      getExplosiveAccelerationRating(state.rider) >= Math.max(62, explosiveRating - 5);
+    })
     .sort((left, right) =>
       getExplosiveAccelerationRating(right.rider) - getExplosiveAccelerationRating(left.rider) ||
       right.energy - left.energy ||
@@ -6287,7 +6481,8 @@ function updateRiderEnergy({
     teamSupport *
     (1 + state.injuryPerformancePenalty * 0.035) *
     effortMultiplier *
-    (1 - protectionReduction);
+    (1 - protectionReduction) *
+    (state.tourWear ? getTourWearEnergyMultiplier(state.tourWear.value) : 1);
 
   if (segment.terrain === "descent" && !timeTrial) {
     const recoveryCeiling = clamp(
@@ -7778,6 +7973,7 @@ function maybeLaunchCounterAttack({
         strategy.protectedRiderIds.has(rider.id) ||
         isRaceLeaderRole(rider.role) ||
         isRaceSprinterRole(rider.role) ||
+        getStateTourWearAttackMultiplier(state) <= 0 ||
         state.energy < 28
       ) {
         return false;
@@ -7804,6 +8000,7 @@ function maybeLaunchCounterAttack({
           state.energy * 0.08 +
           (hasSpecialAbility(state.rider, "chase_potato") ? 8 : 0) +
           (hasSpecialAbility(state.rider, "panache") ? 5 : 0) -
+          (1 - getStateTourWearAttackMultiplier(state)) * 12 -
           (favoriteTier === "major" ? 16 : favoriteTier === "medium" ? 7 : 0),
       };
     })
@@ -7828,8 +8025,9 @@ function maybeLaunchCounterAttack({
   const personalityAdjustment = personality === "calculateur"
     ? attackWindow.opportunity < 0.65 ? -0.08 : -0.03
     : personality === "franc_tireur" ? 0.04 : isFonceur ? FONCEUR_COUNTERATTACK_PROBABILITY : 0;
-  const launchChance = clamp(baseChance + personalityAdjustment, 0.05, 0.42);
-  const neutralChance = clamp(baseChance, 0.05, 0.42);
+  const willingness = getStateTourWearAttackMultiplier(candidate.state);
+  const launchChance = clamp(baseChance + personalityAdjustment, 0.05, 0.42) * willingness;
+  const neutralChance = clamp(baseChance, 0.05, 0.42) * willingness;
   const initiativeRoll = random();
   if (initiativeRoll >= launchChance) {
     if (personality === "calculateur" && initiativeRoll < neutralChance) {
@@ -7920,6 +8118,7 @@ function maybeLaunchDecisiveFavoriteAttack({
         Number.POSITIVE_INFINITY;
       if (
         favoriteRank > decisiveFavoriteLimit ||
+        getStateTourWearAttackMultiplier(state) <= 0 ||
         state.energy < 22 ||
         state.decisiveAttackBonus > 0 ||
         state.injuryPerformancePenalty >= 8 ||
@@ -7946,6 +8145,7 @@ function maybeLaunchDecisiveFavoriteAttack({
         challengerInitiative +
         (hasSpecialAbility(state.rider, "giclette") ? 5 : 0) +
         (hasSpecialAbility(state.rider, "panache") ? 3 : 0) +
+        (getStateTourWearAttackMultiplier(state) - 1) * 12 +
         random() * 5;
 
       return [{ state, favoriteRank, score, terrainRating }];
@@ -7973,7 +8173,7 @@ function maybeLaunchDecisiveFavoriteAttack({
     0.035,
     0.68,
   );
-  if (random() >= launchChance) return false;
+  if (random() >= launchChance * getStateTourWearAttackMultiplier(candidate.state)) return false;
 
   const timingQuality =
     candidate.terrainRating * 0.38 +

@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { SeasonRaceCalendar } from "@/lib/game/race-calendar";
 import { getStageLiveState } from "@/lib/game/race-live";
 import {
+  applyOfficialTourWear,
   buildOfficialStageRaceStandings,
   getPersistedStageResultUnavailableRiderIds,
   getPersistedUnavailableRiderIdsAtStageDeparture,
@@ -25,6 +26,7 @@ import {
   type StageSimulationInput,
   type StageSimulationResult,
 } from "@/lib/game/race-simulation";
+import { TOUR_WEAR_ENGINE_SUFFIX } from "@/lib/game/tour-wear";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { collectChunkedPaginatedRows } from "@/lib/supabase/pagination";
 import { snapshotCrowdSurgePopularity } from "@/services/race-rider-popularity";
@@ -158,7 +160,7 @@ export async function ensureLockedOfficialRaceSimulations(
         first.id.localeCompare(second.id)
     );
 
-    for (const stage of orderedStages) {
+    for (const [stageIndex, stage] of orderedStages.entries()) {
       for (const riderId of getPersistedStageResultUnavailableRiderIds({
         raceEditionId: edition.id,
         stageNumber: stage.stageNumber,
@@ -250,19 +252,25 @@ export async function ensureLockedOfficialRaceSimulations(
               getMountainObjectiveRiderIdsByTeam(
                 editionSimulations.at(-1)?.simulation.resolvedRiders ?? [],
               );
-            const officialInput: StageSimulationInput = {
-              ...input,
-              careerAchievementFavorites: buildRaceFavorites({
-                edition: stageEdition,
-                riders: input.riders.filter(rider => !unavailableRiderIds.has(rider.id)),
-                limit: 10,
-              }).map(favorite => favorite.rider.id),
-              generalClassification: standingsBeforeStage?.general,
-              unavailableRiderIds: [...unavailableRiderIds].sort(),
-              ...(Object.keys(mountainObjectiveRiderIds).length > 0
-                ? { mountainObjectiveRiderIds }
-                : {}),
-            };
+            const previous = editionSimulations.at(-1);
+            const officialInput = applyOfficialTourWear({
+              edition,
+              stage,
+              previous: previous ? { ...previous, stage: orderedStages[stageIndex - 1] } : undefined,
+              input: {
+                ...input,
+                careerAchievementFavorites: buildRaceFavorites({
+                  edition: stageEdition,
+                  riders: input.riders.filter(rider => !unavailableRiderIds.has(rider.id)),
+                  limit: 10,
+                }).map(favorite => favorite.rider.id),
+                generalClassification: standingsBeforeStage?.general,
+                unavailableRiderIds: [...unavailableRiderIds].sort(),
+                ...(Object.keys(mountainObjectiveRiderIds).length > 0
+                  ? { mountainObjectiveRiderIds }
+                  : {}),
+              },
+            });
             const simulation = normalizeOfficialStageResultRanks(
               simulateRaceStage(officialInput),
             );
@@ -271,7 +279,8 @@ export async function ensureLockedOfficialRaceSimulations(
             const candidate: LockedOfficialStageSimulation = {
               stageId: stage.id,
               raceEditionId: edition.id,
-              engineVersion: OFFICIAL_RACE_ENGINE_VERSION,
+              engineVersion: OFFICIAL_RACE_ENGINE_VERSION +
+                (officialInput.tourWearEnabled ? TOUR_WEAR_ENGINE_SUFFIX : ""),
               seed: String(officialInput.seed),
               input: officialInput,
               simulation,

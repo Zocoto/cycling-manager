@@ -164,6 +164,15 @@ export default async function RaceLivePage({
     officialResultsPromise,
     lockedSimulationPromise,
   ]);
+  const lockedSimulations = lockedSimulationDirectory[edition.id] ?? [];
+  const selectedLockedSimulation = lockedSimulations.find(
+    (simulation) => simulation.stageId === stage.id,
+  );
+  const selectedSimulationAvailable = Boolean(selectedLockedSimulation);
+  const noStageStarters = Boolean(
+    selectedLockedSimulation?.input.tourWearEnabled &&
+    selectedLockedSimulation.simulation.resolvedRiders.length === 0,
+  );
   const selectedStageResultAvailable = Boolean(
     officialResults?.stages.some(
       (candidate) => candidate.stageId === stage.id,
@@ -172,7 +181,8 @@ export default async function RaceLivePage({
   if (
     !isNationalChampionship &&
     state.status === "finished" &&
-    !selectedStageResultAvailable
+    !selectedStageResultAvailable &&
+    !(noStageStarters && stage.status === "completed")
   ) {
     // La page reste rapide et en lecture seule pendant son rendu. Si un
     // résultat manque après l'arrivée, une reprise ciblée et idempotente est
@@ -194,16 +204,11 @@ export default async function RaceLivePage({
     });
   }
   const shouldLoadReplay =
-    !resultsOnlyNationalChampionship &&
+    !resultsOnlyNationalChampionship && !noStageStarters &&
     (state.status === "live" ||
       (state.status === "finished" &&
         selectedStageResultAvailable &&
         replayRequested));
-  const lockedSimulations = lockedSimulationDirectory[edition.id] ?? [];
-  const selectedLockedSimulation = lockedSimulations.find(
-    (simulation) => simulation.stageId === stage.id,
-  );
-  const selectedSimulationAvailable = Boolean(selectedLockedSimulation);
   const resultWeather = getRaceResultsWeather({
     raceEditionId: edition.id,
     stageId: stage.id,
@@ -379,6 +384,7 @@ export default async function RaceLivePage({
             gameYear={calendar.gameYear}
             nowIso={now.toISOString()}
             officialResults={officialResults}
+            noStageStarters={noStageStarters}
             resultWeather={resultWeather}
             currentDirectorId={directorResult.data!.id}
             initialMessages={initialMessages}

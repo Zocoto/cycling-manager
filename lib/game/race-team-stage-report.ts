@@ -128,8 +128,15 @@ export function buildTeamStageReport({ teamId, stageId, results, simulation, cou
     }
     for (const abandonment of snapshot.abandonments ?? []) {
       if (!ownIds.has(abandonment.riderId)) continue;
-      push({ id: `abandon-${abandonment.riderId}`, distanceKm: km, title: "Abandon sur chute",
-        detail: `${names.get(abandonment.riderId)} · ${abandonment.injury.label}.`, riderIds: [abandonment.riderId] });
+      push({
+        id: `abandon-${abandonment.riderId}`,
+        distanceKm: km,
+        title: abandonment.reason === "tour_wear" ? "Abandon sur usure" : "Abandon sur chute",
+        detail: abandonment.reason === "tour_wear"
+          ? `${names.get(abandonment.riderId)}.`
+          : `${names.get(abandonment.riderId)} · ${abandonment.injury.label}.`,
+        riderIds: [abandonment.riderId],
+      });
     }
     for (const message of snapshot.commentary ?? []) {
       const ids = [...names].filter(([, name]) => message.includes(name)).map(([id]) => id);

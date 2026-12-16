@@ -1,5 +1,6 @@
 import type { RaceCalendarStage } from "@/lib/game/race-calendar";
 import { getStageLiveState } from "@/lib/game/race-live";
+import { TOUR_WEAR_ENGINE_SUFFIX } from "@/lib/game/tour-wear";
 import { getAuthenticatedUser } from "@/lib/supabase/authenticated-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -8,12 +9,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STAGE_FACTS_TTL_MS = 2_000;
 const MAX_STAGE_CACHE_ENTRIES = 128;
 
+type StageSimulationReference = { engine_version: string };
+
 type StageAvailabilityRow = {
   status: RaceCalendarStage["status"];
   departure_at: string | null;
   distance_km: number | string;
   results: { id: string }[];
-  simulation: { stage_id: string } | { stage_id: string }[] | null;
+  simulation: StageSimulationReference | StageSimulationReference[] | null;
 };
 
 type StageFacts = {
@@ -32,7 +35,7 @@ async function loadStageFacts(supabase: SupabaseClient, stageId: string): Promis
   const { data: stage, error } = await supabase.from("stages")
     .select(`status,departure_at,distance_km,
       edition:race_editions!inner(season:seasons!inner(status),race:races!inner(competition_type)),
-      results:stage_results(id),simulation:official_stage_simulations(stage_id)`)
+      results:stage_results(id),simulation:official_stage_simulations(engine_version)`)
     .eq("id", stageId)
     .eq("edition.season.status", "active")
     .neq("edition.status", "cancelled")
@@ -43,12 +46,16 @@ async function loadStageFacts(supabase: SupabaseClient, stageId: string): Promis
     .maybeSingle<StageAvailabilityRow>();
   if (error) throw error;
   if (!stage) return null;
+  const simulation = Array.isArray(stage.simulation) ? stage.simulation[0] : stage.simulation;
   return {
     status: stage.status,
     departureAt: stage.departure_at,
     distanceKm: Number(stage.distance_km),
-    hasResults: stage.results.length > 0,
-    hasSimulation: Array.isArray(stage.simulation) ? stage.simulation.length > 0 : stage.simulation !== null,
+    // A settled tour stage can have no result rows when every rider is already out.
+    hasResults: stage.results.length > 0 || (
+      stage.status === "completed" && Boolean(simulation?.engine_version.endsWith(TOUR_WEAR_ENGINE_SUFFIX))
+    ),
+    hasSimulation: Boolean(simulation),
   };
 }
 

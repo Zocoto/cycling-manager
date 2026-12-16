@@ -19,7 +19,7 @@ describe("special abilities", () => {
     expect(SPECIAL_ABILITY_CATALOG.map((ability) => ability.code)).toEqual(
       RIDER_SPECIAL_ABILITIES,
     );
-    expect(SPECIAL_ABILITY_CATALOG).toHaveLength(18);
+    expect(SPECIAL_ABILITY_CATALOG).toHaveLength(19);
     expect(
       SPECIAL_ABILITY_CATALOG.find((ability) => ability.code === "sandwich_man")
         ?.effect
@@ -77,6 +77,10 @@ describe("special abilities", () => {
       effect: expect.stringContaining("+1 point de moral aux coéquipiers"),
       icon: "team_spirit",
       tone: "sunrise",
+    });
+    expect(getSpecialAbilityDefinition("tour_resilience")).toMatchObject({
+      name: "Dépassement",
+      effect: expect.stringContaining("110 %"),
     });
   });
 

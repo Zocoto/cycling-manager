@@ -5247,7 +5247,7 @@ describe("simulateRaceStage", () => {
     const abandoned = firstStage!.results.at(-1)!;
     expect(abandoned.status).toBe("did_not_finish");
     expect(abandoned.rank).toBeNull();
-    expect(abandoned.abandonment?.injury.recoveryDays).toBeGreaterThan(0);
+    expect(abandoned.abandonment?.injury?.recoveryDays).toBeGreaterThan(0);
 
     const nextInput = createDemoSimulationInput("collines-ardennes", 999);
     const nextStage = simulateRaceStage({

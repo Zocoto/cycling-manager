@@ -13,6 +13,7 @@ import { RaceWeatherBadge } from "@/components/game/race-weather-overlay";
 import type { RaceWeather } from "@/lib/game/race-weather";
 import type { RaceCalendarEdition } from "@/lib/game/race-calendar";
 import type { RaceCourseJournalEntry } from "@/lib/game/race-course-journal";
+import { formatTourWear } from "@/lib/game/race-rider-condition";
 import type { PostRaceInterviewSnapshot } from "@/lib/game/post-race-interview";
 import type {
   OfficialAttackParticipant,
@@ -197,7 +198,7 @@ export function RaceOfficialResults({
       ) : (
         <RiderResultsTable
           key={`${selectedStageId}-${resolvedTab}`}
-                results={riderResults}
+          results={riderResults}
           classification={resolvedTab}
           showTimeBonus={
             edition.raceFormat === "stage_race" && resolvedTab === "stage"
@@ -428,6 +429,8 @@ function RiderResultsTable({
 }) {
   const [visibleCount, setVisibleCount] = useState(40);
   const visibleResults = results.slice(0, visibleCount);
+  const showTourWear = (classification === "stage" || classification === "general") &&
+    results.some((result) => result.tourWear);
 
   return (
     <div className="overflow-x-auto">
@@ -436,6 +439,7 @@ function RiderResultsTable({
           <tr className="border-b border-[#315B3E]/12 bg-white text-[10px] font-black uppercase tracking-[0.16em] text-[#688176]">
             <th className="w-20 px-5 py-4 sm:px-7">Pos.</th>
             <th className="px-4 py-4">Coureur</th>
+            {showTourWear ? <th className="px-4 py-4 text-right">Usure</th> : null}
             <th className="px-4 py-4">Équipe</th>
             <th className="px-4 py-4">Temps / écart</th>
             {(classification === "stage" || classification === "mountain" || classification === "sprint") ? (
@@ -465,11 +469,16 @@ function RiderResultsTable({
                 ) : null}
                 {result.status !== "finished" ? (
                   <span className="ml-2 rounded-full bg-[#A33A3A]/10 px-2 py-1 text-[9px] font-black uppercase text-[#A33A3A]">
-                    {statusLabel(result.status)}
+                    {result.abandonmentReason === "tour_wear" ? "Abandon sur usure" : statusLabel(result.status)}
                   </span>
                 ) : null}
                 </div>
               </td>
+              {showTourWear ? (
+                <td className={`whitespace-nowrap px-4 py-4 text-right text-xs font-black tabular-nums ${(result.tourWear?.value ?? 0) >= 80 ? "text-[#A62B3D]" : "text-[#48665F]"}`}>
+                  {result.tourWear ? formatTourWear(result.tourWear) : "—"}
+                </td>
+              ) : null}
               <td className="px-4 py-4">
                 <TeamHistoryName
                   teamId={result.teamId}

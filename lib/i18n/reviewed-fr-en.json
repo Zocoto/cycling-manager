@@ -6455,5 +6455,20 @@
   "Un formateur ne peut pas se former lui-même.": "A trainer cannot train themselves.",
   "Qui a remporté cette édition ?": "Who won this edition?",
   "Quel coureur a remporté cet Award ?": "Which rider won this award?",
-  "· Saison {{0}}": "· Season {{0}}"
+  "· Saison {{0}}": "· Season {{0}}",
+  "Abandon sur usure": "DNF due to wear",
+  "{{0}} abandonne sur usure.": "{{0}} drops out due to wear.",
+  "abandonne sur usure.": "drops out due to wear.",
+  "Aucun coureur encore en course n’a pris le départ de cette étape.": "No riders remaining in the race started this stage.",
+  "Aucun coureur ne prend le départ.": "No riders take the start.",
+  "Dépassement": "Going Beyond",
+  "Impossible de charger l’usure du tour :": "Unable to load tour wear:",
+  "Médaillon Dépassement": "Going Beyond Medallion",
+  "Repousse le seuil d’abandon par usure à 110 % sur les courses par étapes.": "Raises the wear threshold for abandoning a stage race to 110%.",
+  "Usure": "Wear",
+  "Usure au départ": "Wear at the start",
+  "Usure au dernier pointage": "Wear at the last checkpoint",
+  "Usure du tour": "Tour wear",
+  "Un médaillon cuivré pour les coureurs qui savent aller au bout d’un tour.": "A copper medallion for riders who know how to finish a tour.",
+  "Valeur à la dernière arrivée, avant récupération. L’usure débute à zéro.": "Wear recorded at the last finish, before recovery. Wear starts at zero."
 }

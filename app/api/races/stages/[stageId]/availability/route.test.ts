@@ -13,7 +13,7 @@ const finished = {
   departure_at: null,
   distance_km: 150,
   results: [{ id: "result-id" }],
-  simulation: { stage_id: stageId },
+  simulation: { engine_version: "2026.12-v68" },
 };
 
 function query(data: unknown) {
@@ -71,6 +71,26 @@ describe("race stage availability route", () => {
 
     expect((await read()).status).toBe(401);
     expect(from).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["completed", "2026.12-v68+tour-wear-v1", true],
+    ["in_progress", "2026.12-v68+tour-wear-v1", false],
+    ["completed", "2026.12-v68", false],
+  ])("stops polling for an empty wear stage after settlement (%s, %s)", async (status, engine_version, resultsAvailable) => {
+    mockReads(query({
+      ...finished,
+      status,
+      departure_at: new Date(testTime - 3_600_000).toISOString(),
+      results: [],
+      simulation: { engine_version },
+    }));
+
+    await expect((await read()).json()).resolves.toEqual({
+      cancelled: false,
+      resultsAvailable,
+      simulationAvailable: true,
+    });
   });
 
   it("shares concurrent stage reads while checking each spectator", async () => {

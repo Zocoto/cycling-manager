@@ -49,6 +49,7 @@ import {
   type RiderSpecialAbility,
 } from "@/lib/game/special-abilities";
 import type { RaceRole } from "@/lib/game/race-simulation";
+import { getInitialTourWear, isTourWearScheduled, type TourWear } from "@/lib/game/tour-wear";
 import type {
   RaceAttackOrder,
   RaceBreakawayPolicy,
@@ -750,6 +751,7 @@ export type RacePreparationRider = RaceStageRolePlanRider & {
   personalityKey?: RiderPersonalityKey | null;
   ratings: RiderRatings;
   timeTrialPlans: Record<string, TimeTrialRiderPlan>;
+  tourWear?: TourWear;
 };
 
 export type RaceStagePreparationPlan = RaceTeamStrategy & {
@@ -882,6 +884,63 @@ export async function getRacePreparationCalendar(
     // Keep complete segment profiles for attack orders and equipment choices.
     includeSimulationEnhancements: false,
   });
+}
+
+/** Load the settled wear for this squad and the displayed tour only. */
+export async function getRacePreparationWithTourWear(
+  supabase: SupabaseServerClient,
+  edition: RaceCalendarEdition,
+  plan: RacePreparationEditionPlan,
+  now: Date,
+): Promise<RacePreparationEditionPlan> {
+  if (edition.id !== plan.editionId || !isTourWearScheduled(edition) || !plan.riders.length) {
+    return plan;
+  }
+
+  const firstStage = edition.stages.find((stage) => stage.stageNumber === 1);
+  if (!firstStage || firstStage.status === "cancelled") return plan;
+  const lastCompletedStage = edition.stages.reduce<RaceCalendarStage | undefined>(
+    (latest, stage) => stage.status === "completed" &&
+      (!latest || stage.stageNumber > latest.stageNumber) ? stage : latest,
+    undefined,
+  );
+  const wearByRiderId = new Map<string, TourWear>();
+
+  if (lastCompletedStage) {
+    const { data, error } = await createSupabaseAdminClient()
+      .from("stage_results")
+      .select("tour_wear, tour_wear_limit, roster:race_rosters!inner(rider_id, race_registration_id)")
+      .eq("stage_id", lastCompletedStage.id)
+      .eq("roster.race_registration_id", plan.registrationId)
+      .not("tour_wear", "is", null)
+      .returns<{ tour_wear: number; tour_wear_limit: TourWear["limit"]; roster: { rider_id: string } }[]>();
+    if (error) throw new Error(error.message);
+    for (const result of data ?? []) {
+      wearByRiderId.set(result.roster.rider_id, {
+        value: result.tour_wear,
+        limit: result.tour_wear_limit,
+      });
+    }
+  } else if (firstStage.departureAt && Date.parse(firstStage.departureAt) > now.getTime()) {
+    const { data, error } = await supabase.from("rider_special_abilities")
+      .select("rider_id")
+      .in("rider_id", plan.riders.map((rider) => rider.riderId))
+      .eq("ability_code", "tour_resilience")
+      .returns<{ rider_id: string }[]>();
+    if (error) throw new Error(error.message);
+    const resilientRiderIds = new Set((data ?? []).map((rider) => rider.rider_id));
+    for (const rider of plan.riders) {
+      wearByRiderId.set(rider.riderId, getInitialTourWear({
+        specialAbility: resilientRiderIds.has(rider.riderId) ? "tour_resilience" : null,
+      }));
+    }
+  }
+
+  if (!wearByRiderId.size) return plan;
+  return {
+    ...plan,
+    riders: plan.riders.map((rider) => ({ ...rider, tourWear: wearByRiderId.get(rider.riderId) })),
+  };
 }
 
 export async function getActiveSeasonRaceCalendar(

@@ -4,6 +4,7 @@ import type { RiderPersonalityKey } from "./rider-personalities";
 import type { StageAttackParticipant } from "./race-simulation";
 import type { StageEquipmentSnapshot } from "./race-stage-equipment";
 import { getTeamTimeTrialCoreSize } from "./team-time-trial";
+import type { TourWear } from "./tour-wear";
 
 export type OfficialResultStatus =
   | "finished"
@@ -56,6 +57,7 @@ export type OfficialRiderResult = {
   timePenaltySeconds?: number;
   abandonmentReason: string | null;
   stageEquipmentSnapshot?: StageEquipmentSnapshot | null;
+  tourWear?: TourWear;
 };
 
 export type OfficialTeamResult = {

@@ -64,7 +64,10 @@ import {
 } from "@/lib/game/race-favorites";
 import { buildRaceGapLine } from "@/lib/game/race-gap-line";
 import { prioritizeOwnRaceGroupRiders } from "@/lib/game/race-group-display";
-import { getRiderEnergyAtDistance } from "@/lib/game/race-rider-condition";
+import {
+  getRiderEnergyAtDistance,
+  getRiderTourWearAtDistance,
+} from "@/lib/game/race-rider-condition";
 import {
   buildTimeTrialStartSchedule,
   getTimeTrialVisualFrame,
@@ -461,19 +464,26 @@ export function RaceLiveLab({
     ? courseDistanceKm - displayedFinalMeters / 1_000
     : visualSnapshot.completedDistanceKm;
 
-  function getRiderEnergy(riderId: string) {
-    if (!timeTrialFrame) {
-      return getRiderEnergyAtDistance(simulation, riderId, roadDistanceKm);
-    }
+  function getRiderDisplayDistance(riderId: string) {
+    if (!timeTrialFrame) return roadDistanceKm;
 
     const active = timeTrialFrame.active.find((unit) => unit.riderIds.includes(riderId));
-    if (active) {
-      return getRiderEnergyAtDistance(simulation, riderId, active.progress * courseDistanceKm);
-    }
+    if (active) return active.progress * courseDistanceKm;
     if (timeTrialFrame.finished.some((unit) => unit.riderIds.includes(riderId))) {
-      return getRiderEnergyAtDistance(simulation, riderId, courseDistanceKm);
+      return courseDistanceKm;
     }
     return undefined;
+  }
+
+  function getRiderEnergy(riderId: string) {
+    const distance = getRiderDisplayDistance(riderId);
+    return distance === undefined ? undefined : getRiderEnergyAtDistance(simulation, riderId, distance);
+  }
+
+  function getRiderTourWear(riderId: string) {
+    if (!riderById.get(riderId)?.tourWear) return undefined;
+    const distance = getRiderDisplayDistance(riderId);
+    return distance === undefined ? undefined : getRiderTourWearAtDistance(simulation, riderId, distance);
   }
   const activePrimeResult =
     edition.raceFormat === "stage_race" && !isFinal
@@ -844,7 +854,11 @@ export function RaceLiveLab({
   );
 
   return (
-    <RaceRiderConditionProvider riderById={riderById} getRiderEnergy={getRiderEnergy}>
+    <RaceRiderConditionProvider
+      riderById={riderById}
+      getRiderEnergy={getRiderEnergy}
+      getRiderTourWear={getRiderTourWear}
+    >
       {raceContent}
     </RaceRiderConditionProvider>
   );
@@ -3449,7 +3463,7 @@ function LiveClassification({
                     </RaceRiderConditionTrigger>
                   </td>
                   <td className="px-4 py-3 text-[#FF9EA6]">
-                    Abandon · {abandonment.injury.label}
+                    {abandonment.reason === "tour_wear" ? "Abandon sur usure" : <>Abandon · {abandonment.injury.label}</>}
                   </td>
                   <td className="px-4 py-3 text-right font-black text-[#FF9EA6]">DNF</td>
                 </tr>
@@ -3566,7 +3580,7 @@ function Classification({
                   <td className="hidden px-4 py-3 text-[#94ADA2] md:table-cell">{rider.teamName}</td>
                   <td className="px-4 py-3 text-right font-black">
                     {abandoned
-                      ? "Abandon"
+                      ? result.abandonment?.reason === "tour_wear" ? "Abandon sur usure" : "Abandon"
                       : outsideTimeLimit
                         ? "Hors délais"
                       : result.rank === 1

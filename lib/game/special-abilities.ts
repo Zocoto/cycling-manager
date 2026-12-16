@@ -17,6 +17,7 @@ export const RIDER_SPECIAL_ABILITIES = [
   "locker_room_favorite",
   "nail_layer",
   "crowd_surge",
+  "tour_resilience",
 ] as const;
 
 export type RiderSpecialAbility =
@@ -202,6 +203,13 @@ export const SPECIAL_ABILITY_CATALOG: SpecialAbilityDefinition[] = [
     effect: "Sur le secteur décisif, gagne jusqu’à +4 de performance selon sa popularité (+6 avec un car de supporters).",
     icon: "beer_mug",
     tone: "amber",
+  },
+  {
+    code: "tour_resilience",
+    name: "Dépassement",
+    effect: "Repousse le seuil d’abandon par usure à 110 % sur les courses par étapes.",
+    icon: "stage_course",
+    tone: "copper",
   },
 ];
 

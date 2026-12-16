@@ -39,6 +39,7 @@ import {
   type PersistedStageRaceStandings,
   type PersistedStageResultForGeneral,
 } from "@/lib/game/race-results";
+import type { TourWear } from "@/lib/game/tour-wear";
 import {
   calculateStageCombativityRanking,
   calculateTourCombativityRanking,
@@ -117,6 +118,8 @@ type OfficialResultRiderRow = {
 
 type StageResultRow = {
   equipment_snapshot?: StageEquipmentSnapshot | null;
+  tour_wear?: number | null;
+  tour_wear_limit?: TourWear["limit"] | null;
   stage_id: string;
   race_roster_id: string;
   status: Exclude<OfficialResultStatus, "withdrawn">;
@@ -539,7 +542,9 @@ async function settleEditionRaceResults({
       (row) => row.stage_id === stage.id,
     );
     let stageRows = allPersistedStageRows;
-    const stageAlreadyHomologated = stageRows.length > 0;
+    const stageAlreadyHomologated = stageRows.length > 0 ||
+      (officialStage.input.tourWearEnabled && stage.status === "completed" &&
+        expectedRosterIds.size === 0);
 
     if (!stageAlreadyHomologated) {
       await persistStageResult({
@@ -795,7 +800,7 @@ export async function getOfficialRaceResults(
         const result = await admin
           .from("stage_results")
           .select(
-            "stage_id, race_roster_id, status, rank, elapsed_time_ms, gap_to_winner_ms, mountain_points, sprint_points, time_bonus_seconds, time_penalty_seconds, abandonment_reason, injury_id, equipment_snapshot",
+            "stage_id, race_roster_id, status, rank, elapsed_time_ms, gap_to_winner_ms, mountain_points, sprint_points, time_bonus_seconds, time_penalty_seconds, abandonment_reason, injury_id, equipment_snapshot, tour_wear, tour_wear_limit",
           )
           .in("stage_id", chunk)
           .order("stage_id", { ascending: true })
@@ -1037,6 +1042,18 @@ export async function getOfficialRaceResults(
               stage.results.map(toPersistedGeneralInput),
             ),
           );
+    if (edition.raceFormat === "stage_race") {
+      const latestWearByRiderId = new Map<string, TourWear>();
+      for (const stage of stageClassifications) {
+        for (const result of stage.results) {
+          if (result.tourWear) latestWearByRiderId.set(result.riderId, result.tourWear);
+        }
+      }
+      for (const result of general) {
+        const tourWear = latestWearByRiderId.get(result.riderId);
+        if (tourWear) result.tourWear = tourWear;
+      }
+    }
     const secondary = buildOfficialSecondaryClassifications({
       rows: (secondaryQuery.data ?? []).filter(
         (row) => row.race_edition_id === edition.id,
@@ -1421,9 +1438,13 @@ async function persistStageResult({
       sprint_points: simulation.sprintPoints[result.riderId] ?? 0,
       time_bonus_seconds: timeBonusByRiderId[result.riderId] ?? 0,
       time_penalty_seconds: 0,
-      abandonment_reason: result.abandonment ? "crash" : null,
+      abandonment_reason: result.abandonment?.reason === "tour_wear"
+        ? "tour_wear"
+        : result.abandonment ? "crash" : null,
       injury_id: injuryIdByRiderId.get(result.riderId) ?? null,
       equipment_snapshot: equipmentSnapshotByRiderId.get(result.riderId) ?? null,
+      tour_wear: result.tourWear?.value ?? null,
+      tour_wear_limit: result.tourWear?.limit ?? null,
       updated_at: new Date().toISOString(),
     };
   });
@@ -2395,6 +2416,9 @@ function toOfficialStageRiderResult({
         timePenaltySeconds: row.time_penalty_seconds,
         abandonmentReason: row.abandonment_reason,
         stageEquipmentSnapshot: row.equipment_snapshot ?? null,
+        ...(row.tour_wear != null && row.tour_wear_limit != null
+          ? { tourWear: { value: row.tour_wear, limit: row.tour_wear_limit } }
+          : {}),
       }
     : null;
 }

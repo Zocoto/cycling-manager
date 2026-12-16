@@ -25,6 +25,7 @@ import {
 } from "@/lib/game/race-calendar";
 import type { RaceCategoryCode } from "@/lib/game/race-calendar";
 import { getStageLiveState } from "@/lib/game/race-live";
+import { formatTourWear } from "@/lib/game/race-rider-condition";
 import {
   isRacePreparationStageAvailable,
   isRaceStagePreparationPending,
@@ -284,6 +285,10 @@ export function RacePreparationWorkspace({
     ? orderedStages.find((stage) => stage.stageNumber === initialStageNumber)?.id
     : undefined;
   const initiallyOpenedStageId = requestedStageId ?? nextEditableStageId;
+  const ridersWithTourWear = selectedEdition.plan.riders.flatMap(
+    ({ riderId, firstName, lastName, tourWear }) =>
+      tourWear ? [{ riderId, firstName, lastName, tourWear }] : [],
+  );
 
   return (
     <div className="grid gap-6 xl:grid-cols-[18rem_minmax(0,1fr)]">
@@ -388,6 +393,27 @@ export function RacePreparationWorkspace({
             />
           </div>
         </header>
+
+        {selectedEdition.raceFormat === "stage_race" && ridersWithTourWear.length > 0 ? (
+          <section aria-label="Usure du tour" className="mt-5 rounded-2xl border border-[#315B3E]/15 bg-white p-4 sm:p-5">
+            <h3 className="text-sm font-black text-[#183F37]">Usure du tour</h3>
+            <p className="mt-1 text-xs font-semibold text-[#526F63]">
+              Valeur à la dernière arrivée, avant récupération. L’usure débute à zéro.
+            </p>
+            <ul className="mt-3 grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
+              {ridersWithTourWear.map((rider) => (
+                <li key={rider.riderId} className="flex items-center justify-between gap-2 rounded-xl bg-[#F8FBF9] px-3 py-2 text-xs">
+                  <span className="min-w-0 break-words font-bold text-[#183F37]">
+                    {rider.firstName} {rider.lastName}
+                  </span>
+                  <span className={`shrink-0 whitespace-nowrap font-black tabular-nums ${rider.tourWear.value >= 80 ? "text-[#A62B3D]" : "text-[#48665F]"}`}>
+                    {formatTourWear(rider.tourWear)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <div className="mt-5 space-y-4">
           {orderedStages.map((stage) => {

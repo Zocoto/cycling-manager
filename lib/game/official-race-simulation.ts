@@ -21,6 +21,7 @@ import {
   type StageSimulationInput,
   type StageSimulationResult,
 } from "./race-simulation";
+import { getInitialTourWear, isTourWearScheduled, recoverTourWear } from "./tour-wear";
 
 export type OfficialStageSimulationRun = {
   stage: RaceCalendarStage;
@@ -32,6 +33,44 @@ export type OfficialStageSimulationContext = OfficialStageSimulationRun & {
   standings: StageRaceStandings | null;
   standingsBeforeStage: StageRaceStandings | null;
 };
+
+export function applyOfficialTourWear({
+  edition,
+  stage,
+  input,
+  previous,
+}: {
+  edition: Pick<RaceCalendarEdition, "raceFormat" | "stages">;
+  stage: RaceCalendarStage;
+  input: StageSimulationInput;
+  previous?: Pick<OfficialStageSimulationRun, "stage" | "input" | "simulation">;
+}): StageSimulationInput {
+  if (!input.isStageRace) return input;
+
+  // The first locked stage determines the rules for the entire edition.
+  // Later deploys cannot put a tour already under way on a different scale.
+  const enabled = previous
+    ? previous.input.tourWearEnabled === true
+    : stage.stageNumber === 1 && isTourWearScheduled(edition);
+  if (!enabled) return input;
+
+  const previousWearByRiderId = new Map(
+    previous?.simulation.results.map((result) => [result.riderId, result.tourWear]),
+  );
+  const daysElapsed = previous ? stage.dayNumber - previous.stage.dayNumber : 0;
+  return {
+    ...input,
+    tourWearEnabled: true,
+    riders: input.riders.map((rider) => ({
+      ...rider,
+      tourWear: recoverTourWear(
+        previousWearByRiderId.get(rider.id) ?? getInitialTourWear(rider),
+        rider.ratings.recovery,
+        daysElapsed,
+      ),
+    })),
+  };
+}
 
 /**
  * Le général utilisé par le moteur et le replay doit suivre les mêmes
@@ -555,14 +594,19 @@ export function simulateOfficialRaceEdition(
     const mountainObjectiveRiderIds = getMountainObjectiveRiderIdsByTeam(
       runs.at(-1)?.simulation.resolvedRiders ?? [],
     );
-    const input: StageSimulationInput = {
-      ...baseInput,
-      generalClassification: standingsBeforeStage?.general,
-      unavailableRiderIds: [...unavailableRiderIds].sort(),
-      ...(Object.keys(mountainObjectiveRiderIds).length > 0
-        ? { mountainObjectiveRiderIds }
-        : {}),
-    };
+    const input = applyOfficialTourWear({
+      edition,
+      stage,
+      previous: runs.at(-1),
+      input: {
+        ...baseInput,
+        generalClassification: standingsBeforeStage?.general,
+        unavailableRiderIds: [...unavailableRiderIds].sort(),
+        ...(Object.keys(mountainObjectiveRiderIds).length > 0
+          ? { mountainObjectiveRiderIds }
+          : {}),
+      },
+    });
     const simulation = simulateRaceStage(input);
 
     for (const result of simulation.results) {

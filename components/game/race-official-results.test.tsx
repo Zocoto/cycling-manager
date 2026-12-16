@@ -92,6 +92,28 @@ it("n'affiche pas les favoris dans les resultats officiels", () => {
 });
 
 describe("RaceOfficialResults", () => {
+  it("affiche l’usure enregistrée à l’étape et au général sans en inventer pour les anciens résultats", () => {
+    const results = buildResults("team-active");
+    const result = results.stages[0].results[0];
+    const tour = { ...edition, raceFormat: "stage_race" as const };
+    const render = (classification: "stage" | "general") => renderToStaticMarkup(
+      <RaceOfficialResults
+        gameYear={7}
+        edition={tour}
+        selectedStageId="stage-1"
+        officialResults={results}
+        initialClassification={classification}
+      />,
+    );
+
+    expect(render("stage")).not.toContain(">Usure</th>");
+
+    result.tourWear = { value: 91, limit: 110 };
+    results.general = [{ ...result, tourWear: { value: 101, limit: 110 } }];
+    expect(render("stage")).toContain("91 % / 110 %");
+    expect(render("general")).toContain("101 % / 110 %");
+  });
+
   it("affiche les conditions officielles discrètement dans l’en-tête du classement", () => {
     const weather = { ...getRaceWeather("results"), condition: "rain" as const, rainIntensity: "heavy" as const, temperatureC: 8, windSpeedKph: 33, windDirection: "crosswind" as const };
     const markup = renderToStaticMarkup(<RaceOfficialResults gameYear={4} edition={edition} selectedStageId="stage-1" officialResults={buildResults("team-active")} weather={weather} />);

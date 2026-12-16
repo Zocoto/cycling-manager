@@ -15,6 +15,7 @@ import {
 import { createPortal } from "react-dom";
 
 import type { RiderSimulationInput } from "@/lib/game/race-simulation";
+import { formatTourWear } from "@/lib/game/race-rider-condition";
 
 type RiderAnchor = {
   anchor: HTMLButtonElement;
@@ -34,10 +35,12 @@ const RaceRiderConditionContext = createContext<{
 export function RaceRiderConditionProvider({
   riderById,
   getRiderEnergy,
+  getRiderTourWear,
   children,
 }: {
   riderById: ReadonlyMap<string, RiderSimulationInput>;
   getRiderEnergy?: (riderId: string) => number | undefined;
+  getRiderTourWear?: (riderId: string) => number | undefined;
   children: ReactNode;
 }) {
   const [inspected, setInspected] = useState<InspectedRider | null>(null);
@@ -93,6 +96,7 @@ export function RaceRiderConditionProvider({
           inspected={inspected}
           rider={rider}
           energy={getRiderEnergy?.(rider.id)}
+          wearAtCheckpoint={getRiderTourWear?.(rider.id)}
           onClose={close}
           onPointerEnter={cancelClose}
           onPointerLeave={() => scheduleClose(inspected.triggerId)}
@@ -145,6 +149,7 @@ function RaceRiderConditionCard({
   inspected,
   rider,
   energy,
+  wearAtCheckpoint,
   onClose,
   onPointerEnter,
   onPointerLeave,
@@ -153,6 +158,7 @@ function RaceRiderConditionCard({
   inspected: InspectedRider;
   rider: RiderSimulationInput;
   energy: number | undefined;
+  wearAtCheckpoint: number | undefined;
   onClose: () => void;
   onPointerEnter: () => void;
   onPointerLeave: () => void;
@@ -161,6 +167,8 @@ function RaceRiderConditionCard({
   const { anchor } = inspected;
   const showEnergy = energy !== undefined && Number.isFinite(energy);
   const showForm = Number.isFinite(rider.form);
+  const tourWear = rider.tourWear;
+  const showWearAtCheckpoint = wearAtCheckpoint !== undefined;
 
   useLayoutEffect(() => {
     function placeCard() {
@@ -186,7 +194,7 @@ function RaceRiderConditionCard({
       window.removeEventListener("resize", placeCard);
       window.removeEventListener("scroll", placeCard, true);
     };
-  }, [anchor, rider.name, rider.teamName, showEnergy, showForm]);
+  }, [anchor, rider.name, rider.teamName, showEnergy, showForm, tourWear, showWearAtCheckpoint]);
 
   useEffect(() => {
     function closeOutside(event: PointerEvent) {
@@ -246,6 +254,14 @@ function RaceRiderConditionCard({
         ) : (
           <p className="text-xs font-semibold text-[#AFC6BB]">Forme au départ indisponible</p>
         )}
+        {tourWear ? (
+          <ConditionGauge
+            label={showWearAtCheckpoint ? "Usure au dernier pointage" : "Usure au départ"}
+            value={wearAtCheckpoint ?? tourWear.value}
+            wearLimit={tourWear.limit}
+            fill="bg-[#FF9EA6]"
+          />
+        ) : null}
         {showEnergy ? (
           <div>
             <ConditionGauge label="Énergie restante" value={energy} fill="bg-[#F2C94C]" />
@@ -257,14 +273,22 @@ function RaceRiderConditionCard({
   );
 }
 
-function ConditionGauge({ label, value, fill }: { label: string; value: number; fill: string }) {
-  const percent = Math.min(100, Math.max(0, Math.round(value)));
+function ConditionGauge({ label, value, fill, wearLimit }: {
+  label: string;
+  value: number;
+  fill: string;
+  wearLimit?: 100 | 110;
+}) {
+  const percent = Math.min(100, Math.max(0, Math.round(value * 100 / (wearLimit ?? 100))));
+  const displayValue = wearLimit
+    ? formatTourWear({ value, limit: wearLimit })
+    : `${percent} %`;
 
   return (
     <div>
       <div className="flex justify-between gap-2 text-xs font-semibold">
         <span className="text-[#CCE1D8]">{label}</span>
-        <span className="whitespace-nowrap font-black tabular-nums">{percent} %</span>
+        <span className="whitespace-nowrap font-black tabular-nums">{displayValue}</span>
       </div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
         <div className={`h-full rounded-full ${fill}`} style={{ width: `${percent}%` }} />

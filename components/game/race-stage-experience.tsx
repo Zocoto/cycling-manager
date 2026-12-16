@@ -79,6 +79,7 @@ export function RaceStageExperience({
   gameYear,
   nowIso,
   officialResults,
+  noStageStarters = false,
   resultWeather = null,
   currentDirectorId,
   initialMessages,
@@ -95,6 +96,7 @@ export function RaceStageExperience({
   gameYear: number;
   nowIso: string;
   officialResults: OfficialRaceEditionResults | null;
+  noStageStarters?: boolean;
   resultWeather?: RaceWeather | null;
   currentDirectorId: string;
   initialMessages: RaceLiveMessage[];
@@ -115,7 +117,7 @@ export function RaceStageExperience({
     lockedSimulations,
     entry.stage.id,
   );
-  const simulationAvailable = canSimulateRaceEdition(
+  const simulationAvailable = !noStageStarters && canSimulateRaceEdition(
     entry.edition
   );
   const router = useRouter();
@@ -222,11 +224,15 @@ export function RaceStageExperience({
               Aucune simulation produite
             </p>
             <p className="mt-3 text-xl font-black">
-              Aucun coureur n’est engagé sur cette course.
+              {noStageStarters
+                ? "Aucun coureur encore en course n’a pris le départ de cette étape."
+                : "Aucun coureur n’est engagé sur cette course."}
             </p>
-            <p className="mt-3 text-sm font-semibold leading-6 text-[#C8D7D0]">
-              Le moteur ne génère ni live, ni replay, ni classement tant que la liste des engagés est vide.
-            </p>
+            {!noStageStarters ? (
+              <p className="mt-3 text-sm font-semibold leading-6 text-[#C8D7D0]">
+                Le moteur ne génère ni live, ni replay, ni classement tant que la liste des engagés est vide.
+              </p>
+            ) : null}
           </div>
         </div>
       </section>
