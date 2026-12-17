@@ -289,6 +289,7 @@ export default async function RaceLivePage({
           teamId: headerData.teamId,
           editionId: edition.id,
           raceName: edition.name,
+          raceFormat: edition.raceFormat,
           stageId: stage.id,
           stageNumber: stage.stageNumber,
           stageName:
@@ -296,6 +297,7 @@ export default async function RaceLivePage({
               ? `Étape ${stage.stageNumber} · ${stage.name}`
               : edition.name,
           stageType: stage.stageType,
+          stageProfileType: stage.profileType,
           weatherLabel: resultWeather ? getRaceWeatherLabel(resultWeather) : "",
           sponsorName: headerData.teamSponsorIdentity?.sponsor.name ?? null,
           raceCountryCode: edition.countryCode,

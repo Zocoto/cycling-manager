@@ -103,6 +103,7 @@ export type PostRaceInterviewContext = {
   raceName: string;
   stageName: string;
   stageType?: "road" | "individual_time_trial" | "team_time_trial" | "prologue";
+  isFlatTourStage?: boolean;
   weatherLabel?: string | null;
   teamId: string;
   teamName: string;
@@ -113,6 +114,7 @@ export type PostRaceInterviewContext = {
   riderPersonalityKey?: RiderPersonalityKey | null;
   riderHadSetback?: boolean;
   wasTeamLeader?: boolean;
+  wasSprintLeader?: boolean;
   sponsorName?: string | null;
   raceCountryCode?: string | null;
   bestRank: number | null;

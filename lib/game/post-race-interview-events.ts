@@ -33,7 +33,7 @@ type ZoneMixteEventDefinition = ZoneMixteEvent & {
 
 export type ZoneMixtePersonalityRider = Pick<
   PostRaceInterviewContext,
-  "riderId" | "riderName" | "riderPersonalityKey" | "riderHadSetback" | "bestRank" | "wasTeamLeader"
+  "riderId" | "riderName" | "riderPersonalityKey" | "riderHadSetback" | "bestRank" | "wasTeamLeader" | "wasSprintLeader"
 > & {
   riderMorale?: number | null;
   riderResultStatus?: "finished" | "did_not_finish" | "outside_time_limit";
@@ -1412,7 +1412,7 @@ function matchesRiderScenario(
     case "runner-up": return rank === 2;
     case "podium": return rank === 2 || rank === 3;
     case "top-ten": return rank !== null && rank >= 4 && rank <= 10;
-    case "leader-off-pace": return road && rider.wasTeamLeader === true && rank !== null && rank > 10;
+    case "leader-off-pace": return road && expectsLeaderTopTen(context, rider) && rank !== null && rank > 10;
     case "setback": return road && finished && rider.riderHadSetback === true;
     case "crash": return road && finished && Boolean(interviewRiderCrash({ ...context, ...rider }));
     case "dropped": return road && finished && Boolean(rider.riderId && race?.lostContact?.riderId === rider.riderId);
@@ -1428,6 +1428,13 @@ function matchesRiderScenario(
         context.bestRank >= 1 && context.bestRank <= 3 && rank !== null && rank > context.bestRank;
     case "finished": return finished;
   }
+}
+
+function expectsLeaderTopTen(
+  context: PostRaceInterviewContext,
+  rider: Pick<ZoneMixtePersonalityRider, "wasTeamLeader" | "wasSprintLeader">,
+) {
+  return rider.wasTeamLeader === true && (!context.isFlatTourStage || rider.wasSprintLeader === true);
 }
 
 function meetsRequirement(
@@ -1457,7 +1464,7 @@ function meetsRequirement(
     )));
   }
   if (event.requires === "leader-finish-outside-top-ten") {
-    return isRoadRace && Boolean(context.riderId && context.wasTeamLeader && context.bestRank !== null && context.bestRank > 10);
+    return isRoadRace && Boolean(context.riderId && expectsLeaderTopTen(context, context) && context.bestRank !== null && context.bestRank > 10);
   }
   if (event.requires === "rider-dropped") return Boolean(context.riderId && race?.lostContact?.riderId === context.riderId);
   if (event.requires === "rider-pursuit") return Boolean(context.riderId && race?.pursuit?.riderId === context.riderId);

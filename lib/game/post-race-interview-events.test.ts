@@ -207,6 +207,17 @@ describe("événements de zone mixte", () => {
     expect(selectZoneMixteEvent({ context: CONTEXT, seed })?.id).not.toBe(event?.id);
   });
 
+  it("réserve le débrief du Franc-parleur sur une étape de plaine au leader du sprint", () => {
+    const context = {
+      ...CONTEXT, riderPersonalityKey: "franc_parleur", wasTeamLeader: true, bestRank: 13,
+    } as const;
+    const { event, seed } = findEventWithId("personality-franc-parleur-debrief", context);
+    const flatStage = { ...context, isFlatTourStage: true };
+
+    expect(selectZoneMixteEvent({ context: flatStage, seed })?.id).not.toBe(event.id);
+    expect(selectZoneMixteEvent({ context: { ...flatStage, wasSprintLeader: true }, seed })?.id).toBe(event.id);
+  });
+
   it("propose un débrief au Discret impliqué dans un incident même sans mention dans le résumé", () => {
     const rider = {
       riderId: "00000000-0000-4000-8000-000000000003",
@@ -367,6 +378,17 @@ describe("communication du DS avec le coureur", () => {
     expect(selectZoneMixteEvent({
       context: CONTEXT, seed: low.seed, personalityRiders: [winner, { ...teammate, riderMorale: 65 }],
     })?.id).not.toBe(low.event.id);
+  });
+
+  it("évite la question du top 10 au leader du général sur une étape de plaine", () => {
+    const leader = { ...winner, bestRank: 13, wasTeamLeader: true };
+    const { seed, event } = findCoachingEvent("rider-leader-outside-objectives", [leader]);
+    const context = { ...CONTEXT, isFlatTourStage: true };
+    const select = (rider: ZoneMixtePersonalityRider) =>
+      selectZoneMixteEvent({ context, seed, personalityRiders: [rider] });
+
+    expect(select(leader)?.id).not.toBe(event.id);
+    expect(select({ ...leader, wasSprintLeader: true })?.id).toBe(event.id);
   });
 
   it("fait réagir différemment deux caractères à la même mise en avant publique", () => {

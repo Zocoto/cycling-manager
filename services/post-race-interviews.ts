@@ -15,8 +15,9 @@ import {
 } from "@/lib/game/post-race-interview";
 import { selectZoneMixteEvent, type ZoneMixtePersonalityRider } from "@/lib/game/post-race-interview-events";
 import { extractDetailedRaceInterviewFacts } from "@/lib/game/post-race-interview-race-questions";
+import type { RaceCalendarEdition, RaceCalendarStage } from "@/lib/game/race-calendar";
 import type { RaceCourseJournalEntry } from "@/lib/game/race-course-journal";
-import type { StageSimulationResult } from "@/lib/game/race-simulation";
+import { isRaceLeaderRole, isRaceSprinterRole, type StageSimulationResult } from "@/lib/game/race-simulation";
 import type { OfficialRaceEditionResults, OfficialRiderResult } from "@/lib/game/race-results";
 import { isPostRaceInterviewWindowOpen } from "@/lib/game/post-race-interview-window";
 import { normalizeRiderMorale } from "@/lib/game/rider-morale";
@@ -90,10 +91,12 @@ export async function getOrCreatePostRaceInterview({
   teamId,
   editionId,
   raceName,
+  raceFormat,
   stageId,
   stageNumber,
   stageName,
   stageType,
+  stageProfileType,
   weatherLabel,
   sponsorName,
   raceCountryCode,
@@ -105,10 +108,12 @@ export async function getOrCreatePostRaceInterview({
   teamId: string | null;
   editionId: string;
   raceName: string;
+  raceFormat: RaceCalendarEdition["raceFormat"];
   stageId: string;
   stageNumber: number;
   stageName: string;
   stageType: NonNullable<PostRaceInterviewContext["stageType"]>;
+  stageProfileType: RaceCalendarStage["profileType"];
   weatherLabel: string;
   sponsorName: string | null;
   raceCountryCode: string;
@@ -228,6 +233,7 @@ export async function getOrCreatePostRaceInterview({
   const context: PostRaceInterviewContext = {
     questionVersion: 5,
     stageType,
+    isFlatTourStage: raceFormat === "stage_race" && (stageProfileType === "flat" || stageProfileType === "sprint"),
     weatherLabel,
     sponsorName,
     raceCountryCode,
@@ -358,7 +364,8 @@ async function loadZoneMixtePersonalityRiders(
       riderResultStatus: result.status,
       riderHadSetback: ridersWithSetback.has(result.riderId),
       bestRank: result.status === "finished" ? result.rank : null,
-      wasTeamLeader: rider ? ["leader", "leader_sprinter", "sprinter"].includes(rider.role) : false,
+      wasTeamLeader: rider ? isRaceLeaderRole(rider.role) || isRaceSprinterRole(rider.role) : false,
+      wasSprintLeader: rider ? isRaceSprinterRole(rider.role) : false,
       wasTeamSupport: rider?.role === "domestique" || rider?.role === "leadout",
     }];
   });
