@@ -9,15 +9,17 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import { FIRST_FIVE_WEEK_SEASON, gameSeasonDayCount } from "@/lib/game/season-clock";
 import gamesTile from "./games-tile.module.css";
 
-import { buildCalendarExportData, buildCalendarExportModel, getCalendarPrintHref } from "@/lib/game/calendar-export";
+import { buildCalendarExportData, buildCalendarExportModel, calendarProfileLabel, getCalendarPrintHref } from "@/lib/game/calendar-export";
 import { getRaceRegistrationHref } from "@/lib/game/race-navigation";
 import { getInternationalChampionshipDirectoryHref } from "@/lib/game/international-championship-navigation";
 
 import {
+  CALENDAR_RACE_PROFILES,
   RACE_CATEGORY_CODES,
   RACE_CATEGORY_STYLE,
   RACE_DAY_SLOTS,
   RACE_DAY_SLOT_CONFIG,
+  RACE_PROFILE_LABELS,
   getRaceProfileLabel,
   buildCalendarWeeks,
   compareRaceDaySlots,
@@ -28,12 +30,17 @@ import {
   getRaceImportance,
   getRaceRegistrationDeadline,
   getRegistrationAvailability,
+  getStageCalendarProfiles,
+  isCalendarRaceProfile,
   isFederationSelectionEdition,
   isInternationalChampionshipEdition,
   isProfessionalNationsCupEdition,
   isRaceEditionAvailableToCurrentTeam,
   isRaceEditionPast,
   isRaceRegistrationClosed,
+  matchesCalendarEventProfile,
+  matchesCalendarRaceProfile,
+  type CalendarRaceProfile,
   type CalendarWeek,
   type RaceCalendarEdition,
   type RaceCategoryCode,
@@ -137,18 +144,19 @@ export function SeasonCalendar({
   const [showPast, setShowPast] = useState(false);
   const [selectedCategories, setSelectedCategories] =
     useState<RaceCategoryCode[]>([]);
-  const exportFilters = useMemo(() => ({ scope, showPast, categories: selectedCategories }), [scope, showPast, selectedCategories]);
+  const [selectedProfile, setSelectedProfile] = useState<CalendarRaceProfile>();
+  const exportFilters = useMemo(() => ({ scope, showPast, categories: selectedCategories, profile: selectedProfile }), [scope, showPast, selectedCategories, selectedProfile]);
   const exportData = useMemo(() => buildCalendarExportData(buildCalendarExportModel({
     calendar, filters: exportFilters, reputationPoints, now: new Date(nowIso), locale,
   })), [calendar, exportFilters, locale, nowIso, reputationPoints]);
+  const standardEditions = useMemo(() => getVisibleCalendarRaceEditions({
+    editions: calendar.editions,
+    currentDayNumber: calendar.currentDayNumber,
+    showPast,
+  }), [calendar.editions, calendar.currentDayNumber, showPast]);
   const scopeEditions = useMemo(
     () => {
-      const standardEditions = getVisibleCalendarRaceEditions({
-        editions: calendar.editions,
-        currentDayNumber: calendar.currentDayNumber,
-        showPast,
-      });
-
+      const now = new Date(nowIso);
       return scope === "all"
         ? standardEditions
         : standardEditions.filter((edition) => {
@@ -163,28 +171,19 @@ export function SeasonCalendar({
               isRaceEditionAvailableToCurrentTeam({
                 edition,
                 reputationPoints,
-                now: new Date(nowIso),
+                now,
               })
             );
           });
     },
     [
       calendar.currentDayNumber,
-      calendar.editions,
       nowIso,
       reputationPoints,
       showPast,
       scope,
+      standardEditions,
     ]
-  );
-  const visibleStandardEditionCount = useMemo(
-    () =>
-      getVisibleCalendarRaceEditions({
-        editions: calendar.editions,
-        currentDayNumber: calendar.currentDayNumber,
-        showPast,
-      }).length,
-    [calendar.currentDayNumber, calendar.editions, showPast]
   );
   const pastStandardEditionCount = useMemo(
     () =>
@@ -202,14 +201,11 @@ export function SeasonCalendar({
   );
   const visibleEditions = useMemo(
     () =>
-      selectedCategories.length === 0
-        ? scopeEditions
-        : scopeEditions.filter((edition) =>
-            selectedCategories.includes(
-              edition.categoryCode
-            )
-          ),
-    [scopeEditions, selectedCategories]
+      scopeEditions.filter((edition) =>
+        (selectedCategories.length === 0 || selectedCategories.includes(edition.categoryCode)) &&
+        (!selectedProfile || matchesCalendarRaceProfile(edition, selectedProfile)),
+      ),
+    [scopeEditions, selectedCategories, selectedProfile]
   );
   const weeks = useMemo(
     () => buildCalendarWeeks(visibleEditions.filter((edition) => !isNationsCupOverviewEdition(edition)), gameSeasonDayCount(calendar.gameYear)),
@@ -254,11 +250,18 @@ export function SeasonCalendar({
     );
 
     const nationsCupEvent = getNationsCupCalendarEvent(calendar.editions);
+    const showNationsCup = Boolean(nationsCupEvent) && visibleEditions.some(isNationsCupOverviewEdition);
     const events = nationsCupEvent
       ? [...calendar.events.filter((event) => event.eventType !== "nations_cup"), nationsCupEvent]
       : calendar.events;
 
     for (const event of events) {
+      if (selectedProfile) {
+        const matchesProfile = event.eventType === "nations_cup"
+          ? showNationsCup
+          : matchesCalendarEventProfile(event, selectedProfile);
+        if (!matchesProfile) continue;
+      }
       if (
         hasConsolidatedContinentalChampionships &&
         event.eventType === "continental_championships"
@@ -290,7 +293,7 @@ export function SeasonCalendar({
     }
 
     return groupedEvents;
-  }, [calendar.editions, calendar.events, calendar.gameYear, scopeEditions]);
+  }, [calendar.editions, calendar.events, calendar.gameYear, scopeEditions, selectedProfile, visibleEditions]);
 
   function toggleCategory(
     categoryCode: RaceCategoryCode
@@ -347,7 +350,7 @@ export function SeasonCalendar({
             Toutes les courses
           </button>
           <span className="inline-flex min-h-10 items-center rounded-full border border-[#315B3E]/15 bg-white px-3 text-xs font-black text-[#315B3E]">
-            {scopeEditions.length} / {visibleStandardEditionCount}
+            {visibleEditions.length} / {standardEditions.length}
           </span>
           </div>
 
@@ -459,6 +462,22 @@ export function SeasonCalendar({
             }
           )}
         </div>
+        <label className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-[#315B3E]">Profil de course</span>
+          <select
+            value={selectedProfile ?? ""}
+            onChange={(event) => {
+              const profile = event.currentTarget.value;
+              setSelectedProfile(isCalendarRaceProfile(profile) ? profile : undefined);
+            }}
+            className="min-h-10 min-w-40 flex-1 rounded-xl border border-[#315B3E]/25 bg-white px-3 py-2 text-sm font-bold text-[#0B302B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#176951] sm:flex-none"
+          >
+            <option value="">Tous les profils</option>
+            {CALENDAR_RACE_PROFILES.map((profile) => (
+              <option key={profile} value={profile}>{calendarProfileLabel(RACE_PROFILE_LABELS[profile], locale)}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {view === "planning" ? (
@@ -573,6 +592,7 @@ export function SeasonCalendar({
       ) : (
         <RaceCalendarList
           editions={visibleEditions}
+          selectedProfile={selectedProfile}
           days={calendar.days}
           currentDayNumber={calendar.currentDayNumber}
           reputationPoints={reputationPoints}
@@ -591,6 +611,7 @@ export function SeasonCalendar({
             type="button"
             onClick={() => {
               setSelectedCategories([]);
+              setSelectedProfile(undefined);
               if (scope === "team") {
                 setScope("all");
               }
@@ -599,7 +620,7 @@ export function SeasonCalendar({
           >
             {scope === "team"
               ? "Afficher toutes les courses"
-              : "Réinitialiser les catégories"}
+              : "Réinitialiser les filtres"}
           </button>
         </div>
       ) : null}
@@ -634,6 +655,7 @@ function ViewButton({
 
 function RaceCalendarList({
   editions,
+  selectedProfile,
   days,
   currentDayNumber,
   reputationPoints,
@@ -641,6 +663,7 @@ function RaceCalendarList({
   divisionCode,
 }: {
   editions: RaceCalendarEdition[];
+  selectedProfile?: CalendarRaceProfile;
   days: SeasonRaceCalendar["days"];
   currentDayNumber: number;
   reputationPoints: number;
@@ -699,9 +722,13 @@ function RaceCalendarList({
 
         {orderedEditions.map((edition) => {
           const range = getEditionDayRange(edition);
-          const firstStage = [...edition.stages].sort(
+          const stages = [...edition.stages].sort(
             (left, right) => left.stageNumber - right.stageNumber
-          )[0];
+          );
+          const firstStage = stages[0];
+          const profileStage = selectedProfile && edition.raceFormat === "stage_race"
+            ? stages.find((stage) => stage.status !== "cancelled" && getStageCalendarProfiles(stage).includes(selectedProfile)) ?? firstStage
+            : firstStage;
           const totalDistance = edition.stages.reduce(
             (total, stage) => total + stage.distanceKm,
             0
@@ -849,8 +876,8 @@ function RaceCalendarList({
               <div>
                 <p className="text-xs font-black text-[#183F37]">
                   {edition.calendarGroup?.profileLabel ??
-                    (firstStage
-                      ? getRaceProfileLabel(firstStage)
+                    (profileStage
+                      ? getRaceProfileLabel(profileStage)
                       : "À définir")}
                 </p>
                 <p className="mt-1 text-[11px] font-semibold text-[#789087]">

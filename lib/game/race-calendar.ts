@@ -1,4 +1,5 @@
 import { gameSeasonDayCount, LEGACY_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
+import { OLYMPIC_ROAD_LABEL } from "./federation-olympic-programme";
 import type { RaceStageSegment } from "./race-profiles";
 import type { RiderSimulationInput } from "./race-simulation";
 import type { HomeAdvantageProgramSpecialization } from "./federation-infrastructure-effects";
@@ -111,6 +112,9 @@ export function isFederationSelectionEdition(
 export type RaceProfileType =
   "flat" | "sprint" | "hilly" | "mountain" | "cobbles" | "time_trial" | "mixed";
 
+export const CALENDAR_RACE_PROFILES = ["flat", "hilly", "mountain", "cobbles", "time_trial", "mixed"] as const;
+export type CalendarRaceProfile = (typeof CALENDAR_RACE_PROFILES)[number];
+
 /** Display annotation only: never a simulation profile or equipment domain. */
 export type RaceProfileVariant = "sprint_cobbles" | "selective_cobbles" | "hilly_cobbles" | "flat_hilly";
 
@@ -179,6 +183,7 @@ export type RaceCalendarEdition = {
     editionCount: number;
     profileLabel: string;
     locationLabel: string;
+    filterProfiles?: readonly CalendarRaceProfile[];
   };
   isGrandTour?: boolean;
   isMonument?: boolean;
@@ -375,6 +380,7 @@ function createFederationCalendarGroup(
       editionCount: olympic ? 1 : sourceEditions.length,
       profileLabel: configuration.profileLabel,
       locationLabel: configuration.locationLabel,
+      filterProfiles: [...new Set(sourceEditions.flatMap(getEditionCalendarProfiles))],
     },
     registrationClosesAt: null,
     wildcardClosesAt: null,
@@ -681,6 +687,47 @@ export function getRaceProfileLabel(stage: {
   return stage.profileType === "cobbles" && stage.profileVariant === "sprint_cobbles"
     ? "Sprint / Pavé"
     : RACE_PROFILE_LABELS[stage.profileType];
+}
+
+export function isCalendarRaceProfile(value: string): value is CalendarRaceProfile {
+  return CALENDAR_RACE_PROFILES.some((profile) => profile === value);
+}
+
+export function getStageCalendarProfiles({ profileType, profileVariant }: RaceCalendarStage): CalendarRaceProfile[] {
+  if (profileType === "flat" && profileVariant === "flat_hilly") return ["flat", "hilly"];
+  if (profileType === "cobbles" && profileVariant === "sprint_cobbles") return ["flat", "cobbles"];
+  if (profileType === "hilly" || profileType === "cobbles") {
+    if (profileVariant === "hilly_cobbles") return ["hilly", "cobbles"];
+    if (profileVariant === "selective_cobbles") return ["cobbles"];
+  }
+  return [profileType === "sprint" ? "flat" : profileType];
+}
+
+function getEditionCalendarProfiles(edition: RaceCalendarEdition): readonly CalendarRaceProfile[] {
+  if (edition.status === "cancelled") return [];
+  if (edition.calendarGroup?.filterProfiles) return edition.calendarGroup.filterProfiles;
+  const stages = edition.stages.filter((stage) => stage.status !== "cancelled");
+  // The Olympic road course has a fixed hybrid itinerary stored as a mixed profile.
+  if (isProfessionalNationsCupEdition(edition) && edition.name.startsWith(OLYMPIC_ROAD_LABEL) &&
+    stages.some((stage) => stage.profileType === "mixed")) {
+    return ["mixed", "flat", "hilly", "mountain", "cobbles"];
+  }
+  return stages.flatMap(getStageCalendarProfiles);
+}
+
+export function matchesCalendarRaceProfile(edition: RaceCalendarEdition, profile: CalendarRaceProfile): boolean {
+  return getEditionCalendarProfiles(edition).includes(profile);
+}
+
+export function matchesCalendarEventProfile(event: SeasonCalendarEvent, profile: CalendarRaceProfile): boolean {
+  switch (event.eventType) {
+    case "national_time_trial_championships": return profile === "time_trial";
+    case "national_road_championships":
+    case "continental_championships":
+    case "world_championships":
+    case "nations_cup": return false;
+    default: return true;
+  }
 }
 
 export function isRaceCategoryCode(value: string): value is RaceCategoryCode {

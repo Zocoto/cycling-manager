@@ -74,6 +74,23 @@ describe("calendar export", () => {
     expect(buildCalendarExportModel({ ...options, filters: { ...activeFilters, showPast: true } }).entries.map(({ id }) => id)).toEqual(["before", "only-this"]);
   });
 
+  it("keeps the itinerary of a matching tour in the filtered export", () => {
+    const season = calendar([
+      edition("paved-tour", [
+        stage("first", 1, { profileType: "flat" }),
+        stage("cobbled", 2, { stageNumber: 2, profileVariant: "hilly_cobbles" }),
+      ]),
+      edition("paved-continental", [stage("other-category", 2, { profileType: "cobbles" })], { categoryCode: "continental" }),
+      edition("hilly-tour", [stage("hilly", 2)]),
+      edition("cancelled-cobbles", [stage("cancelled", 2, { profileType: "cobbles", status: "cancelled" })]),
+    ]);
+    const model = buildCalendarExportModel({
+      calendar: season, filters: { ...filters, profile: "cobbles", categories: ["elite"] },
+      reputationPoints: 0, now, locale: "fr",
+    });
+    expect(model.entries.map(({ id }) => id)).toEqual(["first", "cobbled"]);
+  });
+
   it("keeps all entries across weeks and splits crowded starts without duplicates", () => {
     const editions = Array.from({ length: 35 }, (_, index) => edition(String(index), [stage(`dense-${index}`, 6)]));
     editions.push(edition("following", [stage("next", 8, { daySlot: "late" })]));
@@ -94,5 +111,8 @@ describe("calendar export", () => {
       .toBe("/impression/calendrier?scope=all&history=1&category=world&category=elite");
     expect(parseCalendarPrintFilters({ scope: "all", history: "1", category: ["elite", "bogus", "elite", "local"] }))
       .toEqual({ scope: "all", showPast: true, categories: ["elite", "local"] });
+    expect(getCalendarPrintHref({ ...filters, profile: "cobbles" })).toBe("/impression/calendrier?scope=all&profile=cobbles");
+    expect(parseCalendarPrintFilters({ scope: "all", profile: "cobbles" })).toEqual({ ...filters, profile: "cobbles" });
+    expect(parseCalendarPrintFilters({ scope: "all", profile: "bogus" })).toEqual(filters);
   });
 });

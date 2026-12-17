@@ -6,10 +6,14 @@ import {
   getCalendarRaceDisplayName,
   getRaceImportance,
   getRaceProfileLabel,
+  isCalendarRaceProfile,
   isFederationSelectionEdition,
   isRaceCategoryCode,
   isRaceEditionAvailableToCurrentTeam,
   isRaceEditionPast,
+  matchesCalendarEventProfile,
+  matchesCalendarRaceProfile,
+  type CalendarRaceProfile,
   type RaceCalendarStage,
   type RaceCategoryCode,
   type SeasonCalendarDay,
@@ -23,6 +27,7 @@ export type CalendarExportFilters = {
   scope: "team" | "all";
   showPast: boolean;
   categories: readonly RaceCategoryCode[];
+  profile?: CalendarRaceProfile;
 };
 
 type CalendarExportEntry = {
@@ -100,6 +105,10 @@ export function calendarCategoryLabel(category: RaceCategoryCode, locale: AppLoc
   return locale === "fr" ? RACE_CATEGORY_STYLE[category].label : categoryLabelsInEnglish[category];
 }
 
+export function calendarProfileLabel(profile: string, locale: AppLocale) {
+  return locale === "fr" ? profile : profileLabelsInEnglish[profile] ?? profile;
+}
+
 function departureTime(stage: RaceCalendarStage) {
   const departure = stage.departureAt ? Date.parse(stage.departureAt) : NaN;
   if (Number.isFinite(departure)) return parisTime.format(departure);
@@ -111,15 +120,18 @@ export function getCalendarPrintHref(filters: CalendarExportFilters) {
   const params = new URLSearchParams({ scope: filters.scope });
   if (filters.showPast) params.set("history", "1");
   for (const category of filters.categories) params.append("category", category);
+  if (filters.profile) params.set("profile", filters.profile);
   return `/impression/calendrier?${params}`;
 }
 
 export function parseCalendarPrintFilters(params: Record<string, string | string[] | undefined>): CalendarExportFilters {
   const categories = typeof params.category === "string" ? [params.category] : params.category ?? [];
+  const profile = params.profile;
   return {
     scope: params.scope === "all" ? "all" : "team",
     showPast: params.history === "1",
     categories: [...new Set(categories.filter(isRaceCategoryCode))],
+    ...(typeof profile === "string" && isCalendarRaceProfile(profile) ? { profile } : {}),
   };
 }
 
@@ -144,6 +156,7 @@ export function buildCalendarExportModel({
     const international = isFederationSelectionEdition(edition);
     if (edition.competitionType !== "standard" && !international) continue;
     if (filters.categories.length && !filters.categories.includes(edition.categoryCode)) continue;
+    if (filters.profile && !matchesCalendarRaceProfile(edition, filters.profile)) continue;
 
     const past = isRaceEditionPast({ edition, currentDayNumber: calendar.currentDayNumber });
     if (past && !filters.showPast) continue;
@@ -160,7 +173,6 @@ export function buildCalendarExportModel({
       const date = dates.get(stage.dayNumber);
       if (!date) continue;
 
-      const profile = getRaceProfileLabel(stage);
       entries.push({
         id: stage.id,
         dayNumber: stage.dayNumber,
@@ -173,7 +185,7 @@ export function buildCalendarExportModel({
         stageName: edition.raceFormat === "stage_race" ? stage.name : null,
         stageNumber: edition.raceFormat === "stage_race" ? stage.stageNumber : null,
         stageCount: edition.raceFormat === "stage_race" ? edition.stages.length : null,
-        profile: locale === "fr" ? profile : profileLabelsInEnglish[profile] ?? profile,
+        profile: calendarProfileLabel(getRaceProfileLabel(stage), locale),
         stageType: locale === "fr" ? RACE_STAGE_TYPE_LABELS[stage.stageType] : stageTypeLabelsInEnglish[stage.stageType],
         distanceKm: stage.distanceKm > 0 ? stage.distanceKm : null,
         importance: getRaceImportance(edition),
@@ -187,6 +199,7 @@ export function buildCalendarExportModel({
   }
 
   for (const event of calendar.events) {
+    if (filters.profile && !matchesCalendarEventProfile(event, filters.profile)) continue;
     const date = dates.get(event.dayNumber);
     if (!date) continue;
     const detailType = event.eventType === "continental_championships" ? "continental_championship"

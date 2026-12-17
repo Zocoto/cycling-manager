@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CALENDAR_RACE_PROFILES,
   RACE_CATEGORY_CODES,
   RACE_CATEGORY_STYLE,
   RACE_PROFILE_LABELS,
@@ -24,8 +25,32 @@ import {
   isRaceRegistrationClosed,
   isRosterSelectionValid,
   isUnderfilledRaceRosterCorrectionOpen,
+  matchesCalendarRaceProfile,
   type RaceCalendarEdition,
 } from "./race-calendar";
+
+describe("calendar profile filters", () => {
+  it.each([
+    ["sprint", null, ["flat"]],
+    ["flat", "flat_hilly", ["flat", "hilly"]],
+    ["hilly", "hilly_cobbles", ["hilly", "cobbles"]],
+    ["hilly", "selective_cobbles", ["cobbles"]],
+    ["cobbles", "sprint_cobbles", ["flat", "cobbles"]],
+    ["time_trial", "hilly_cobbles", ["time_trial"]],
+  ] as const)("matches the %s profile with the %s variant", (profileType, profileVariant, expected) => {
+    const edition = createEdition("profile", [1]);
+    edition.stages[0] = { ...edition.stages[0], profileType, profileVariant };
+    expect(CALENDAR_RACE_PROFILES.filter((profile) => matchesCalendarRaceProfile(edition, profile))).toEqual(expected);
+  });
+
+  it("includes a tour only when a non-cancelled stage matches the selected profile", () => {
+    const edition = createEdition("tour", [1, 2]);
+    edition.stages[1].profileType = "cobbles";
+    expect(matchesCalendarRaceProfile(edition, "cobbles")).toBe(true);
+    edition.stages[1].status = "cancelled";
+    expect(matchesCalendarRaceProfile(edition, "cobbles")).toBe(false);
+  });
+});
 
 describe("race profile labels", () => {
   it("identifies hybrid road profiles while preserving unrelated sporting domains", () => {
@@ -131,6 +156,8 @@ describe("consolidateFederationCalendarEditions", () => {
     expect(group).toMatchObject({name:"Jeux quadriennaux",currentTeamInternationalRiderCount:1,
       calendarGroup:{editionCount:1,locationLabel:"1 épreuve",profileLabel:"Montagne · Vallons · Pavés · Final plat"}});
     expect(editions[0].name).toContain("Course en ligne");
+    expect(matchesCalendarRaceProfile(group, "cobbles")).toBe(true);
+    expect(matchesCalendarRaceProfile(group, "time_trial")).toBe(false);
   });
   it("remplace les cinq courses de Nations Cup par une entrée unique en J24", () => {
     const editions = Array.from({ length: 5 }, (_, index) => {
@@ -139,12 +166,15 @@ describe("consolidateFederationCalendarEditions", () => {
       edition.countryCode = "CH";
       edition.countryName = "Suisse";
       edition.currentTeamInternationalRiderCount = index < 3 ? 1 : 0;
+      edition.stages[0].profileType = index === 4 ? "time_trial" : "hilly";
       return edition;
     });
 
     const consolidated = consolidateFederationCalendarEditions(editions);
 
     expect(consolidated).toHaveLength(1);
+    expect(matchesCalendarRaceProfile(consolidated[0], "time_trial")).toBe(true);
+    expect(matchesCalendarRaceProfile(consolidated[0], "mixed")).toBe(false);
     expect(consolidated[0]).toMatchObject({
       name: "Nations Cup",
       calendarHref: "/jeu/nations-cup",

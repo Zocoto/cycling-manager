@@ -98,6 +98,9 @@ describe("SeasonCalendar", () => {
     expect(markup).toContain('data-race-importance="monument"');
     expect(markup).toContain('data-mobile-race-profile="hilly"');
     expect(markup).toContain('data-mobile-race-profile="cobbles"');
+    expect(markup).toContain("Profil de course");
+    expect(markup).toContain('<option value="cobbles">Pavés</option>');
+    expect(markup).not.toContain('<option value="sprint">');
     expect(markup).toContain("Vallonné");
     expect(markup).toContain("Pavés");
   });
