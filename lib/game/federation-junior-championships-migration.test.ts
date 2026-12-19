@@ -13,7 +13,7 @@ const seasonCalendar = read("components/game/season-calendar.tsx");
 const juniorInternationalPage = read(
   "app/jeu/championnats-internationaux/juniors/page.tsx",
 );
-const developmentPanel = read("components/game/development-team-panel.tsx");
+const developmentPanel = read("components/game/development-calendar.tsx");
 
 describe("federation junior championship registrations", () => {
   it("builds the presidential shortlist from cycling schools and optional DevTeams", () => {

@@ -56,7 +56,7 @@ describe("circuit junior de la saison 3", () => {
     expect(developmentPage).toContain('if (activeTab !== "development")');
     expect(developmentPage).toContain("activeDevelopmentView,");
     expect(developmentService).toContain('view === "resultats"');
-    expect(developmentPanel).toContain("fi fi-${race.countryCode.toLowerCase()}");
+    expect(read("components/game/development-calendar.tsx")).toContain("race.countryCode.toLowerCase()");
   });
 });
 

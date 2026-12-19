@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { getRemainingDevelopmentStagesByRider } from "./development-team";
+import { indexDevelopmentCalendarResults, getRemainingDevelopmentStagesByRider } from "./development-team";
 
 describe("junior registration race day projection", () => {
+  it("prioritizes the best finish on the latest stage, then the final classification", () => {
+    const stages = [{ id: "s1", stage_number: 1 }, { id: "s2", stage_number: 2 }];
+    const base = { academy_rider_id: "rider", rider_name: "Léo", race_edition_id: "tour" };
+    const placings = [
+      { ...base, result_scope: "stage" as const, stage_id: "s2", rank: 8 },
+      { ...base, result_scope: "stage" as const, stage_id: "s1", rank: 1 },
+      { ...base, result_scope: "stage" as const, stage_id: "s2", rank: 4, academy_rider_id: "second" },
+    ];
+    expect(indexDevelopmentCalendarResults(placings, stages).get("tour")).toMatchObject({ rank: 4, stageNumber: 2 });
+    expect(indexDevelopmentCalendarResults([
+      { ...base, result_scope: "general", stage_id: null, rank: 11 },
+      ...placings,
+    ], stages).get("tour")).toMatchObject({ rank: 11, scope: "general", stageNumber: null });
+  });
+
   it("adds only distinct remaining stages from registered club and federation starts", () => {
     const result = getRemainingDevelopmentStagesByRider({
       currentDayNumber: 12,

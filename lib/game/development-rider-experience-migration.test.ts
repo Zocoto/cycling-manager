@@ -7,7 +7,7 @@ const migration = readFileSync(
 );
 const developmentService = readFileSync("services/development-team.ts", "utf8");
 const resultsPanel = readFileSync(
-  "components/game/development-team-panel.tsx",
+  "components/game/development-result-rider-link.tsx",
   "utf8",
 );
 const teamPage = readFileSync("app/jeu/equipes/[identifiant]/page.tsx", "utf8");

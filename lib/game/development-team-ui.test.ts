@@ -11,6 +11,8 @@ const panel = readFileSync(
   join(process.cwd(), "components/game/development-team-panel.tsx"),
   "utf8",
 );
+const calendar = readFileSync(join(process.cwd(), "components/game/development-calendar.tsx"), "utf8");
+const results = readFileSync(join(process.cwd(), "components/game/development-result-board.tsx"), "utf8");
 const selectionForm = readFileSync(
   join(process.cwd(), "components/game/development-race-selection-form.tsx"),
   "utf8",
@@ -67,20 +69,20 @@ describe("Development Team UI", () => {
   });
 
   it("expose le calendrier, les inscriptions et les résultats bruts", () => {
-    expect(panel).toContain("<DevelopmentRaceSelectionForm");
-    expect(panel).toContain("automaticRaceEditionIds={automaticRaceEditionIds}");
+    expect(calendar).toContain("<DevelopmentRaceSelectionForm");
+    expect(calendar).toContain("automaticRaceEditionIds={automaticRaceEditionIds}");
     expect(registrationEditor).toContain("await registerDevelopmentRacesAction(");
     expect(selectionForm).toContain("<DevelopmentRaceRatingSort");
     expect(panel).toContain("{overview.races.length} rendez-vous juniors");
-    expect(panel).toContain("Résultats bruts");
-    expect(panel).toContain("Classement général final");
-    expect(panel).toContain("formatRaceTime");
+    expect(results).toContain("Classement complet");
+    expect(results).toContain("Classement général final");
+    expect(results).toContain("formatRaceTime");
   });
 
   it("inscrit automatiquement les courses de club encore ouvertes et conserve les brouillons", () => {
-    expect(panel).toContain("race.canRegister");
-    expect(panel).toContain('race.competitionType === "open"');
-    expect(panel).toContain("!race.registration");
+    expect(calendar).toContain("race.canRegister");
+    expect(calendar).toContain('race.competitionType === "open"');
+    expect(calendar).toContain("!race.registration");
     expect(registrationEditor).toContain('disabled={pending || !canRegisterAutomatically}');
     expect(registrationEditor).toContain("await autoRegisterDevelopmentRacesAction(");
     expect(registrationEditor).toContain("entries.map(([raceEditionId]) => raceEditionId)");

@@ -87,6 +87,8 @@ type PageProps = {
     didacticiel?: string;
     rapports?: string;
     dev?: string;
+    semaine?: string;
+    course?: string;
   }>;
 };
 
@@ -94,6 +96,10 @@ export default async function YouthDevelopmentPage({
   searchParams,
 }: PageProps) {
   const query = await searchParams;
+  const initialWeek = typeof query.semaine === "string" && /^[1-5]$/.test(query.semaine)
+    ? Number(query.semaine)
+    : undefined;
+  const initialRaceSlug = typeof query.course === "string" ? query.course : undefined;
   const activeTab: Tab =
     query.onglet === "ecole" || query.onglet === "development"
       ? query.onglet
@@ -148,6 +154,7 @@ export default async function YouthDevelopmentPage({
       developmentOverview = await getDevelopmentTeamOverview(
         user.id,
         activeDevelopmentView,
+        initialRaceSlug,
       );
     } catch (developmentError) {
       console.error(
@@ -160,6 +167,8 @@ export default async function YouthDevelopmentPage({
           : "L’équipe de développement ne peut pas être chargée.";
     }
   }
+  const compactDevelopment = Boolean(developmentOverview?.team) &&
+    (activeDevelopmentView === "calendrier" || activeDevelopmentView === "resultats");
   const [headerData, youthDevelopmentTutorialProgress] = await Promise.all([
     headerPromise,
     tutorialProgressPromise,
@@ -186,70 +195,77 @@ export default async function YouthDevelopmentPage({
         sponsor={headerData.teamSponsorVisual}
         maxWidth="wide"
       />
-      <section className="mx-auto max-w-[1500px] px-5 py-8 sm:px-8 sm:py-11">
+      <section className={compactDevelopment ? "mx-auto max-w-[1500px] px-3 py-4 sm:px-8 sm:py-6" : "mx-auto max-w-[1500px] px-5 py-8 sm:px-8 sm:py-11"}>
         <BackToOfficeLink />
 
-        <header
-          data-tutorial-id="youth-development-overview"
-          className="relative mt-5 overflow-hidden rounded-[2rem] bg-[linear-gradient(130deg,#071A17_0%,#0B302B_52%,#176951_100%)] p-7 text-white shadow-[0_24px_70px_rgba(19,60,46,0.22)] sm:p-10"
-        >
-          <div
-            aria-hidden="true"
-            className="absolute -right-20 -top-28 h-80 w-80 rounded-full border-[48px] border-[#F2C94C]/8"
-          />
-          <div className="relative grid gap-7 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
-            <div>
-              <div className="flex flex-wrap items-center gap-3">
-                <p className="text-xs font-black uppercase tracking-[0.21em] text-[#9BE0CA]">
-                  Détection · apprentissage · relève
+        {compactDevelopment ? (
+          <header data-tutorial-id="youth-development-overview" className="mt-3 flex items-center gap-3">
+            <h1 className="text-xl font-black tracking-tight text-[#0B302B] sm:text-2xl">Centre de formation</h1>
+            <TutorialLaunchButton tutorialKey={YOUTH_DEVELOPMENT_TUTORIAL_KEY} iconOnly />
+          </header>
+        ) : (
+          <header
+            data-tutorial-id="youth-development-overview"
+            className="relative mt-5 overflow-hidden rounded-[2rem] bg-[linear-gradient(130deg,#071A17_0%,#0B302B_52%,#176951_100%)] p-7 text-white shadow-[0_24px_70px_rgba(19,60,46,0.22)] sm:p-10"
+          >
+            <div
+              aria-hidden="true"
+              className="absolute -right-20 -top-28 h-80 w-80 rounded-full border-[48px] border-[#F2C94C]/8"
+            />
+            <div className="relative grid gap-7 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
+              <div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-xs font-black uppercase tracking-[0.21em] text-[#9BE0CA]">
+                    Détection · apprentissage · relève
+                  </p>
+                  {overview?.unreadCount ? (
+                    <span className="rounded-full bg-[#C63F3F] px-3 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-white">
+                      {overview.unreadCount} nouveauté
+                      {overview.unreadCount > 1 ? "s" : ""}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="mt-4 flex items-center gap-3">
+                  <h1 className="text-4xl font-black tracking-[-0.045em] sm:text-6xl">
+                    Centre de formation
+                  </h1>
+                  <TutorialLaunchButton
+                    tutorialKey={YOUTH_DEVELOPMENT_TUTORIAL_KEY}
+                    iconOnly
+                  />
+                </div>
+                <p className="mt-4 max-w-3xl text-sm font-semibold leading-7 text-[#D6DFD2] sm:text-base">
+                  Construisez un réseau mondial, repérez des profils bruts puis
+                  façonnez-les chaque jour avant leur passage chez les
+                  professionnels.
                 </p>
-                {overview?.unreadCount ? (
-                  <span className="rounded-full bg-[#C63F3F] px-3 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-white">
-                    {overview.unreadCount} nouveauté
-                    {overview.unreadCount > 1 ? "s" : ""}
-                  </span>
-                ) : null}
               </div>
-              <div className="mt-4 flex items-center gap-3">
-                <h1 className="text-4xl font-black tracking-[-0.045em] sm:text-6xl">
-                  Centre de formation
-                </h1>
-                <TutorialLaunchButton
-                  tutorialKey={YOUTH_DEVELOPMENT_TUTORIAL_KEY}
-                  iconOnly
-                />
-              </div>
-              <p className="mt-4 max-w-3xl text-sm font-semibold leading-7 text-[#D6DFD2] sm:text-base">
-                Construisez un réseau mondial, repérez des profils bruts puis
-                façonnez-les chaque jour avant leur passage chez les
-                professionnels.
-              </p>
+              {overview ? (
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                  <HeroMetric
+                    label="Scouts"
+                    value={String(overview.scouts.length)}
+                  />
+                  <HeroMetric
+                    label="Jeunes"
+                    value={String(overview.academy.length)}
+                  />
+                  <HeroMetric
+                    label="Jour"
+                    value={`${overview.currentDayNumber}/${gameSeasonDayCount(overview.gameYear)}`}
+                  />
+                </div>
+              ) : null}
             </div>
-            {overview ? (
-              <div className="grid grid-cols-3 gap-2 sm:gap-3">
-                <HeroMetric
-                  label="Scouts"
-                  value={String(overview.scouts.length)}
-                />
-                <HeroMetric
-                  label="Jeunes"
-                  value={String(overview.academy.length)}
-                />
-                <HeroMetric
-                  label="Jour"
-                  value={`${overview.currentDayNumber}/${gameSeasonDayCount(overview.gameYear)}`}
-                />
-              </div>
-            ) : null}
-          </div>
-        </header>
+          </header>
+        )}
 
         {headerData.teamSponsorIdentity ? <Suspense fallback={null}><SponsorProjectSlot teamId={headerData.teamId} scope="youth" /></Suspense> : null}
 
         <GameSectionTabs
           ariaLabel="Rubriques du centre de formation"
           columns={3}
-          className="mt-6"
+          className={compactDevelopment ? "mt-3 grid-cols-3 items-stretch p-1 [&>a]:items-center [&>a]:justify-center [&>a]:px-1 [&>a]:py-2 [&>a]:text-center [&>a>span>span:first-child]:break-words [&>a>span>span:first-child]:text-[10px] min-[390px]:[&>a>span>span:first-child]:text-xs [&>a>span>span:nth-child(2)]:hidden" : "mt-6"}
           data-tutorial-id="youth-development-tabs"
         >
           <TabLink
@@ -312,6 +328,8 @@ export default async function YouthDevelopmentPage({
           <DevelopmentTeamPanel
             overview={developmentOverview}
             activeView={activeDevelopmentView}
+            initialWeek={initialWeek}
+            initialRaceSlug={initialRaceSlug}
           />
         ) : null}
       </section>

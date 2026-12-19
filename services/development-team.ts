@@ -2,6 +2,7 @@ import "server-only";
 
 import { parseRiderPersonalityKey, type RiderPersonalityKey } from "@/lib/game/rider-personalities";
 
+import { getPublishedDevelopmentRaces, getSelectedDevelopmentRace } from "@/lib/game/development-result-highlights";
 import type { AmateurJerseyConfig } from "@/lib/amateur-team";
 import { rankNationRidersByMetric } from "@/lib/game/nation-rider-ranking";
 import {
@@ -159,10 +160,9 @@ type FederationRegistrationRow = {
   }>;
 };
 
-type StageParticipationRow = {
-  academy_rider_id: string;
-  stage_id: string;
-};
+type StageParticipationRow = Pick<ResultRow,
+  "race_edition_id" | "stage_id" | "result_scope" | "rider_name" | "rank"
+> & { academy_rider_id: string };
 
 type ResultRow = {
   id: string;
@@ -285,6 +285,12 @@ export type DevelopmentRace = {
   status: EditionRow["status"];
   simulatedAt: string | null;
   publishedStageCount: number;
+  bestOwnResult?: {
+    rank: number;
+    riderName: string;
+    scope: "general" | "stage";
+    stageNumber: number | null;
+  } | null;
   stages: DevelopmentRaceStage[];
   registration: null | {
     id: string;
@@ -334,6 +340,13 @@ export type DevelopmentTeamOverview = {
   roster: DevelopmentRider[];
   races: DevelopmentRace[];
   results: DevelopmentRaceResult[];
+  resultRiders?: Record<string, {
+    profileKey: string;
+    avatarSeed: string;
+    age: number;
+    jersey: AmateurJerseyConfig | null;
+  }>;
+  previousWinningRiderIds?: string[];
   statistics: {
     registrations: number;
     completedRaces: number;
@@ -371,9 +384,93 @@ export type DevelopmentRiderProfile = DevelopmentRider & {
   results: Array<DevelopmentRaceResult & { raceName: string; stageName: string | null }>;
 };
 
+export function indexDevelopmentCalendarResults(
+  rows: StageParticipationRow[],
+  stages: Pick<StageRow, "id" | "stage_number">[],
+) {
+  const stageNumbers = new Map(stages.map((stage) => [stage.id, stage.stage_number]));
+  const best = new Map<string, NonNullable<DevelopmentRace["bestOwnResult"]>>();
+  for (const row of rows) {
+    const stageNumber = row.stage_id ? stageNumbers.get(row.stage_id) : null;
+    if (row.result_scope === "stage" && !stageNumber) continue;
+    const previous = best.get(row.race_edition_id);
+    // The final classification supersedes all stages, otherwise use the latest stage.
+    const priority = stageNumber ?? Infinity;
+    if (previous) {
+      const previousPriority = previous.stageNumber ?? Infinity;
+      if (priority < previousPriority || (priority === previousPriority && row.rank >= previous.rank)) continue;
+    }
+    best.set(row.race_edition_id, {
+      rank: row.rank,
+      riderName: row.rider_name,
+      scope: row.result_scope,
+      stageNumber: stageNumber ?? null,
+    });
+  }
+  return best;
+}
+
+async function loadJuniorPodiumPortraits(
+  admin: AdminClient,
+  gameYear: number,
+  selectedRace: DevelopmentRace | undefined,
+  results: DevelopmentRaceResult[],
+): Promise<NonNullable<DevelopmentTeamOverview["resultRiders"]>> {
+  if (!selectedRace) return {};
+  const podium = results.filter((row) =>
+    row.raceEditionId === selectedRace.id && row.rank <= 3 && row.academyRiderId,
+  );
+  const riderIds = unique(podium.flatMap((row) => row.academyRiderId ? [row.academyRiderId] : []));
+  if (!riderIds.length) return {};
+  const teamIds = unique(podium.flatMap((row) => row.developmentTeamId ? [row.developmentTeamId] : []));
+  const [profiles, teams] = await Promise.all([
+    admin.from("youth_academy_riders")
+      .select("id, avatar_profile_key, avatar_seed, birth_game_year")
+      .in("id", riderIds)
+      .returns<Pick<AcademyRow, "id" | "avatar_profile_key" | "avatar_seed" | "birth_game_year">[]>(),
+    teamIds.length
+      ? admin.from("development_teams")
+          .select("id, jersey_pattern, jersey_primary_color, jersey_secondary_color, jersey_accent_color")
+          .in("id", teamIds)
+          .returns<Pick<DevelopmentTeamRow, "id" | "jersey_pattern" | "jersey_primary_color" | "jersey_secondary_color" | "jersey_accent_color">[]>()
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (profiles.error || teams.error) console.warn("development_podium_portrait_unavailable");
+  const jerseyByTeam = new Map((teams.data ?? []).map((team) => [team.id, developmentTeamJersey(team)]));
+  const teamByRider = new Map(podium.map((row) => [row.academyRiderId, row.developmentTeamId]));
+  return Object.fromEntries((profiles.data ?? []).map((profile) => [
+    profile.id,
+    {
+      profileKey: profile.avatar_profile_key,
+      avatarSeed: String(profile.avatar_seed),
+      age: gameYear - profile.birth_game_year,
+      jersey: jerseyByTeam.get(teamByRider.get(profile.id) ?? "") ?? null,
+    },
+  ]));
+}
+
+async function loadPreviousJuniorWinners(
+  admin: AdminClient,
+  roster: DevelopmentRider[],
+  seasonId: string,
+) {
+  if (!roster.length) return [];
+  const { data, error } = await admin.from("development_race_results")
+    .select("academy_rider_id, development_race_editions!inner(season_id)")
+    .in("academy_rider_id", roster.map((rider) => rider.id))
+    .eq("result_scope", "general")
+    .eq("rank", 1)
+    .neq("development_race_editions.season_id", seasonId)
+    .limit(1000)
+    .returns<Array<{ academy_rider_id: string }>>();
+  if (error || data.length === 1000) return undefined;
+  return unique(data.map((row) => row.academy_rider_id));
+}
+
 export async function getDevelopmentTeamOverview(
   authUserId: string,
   view: DevelopmentTeamDataView = "effectif",
+  initialRaceSlug?: string,
 ): Promise<DevelopmentTeamOverview | null> {
   const admin = createSupabaseAdminClient();
   const context = await loadContext(admin, authUserId);
@@ -459,9 +556,8 @@ export async function getDevelopmentTeamOverview(
           fetchPage: async (riderIds, from, to) => {
             const result = await admin
               .from("development_race_results")
-              .select("academy_rider_id, stage_id, development_race_editions!inner(season_id)")
+              .select("academy_rider_id, race_edition_id, stage_id, result_scope, rider_name, rank, development_race_editions!inner(season_id)")
               .eq("development_race_editions.season_id", context.seasonId)
-              .eq("result_scope", "stage")
               .in("academy_rider_id", riderIds)
               .order("id", { ascending: true })
               .range(from, to)
@@ -504,8 +600,14 @@ export async function getDevelopmentTeamOverview(
   let resultRows: ResultRow[] = [];
   let progressionRows: PodiumProgressionRow[] = [];
 
+  const publishedRaceDayStageIds = new Set<string>();
   if (teamRow) {
-    const [rosterResult, registrationsResult] = await Promise.all([
+    // The calendar also links to an ongoing tour when our team did not enter.
+    const activeTourIds = view === "calendrier" ? visibleEditions
+      .filter((edition) => edition.race_format === "stage_race" && edition.status === "planned" &&
+        edition.start_day_number <= context.currentDayNumber)
+      .map((edition) => edition.id) : [];
+    const [rosterResult, registrationsResult, publishedStages] = await Promise.all([
       admin
         .from("development_team_roster")
         .select("development_team_id, academy_rider_id, race_number")
@@ -517,7 +619,17 @@ export async function getDevelopmentTeamOverview(
         .select("id, development_team_id, race_edition_id, status")
         .eq("development_team_id", teamRow.id)
         .returns<RegistrationRow[]>(),
+      activeTourIds.length
+        ? admin.from("development_race_results")
+            .select("stage_id")
+            .eq("result_scope", "stage")
+            .eq("rank", 1)
+            .in("race_edition_id", activeTourIds)
+            .returns<Array<{ stage_id: string }>>()
+        : Promise.resolve({ data: [], error: null }),
     ]);
+    if (publishedStages.error) console.warn("development_stage_calendar_unavailable");
+    for (const stage of publishedStages.data ?? []) publishedRaceDayStageIds.add(stage.stage_id);
     assertQuery(rosterResult.error, "l’effectif de la Development Team");
     assertQuery(registrationsResult.error, "les inscriptions juniors");
     rosterRows = rosterResult.data ?? [];
@@ -545,7 +657,7 @@ export async function getDevelopmentTeamOverview(
         fetchPage: async (editionIdChunk, from, to) => {
           const result = await admin
             .from("development_race_results")
-            .select("*")
+            .select("id, race_edition_id, stage_id, result_scope, academy_rider_id, development_team_id, rider_name, team_name, country_code, rank, elapsed_time_seconds, gap_to_winner_seconds, points")
             .in("race_edition_id", editionIdChunk)
             .order("race_edition_id", { ascending: true })
             .order("result_scope", { ascending: true })
@@ -595,11 +707,11 @@ export async function getDevelopmentTeamOverview(
     (callupsResult.data ?? []).map((link) => link.academy_rider_id),
   );
   const riddenStageIdsByRiderId = new Map<string, Set<string>>();
-  const publishedRaceDayStageIds = new Set<string>();
   if (raceDaysResult?.error) {
     console.warn("development_race_days_unavailable");
   } else {
     for (const row of raceDaysResult?.data ?? []) {
+      if (row.result_scope !== "stage" || !row.stage_id) continue;
       const ridden = riddenStageIdsByRiderId.get(row.academy_rider_id) ?? new Set<string>();
       ridden.add(row.stage_id);
       riddenStageIdsByRiderId.set(row.academy_rider_id, ridden);
@@ -655,14 +767,10 @@ export async function getDevelopmentTeamOverview(
   const registrationByEditionId = new Map(
     registrationRows.map((registration) => [registration.race_edition_id, registration]),
   );
-  const publishedStageIds = new Set(
-    resultRows.flatMap((result) =>
-      result.result_scope === "stage" && result.stage_id
-        ? [result.stage_id]
-        : [],
-    ),
-  );
-
+  for (const result of resultRows) {
+    if (result.result_scope === "stage" && result.stage_id) publishedRaceDayStageIds.add(result.stage_id);
+  }
+  const calendarResults = indexDevelopmentCalendarResults(raceDaysResult?.data ?? [], stagesResult.data ?? []);
   const races = visibleEditions.map((edition): DevelopmentRace => {
     const registration = registrationByEditionId.get(edition.id);
     return {
@@ -685,8 +793,9 @@ export async function getDevelopmentTeamOverview(
       selectionMaximum: edition.selection_maximum,
       status: edition.status,
       simulatedAt: edition.simulated_at,
+      bestOwnResult: calendarResults.get(edition.id) ?? null,
       publishedStageCount: (stagesByEditionId.get(edition.id) ?? []).filter(
-        (stage) => publishedStageIds.has(stage.id),
+        (stage) => publishedRaceDayStageIds.has(stage.id),
       ).length,
       stages: (stagesByEditionId.get(edition.id) ?? []).map(toDevelopmentStage),
       registration: registration
@@ -722,6 +831,17 @@ export async function getDevelopmentTeamOverview(
       ),
     ),
   );
+  const [resultRiders, previousWinningRiderIds] = view === "resultats" && results.length
+    ? await Promise.all([
+        loadJuniorPodiumPortraits(
+          admin,
+          context.gameYear,
+          getSelectedDevelopmentRace(getPublishedDevelopmentRaces(races, results), initialRaceSlug),
+          results,
+        ),
+        loadPreviousJuniorWinners(admin, roster, context.seasonId),
+      ])
+    : [undefined, undefined];
   const ownFinalResults = results.filter(
     (result) =>
       result.scope === "general" && result.developmentTeamId === teamRow?.id,
@@ -769,6 +889,8 @@ export async function getDevelopmentTeamOverview(
     roster,
     races,
     results,
+    resultRiders,
+    previousWinningRiderIds,
     statistics: {
       registrations: registrationRows.filter(
         (registration) => registration.status !== "withdrawn",
@@ -1163,6 +1285,17 @@ function scaleRating(value: number | string) {
   return Math.min(100, Math.max(0, Math.round(34 + Number(value) * 8)));
 }
 
+function developmentTeamJersey(row: Pick<
+  DevelopmentTeamRow, "jersey_pattern" | "jersey_primary_color" | "jersey_secondary_color" | "jersey_accent_color"
+>): AmateurJerseyConfig {
+  return {
+    pattern: row.jersey_pattern,
+    primaryColor: row.jersey_primary_color,
+    secondaryColor: row.jersey_secondary_color,
+    accentColor: row.jersey_accent_color,
+  };
+}
+
 function toDevelopmentTeamIdentity(
   row: DevelopmentTeamRow,
 ): DevelopmentTeamIdentity {
@@ -1171,12 +1304,7 @@ function toDevelopmentTeamIdentity(
     displayName: row.display_name,
     status: row.status,
     rosterLockedAt: row.roster_locked_at,
-    jersey: {
-      pattern: row.jersey_pattern,
-      primaryColor: row.jersey_primary_color,
-      secondaryColor: row.jersey_secondary_color,
-      accentColor: row.jersey_accent_color,
-    },
+    jersey: developmentTeamJersey(row),
   };
 }
 

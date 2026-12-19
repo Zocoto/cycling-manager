@@ -10,7 +10,7 @@ const migration = read(
   "supabase/migrations/20260831173000_publish_development_tour_stages_daily.sql",
 );
 const service = read("services/development-team.ts");
-const panel = read("components/game/development-team-panel.tsx");
+const panel = read("components/game/development-result-board.tsx");
 
 describe("daily Development Team stage results", () => {
   it("publishes only an elapsed and still-unpublished stage", () => {
@@ -58,8 +58,7 @@ describe("daily Development Team stage results", () => {
       'if (view === "resultats" && visibleEditions.length)',
     );
     expect(service).toContain("publishedStageCount:");
-    expect(panel).toContain("raceIdsWithResults");
-    expect(panel).toContain("publishedStages.map");
+    expect(panel).toContain("boards.map");
     expect(panel).toContain(
       "Le classement général final sera publié après la dernière étape.",
     );

@@ -44,7 +44,8 @@ export function DevelopmentRaceRegistrationEditor({
   const entries = Object.entries(drafts);
   const count = entries.length;
   const incomplete = entries.some(([, draft]) => !draft.complete);
-  const canRegisterAutomatically = automaticRaceEditionIds.some((id) => !drafts[id]);
+  const automaticCount = automaticRaceEditionIds.filter((id) => !drafts[id]).length;
+  const canRegisterAutomatically = automaticCount > 0;
   const registeringAutomatically = pending && operation === "automatic";
   useUnsavedManagementChanges(count > 0);
 
@@ -118,14 +119,21 @@ export function DevelopmentRaceRegistrationEditor({
 
   return (
     <RegistrationContext.Provider value={{ drafts, pending, setDraft }}>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           disabled={pending || !canRegisterAutomatically}
           onClick={registerAutomatically}
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#176951] px-4 text-center text-xs font-black uppercase tracking-[0.08em] text-white transition hover:bg-[#0B302B] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-11 flex-wrap items-center justify-center gap-x-2 rounded-xl border border-[#176951]/20 bg-white px-3 py-2 text-center text-xs font-black text-[#176951] transition hover:bg-[#EEF8F4] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {registeringAutomatically ? "Inscription automatique en cours…" : "Inscription automatique"}
+          {registeringAutomatically ? "Inscription automatique en cours…" : (
+            <>
+              <span>Inscription automatique</span>
+              <span className="rounded-lg bg-[#E5F4ED] px-2 py-1 text-[11px] tabular-nums">
+                {automaticCount === 1 ? "1 course sur la saison" : `${automaticCount} courses sur la saison`}
+              </span>
+            </>
+          )}
         </button>
         {internationalLink}
       </div>
