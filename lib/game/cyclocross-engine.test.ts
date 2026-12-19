@@ -173,8 +173,49 @@ describe("individual attributes with TER and REL held fixed", () => {
   it("uses acceleration directly on bursts and accelerations out of corners", () => {
     const high = { acceleration: 90 };
     expect(observe(high, 0).time).toBe(observe({}, 0).time);
-    expect(observe(high, 0, "attack").time).toBeLessThan(observe({}, 0, "attack").time);
+    const gap = observe({}, 0, "attack").time - observe({ acceleration: 85 }, 0, "attack").time;
+    expect(gap).toBeGreaterThan(0.2);
+    expect(gap).toBeLessThan(0.4);
     expect(observe(high, 12).time).toBeLessThan(observe({}, 12).time);
+  });
+
+  it("keeps full-effort finishes distinct even between two elite sprinters", () => {
+    const finishTime = (sprint: number) => {
+      const start = createCxState("prairie", [{ ...field[0], sprint }]);
+      start.tick = 95;
+      return rank(stepCx(start, { "0": command("sprint", 100) })).time;
+    };
+    expect(finishTime(95)).toBeGreaterThan(1);
+    expect(finishTime(95)).toBeLessThan(finishTime(85));
+  });
+
+  it("rewards resistance when recovering between attacks but never refills while pulling", () => {
+    const reserve = (resistance: number, action: CxAction) => {
+      const start = createCxState("forest", [{ ...field[0], resistance }]);
+      rank(start).kick = 30;
+      return rank(stepCx(start, { "0": command(action) })).kick!;
+    };
+    expect(reserve(85, "manage")).toBeGreaterThan(reserve(75, "manage"));
+    expect(reserve(85, "pull")).toBeLessThan(30);
+    expect(reserve(85, "attack")).toBe(reserve(75, "attack"));
+  });
+
+  it("charges for holding a stronger rider in mud only while the riders are together", () => {
+    const hold = (ter: number, separated = false) => {
+      let state = createCxState("forest", [{ ...field[0], ter }, field[1]]);
+      state.tick = 4;
+      if (separated) Object.assign(rank(state, "1"), { group: 1, time: 4 });
+      for (let t = 0; t < 4; t++) {
+        state = stepCx(state, { "0": command("manage", 85), "1": command("manage", 85) });
+      }
+      return rank(state, "1");
+    };
+    const even = hold(75), tough = hold(82);
+    expect(tough.group).toBe(0);
+    expect(tough.time).toBeLessThan(even.time);
+    expect(tough.energy).toBeLessThan(even.energy);
+    expect(tough.kick).toBeLessThanOrEqual(tough.energy);
+    expect(hold(82, true).energy).toBe(even.energy);
   });
 
   it("gives sprint a larger effect in the last ten seconds", () => {

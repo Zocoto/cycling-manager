@@ -131,13 +131,21 @@
 .calendar button { text-align: left; }
 .calendar button span { display: block; font-size: 11px; font-weight: 550; }
 .calendar button b { display: block; margin: 3px 0; font-size: 14px; }
-.card { overflow: hidden; container-type: inline-size; }
+.card { overflow: clip; container-type: inline-size; }
 .heading { background: #103c32; color: #fffdf6; padding: 14px 18px; }
 .heading small { color: #f5d485; margin-bottom: 3px; }
 .heading strong { font-size: 13px; white-space: nowrap; }
 .preview, .art { position: relative; background: #b6d2d7; }
 .preview { height: clamp(130px, 20cqw, 170px); }
-.art { height: clamp(175px, 30cqw, 260px); }
+.stage { --track-height: min(33svh, clamp(175px, 30cqw, 260px)); }
+.art { height: var(--track-height); }
+@media (max-height: 499px) {
+  .stage { --track-height: 165px; }
+}
+@media (min-height: 500px) {
+  .art[data-racing=true] { position: sticky; top: 0; z-index: 2; }
+  .controls :where(button, select, input) { scroll-margin-top: calc(var(--track-height) + 10px); }
+}
 .preview canvas, .art canvas { width: 100%; height: 100%; display: block; }
 .art > span {
   position: absolute;
@@ -154,6 +162,20 @@
   background: #102d27e8;
   border-radius: 6px;
 }
+.art > .tracking { max-width: calc(100% - 146px); top: 6px; left: 6px; }
+.pilot .art .overview {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  padding: 5px 9px;
+  min-height: 32px;
+  border: 1px solid #fff9;
+  background: #102d27ed;
+  color: #fff8e7;
+  font-size: 12px;
+}
+.art .overview::after { content: ""; position: absolute; inset: -5px 0; }
+.art .overview:hover { background: var(--action); }
 .comment, .pad, .footer, .rider, .row {
   padding: 14px 18px;
   border-bottom: 1px solid var(--edge);
@@ -201,6 +223,7 @@
   font-size: 12px;
 }
 .groups li:first-child { color: #ffde8c; }
+.groups li[data-focused=true] { background: #ffffff19; box-shadow: inset 0 -3px #ffd27b; }
 .groups li:last-child { border: 0; }
 .groups li > div:has(.bib) { font-weight: 850; }
 .groups li > div {
@@ -217,9 +240,21 @@
   font-weight: 650;
 }
 .groups .bib { font-size: 11px; padding: 0 5px; border: 1px solid #ffffff80; }
+.groupName { display: inline-flex; align-items: center; gap: 5px; }
+.groupName b { font-size: 10px; font-weight: 850; padding: 1px 4px; background: #ffffff25; border-radius: 4px; }
 .trend { color: #ffc088; font-size: 16px; line-height: 1; }
 .trend[data-closing=true] { color: #91e8ab; }
-.groupRow { padding: 5px 12px; color: var(--paper); background: var(--action); font-size: 12px; font-weight: 800; }
+.groupRow, .groupHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 12px;
+  color: var(--paper);
+  background: var(--action);
+  font-size: 12px;
+  font-weight: 800;
+}
 .tactics {
   display: flex;
   flex-wrap: wrap;
@@ -229,13 +264,14 @@
   font-size: 12px;
   font-weight: 600;
 }
-.tactics strong {
+.tactics .groupName {
   color: var(--action);
   background: var(--mint);
   padding: 2px 6px;
   border-radius: 5px;
 }
-.tactics b { color: var(--clay); }
+.tactics > b { color: var(--clay); }
+.tactics .groupName b, .groupHeading .groupName b { background: var(--ink); color: var(--paper); }
 .target {
   display: flex;
   align-items: center;
@@ -278,7 +314,15 @@
   border-bottom-color: var(--action);
 }
 .controls { grid-template-columns: minmax(320px, 36%) minmax(0, 1fr); align-items: start; border-bottom: 1px solid var(--edge); }
-.squad { display: grid; gap: 6px; padding: 12px; }
+.squad { display: grid; gap: 7px; padding: 10px 12px; min-width: 0; }
+.squadGroup { display: grid; gap: 4px; min-width: 0; }
+.groupHeading {
+  padding: 2px 6px 2px 3px;
+  font-size: 11px;
+  background: var(--base);
+  color: var(--ink);
+  border-radius: 6px;
+}
 .squad button {
   display: grid;
   min-width: 0;
@@ -286,7 +330,7 @@
   align-items: center;
   text-align: left;
   gap: 8px;
-  padding: 11px 8px;
+  padding: 8px;
   background: var(--paper);
 }
 .squad button[aria-pressed=true] {
@@ -310,7 +354,7 @@
   color: var(--action);
 }
 .legend span + span { color: var(--clay); }
-.legend strong { display: none; margin-right: auto; }
+.tactics > strong:not(.groupName) { display: none; margin-left: auto; color: var(--action); }
 .gauge {
   display: grid;
   grid-template-columns: 13px minmax(0, 1fr) 32px;
@@ -359,9 +403,11 @@
 .instant input { accent-color: var(--clay); }
 .rider p { margin-top: 4px; line-height: 1.35; }
 @container (max-width: 760px) {
-  .legend strong { display: block; }
+  .tactics > strong:not(.groupName) { display: block; }
   .controls { grid-template-columns: minmax(0, 1fr); }
-  .squad { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; }
+  .squad { padding: 8px; }
+  .squadGroup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .groupHeading, .squadGroup button:only-of-type { grid-column: 1 / -1; }
   .squad button { padding: 7px; grid-template-columns: auto minmax(0, 1fr) 74px; gap: 6px; }
   .rider { border-left: 0; border-top: 1px solid var(--edge); }
 }
@@ -378,7 +424,8 @@
   .tactics { font-size: 11px; }
   .target { font-size: 11px; gap: 4px; }
   .target select { padding-inline: 5px; }
-  .squad { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .squad { gap: 4px; }
+  .squadGroup { grid-template-columns: minmax(0, 1fr); gap: 3px; }
   .squad button { padding: 4px 6px; }
   .squad .bib, .identity .bib { font-size: 11px; padding: 3px 6px; }
   .squad .summary { gap: 1px; }

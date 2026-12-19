@@ -11,8 +11,8 @@ function peloton(): CxStanding[] {
 }
 
 describe.each([[302, 175], [950, 260]])("CX formations on a %d × %d track", (width, height) => {
-  const layout = (field: CxStanding[], sector = 0) => {
-    const positions = cxFieldPositions(field, width, height, sector);
+  const layout = (field: CxStanding[], sector = 0, focusedId?: string) => {
+    const positions = cxFieldPositions(field, width, height, sector, focusedId);
     return field.map(r => positions.get(r.id)!);
   };
 
@@ -47,6 +47,40 @@ describe.each([[302, 175], [950, 260]])("CX formations on a %d × %d track", (wi
       expect(x + 24 * scale).toBeLessThan(width);
       if (i) expect(slots[i - 1].x - x).toBeGreaterThan(48 * scale);
     });
+  });
+
+  it("tracks the selected rider through an attack, a catch and a change of rank", () => {
+    const field = peloton();
+    const selected = field[7];
+    const attack = [{ ...selected, time: 0 }, ...field.filter(r => r !== selected)
+      .map(r => ({ ...r, group: 1, time: 4 + r.time }))];
+    const escaped = layout(attack, 1, selected.id);
+    expect(escaped[0].x).toBeCloseTo(width / 2);
+    expect(escaped[0].scale).toBeGreaterThan(layout(attack, 1)[0].scale);
+
+    const caught = layout(field, 3, selected.id);
+    expect(Math.abs(caught[7].x - width / 2)).toBeLessThan(Math.abs(caught[0].x - width / 2));
+    for (const p of caught) {
+      expect(p.x - 24 * p.scale).toBeGreaterThan(0);
+      expect(p.x + 24 * p.scale).toBeLessThan(width);
+    }
+    expect(layout(field, 3, "missing")).toEqual(layout(field, 3));
+    expect(layout([], 0, selected.id)).toEqual([]);
+  });
+
+  it("frames the current chase group without losing a protected wheel or a rider at either end", () => {
+    const field = practiceField().map(({ id }, index) => ({
+      ...peloton()[0], id, time: index < 3 ? 0 : index < 15 ? 8 : 13,
+    }));
+    field[14].protectedBy = field[13].id;
+    for (const id of [field[3].id, field[14].id]) {
+      const positions = layout(field, 2, id);
+      expect(positions[3].x + 24 * positions[3].scale).toBeLessThan(width);
+      expect(positions[14].x - 24 * positions[14].scale).toBeGreaterThan(0);
+      expect(positions[13].lane).toBe(positions[14].lane);
+      expect((positions[13].x - positions[14].x) / positions[14].scale).toBeCloseTo(49);
+    }
+    expect(layout(field, 2, field[3].id)[3].x).toBeLessThan(layout(field, 2, field[14].id)[3].x);
   });
 
   it("fits four riders per team and leaves space for a late attack from the 20-rider field", () => {

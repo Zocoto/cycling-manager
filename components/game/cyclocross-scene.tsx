@@ -14,6 +14,7 @@ interface SceneProps {
   teamId: string;
   sector: number;
   running: boolean;
+  focusedId?: string;
 }
 
 interface ScenePosition {
@@ -24,7 +25,7 @@ interface ScenePosition {
 
 // A bicycle occupies 48 drawing units. Fit the whole field into the camera,
 // then spend spare width on the real breaks between groups, not on rank.
-export function cxFieldPositions(standings: CxStanding[], width: number, height: number, sector: number) {
+export function cxFieldPositions(standings: CxStanding[], width: number, height: number, sector: number, focusedId?: string) {
   const groups = cxGroups(standings);
   const positions = new Map<string, ScenePosition>();
   if (!groups.length || width <= 12 || height <= 0) return positions;
@@ -56,7 +57,7 @@ export function cxFieldPositions(standings: CxStanding[], width: number, height:
     return { slots, gap };
   });
   // Even with a full field on a phone, keep spare room for visible attacks.
-  const reserve = standings.length > 10 ? Math.min(width * 0.16, 85) / Math.max(1, groups.length / 3) : 0;
+  const reserve = standings.length > 10 ? Math.min((width - 12) * 0.16, 85) / Math.max(1, groups.length / 3) : 0;
   const scale = Math.min(limit(width / 540, 0.76, 1.36), height / 185, (width - 12 - reserve) / length);
   const space = Math.max(0, width - 12 - length * scale);
   const breaks = weight ? space * Math.min(0.94, 0.42 + 0.22 * Math.log1p(weight)) : 0;
@@ -68,11 +69,29 @@ export function cxFieldPositions(standings: CxStanding[], width: number, height:
       positions.set(slot.id, { x, lane: slot.lane, scale });
     }
   }
+  // Anchor the lens to the rider, never to a group number. Keep both ends
+  // of their current bunch in shot even when they attack or are caught.
+  const rider = focusedId && positions.get(focusedId);
+  const group = rider && groups.find(g => g.members.some(r => r.id === focusedId));
+  if (rider && group) {
+    const front = positions.get(group.members[0].id)!.x;
+    const back = positions.get(group.members.at(-1)!.id)!.x;
+    const span = (front - back) / scale + 2 * side;
+    const closeUp = Math.max(scale, Math.min(height / 180, (width - 12) * 0.88 / span));
+    const zoom = closeUp / scale;
+    const padding = 6 + side * closeUp;
+    const centre = 0.7 * rider.x + 0.3 * (front + back) / 2;
+    const pan = limit(width / 2 - centre * zoom, padding - back * zoom, width - padding - front * zoom);
+    for (const point of positions.values()) {
+      point.x = point.x * zoom + pan;
+      point.scale = closeUp;
+    }
+  }
   return positions;
 }
 
 // One track renderer for the calendar, the practice ride and the live race.
-export function CyclocrossScene({ riders, standings, teamId, sector, running }: SceneProps) {
+export function CyclocrossScene({ riders, standings, teamId, sector, running, focusedId }: SceneProps) {
   const view = useRef<HTMLCanvasElement>(null);
   const position = useRef(new Map<string, ScenePosition>());
   const size = useRef({ width: 0, height: 0 });
@@ -85,6 +104,7 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running }: 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const dark = window.matchMedia("(prefers-color-scheme: dark)");
     const positions = position.current;
+    const selected = focusedId ? riders.findIndex(rider => rider.id === focusedId) : -1;
     const motion: ScenePosition[] = [];
     let targets: ScenePosition[] = [];
     let frame = 0;
@@ -100,7 +120,7 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running }: 
       previous = now;
       if (running && !reduced.matches) elapsed.current += delta / 1000;
       let moving = false;
-      const blend = 1 - Math.exp(-delta / 260);
+      const blend = 1 - Math.exp(-delta / (selected < 0 ? 260 : 175));
       targets.forEach((target, i) => {
         const point = motion[i];
         if (reduced.matches || (Math.abs(target.x - point.x) < 0.35 &&
@@ -116,7 +136,7 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running }: 
         }
         positions.set(riders[i].id, motion[i]);
       });
-      render(context, canvas.clientWidth, canvas.clientHeight, riders, teamId, motion, sector, dark.matches, elapsed.current);
+      render(context, canvas.clientWidth, canvas.clientHeight, riders, teamId, motion, sector, dark.matches, elapsed.current, selected);
       if ((running || moving) && !reduced.matches) frame = requestAnimationFrame(update);
     };
     const refresh = () => {
@@ -132,7 +152,7 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running }: 
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       const resized = size.current.width !== width || size.current.height !== height;
       size.current = { width, height };
-      const layout = cxFieldPositions(standings ?? [], width, height, sector);
+      const layout = cxFieldPositions(standings ?? [], width, height, sector, focusedId);
       targets = riders.map(({ id }) => layout.get(id) ?? { x: width / 2, lane: 0, scale: 1 });
       riders.forEach(({ id }, i) => {
         motion[i] = resized ? targets[i] : positions.get(id) ?? targets[i];
@@ -155,7 +175,7 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running }: 
       dark.removeEventListener("change", refresh);
       if (positions.size > 60) positions.clear();
     };
-  }, [riders, standings, sector, running, teamId]);
+  }, [riders, standings, sector, running, teamId, focusedId]);
 
   return <canvas aria-hidden="true" ref={view} />;
 }
@@ -170,6 +190,7 @@ function render(
   leg: number,
   night: boolean,
   elapsed: number,
+  selected: number,
 ) {
 
 function box(x:number,y:number,w:number,h:number,c:string|CanvasGradient){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
@@ -215,6 +236,10 @@ function cyclist(i:number,x:number,y:number,s:number,t:number,slope:number,leg:n
   const hip=-14+sin(angle*2)*.7;
   ctx.save();ctx.translate(x,y);ctx.rotate(slope);ctx.scale(s,s);
   oval(-2,10,26,2.4,'#291a154d');
+  if(i===selected){
+    oval(0,10,27,5,'#12352d');
+    oval(0,10,25,3.8,'#ffde6e');
+  }
   if(leg===1)for(let k=0;k<5;k++){
     const n=(t*3+i*.3+k*.22)%1;
     oval(-19-16*n,7-22*n*(1-n)*4,1.3,.9,'#533024');
@@ -344,7 +369,8 @@ function draw(t:number){
       }
     }
   }
-  const points=list.map((_,i)=>{
+  let bib=0;
+  const points=list.map((rider,i)=>{
     const {x:target,lane,scale:s}=motion[i];
     const x=target+1.55*s*sin(t*1.6+i*1.47);
     const jump=boards.reduce((v,a)=>Math.max(v,Math.max(0,1-((x-a)/(27*s))**2)),0);
@@ -352,22 +378,24 @@ function draw(t:number){
     const middle=limit(track(x)+H*.225,H*.66+(leg===3?10:0),H*.79);
     const y=middle+H*lane*.101+1.3*sin(t*2+i)-jump*(leg===3?12:3);
     const slope=Math.atan((track(x+13*s)-track(x-13*s))/(26*s));
-    return {i,x,y,s,slope};
+    return {i,x,y,s,slope,n:rider.teamId===teamId?bib++:-1};
   });
-  points.slice().sort((a,b)=>a.y-b.y).forEach(({i,x,y,s,slope})=>cyclist(i,x,y,s,t,slope,leg));
+  points.filter(p=>p.x>-40*p.s&&p.x<W+40*p.s)
+    .sort((a,b)=>Number(a.i===selected)-Number(b.i===selected)||a.y-b.y)
+    .forEach(({i,x,y,s,slope})=>cyclist(i,x,y,s,t,slope,leg));
 
-  // Keep the team bib numbers stable through overtakes. Offset labels side by
-  // side when both riders share a wheel, anchoring each line at its own helmet.
+  // Use the bike centre before the pedal sway to avoid a flickering label at
+  // either edge. A teammate leaving the shot must never renumber the others.
   ctx.font='bold 11px system-ui, sans-serif';
-  const own=points.filter(({i})=>list[i].teamId===teamId);
+  const own=points.filter(({n,i})=>n>=0&&motion[i].x>=0&&motion[i].x<=W);
   const spacing=5;
   const maxWidth=Math.min(W*.46,(W-6-spacing*(own.length-1))/Math.max(1,own.length));
-  const tags=own.map(({i,x,y,s,slope},n)=>{
+  const tags=own.map(({i,x,y,s,slope,n})=>{
     const label=(n+1)+' '+list[i].name.split(' ')[0];
     const w=Math.min(maxWidth,ctx.measureText(label).width+12);
     const hx=x+s*(8*cos(slope)+35*sin(slope));
     const hy=y+s*(8*sin(slope)-35*cos(slope));
-    return {label,c:cxTags[n],w,hx,hy,tx:limit(hx,w/2+3,W-w/2-3)};
+    return {label,c:cxTags[n],w,hx,hy,tx:limit(hx,w/2+3,W-w/2-3),focused:i===selected};
   }).sort((a,b)=>a.hx-b.hx);
   // Only pack tags that would collide. Centre each pack over its riders.
   const packs: {left:number;count:number}[]=[];
@@ -390,11 +418,14 @@ function draw(t:number){
   }
   const ty=Math.max(51,H*.29);
   const elbow=Math.max(ty+12,Math.min(...tags.map(tag=>tag.hy))-2);
-  for(const {tx,w,c,hx,hy,label} of tags){
-    path('#fff4da',3,tx,ty+8,hx,elbow,hx,hy);
-    path(c,1.5,tx,ty+8,hx,elbow,hx,hy);
+  for(const {tx,w,c,hx,hy,label,focused} of tags){
+    path(focused?'#ffde6e':'#fff4da',focused?5:3,tx,ty+8,hx,elbow,hx,hy);
+    path(c,focused?2.5:1.5,tx,ty+8,hx,elbow,hx,hy);
     oval(hx,hy,2.4,2.4,c);
     ctx.beginPath();ctx.roundRect(tx-w/2,ty-9,w,18,5);ctx.fillStyle=c;ctx.fill();
+    if(focused){
+      ctx.strokeStyle='#ffde6e';ctx.lineWidth=2.5;ctx.stroke();
+    }
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fffcf5';
     ctx.fillText(label,tx,ty+.25,w-8);
   }

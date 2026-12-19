@@ -35,9 +35,9 @@ function intensity(action: CxAction, effort: number) {
 function energyCost(action: CxAction, effort: number, rider?: CxRider, previous?: CxStanding, tick = 0) {
   const duration = tick / (CX_TICKS - 1);
   const repeat = previous ? intensity(previous.action, previous.effort) : 0;
-  const endurance = 1 + (75 - (rider?.endurance ?? 75)) * (0.002 + 0.003 * duration);
+  const endurance = 1 + (75 - (rider?.endurance ?? 75)) * (0.003 + 0.0045 * duration);
   const exertion = intensity(action, effort) * (1 + 0.25 * repeat);
-  const resistance = 1 + (75 - (rider?.resistance ?? 75)) * 0.005 * exertion;
+  const resistance = 1 + (75 - (rider?.resistance ?? 75)) * 0.0065 * exertion;
   return COST_AT_70[action] * (effort / 70) ** 2.25 * endurance * resistance;
 }
 
@@ -48,11 +48,14 @@ function kickCost(action: CxAction, effort: number) {
   return max * (effort / 100) ** 2;
 }
 
-function recoverKick(pos: CxStanding, action: CxAction, effort: number, energy: number) {
+function recoverKick(pos: CxStanding, action: CxAction, effort: number, energy: number, resistance: number) {
   const spent = kickCost(action, effort);
   const exertion = Math.max(0, effort - 80) * 0.13;
   const recovery = action === "pull" ? -1.5 : action === "protect" ? -0.5 : action === "follow" ? 4 : 3;
-  const change = spent ? -spent : recovery - exertion;
+  // RES helps repeat accelerations when resting. It cannot turn a relay
+  // into recovery or reduce the immediate cost of using the reserve.
+  const refill = recovery > 0 ? Math.max(-1.5, (resistance - 75) * 0.045) : 0;
+  const change = spent ? -spent : recovery + refill - exertion;
   return Math.max(0, Math.min(energy, (pos.kick ?? pos.energy) + change));
 }
 
@@ -87,10 +90,10 @@ function ability(r: CxRider, course: CxCourse, sector: number, sprint: boolean) 
     0.65 * r.flat + 0.35 * r.sprint,
     0.8 * r.ter + 0.2 * r.resistance,
     0.7 * r.hills + 0.3 * r.mountain,
-    0.5 * r.rel + 0.3 * r.acceleration + 0.2 * r.sprint,
+    0.3 * r.rel + 0.55 * r.acceleration + 0.15 * r.sprint,
   ];
   const local = sectors[sector] - sectors.reduce((sum, score) => sum + score, 0) / sectors.length;
-  const score = 0.7 * cxAffinity(course, r) + 0.3 * sectors[sector];
+  const score = 0.6 * cxAffinity(course, r) + 0.4 * sectors[sector];
   return { score: sprint ? 0.5 * score + 0.5 * r.sprint : score, local };
 }
 
@@ -249,11 +252,11 @@ function ride(p: Participant, field: Participant[], plan: ReturnType<typeof plan
   const pack = field.filter(q => together(p, q));
   const blockers = pack.indexOf(p);
   const traffic = narrow && !previous.placed ? Math.min(7, Math.max(0, blockers - 2)) * (1 - shelter) : 0;
-  const fatigue = Math.max(0, 14 - previous.energy) * 0.042 * (1 + (75 - rider.resistance) * 0.007);
+  const fatigue = Math.max(0, 14 - previous.energy) * 0.042 * (1 + (75 - rider.resistance) * 0.012);
   const accelerating = action === "attack" || response || action === "launch" || action === "sprint";
   const aptitude = action === "sprint" ? 0.45 * p.score + 0.55 * rider.sprint :
-    accelerating ? 0.75 * p.score + 0.25 * rider.acceleration : p.score;
-  const ground = (76 - aptitude) * 0.026;
+    accelerating ? 0.5 * p.score + 0.5 * rider.acceleration : p.score;
+  const ground = (76 - aptitude) * (accelerating ? 0.055 : 0.04);
   const variation = 0.07 * Math.sin(p.seed + 11 * tick);
   const pulls = pack.filter(q => commands[q.rank].action === "pull");
   const wheel = pulls.reduce((best, q) => q === p ? best : Math.max(best, commands[q.rank].effort / 100), 0);
@@ -287,8 +290,10 @@ function ride(p: Participant, field: Participant[], plan: ReturnType<typeof plan
     || (action === "manage" && effort >= 80) || launch >= 0.5;
   return {
     id: rider.id,
-    time: previous.time + Math.max(1, elapsed),
-    energy, kick: recoverKick(previous, costAction, power, energy),
+    // Keep fast finishes distinct even when the strongest sprinters all
+    // go full gas. Approach the 1 s floor without tying on a hard clamp.
+    time: previous.time + (elapsed >= 1.5 ? elapsed : 1 + 0.25 / (2 - elapsed)),
+    energy, kick: recoverKick(previous, costAction, power, energy, rider.resistance),
     action, effort,
     placed: boundary ? prepared : previous.placed,
     prepared: !boundary && prepared,
@@ -308,14 +313,20 @@ function bunch(rows: CxStanding[], field: Participant[], plan: ReturnType<typeof
     });
     // A hard hold buys places, not a relay. Reconstruct the group's pace
     // without the positioning bonuses so two high holds can't tow each other.
-    const tempo = Math.min(...regular.map(i => {
+    if (regular.length < 2) continue;
+    let tempo = Infinity, setter = regular[0];
+    for (const i of regular) {
       const { time, action, effort } = rows[i];
-      return action === "manage" && effort > 70 ? time + positionGain(effort) : time;
-    }));
-    const relay = regular.some(i => rows[i].action === "pull" && rows[i].time === tempo);
+      const natural = action === "manage" && effort > 70 ? time + positionGain(effort) : time;
+      if (natural < tempo) {
+        tempo = natural;
+        setter = i;
+      }
+    }
+    const relay = rows[setter].action === "pull";
     for (const i of regular) {
       const row = rows[i];
-      if (regular.length > 1 && row.action === "manage" && row.effort > 70) {
+      if (row.action === "manage" && row.effort > 70) {
         row.time = Math.max(row.time, tempo + (relay ? 0.05 : 0));
       }
     }
@@ -326,6 +337,15 @@ function bunch(rows: CxStanding[], field: Participant[], plan: ReturnType<typeof
       const gap = row.time - lead;
       if (gap > CX_SPLIT) continue;
       const shelter = Math.min(1, (row.effort - 45) / 25);
+      // Matching a technically stronger pacer costs energy even when the
+      // gaps look small. Ease off near exhaustion and on a slow wheel.
+      if (row.action === "manage" || row.action === "follow") {
+        const deficit = Math.max(0, field[setter].score - field[i].score);
+        const extra = Math.min(0.2, deficit * (narrow ? 0.03 : 0.02))
+          * shelter * Math.min(1, rows[setter].effort / 70) * Math.min(1, (row.energy - 7) / 10);
+        row.energy -= (field[i].previous.energy - row.energy) * extra;
+        row.kick = Math.min(row.kick ?? row.energy, row.energy);
+      }
       const closing = (narrow ? 0.13 : 0.42) * shelter;
       row.time -= Math.min(narrow ? 0.1 : 0.28, Math.max(0, gap - 0.12) * closing);
     }

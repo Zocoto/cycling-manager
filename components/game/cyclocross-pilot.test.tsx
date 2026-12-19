@@ -121,6 +121,22 @@ describe("Cyclocross privé", () => {
     expect(markup).toContain("Se rapproche de la tête");
     expect(markup).toContain(" +2,8″");
     expect(markup).toContain("Dans la roue de " + helper.name);
+    // Rider 3 breaks away. The management panel follows road order, while
+    // bib numbers and the initially controlled rider remain unchanged.
+    const squad = markup.split('aria-label="Mes coureurs"')[1].split("<section")[0];
+    const [front, pack] = squad.split('aria-label="G2 · Peloton"');
+    expect(front).toContain('aria-label="G1 · Tête"');
+    expect(front).toContain("En tête");
+    expect(front).toContain(roster[2].name);
+    expect(front).toContain(">3</span>");
+    expect(front).not.toContain(leader.name);
+    expect(pack).toContain(leader.name);
+    expect(pack).toContain(helper.name);
+    expect(pack).toContain(roster[3].name);
+    expect(pack).not.toContain(roster[2].name);
+    expect(pack).toContain(" +2,8″");
+    expect(pack).toContain('aria-pressed="true"');
+    expect(markup).not.toContain("Vue d’ensemble");
     expect(markup.match(/role="meter"/g)).toHaveLength(8);
     expect(markup).toContain("Suivre l’attaque");
     expect(markup).toContain("Sprinter");

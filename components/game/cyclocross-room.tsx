@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { cxMaxEffort, cxPoints, stepCx } from "@/lib/game/cyclocross-engine";
-import { cxGroups } from "@/lib/game/cyclocross-groups";
+import { cxGroups, type CxGroup } from "@/lib/game/cyclocross-groups";
 import {
   CX_TICKS, CX_TICK_MS, type CxAction, type CxOrders, type CxRace, type CxRequest, type CxRider, type CxState,
 } from "@/lib/game/cyclocross-types";
@@ -29,19 +29,46 @@ const sectors = ["Prairie", "Bourbier", "Talus", "Relances"];
 const gap = (seconds: number) => seconds < 0.05 ? "" : " +" + seconds.toFixed(1).replace(".", ",") + "″";
 const placing = (index: number) => index ? (index + 1) + "e" : "1er";
 
-function GroupRibbon({ groups, own }: { groups: ReturnType<typeof cxGroups>; own: CxRider[] }) {
-  return <ol className={css.groups} aria-label="Groupes en course">
+function groupTime(group: CxGroup) {
+  return group.index ? gap(group.gap) || "m.t." : "En tête";
+}
+
+function GroupName({ group }: { group: CxGroup }) {
+  const number = group.index + 1;
+  return <strong className={css.groupName}><b>G{number}</b>
+    {group.label !== "Groupe " + number && group.label}
+  </strong>;
+}
+
+function GroupRibbon({ groups, own, focusedId }: { groups: CxGroup[]; own: CxRider[]; focusedId?: string }) {
+  const active = useRef<HTMLLIElement>(null);
+  const ribbon = useRef<HTMLOListElement>(null);
+  const focused = groups.find(g => g.members.some(s => s.id === focusedId))?.index;
+  useEffect(() => {
+    if (!focusedId && ribbon.current) ribbon.current.scrollLeft = 0;
+  }, [focusedId]);
+  useEffect(() => {
+    // Reveal the chosen group inside its rail without scrolling the page.
+    const item = active.current;
+    const rail = item?.parentElement;
+    if (!item || !rail) return;
+    const box = item.getBoundingClientRect();
+    const bounds = rail.getBoundingClientRect();
+    if (box.left < bounds.left) rail.scrollLeft += box.left - bounds.left;
+    else if (box.right > bounds.right) rail.scrollLeft += box.right - bounds.right;
+  }, [focusedId, focused, groups.length]);
+  return <ol ref={ribbon} className={css.groups} aria-label="Groupes en course">
     {groups.map(group => {
       const { members } = group;
       const delta = members[0].gapDelta ?? 0;
       const closing = delta < 0;
-      return <li key={group.index}>
+      return <li key={group.index} ref={group.index === focused ? active : null} data-focused={group.index === focused}>
         <div>
-          <strong>{group.label}</strong>
+          <GroupName group={group} />
           <span className={css.count}>{members.length}</span>
         </div>
         <div>
-          {group.index ? <span>{gap(group.gap) || "m.t."}</span> : <span>En tête</span>}
+          <span>{groupTime(group)}</span>
           {group.index > 0 && Math.abs(delta) >= 0.05 && (
             <b className={css.trend} data-closing={closing} role="img"
               aria-label={closing ? "Se rapproche de la tête" : "Perd du terrain"}>
@@ -71,7 +98,9 @@ function Countdown({ until, now }: { until: number; now: () => number }) {
 type ControlProps = {
   state: CxState;
   own: CxRider[];
-  groups: ReturnType<typeof cxGroups>;
+  groups: CxGroup[];
+  selectedId?: string;
+  onSelect: (id: string) => void;
   choices: Choices;
   orders: CxOrders;
   clock: ReactNode;
@@ -89,16 +118,15 @@ function Gauge({ value, kick }: { value: number; kick?: boolean }) {
   </span>;
 }
 
-function Tactics({ state, own, groups, choices, orders, clock, onChange }: ControlProps) {
-  const [selected, select] = useState(0);
+function Tactics({ state, own, groups, selectedId, onSelect, choices, orders, clock, onChange }: ControlProps) {
   const { riders, standings, tick } = state;
-  const squad = own.map(rider => {
+  const squad = own.map((rider, bib) => {
     const index = standings.findIndex(s => s.id === rider.id);
     const pos = standings[index];
     const group = groups.find(g => g.members.some(s => s.id === rider.id))!;
-    return { rider, index, pos, group };
+    return { rider, index, pos, group, bib };
   });
-  const { rider, pos, group } = squad[selected] ?? squad[0];
+  const { rider, pos, group, bib } = squad.find(entry => entry.rider.id === selectedId) ?? squad[0];
   const { id, teamId } = rider;
   const choice = choices[id];
   const action = choice?.action;
@@ -134,44 +162,58 @@ function Tactics({ state, own, groups, choices, orders, clock, onChange }: Contr
   }
   const availableMate = mates.some(s => !supportTaken(s.id));
   const waiting = action === "protect" && choice.targetId && !canProtect(id, choice.targetId, choices);
+  function riderButton({ rider, index, pos, bib }: typeof squad[number]) {
+    const order = orders[rider.id];
+    const intent = order?.action ?? pos.action;
+    const key = intent === "place" || intent === "launch" ? "manage" : intent;
+    const effort = order?.effort ?? (tick ? pos.effort : actions.manage.effort);
+    return <button key={rider.id} aria-pressed={id === rider.id} onClick={() => onSelect(rider.id)}
+      title={"Centrer la caméra sur " + rider.name}>
+      <span className={css.bib} style={{ background: cxTags[bib] }}>{bib + 1}</span>
+      <span className={css.summary}>
+        <span><b>{rider.name}</b> <strong>{placing(index)}{gap(pos.time - standings[0].time)}</strong></span>
+        <span>{!order && "IA · "}{key === "manage" ? "Position" : actions[key].label} {effort} %</span>
+      </span>
+      <span className={css.gauges}>
+        <Gauge value={pos.energy} />
+        <Gauge value={pos.kick ?? pos.energy} kick />
+      </span>
+    </button>;
+  }
   return <div className={css.controls}>
     <div className={css.squad} role="group" aria-label="Mes coureurs">
-      {squad.map(({ rider, index, pos, group }, i) => {
-        const order = orders[rider.id];
-        const intent = order?.action ?? pos.action;
-        const key = intent === "place" || intent === "launch" ? "manage" : intent;
-        const effort = order?.effort ?? (tick ? pos.effort : actions.manage.effort);
-        return <button key={rider.id} aria-pressed={i === selected} onClick={() => select(i)}>
-          <span className={css.bib} style={{ background: cxTags[i] }}>{i + 1}</span>
-          <span className={css.summary}>
-            <span><b>{rider.name}</b> <strong>{placing(index)}{gap(pos.time - standings[0].time)}</strong></span>
-            <span>{group.label} · {!order && "IA · "}{key === "manage" ? "Position" : actions[key].label} {effort} %</span>
-          </span>
-          <span className={css.gauges}>
-            <Gauge value={pos.energy} />
-            <Gauge value={pos.kick ?? pos.energy} kick />
-          </span>
-        </button>;
+      {groups.map(g => {
+        // Keep bib order within the group even as the riders swap places.
+        const members = squad.filter(entry => entry.group === g);
+        if (!members.length) return null;
+        return <div className={css.squadGroup} role="group" key={g.index} aria-label={"G" + (g.index + 1) + " · " + g.label}>
+          <div className={css.groupHeading}>
+            <GroupName group={g} />
+            <span>{groupTime(g)}</span>
+          </div>
+          {members.map(riderButton)}
+        </div>;
       })}
       <div className={css.legend}>
-        {clock}
         <span>⚡ Énergie</span>
         <span>↗ Accélération</span>
       </div>
     </div>
     <section className={css.rider} aria-label={rider.name}>
       <div className={css.identity}>
-        <span className={css.bib} style={{ background: cxTags[selected] }}>{selected + 1}</span>
+        <span className={css.bib} style={{ background: cxTags[bib] }}>{bib + 1}</span>
         <b>{rider.name}</b>
         <span className={css.ratings}>TER {rider.ter} · REL {rider.rel}</span>
         <button aria-pressed={!action && !once} onClick={() => set(action || once ? null : "manage")}>Pilotage IA</button>
       </div>
-      {(following || sheltered || lost) && <div className={css.tactics}>
-        <strong>{group.label}</strong>
+      <div className={css.tactics}>
+        <GroupName group={group} />
+        <span>{groupTime(group)}</span>
+        {clock}
         {following && <span>Dans la roue de {following.name}{pos.protectedBy && " · À l’abri"}</span>}
         {sheltered && <span>Protège {riders.find(r => r.id === sheltered.id)?.name}</span>}
         {lost && <b>Roue perdue · {lost.name}</b>}
-      </div>}
+      </div>
       <div className={css.caption}><strong>Consigne continue</strong>{action && slider(action)}</div>
       <div className={css.orders} role="group" aria-label="Consigne continue">
         {continuous.map(key => <button key={key} aria-pressed={action === key}
@@ -241,6 +283,8 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
   const [practice, setPractice] = useState(initial);
   const [next, setNext] = useState(0);
   const [picked, setChoices] = useState<Choices>();
+  const [selectedId, setSelectedId] = useState<string>();
+  const [tracking, setTracking] = useState(false);
   const id = live?.race.id;
   const storageKey = id && "cx:plan:" + teamId + ":" + id;
   const saved = useSyncExternalStore(noSubscription, () => picked ? null : savedPlan(storageKey), () => undefined);
@@ -249,6 +293,11 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
   const { tick, riders, standings } = state;
   const done = tick >= CX_TICKS;
   const own = riders.filter(r => r.teamId === teamId);
+  const focused = !done && tracking ? own.find(r => r.id === selectedId) : undefined;
+  function selectRider(riderId: string) {
+    setSelectedId(riderId);
+    setTracking(true);
+  }
   const groups = cxGroups(standings);
   const choices = picked ? reconcileChoices(state, teamId, picked)
     : restoreChoices(state, teamId, live?.race.myOrders, saved);
@@ -321,19 +370,27 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
       </div>
       {clock}
     </div>
-    <div className={css.art}>
-      <CyclocrossScene riders={riders} standings={standings} teamId={teamId} running={running} sector={sector} />
-      <span>{done ? "Victoire" : "En tête"} · {leader?.name}</span>
+    <div className={css.stage}>
+      <div className={css.art} data-racing={!done && !!own.length}>
+        <CyclocrossScene riders={riders} standings={standings} teamId={teamId} running={running} sector={sector}
+          focusedId={focused?.id} />
+        {focused ? <>
+          <span className={css.tracking} style={{ background: cxTags[own.indexOf(focused)] }}>
+            {own.indexOf(focused) + 1} · {focused.name}
+          </span>
+          <button className={css.overview} onClick={() => setTracking(false)}>Vue d’ensemble</button>
+        </> : <span>{done ? "Victoire" : "En tête"} · {leader?.name}</span>}
+      </div>
+      {!done && <GroupRibbon groups={groups} own={own} focusedId={focused?.id} />}
+      <div className={css.sectors}>{sectors.map((label, i) =>
+        <span key={label} aria-current={sector === i && !done}>
+          {done || i < sector ? "✓ " : sector === i ? "▸ " : ""}{label}
+        </span>)}
+      </div>
+      <div role="status" className={css.comment}>{state.news}</div>
+      {!done && !!own.length && <Tactics state={state} own={own} groups={groups} choices={choices}
+        selectedId={selectedId} onSelect={selectRider} orders={orders} clock={clock} onChange={setChoices} />}
     </div>
-    {!done && <GroupRibbon groups={groups} own={own} />}
-    <div className={css.sectors}>{sectors.map((label, i) =>
-      <span key={label} aria-current={sector === i && !done}>
-        {done || i < sector ? "✓ " : sector === i ? "▸ " : ""}{label}
-      </span>)}
-    </div>
-    <div role="status" className={css.comment}>{state.news}</div>
-    {!done && !!own.length && <Tactics state={state} own={own} groups={groups} choices={choices}
-      orders={orders} clock={clock} onChange={setChoices} />}
     {!live && <div className={css.footer}>
       {!done && <>
         <button className={css.cta} onClick={() => setNext(running ? 0 : Date.now() + CX_TICK_MS)}>
@@ -348,9 +405,12 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
       {standings.map(({ id, time }, index) => {
         const rider = riders.find(r => r.id === id)!;
         const points = done && live && !rider.teamId.startsWith("bot-") ? cxPoints(index + 1) : 0;
-        const group = !done && groups.length > 1 && groups.find(g => g.members[0].id === id);
+        const group = !done && groups.find(g => g.members[0].id === id);
         return <Fragment key={id}>
-          {group && <div className={css.groupRow}>{group.label} · {group.members.length}{gap(group.gap)}</div>}
+          {group && <div className={css.groupRow}>
+            <GroupName group={group} />
+            <span>{group.members.length} · {groupTime(group)}</span>
+          </div>}
           <div className={css.row} data-own={teamId === rider.teamId}>
             <div>
               <strong>{index + 1}. {rider.name}</strong>
