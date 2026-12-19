@@ -60,6 +60,37 @@ describe("RaceStageProfile", () => {
     expect(markup).toContain("GPM");
   });
 
+  it.each([
+    { compact: false, finishX: 942, primeFlagWidth: 13, checkWidth: 9, checkHeight: 6 },
+    { compact: true, finishX: 960, primeFlagWidth: 8, checkWidth: 6, checkHeight: 4 },
+  ])("garde la ligne du GPM au sommet en affichage compact $compact", ({
+    compact, finishX, primeFlagWidth, checkWidth, checkHeight,
+  }) => {
+    const markup = renderToStaticMarkup(
+      <RaceStageProfile
+        segments={[
+          createTerrainSegment(1, 15, "flat", 0),
+          {
+            ...createTerrainSegment(2, 5, "climb", 8),
+            prime: { type: "mountain", category: "3", pointsScale: [2, 1] },
+          },
+        ]}
+        compact={compact}
+      />,
+    );
+
+    expect(markup).toMatch(new RegExp(`<line x1="${finishX}" x2="${finishX}" y1="[^"]+" y2="[^"]+" stroke="#EF5B65"`));
+    expect(markup).toMatch(new RegExp(`<path d="M ${finishX} [^ ]+ h -${primeFlagWidth} `));
+    expect(markup).toContain(`<rect x="${checkWidth}" y="${checkHeight}" width="${checkWidth}" height="${checkHeight}" fill="#102D27"`);
+  });
+
+  it("distingue le drapeau à damier de l’arrivée d’un GPM sur un parcours plat", () => {
+    const markup = renderToStaticMarkup(<RaceStageProfile segments={[createSegment(null)]} />);
+
+    expect(markup).toContain('<rect width="18" height="12" fill="#F6FAF7"');
+    expect(markup).not.toContain("#EF5B65");
+  });
+
   it("dessine une longue ascension nettement plus haute qu'une courte cote", () => {
     const hilly = renderToStaticMarkup(
       <RaceStageProfile segments={[

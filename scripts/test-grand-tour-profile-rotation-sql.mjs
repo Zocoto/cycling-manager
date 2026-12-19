@@ -179,7 +179,36 @@ try {
     { variant: "team_time_trial", mountains: 4, itt: 1, ttt: 1, prologues: 0 },
     { variant: "time_trials", mountains: 3, itt: 2, ttt: 0, prologues: 0 },
   ]);
-  console.log("Grand Tour rotations passed in isolated PGlite.");
+  const normalStage = "race.slug='petit-tour' and stage.stage_number=1";
+  const expectedClone = await fingerprint(7, normalStage);
+  const [cleanStage] = expectedClone;
+  await db.query(`
+    insert into public.stage_segment_primes(stage_segment_id, prime_type, mountain_category, points_scale)
+    values ($1, 'mountain', '4', array[1]::smallint[]),
+      ($2, 'intermediate_sprint', null, array[7]::smallint[])
+  `, [cleanStage.sectors[0].id, cleanStage.sectors[1].id]);
+
+  await db.query("select public.provision_season_race_calendar($1,$2)", [yearIds[6], yearIds[7]]);
+  assert.notDeepEqual(await fingerprint(7, normalStage), expectedClone,
+    "The previous clone reproduces stale GPM and sprint on reused segment IDs");
+
+  await db.exec(await migration("20261219100000_sync_cloned_stage_primes.sql"));
+  await db.query("select public.provision_season_race_calendar($1,$2)", [yearIds[6], yearIds[7]]);
+  assert.deepEqual(await fingerprint(7, normalStage), expectedClone,
+    "Reprovisioning removes stale prime types and keeps the source prime and segment IDs");
+  assert.deepEqual(await fingerprint(7, "race.is_grand_tour"), year7,
+    "Prime cleanup leaves the rotated grand-tour routes untouched");
+
+  await db.query("insert into public.official_stage_simulations values ($1)", [cleanStage.id]);
+  await db.query(`
+    insert into public.stage_segment_primes(stage_segment_id, prime_type, mountain_category, points_scale)
+    values ($1, 'mountain', '4', array[1]::smallint[])
+  `, [cleanStage.sectors[0].id]);
+  const lockedClone = await fingerprint(7, normalStage);
+  await db.query("select private.remove_obsolete_cloned_stage_segments($1,$2)", [yearIds[6], yearIds[7]]);
+  assert.deepEqual(await fingerprint(7, normalStage), lockedClone, "Cleanup preserves a locked stage");
+
+  console.log("Grand Tour rotations and cloned primes passed in isolated PGlite.");
 } finally {
   await db.close();
 }

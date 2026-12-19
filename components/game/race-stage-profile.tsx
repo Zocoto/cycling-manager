@@ -42,6 +42,9 @@ export function RaceStageProfile({
   const muted = tone === "gala" ? "#A5A9B3" : tone === "dark" ? "#78968A" : "#8AA299";
   const grid = tone !== "light" ? "rgba(255,255,255,0.13)" : "rgba(11,48,43,0.14)";
   const fill = tone === "gala" ? "rgba(210,180,107,0.14)" : tone === "dark" ? "rgba(114,212,183,0.17)" : "rgba(23,105,81,0.14)";
+  const finishFlagY = Math.max(4, chart.finishY - (compact ? 19 : 29));
+  const finishFlagWidth = compact ? 12 : 18;
+  const finishFlagHeight = compact ? 8 : 12;
   const hasMountainPrime = segments.some(
     (segment) => segment.prime?.type === "mountain"
   );
@@ -135,30 +138,33 @@ export function RaceStageProfile({
 
           {chart.segments.map((entry) => {
             if (!entry.segment.prime) return null;
-            const markerX =
-              entry.endX === chart.finishX
-                ? entry.endX - (compact ? 18 : 28)
-                : entry.endX;
+            const atFinish = entry.endX === chart.finishX;
+            // A summit finish shares one checkpoint with flags on opposite sides.
+            const flagDirection = atFinish ? -1 : 1;
+            const flagWidth = flagDirection * (compact ? 8 : 13);
+            const flagHeight = compact ? 4 : 6;
+            const flagY = Math.max(4, entry.endY - (compact ? 16 : 25));
 
             return (
               <g key={`prime-${entry.segment.segmentNumber}`}>
                 <line
-                  x1={markerX}
-                  x2={markerX}
-                  y1={Math.max(4, entry.endY - (compact ? 16 : 25))}
+                  x1={entry.endX}
+                  x2={entry.endX}
+                  y1={flagY}
                   y2={entry.endY}
                   stroke={entry.segment.prime.type === "mountain" ? "#EF5B65" : "#43C892"}
                   strokeWidth={compact ? 2 : 3}
                   vectorEffect="non-scaling-stroke"
                 />
                 <path
-                  d={`M ${markerX} ${Math.max(4, entry.endY - (compact ? 16 : 25))} h ${compact ? 8 : 13} l -3 ${compact ? 4 : 6} l 3 ${compact ? 4 : 6} h -${compact ? 8 : 13} Z`}
+                  d={`M ${entry.endX} ${flagY} h ${flagWidth} l ${-3 * flagDirection} ${flagHeight} l ${3 * flagDirection} ${flagHeight} h ${-flagWidth} Z`}
                   fill={entry.segment.prime.type === "mountain" ? "#EF5B65" : "#43C892"}
                 />
                 {!compact ? (
                   <text
-                    x={markerX + 17}
+                    x={entry.endX + flagDirection * 17}
                     y={Math.max(11, entry.endY - 19)}
+                    textAnchor={atFinish ? "end" : undefined}
                     fill={entry.segment.prime.type === "mountain" ? "#EF5B65" : "#43C892"}
                     fontSize="11"
                     fontWeight="800"
@@ -176,16 +182,24 @@ export function RaceStageProfile({
             <line
               x1={chart.finishX}
               x2={chart.finishX}
-              y1={Math.max(4, chart.finishY - (compact ? 19 : 29))}
+              y1={finishFlagY}
               y2={chart.finishY}
-              stroke="#EF5B65"
+              stroke={foreground}
               strokeWidth={compact ? 2 : 3}
               vectorEffect="non-scaling-stroke"
             />
-            <path
-              d={`M ${chart.finishX} ${Math.max(4, chart.finishY - (compact ? 19 : 29))} h ${compact ? 11 : 17} v ${compact ? 8 : 12} h -${compact ? 11 : 17} Z`}
-              fill="#EF5B65"
-            />
+            <g transform={`translate(${chart.finishX} ${finishFlagY})`}>
+              <rect width={finishFlagWidth} height={finishFlagHeight} fill="#F6FAF7" />
+              <rect width={finishFlagWidth / 2} height={finishFlagHeight / 2} fill="#102D27" />
+              <rect
+                x={finishFlagWidth / 2}
+                y={finishFlagHeight / 2}
+                width={finishFlagWidth / 2}
+                height={finishFlagHeight / 2}
+                fill="#102D27"
+              />
+              <rect width={finishFlagWidth} height={finishFlagHeight} fill="none" stroke={foreground} vectorEffect="non-scaling-stroke" />
+            </g>
           </g>
 
           {!compact ? (

@@ -3962,7 +3962,7 @@ const loadCachedStageSegmentBatch = compactDataCache(
     return result.data;
   },
   // S4 Olympic stage IDs are preserved while their route changes in-place.
-  ["race-calendar-stage-segments-v3-olympic-road"],
+  ["race-calendar-stage-segments-v4-prime-placements"],
   {
     revalidate: 900,
     tags: ["race-calendar-stage-segments"],
