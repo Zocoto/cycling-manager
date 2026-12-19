@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { TRAINING_DOMAINS } from "./training";
 import type {
   YouthMiniGameScoreInput,
   YouthTrainingGameType,
@@ -41,6 +42,7 @@ import {
   YOUTH_RHYTHM_TAPS_FOR_MAX_SCORE,
   YOUTH_SPEED_TAPS_FOR_MAX_SCORE,
   YOUTH_TIME_TRIAL_OPTIMAL_RATIO_FOR_MAX_SCORE,
+  YOUTH_TRAINING_DOMAINS,
   YOUTH_TRAINING_DURATION_SECONDS,
   calculateYouthAutomaticTrainingGain,
   calculateYouthManualTrainingGain,
@@ -64,6 +66,7 @@ import {
   getYouthTrainingVarianceFromRoll,
   getYouthTrainingGameType,
   isYouthAutomaticTrainingDue,
+  isYouthTrainingDomain,
   projectYouthRating,
   summarizeYouthSeasonTraining,
   unprojectYouthRating,
@@ -184,13 +187,47 @@ describe("youth training", () => {
     expect(getYouthTrainingNextRawRating({ currentRawRating: 4.5, projectedGain: 1, potentialSteps: 2 })).toBeGreaterThan(4.5);
   });
 
+  it("autorise les mêmes profils que chez les pros et refuse les domaines inconnus", () => {
+    expect(YOUTH_TRAINING_DOMAINS).toEqual(TRAINING_DOMAINS);
+    expect(isYouthTrainingDomain("stage_racer")).toBe(true);
+    expect(isYouthTrainingDomain("all_rounder")).toBe(false);
+  });
+
   it("associe chaque profil junior au bon minijeu", () => {
     expect(getYouthTrainingGameType("climber")).toBe("rhythm");
     expect(getYouthTrainingGameType("puncheur")).toBe("puncheur");
+    expect(getYouthTrainingGameType("stage_racer")).toBe("time_trial");
     expect(getYouthTrainingGameType("northern_classics")).toBe("reflex");
     expect(getYouthTrainingGameType("breakaway")).toBe("breakaway");
     expect(getYouthTrainingGameType("sprinter")).toBe("speed");
     expect(getYouthTrainingGameType("rouleur")).toBe("time_trial");
+  });
+
+  it.each(["automatic", "manual"])("applique les poids du coureur de tour en mode %s", (mode) => {
+    const gain = (ratingKey: SimulatedYouthRatingKey) => {
+      const session = {
+        age: 17,
+        potentialSteps: 6,
+        currentProjectedRating: 50,
+        domain: "stage_racer" as const,
+        ratingKey,
+      };
+      return mode === "manual"
+        ? calculateYouthManualTrainingGain({ ...session, score: 900 })
+        : calculateYouthAutomaticTrainingGain(session);
+    };
+
+    const primary = gain("recovery");
+    expect(primary).toBeGreaterThan(0);
+    for (const key of ["endurance", "timeTrial"] as const) {
+      expect(gain(key)).toBeCloseTo(primary, 10);
+    }
+    for (const key of ["mountain", "hills", "resistance", "prologue"] as const) {
+      expect(gain(key)).toBeCloseTo(primary * 0.55, 10);
+    }
+    for (const key of ["flat", "cobbles", "sprint", "acceleration", "downhill", "breakaway"] as const) {
+      expect(gain(key)).toBeCloseTo(primary * 0.1, 10);
+    }
   });
 
   it("applique la durée et les calibrages demandés aux jeux existants", () => {

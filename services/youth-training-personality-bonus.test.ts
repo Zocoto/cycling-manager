@@ -33,7 +33,22 @@ function fixture() {
   const queries: Array<{ table: string; select: string }> = [];
   const upserts: Row[][] = [];
   const client = {
-    rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
+    rpc: vi.fn((name: string, args?: { p_include_due_teams?: boolean }) => {
+      if (name !== "get_current_youth_automatic_training_work") {
+        return Promise.resolve({ data: null, error: null });
+      }
+      const season = tables.seasons[0];
+      return {
+        maybeSingle: async () => ({
+          data: {
+            season_id: season.id, game_year: season.game_year,
+            current_day_number: season.current_day_number,
+            due_team_ids: args?.p_include_due_teams ? ["team"] : [],
+          },
+          error: null,
+        }),
+      };
+    }),
     from(table: string) {
       const request = { table, select: "" };
       queries.push(request);
@@ -90,7 +105,6 @@ describe("junior automatic training personality snapshot", () => {
     expect(upserts).toHaveLength(3);
     expect(sessions.every(session => Object.keys(session.rating_changes as Row).length > 0)).toBe(true);
     expect(queries.filter(query => query.table === "youth_academy_riders" && query.select)).toEqual([
-      { table: "youth_academy_riders", select: "id, team_id, training_mode, pending_training_mode, pending_training_mode_after_season_id, pending_training_mode_after_day_number" },
       { table: "youth_academy_riders", select: "*" },
     ]);
     expect(queries.some(query => query.table === "riders")).toBe(false);
@@ -99,6 +113,20 @@ describe("junior automatic training personality snapshot", () => {
     expect(repeat.processedSessionCount).toBe(0);
     expect(tables.youth_academy_training_sessions).toHaveLength(3);
     expect(upserts).toHaveLength(3);
+  });
+
+  it("persists the stage racer focus and its gains for an assiduous junior", async () => {
+    const { tables } = fixture();
+    tables.youth_academy_riders[0].training_priority = "stage_racer";
+    await settleDueYouthAutomaticTrainingSessions();
+    const session = tables.youth_academy_training_sessions.find(row => row.academy_rider_id === "assidu");
+    expect(session).toMatchObject({ training_priority: "stage_racer", personality_bonus_percentage: 5 });
+    const gains = session!.rating_changes as Record<string, number>;
+    expect(gains.recovery).toBeGreaterThan(0);
+    expect(gains.endurance).toBe(gains.recovery);
+    expect(gains.timeTrial).toBe(gains.recovery);
+    expect(gains.mountain).toBeLessThan(gains.recovery);
+    expect(gains.flat).toBeLessThan(gains.mountain);
   });
 
   it("writes no applied bonus before automatic training is due", async () => {

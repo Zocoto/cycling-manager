@@ -12,6 +12,7 @@ import { RiderClimateProfileCard } from "@/components/game/rider-climate-profile
 import { RiderStatsRadar } from "@/components/game/rider-stats-radar";
 import { SpecialAbilityMedallion } from "@/components/game/special-ability-medallion";
 import { getRiderExperience } from "@/lib/game/rider-experience";
+import { isTrainingDomain, TRAINING_DOMAIN_LABELS } from "@/lib/game/training";
 import {
   createAmateurRiderJersey,
   createNationalChampionRiderJersey,
@@ -144,7 +145,9 @@ export default async function DevelopmentRiderPage({ params }: Props) {
                   {profile.countryName}
                 </IdentityBadge>
                 <IdentityBadge>{profile.sportingProfile}</IdentityBadge>
-                <IdentityBadge>Formation · {profile.trainingPriority}</IdentityBadge>
+                {isTrainingDomain(profile.trainingPriority) ? (
+                  <IdentityBadge>Formation · {TRAINING_DOMAIN_LABELS[profile.trainingPriority]}</IdentityBadge>
+                ) : null}
               </div>
               <div className="mt-5 inline-flex rounded-xl border border-white/15 bg-white/10 px-4 py-2">
                 <PotentialStars potentialSteps={profile.potentialSteps} dark compact />

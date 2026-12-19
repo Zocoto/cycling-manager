@@ -2,8 +2,10 @@ import { FIVE_WEEK_SEASON_DAY_COUNT } from "@/lib/game/season-clock";
 import type { RiderRatingKey } from "@/lib/game/rider-profile";
 import type { RiderPersonalityKey } from "@/lib/game/rider-personalities";
 import {
+  TRAINING_DOMAINS,
   getPotentialStatCap,
   getTrainingDomainWeight,
+  isTrainingDomain,
   trainerSpecialtySupportsRating,
   type TrainingDomain,
 } from "@/lib/game/training";
@@ -14,16 +16,9 @@ import {
 } from "@/lib/game/staff";
 import { YOUTH_COACH_TALENT_PERCENTAGE_PER_LEVEL } from "@/lib/game/staff-talents";
 
-export const YOUTH_TRAINING_DOMAINS = [
-  "climber",
-  "puncheur",
-  "northern_classics",
-  "breakaway",
-  "sprinter",
-  "rouleur",
-] as const satisfies ReadonlyArray<TrainingDomain>;
-
-export type YouthTrainingDomain = (typeof YOUTH_TRAINING_DOMAINS)[number];
+export const YOUTH_TRAINING_DOMAINS = TRAINING_DOMAINS;
+export type YouthTrainingDomain = TrainingDomain;
+export const isYouthTrainingDomain = isTrainingDomain;
 export type YouthTrainingMode = "automatic" | "manual";
 export type YouthManualTrainingSlot = "manual_am" | "manual_pm";
 export type YouthTrainingGameType =
@@ -88,6 +83,7 @@ export const YOUTH_TRAINING_GAME_BY_DOMAIN: Record<
 > = {
   climber: "rhythm",
   puncheur: "puncheur",
+  stage_racer: "time_trial",
   northern_classics: "reflex",
   breakaway: "breakaway",
   sprinter: "speed",
@@ -105,12 +101,6 @@ export const YOUTH_TRAINING_GAME_LABELS: Record<
   breakaway: "L’échappée",
   puncheur: "La bosse",
 };
-
-export function isYouthTrainingDomain(
-  value: string,
-): value is YouthTrainingDomain {
-  return YOUTH_TRAINING_DOMAINS.includes(value as YouthTrainingDomain);
-}
 
 export function isYouthTrainingMode(
   value: string,

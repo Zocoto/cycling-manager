@@ -12,14 +12,17 @@ vi.mock("@/app/jeu/centre-de-formation/actions", () => ({
 }));
 
 describe("YouthTrainingSettingsFields", () => {
-  it("affiche les statistiques et les poids du profil junior sélectionné", () => {
+  it.each([
+    ["northern_classics", "Classiques du Nord · Pavés", "PAV / RES / PLA"],
+    ["stage_racer", "Coureur de tour", "REC / END / CLM"],
+  ] as const)("affiche les statistiques et les poids du profil junior %s sélectionné", (trainingPriority, label, stats) => {
     const markup = renderToStaticMarkup(
       <YouthTrainingBulkEditor
         initialSettings={[
           {
             academyRiderId: "academy-rider-1",
             trainingMode: "automatic",
-            trainingPriority: "northern_classics",
+            trainingPriority,
           },
         ]}
       >
@@ -30,9 +33,9 @@ describe("YouthTrainingSettingsFields", () => {
       </YouthTrainingBulkEditor>,
     );
 
-    expect(markup).toContain("Classiques du Nord · Pavés · PAV / RES / PLA");
+    expect(markup).toContain(`value="${trainingPriority}" selected="">${label} · ${stats}</option>`);
     expect(markup).toContain(
-      'aria-label="Répartition du gain pour le profil Classiques du Nord · Pavés"',
+      `aria-label="Répartition du gain pour le profil ${label}"`,
     );
     expect(markup).toContain("Gain prioritaire");
     expect(markup).toContain("Gain secondaire");

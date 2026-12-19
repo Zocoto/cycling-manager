@@ -8,8 +8,9 @@ import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
 import * as history from "@/lib/game/youth-scouting-history";
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import { TRAINING_DOMAIN_LABELS } from "@/lib/game/training";
-import { YOUTH_TRAINING_GAME_LABELS } from "@/lib/game/youth-training";
+import { getYouthTrainingGameType, YOUTH_TRAINING_GAME_LABELS } from "@/lib/game/youth-training";
 import * as youthTutorial from "@/lib/tutorial/youth-development";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
@@ -29,6 +30,7 @@ function youthPageBranches() {
       naturalizeYouthRiderAction: action,
     },
     "@/lib/game/rider-profile": { RIDER_RATING_AXES: [] },
+    "@/lib/game/season-clock": { gameSeasonDayCount },
     "@/lib/game/training": { TRAINING_DOMAIN_LABELS },
     "@/lib/game/youth-scouting-history": history,
     "@/lib/game/youth-training": { YOUTH_TRAINING_GAME_LABELS },
@@ -93,11 +95,13 @@ describe("tutorial page action boundaries", () => {
   it("shows only demo training when an existing academy is populated", () => {
     const { AcademyTab, action } = youthPageBranches();
     const overview = {
-      academy: [{ id: "real-junior", firstName: "Junior", lastName: "Example", age: 17, status: "active", trainingPriority: "grimpeur", trainingModePreference: "manual", manualTraining: { gameType: "rhythm" } }],
+      academy: [{ id: "real-junior", firstName: "Junior", lastName: "Example", age: 17, status: "active", trainingPriority: "stage_racer", trainingModePreference: "manual", manualTraining: { gameType: getYouthTrainingGameType("stage_racer") } }],
       totalTuitionPerSeason: 1000, currency: "EUR", gameYear: 2026, youthCoach: null, canScheduleYouthPromotion: true,
     };
     const demo = renderToStaticMarkup(<AcademyTab overview={overview} tutorialDemo activeFilter="all" />);
     expect(demo).toContain('data-tutorial-id="youth-tutorial-academy"');
+    expect(demo).toContain("Coureur de tour");
+    expect(demo).toContain("Zone aéro");
     expect(demo).toContain('data-test-component="YouthTrainingMiniGame" data-demo-mode="true"');
     expect(demo).not.toContain('data-test-component="YouthTrainingBulkEditor"');
     expect(demo).not.toContain('data-test-component="YouthPromotionForm"');

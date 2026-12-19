@@ -9,7 +9,7 @@ const source = readFileSync(
 ).replace(/\r\n/g, "\n");
 
 describe("youth training minigame surfaces", () => {
-  it("rend une surface distincte pour chacun des six profils", () => {
+  it("rend une surface distincte pour chacun des six minijeux", () => {
     for (const gameType of [
       "rhythm",
       "reflex",

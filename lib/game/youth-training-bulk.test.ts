@@ -25,6 +25,14 @@ describe("gestion groupée des entraînements juniors", () => {
     expect(getChangedYouthTrainingSettings(indexed, indexed)).toEqual([]);
   });
 
+  it("enregistre le profil de tour sans changer le mode manuel ni les autres jeunes", () => {
+    const initial = indexYouthTrainingSettings(initialSettings);
+    const stageRacer = { trainingPriority: "stage_racer", trainingMode: "manual" } as const;
+    expect(getChangedYouthTrainingSettings(initial, { ...initial, "rider-2": stageRacer })).toEqual([
+      { academyRiderId: "rider-2", ...stageRacer },
+    ]);
+  });
+
   it("regroupe uniquement les jeunes dont un réglage a changé", () => {
     const initial = indexYouthTrainingSettings(initialSettings);
     const current = {
