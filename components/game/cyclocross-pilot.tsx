@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createCxState, cxCourseFit } from "@/lib/game/cyclocross-engine";
 import {
-  CX_TICKS, CX_TICK_MS, type CxCourse, type CxPilotData, type CxRace,
+  CX_TICKS, CX_TICK_MS, type CxCourse, type CxFrame, type CxPilotData, type CxRace,
   type CxRequest, type CxRider, type CxState,
 } from "@/lib/game/cyclocross-types";
 import { courses, practiceField, standingsFor } from "./cyclocross-model";
-import { CyclocrossScene, cxTags } from "./cyclocross-scene";
+import { CyclocrossScene, CxTeamKits, CxRiderSkins, cxTags } from "./cyclocross-scene";
 import { RaceRoom } from "./cyclocross-room";
 import css from "./cyclocross-pilot.module.css";
 
@@ -19,14 +19,28 @@ function inProgress(race: CxRace) {
   return race.state && race.state.tick < CX_TICKS;
 }
 
+export function mergeCxFrame(data: CxPilotData, delta: CxFrame): CxPilotData {
+  if (data.teamId !== delta.teamId) return data;
+  return {
+    ...data, now: delta.now,
+    races: data.races.map(race => {
+      if (race.id !== delta.raceId || !race.state || race.state.tick > delta.frame.tick) return race;
+      return { ...race, myOrders: delta.myOrders, state: { ...race.state, ...delta.frame } };
+    }),
+  };
+}
+
 function usePilot(initial: CxPilotData) {
   const [data, setData] = useState(initial);
   const [error, setError] = useState("");
   const [denied, setDenied] = useState(false);
   const [saving, setSaving] = useState(false);
   const queue = useRef(Promise.resolve());
+  // Reload artwork for any late entries at the start. Once the field is
+  // frozen, neither the live polls nor the riders' orders need artwork.
+  const liveKits = useRef(initial.kits ? initial.races.find(inProgress)?.id : undefined);
   const clock = useRef({ server: initial.now, local: 0 });
-  const now = useCallback(() => clock.current.server + performance.now() - clock.current.local, []);
+  const now = useCallback(() => clock.current.server + (clock.current.local ? performance.now() - clock.current.local : 0), []);
 
   // Serialize changes to all of the team's orders. An older response must
   // never replace a newer order, even when the network is slow.
@@ -34,12 +48,19 @@ function usePilot(initial: CxPilotData) {
     async function send(refresh = false) {
       if (obsolete?.aborted || (document.hidden && body?.kind !== "register")) return;
       const update = refresh ? undefined : body;
+      const raceId = liveKits.current;
+      const headers = new Headers();
+      if (update) {
+        headers.set("Content-Type", "application/json");
+        if (update.kind === "orders") headers.set("X-CX-Compact", "1");
+      } else if (raceId && !refresh) headers.set("X-CX-Race", raceId);
+      else headers.set("X-CX-Kits", "1");
       if (update?.kind === "register") setSaving(true);
       try {
         const response = await fetch("/api/cyclocross", {
           method: update ? "POST" : "GET",
           cache: "no-store",
-          headers: update ? { "Content-Type": "application/json" } : {},
+          headers,
           body: update && JSON.stringify(update),
           signal: AbortSignal.timeout(8000),
         });
@@ -53,7 +74,17 @@ function usePilot(initial: CxPilotData) {
           if (!refresh) setError(result.error || "La demande a échoué. Réessaie.");
           return;
         }
-        apply(result);
+        if (result.teamId !== initial.teamId) {
+          setDenied(true);
+          return;
+        }
+        if (result.accepted) return;
+        if (result.frame) {
+          if (result.frame.tick >= CX_TICKS) liveKits.current = undefined;
+          clock.current = { server: result.now, local: performance.now() };
+          setData(previous => mergeCxFrame(previous, result));
+          setError("");
+        } else apply(result);
       } catch {
         setError("Connexion interrompue. L’IA prend le relais en course.");
       } finally {
@@ -63,13 +94,19 @@ function usePilot(initial: CxPilotData) {
 
     function apply(result: CxPilotData) {
       clock.current = { server: result.now, local: performance.now() };
-      setData(result);
+      const liveId = result.races.find(inProgress)?.id;
+      if (result.kits || liveId !== liveKits.current) liveKits.current = result.kits ? liveId : undefined;
+      setData(previous => ({
+        ...result,
+        kits: result.kits ? { ...previous.kits, ...result.kits } : previous.kits,
+        skins: result.skins ? { ...previous.skins, ...result.skins } : previous.skins,
+      }));
       setError("");
     }
 
     queue.current = queue.current.then(() => send());
     return queue.current;
-  }, []);
+  }, [initial.teamId]);
 
   useEffect(() => {
     clock.current = { server: initial.now, local: performance.now() };
@@ -89,7 +126,9 @@ function usePilot(initial: CxPilotData) {
       ? live.start + (live.state.tick + 1) * CX_TICK_MS
       : next?.start;
     if (!deadline && !error) return;
-    const wait = error ? 3000 : Math.max(250, Math.min(live ? 2400 : 2_000_000_000, deadline! - now() + 80));
+    // Nothing changes between two closed five-second windows. Stagger clients
+    // slightly after the deadline and only fetch another frame then.
+    const wait = error ? 3000 : Math.max(250, Math.min(2_000_000_000, deadline! - now() + 60 + Math.random() * 150));
     let active = true;
     async function refresh() {
       if (document.hidden) return;
@@ -184,7 +223,7 @@ function Preview({ course, name, subtitle }: { course: CxCourse; name: string; s
   return <>
     <div className={css.heading}>
       <div><small>{subtitle}</small><h2>{name}</h2></div>
-      <strong>6 tours · 8 min</strong>
+      <strong>4 tours · 8 min</strong>
     </div>
     <div className={css.preview}>
       <CyclocrossScene riders={[]} teamId="" sector={courses[course].sector} running={false} />
@@ -300,7 +339,11 @@ export function CyclocrossPilot({ initial }: { initial: CxPilotData }) {
     {pilot.error && <div className={css.alert} role="alert">{pilot.error}
       <button onClick={() => pilot.request()}>Actualiser</button>
     </div>}
-    {tab === "Calendrier" ? <Calendar pilot={pilot} /> : tab === "Essai solo" ?
-      <Practice data={pilot.data} /> : <Ranking data={pilot.data} />}
+    <CxTeamKits.Provider value={pilot.data.kits}>
+      <CxRiderSkins.Provider value={pilot.data.skins}>
+        {tab === "Calendrier" ? <Calendar pilot={pilot} /> : tab === "Essai solo" ?
+          <Practice data={pilot.data} /> : <Ranking data={pilot.data} />}
+      </CxRiderSkins.Provider>
+    </CxTeamKits.Provider>
   </div>;
 }

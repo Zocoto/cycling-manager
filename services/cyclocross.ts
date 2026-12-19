@@ -5,7 +5,7 @@ import { createCxState, stepCx } from "@/lib/game/cyclocross-engine";
 import { practiceField } from "@/lib/game/cyclocross-practice";
 import {
   CX_TICK_MS, CX_TICKS, cxRatings,
-  type CxAction, type CxOrders, type CxPilotData, type CxRace, type CxRequest, type CxRider,
+  type CxAction, type CxFrame, type CxOrders, type CxPilotData, type CxRace, type CxRequest, type CxRider, type CxState,
 } from "@/lib/game/cyclocross-types";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -69,10 +69,15 @@ function toRider(row: Snapshot): CxRider {
   return { ...rider, ...cxRatings({ ...rider, cobbles, prologue }) };
 }
 
-function buildRace(race: RaceLog, now: number, teamId: string): CxRace {
+// Store only the official, closed simulation, never the DS projection or any
+// pending orders. Each server instance can independently resume from zero.
+type Checkpoint = { state: CxState; start: number; entries: string };
+const checkpoints = new Map<string, Checkpoint>();
+
+function buildRace(race: RaceLog, now: number, teamId: string, checkpoint?: Checkpoint, save = false): CxRace {
   const { id, course, name, start } = race;
   const riders = race.entries.flat().map(toRider);
-  // No raw scouting information for the other teams is sent to the browser.
+  // The registration list never reveals rival ratings.
   const visible = (r: CxRider): CxRider => r.teamId === teamId ? r : {
     id: r.id, name: r.name, teamId: r.teamId, teamName: r.teamName, color: r.color,
     ter: 0, rel: 0, flat: 0, hills: 0, mountain: 0, sprint: 0, acceleration: 0, endurance: 0, resistance: 0,
@@ -96,16 +101,27 @@ function buildRace(race: RaceLog, now: number, teamId: string): CxRace {
       }
     }
   }
-  let state = createCxState(course, riders);
-  for (let tick = 0; tick < limit; tick++) state = stepCx(state, history[tick] ?? {});
+  let state = checkpoint?.state ?? createCxState(course, riders);
+  for (let tick = state.tick; tick < limit; tick++) state = stepCx(state, history[tick] ?? {});
+  if (save && (!checkpoints.has(id) || checkpoints.get(id)!.state.tick < state.tick)) {
+    if (!checkpoints.has(id) && checkpoints.size >= 4) checkpoints.delete(checkpoints.keys().next().value!);
+    checkpoints.set(id, { start, entries: JSON.stringify(race.entries), state });
+  }
   const field = riders.map(visible);
   const ownIds = new Set(riders.filter(r => r.teamId === teamId).map(r => r.id));
+  // The private race inspector shows the ratings used on the course.
+  // Keep raw scouting inputs, pending commands and reserves private.
+  const racing = riders.map((r, i) => ownIds.has(r.id) ? r : {
+    ...field[i], ter: r.ter, rel: r.rel, flat: r.flat, hills: r.hills,
+    mountain: r.mountain, downhill: r.downhill, sprint: r.sprint, acceleration: r.acceleration,
+    endurance: r.endurance, resistance: r.resistance,
+  });
   const standings = state.standings.map(row => ownIds.has(row.id) ? row : {
     id: row.id, time: row.time, group: row.group, gapDelta: row.gapDelta,
     mud: Math.round((row.mud ?? 0) / 10) * 10,
-    energy: 0, effort: 0, action: "manage" as const, burst: false, placed: false, prepared: false,
+    energy: 0, effort: row.appliedEffort ?? row.effort, action: row.action, burst: false, placed: false, prepared: false,
   });
-  return { id, course, name, start, riders: field, state: { ...state, riders: field, standings }, myOrders };
+  return { id, course, name, start, riders: field, state: { ...state, riders: racing, standings }, myOrders };
 }
 
 export function projectCxSession(session: Session): CxPilotData {
@@ -116,7 +132,10 @@ export function projectCxSession(session: Session): CxPilotData {
   };
 }
 
-export async function getCxPilot(userId: string, request?: CxRequest): Promise<CxPilotData> {
+type FrameRequest = { kind: "frame"; raceId: string; fromTick: number };
+type OrderRequest = Extract<CxRequest, { kind: "orders" }>;
+
+async function sessionRpc(userId: string, request?: CxRequest | FrameRequest | (OrderRequest & { compact: true })) {
   if (!canAccessCyclocross(userId)) throw new CxError(404, "Page introuvable.");
   const { data, error } = await createSupabaseAdminClient().rpc("cx_pilot_session", {
     p_account: userId, p_request: request ?? null,
@@ -127,5 +146,40 @@ export async function getCxPilot(userId: string, request?: CxRequest): Promise<C
     if (error.message === "CX_INVALID") return invalid();
     throw new Error("Chargement de la manche impossible (" + error.code + ").");
   }
-  return projectCxSession(data);
+  return data;
+}
+
+export async function getCxPilot(userId: string, request?: CxRequest): Promise<CxPilotData> {
+  return projectCxSession(await sessionRpc(userId, request));
+}
+
+export async function acknowledgeCxOrders(userId: string, request: OrderRequest) {
+  const result = await sessionRpc(userId, { ...request, compact: true });
+  return { accepted: true, now: result.now, teamId: result.teamId };
+}
+
+export async function getCxFrame(userId: string, raceId: string): Promise<CxFrame | CxPilotData> {
+  if (!idPattern.test(raceId.slice(0, 36)) || !["-prairie", "-forest", "-hills"].includes(raceId.slice(36))) return invalid();
+  const cached = checkpoints.get(raceId);
+  const fromTick = cached?.state.tick ?? 0;
+  let session: Session & { fromTick: number };
+  try {
+    session = await sessionRpc(userId, { kind: "frame", raceId, fromTick });
+  } catch (error) {
+    if (!(error instanceof CxError && error.status === 400)) throw error;
+    // Rollover, a changed calendar or an older RPC during deployment.
+    checkpoints.delete(raceId);
+    return getCxPilot(userId);
+  }
+  const race = session.races[0];
+  if (race?.id !== raceId || session.fromTick !== fromTick || !race.entries.length || race.start > session.now ||
+      (cached && (cached.start !== race.start || cached.state.course !== race.course ||
+        cached.entries !== JSON.stringify(race.entries) || session.now < race.start + fromTick * CX_TICK_MS))) {
+    checkpoints.delete(raceId);
+    return getCxPilot(userId);
+  }
+  const { state, myOrders } = buildRace(race, session.now, session.teamId, cached, true);
+  if (!state) return getCxPilot(userId);
+  const { tick, news, standings } = state;
+  return { teamId: session.teamId, now: session.now, raceId, frame: { tick, news, standings }, myOrders: myOrders ?? {} };
 }

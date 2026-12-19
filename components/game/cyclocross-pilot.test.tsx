@@ -4,6 +4,7 @@ import { createCxState } from "@/lib/game/cyclocross-engine";
 import { CX_TICKS, type CxRace } from "@/lib/game/cyclocross-types";
 import { choose, instant, practiceField, preset, reconcileChoices, restoreChoices, standingsFor, teamOrders } from "./cyclocross-model";
 import { CyclocrossPilot } from "./cyclocross-pilot";
+import { RaceRoom } from "./cyclocross-room";
 
 const roster = practiceField();
 const [leader, helper] = roster;
@@ -11,6 +12,41 @@ const { teamId } = leader;
 const state = createCxState("forest", roster);
 
 describe("Cyclocross privé", () => {
+  it.each([
+    [0, "Tour 1/4", "8:00", 0],
+    [24, "Tour 2/4", "6:00", 25],
+    [48, "Tour 3/4", "4:00", 50],
+    [71, "Tour 3/4", "2:05", 73],
+    [72, "Dernier tour", "2:00", 75],
+    [92, "Dernier tour", "0:20", 95],
+    [93, "Sprint final", "0:15", 96],
+    [94, "Sprint final", "0:10", 97],
+    [95, "Sprint final", "0:05", 98],
+    [96, "Arrivée", "0:00", 100],
+  ] as const)("situe la course au pas %i, y compris en pause", (tick, label, clock, percent) => {
+    const markup = renderToStaticMarkup(<RaceRoom initial={{ ...state, tick }} name="Forêt" teamId={teamId} />);
+    expect(markup).toContain('role="progressbar"');
+    expect(markup).toContain('aria-valuetext="' + label + ' · ' + percent + ' %"');
+    expect(markup).toContain(">" + clock + "</time>");
+    expect(markup).not.toContain("Tour 5/");
+  });
+
+  it("montre le maillot et les deux sponsors dans les commandes du coureur", () => {
+    const html = renderToStaticMarkup(<CyclocrossPilot initial={{
+      teamId, roster: roster.slice(0, 4), now: 1,
+      kits: { [teamId]: {
+        pattern: "hoops", primaryColor: "#556b2f", secondaryColor: "#ffffff", accentColor: "#333333",
+        sponsorName: "Kriti Gea", imagePath: "/images/sponsors/kriti-gea/jersey-bold.webp",
+        partner: { name: "Soramei", primaryColor: "#fff", accentColor: "#000",
+          placement: { xPercent: 50, yPercent: 50, scale: 1, rotationDegrees: 0, colorMode: "original" } },
+      } },
+      races: [{ id: "one", name: "Essai", start: 0, riders: roster, course: "forest", state }],
+    }} />);
+    const panel = html.split("<section")[1].split("</section>")[0];
+    expect(panel).toContain("/images/sponsor-mini/kriti-gea/jersey-bold.webp");
+    expect(panel).toContain("Kriti Gea · Soramei");
+  });
+
   it("mémorise le pourcentage par action et coureur, sans écraser un préréglage au retour de l’IA", () => {
     let choices = choose({}, leader.id, 0, "pull", 75);
     choices = choose(choices, helper.id, 0, "pull", 66);
@@ -137,7 +173,8 @@ describe("Cyclocross privé", () => {
     expect(pack).toContain(" +2,8″");
     expect(pack).toContain('aria-pressed="true"');
     expect(markup).not.toContain("Vue d’ensemble");
-    expect(markup.match(/role="meter"/g)).toHaveLength(8);
+    expect(squad.match(/role="meter"/g)).toHaveLength(8);
+    expect(markup.match(/role="meter"/g)).toHaveLength(10);
     expect(markup).toContain("Suivre l’attaque");
     expect(markup).toContain("Sprinter");
     expect(markup).not.toContain(">Lancer<");
@@ -148,6 +185,30 @@ describe("Cyclocross privé", () => {
     expect(options).not.toContain(roster[2].name);
     expect(options).not.toContain(leader.name);
     expect(options).toContain('value="' + helper.id + '" selected');
+  });
+
+  it("affiche les réserves du coureur piloté et distingue leurs seuils de l’effort demandé", () => {
+    function panel(energy: number, kick?: number) {
+      const standings = state.standings.map(s => s.id === leader.id ? { ...s, energy, kick } : s);
+      const html = renderToStaticMarkup(<CyclocrossPilot initial={{
+        teamId, roster: roster.slice(0, 4), now: 1,
+        races: [{ id: "one", name: "Essai", start: 0, riders: roster, course: "forest",
+          state: { ...state, standings }, myOrders: { [leader.id]: { action: "pull", effort: 76 } } }],
+      }} />);
+      return html.split("<section")[1].split("</section>")[0];
+    }
+    const healthy = panel(63.3, 38.2);
+    expect(healthy).toContain('aria-label="Énergie CX"');
+    expect(healthy).toContain('aria-label="Réserve d’attaque"');
+    expect(healthy).toContain("63 %");
+    expect(healthy).toContain("38 %");
+    expect(healthy).toContain("76 %");
+    expect(panel(20, 6)).not.toContain('data-low="true"');
+    expect(panel(19.8, 6).match(/data-low="true"/g)).toHaveLength(1);
+    const low = panel(16, 5.9);
+    expect(low.match(/data-low="true"/g)).toHaveLength(2);
+    expect(low).toContain("Réserve d’attaque insuffisante · 6 % minimum.");
+    expect(panel(84).match(/aria-valuenow="84"/g)).toHaveLength(2);
   });
 
   it("propose uniquement les trois autres équipiers pour la protection", () => {
@@ -187,17 +248,17 @@ describe("Cyclocross privé", () => {
       teamId, roster: field.slice(0, 4), now: tick * 5000,
       races: [{ id: "one", name: "Essai", start: 0, riders: field, course: "hills", state: { ...cross, tick } }],
     }} />);
-    const uphill = screen(8);
+    const uphill = screen(12);
     const [active, next] = uphill.split('aria-label="Passage actuel"')[1].split('aria-label="Prochain passage"');
     expect(active).toContain("Montée +11 %");
     expect(active).toContain("VAL 82 · MON 73");
     expect(next).toContain("Descente −11 %");
     expect(next).toContain("DES 86 · VAL 82");
-    const downhill = screen(10);
+    const downhill = screen(15);
     expect(downhill).toContain('aria-current="true">▸ Descente');
     expect(downhill.split('aria-label="Prochain passage"')[1]).toContain("Relances");
-    expect(screen(CX_TICKS - 3).split('aria-label="Prochain passage"')[1]).toContain("Sprint");
-    const sprint = screen(CX_TICKS - 2);
+    expect(screen(CX_TICKS - 4).split('aria-label="Prochain passage"')[1]).toContain("Sprint");
+    const sprint = screen(CX_TICKS - 3);
     expect(sprint).toContain('aria-current="true">▸ Sprint');
     expect(sprint).not.toContain('aria-label="Prochain passage"');
   });

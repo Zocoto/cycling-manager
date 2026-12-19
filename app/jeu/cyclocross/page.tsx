@@ -7,6 +7,8 @@ import { canAccessCyclocross } from "@/lib/game/cyclocross-access";
 import { getAuthenticatedUser } from "@/lib/supabase/authenticated-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { CxError, getCxPilot } from "@/services/cyclocross";
+import { loadCxKits } from "@/services/cyclocross-kits";
+import { loadCxSkin } from "@/services/cyclocross-skin";
 import { getGameHeaderData } from "@/services/game-header-data";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
@@ -23,11 +25,12 @@ export default async function CyclocrossPage() {
     }),
   ]);
 
+  const [kits, skins] = await Promise.all([loadCxKits(initial), loadCxSkin(initial)]);
   return (
     <main className="min-h-screen bg-[#f7f5ed] text-[#14382f]">
       <GameHeader simulatorEmail={user.email} displayName={header.displayName}
         sponsor={header.teamSponsorVisual} maxWidth="wide" />
-      <CyclocrossPilot initial={initial} />
+      <CyclocrossPilot initial={{ ...initial, kits, skins }} />
     </main>
   );
 }

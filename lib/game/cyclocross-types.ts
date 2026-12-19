@@ -1,3 +1,24 @@
+import type { AmateurJerseyPattern } from "@/lib/amateur-team";
+import type { SecondarySponsorLogoPlacement } from "@/lib/game/secondary-sponsor";
+
+export type CxSkin = { skinTone: string; skinShadow: string };
+export type CxKit = {
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  pattern: AmateurJerseyPattern;
+  imagePath?: string;
+  logoPath?: string;
+  sponsorName?: string;
+  partner?: {
+    name: string;
+    logoPath?: string;
+    primaryColor: string;
+    accentColor: string;
+    placement: SecondarySponsorLogoPlacement;
+  };
+};
+
 export type CxCourse = "prairie" | "forest" | "hills";
 export type CxAction = "manage" | "place" | "pull" | "attack" | "follow" | "protect" | "launch" | "respond" | "sprint";
 export interface CxRider {
@@ -28,6 +49,7 @@ export interface CxStanding {
   mud?: number; // 0..100, visual only, resets at the next start
   action: CxAction;
   effort: number;
+  appliedEffort?: number;
   placed: boolean;
   prepared: boolean;
   burst: boolean;
@@ -54,16 +76,28 @@ export interface CxRace {
   myOrders?: CxOrders; // pending for the next tick, own team only
 }
 export interface CxPilotData {
+  kits?: Record<string, CxKit>;
+  skins?: Record<string, CxSkin>;
   now: number; // epoch ms
   teamId: string;
   roster: CxRider[];
   races: CxRace[]; // season
+}
+export interface CxFrame {
+  teamId: string;
+  now: number;
+  raceId: string;
+  frame: Pick<CxState, "tick" | "standings" | "news">;
+  myOrders: CxOrders;
 }
 export type CxRequest =
   | { kind: "register"; raceId: string; riderIds: string[] } // [] withdraw
   | { kind: "orders"; raceId: string; tick: number; orders: CxOrders }; // full team, tick = resolved tick from UI
 export const CX_TICK_MS = 5000;
 export const CX_TICKS = 96;
+export const CX_SECTOR_TICKS = 6;
+export const CX_LAP_TICKS = CX_SECTOR_TICKS * 4;
+export const CX_SPRINT_TICKS = 3;
 export const CX_DURATION_MS = CX_TICK_MS * CX_TICKS;
 
 export function cxRatings(r: {

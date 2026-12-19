@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createCxState, cxCourseFit, stepCx } from "./cyclocross-engine";
 import { cxTerrain, cxTerrainStats } from "./cyclocross-terrain";
-import { CX_TICKS, type CxAction, type CxCourse, type CxRider } from "./cyclocross-types";
+import { CX_TICKS, CX_TICK_MS, CX_LAP_TICKS, CX_SECTOR_TICKS, CX_SPRINT_TICKS, type CxAction, type CxCourse, type CxRider } from "./cyclocross-types";
+
+const mud = CX_SECTOR_TICKS;
+const climb = 2 * CX_SECTOR_TICKS;
+const descent = climb + CX_SECTOR_TICKS / 2;
+const sprint = CX_TICKS - CX_SPRINT_TICKS;
 
 const rider: CxRider = {
   id: "0", name: "Rider", teamId: "team", teamName: "Team", color: "#125",
@@ -16,16 +21,37 @@ function ride(patch: Partial<CxRider>, tick: number, course: CxCourse = "hills",
 }
 
 describe("CX terrain", () => {
+  it("runs four complete laps of four 30 s sectors, splitting the bank and the last straight evenly", () => {
+    expect(CX_SECTOR_TICKS * CX_TICK_MS).toBe(30_000);
+    expect(CX_TICKS / CX_LAP_TICKS).toBe(4);
+    expect(CX_SPRINT_TICKS * CX_TICK_MS).toBe(15_000);
+    for (let lap = 0; lap < 4; lap++) {
+      const first = lap * CX_LAP_TICKS;
+      const passages: [number, number, string][] = [
+        [0, 6, "Prairie"], [6, 12, "Bourbier"], [12, 15, "Montée"], [15, 18, "Descente"],
+        [18, lap === 3 ? 21 : 24, "Relances"],
+      ];
+      if (lap === 3) passages.push([21, 24, "Sprint"]);
+      for (const [from, to, label] of passages) {
+        for (let i = from; i < to; i++) {
+          expect(cxTerrain("forest", first + i)).toMatchObject({ label, nextTick: first + to });
+        }
+      }
+    }
+    expect(cxTerrain("forest", -1)).toEqual(cxTerrain("forest", 0));
+    expect(cxTerrain("forest", 96)).toEqual(cxTerrain("forest", 95));
+  });
+
   it("uses the same skills for the tactical preview, pace and attacks", () => {
     const climber = { ...rider, hills: 85, mountain: 90, downhill: 65 };
     const descender = { ...rider, hills: 75, mountain: 65, downhill: 95 };
-    const up = cxTerrain("hills", 8);
+    const up = cxTerrain("hills", climb);
     const down = cxTerrain("hills", up.nextTick);
     expect(cxTerrainStats(climber, up)).toBe("VAL 85 · MON 90");
     expect(cxTerrainStats(descender, down)).toBe("DES 95 · VAL 75");
     for (const action of ["manage", "attack"] as const) {
-      expect(ride(climber, 8, "hills", action).time).toBeLessThan(ride(descender, 8, "hills", action).time);
-      expect(ride(climber, 10, "hills", action).time).toBeGreaterThan(ride(descender, 10, "hills", action).time);
+      expect(ride(climber, climb, "hills", action).time).toBeLessThan(ride(descender, climb, "hills", action).time);
+      expect(ride(climber, descent, "hills", action).time).toBeGreaterThan(ride(descender, descent, "hills", action).time);
     }
     expect(cxCourseFit("hills", { ...rider, downhill: 85 })).toBeGreaterThan(cxCourseFit("hills", rider));
   });
@@ -34,11 +60,11 @@ describe("CX terrain", () => {
     function gain(key: keyof CxRider, tick: number, course: CxCourse) {
       return ride({}, tick, course).time - ride({ [key]: 85 }, tick, course).time;
     }
-    expect(gain("ter", 4, "forest")).toBeGreaterThan(2 * gain("ter", 0, "forest"));
-    expect(gain("mountain", 8, "hills")).toBeGreaterThan(gain("mountain", 8, "prairie"));
-    expect(gain("downhill", 10, "hills")).toBeGreaterThan(gain("downhill", 10, "prairie"));
-    expect(gain("hills", 10, "hills")).toBeGreaterThan(0);
-    expect(gain("flat", 0, "prairie")).toBeGreaterThan(gain("flat", 4, "prairie"));
+    expect(gain("ter", mud, "forest")).toBeGreaterThan(2 * gain("ter", 0, "forest"));
+    expect(gain("mountain", climb, "hills")).toBeGreaterThan(gain("mountain", climb, "prairie"));
+    expect(gain("downhill", descent, "hills")).toBeGreaterThan(gain("downhill", descent, "prairie"));
+    expect(gain("hills", descent, "hills")).toBeGreaterThan(0);
+    expect(gain("flat", 0, "prairie")).toBeGreaterThan(gain("flat", mud, "prairie"));
   });
 
   it("makes the choice of where to spend an attack matter even for the same rider", () => {
@@ -50,35 +76,35 @@ describe("CX terrain", () => {
     const handler = { ter: 90, flat: 65 };
     const climber = { hills: 85, mountain: 90, downhill: 65 };
     const descender = { downhill: 95, mountain: 65 };
-    expect(attackGain(handler, 4)).toBeGreaterThan(attackGain(handler, 0) + 0.2);
-    expect(attackGain(climber, 8)).toBeGreaterThan(attackGain(climber, 10));
-    expect(attackGain(descender, 10)).toBeGreaterThan(attackGain(descender, 8));
-    expect(ride(handler, 4, "hills", "attack").energy).toBe(ride(handler, 0, "hills", "attack").energy);
+    expect(attackGain(handler, mud)).toBeGreaterThan(attackGain(handler, 0) + 0.2);
+    expect(attackGain(climber, climb)).toBeGreaterThan(attackGain(climber, descent));
+    expect(attackGain(descender, descent)).toBeGreaterThan(attackGain(descender, climb));
+    expect(ride(handler, mud, "hills", "attack").energy).toBe(ride(handler, 0, "hills", "attack").energy);
     expect(ride({ ter: 85 }, 0, "forest", "attack").time).toBeLessThan(ride({}, 0, "forest", "attack").time);
   });
 
   it("keeps the attack limit across the crest and announces the sprint only on the last lap", () => {
     const s = createCxState("forest", [rider]);
-    s.tick = 9;
+    s.tick = descent - 1;
     const order = { "0": { action: "attack", effort: 75 } } as const;
     const crest = stepCx(s, order);
     expect(cxTerrain("forest", crest.tick).grade).toBeLessThan(0);
     expect(stepCx(crest, order).standings[0].action).toBe("manage");
-    expect(cxTerrain("forest", 14).nextTick).toBe(16);
-    expect(cxTerrain("forest", 93).nextTick).toBe(94);
-    expect(cxTerrain("forest", 94)).toMatchObject({ label: "Sprint", nextTick: CX_TICKS });
+    expect(cxTerrain("forest", CX_LAP_TICKS - 1).nextTick).toBe(CX_LAP_TICKS);
+    expect(cxTerrain("forest", sprint - 1).nextTick).toBe(sprint);
+    expect(cxTerrain("forest", sprint)).toMatchObject({ label: "Sprint", nextTick: CX_TICKS });
   });
 });
 
 describe("cosmetic mud", () => {
   it("depends on the surface, work and wheel spray, and resets at the next start", () => {
-    const normal = ride({}, 4).mud!;
+    const normal = ride({}, mud).mud!;
     expect(ride({}, 0).mud!).toBeLessThan(normal);
-    expect(ride({}, 4, "forest").mud!).toBeGreaterThan(normal);
-    expect(ride({}, 4, "hills", "pull").mud!).toBeGreaterThan(normal);
+    expect(ride({}, mud, "forest").mud!).toBeGreaterThan(normal);
+    expect(ride({}, mud, "hills", "pull").mud!).toBeGreaterThan(normal);
     const start = createCxState("hills", [rider, { ...rider, id: "1" }]);
     expect(start.standings[0].mud).toBe(0);
-    start.tick = 4;
+    start.tick = mud;
     const next = stepCx(start, {
       "0": { action: "manage", effort: 75 },
       "1": { action: "follow", effort: 75, targetId: "0" },

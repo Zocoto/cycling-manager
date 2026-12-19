@@ -1,17 +1,21 @@
 "use client";
 
-import { Fragment, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { cxMaxEffort, cxPoints, stepCx } from "@/lib/game/cyclocross-engine";
+import { Fragment, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { cxMaxEffort, cxPoints, CX_RELAY_MIN_EFFORT, stepCx } from "@/lib/game/cyclocross-engine";
 import { cxGroups, type CxGroup } from "@/lib/game/cyclocross-groups";
 import { cxTerrain, cxTerrainStats } from "@/lib/game/cyclocross-terrain";
 import {
-  CX_TICKS, CX_TICK_MS, type CxAction, type CxOrders, type CxRace, type CxRequest, type CxRider, type CxState,
+  CX_TICKS, CX_TICK_MS, CX_LAP_TICKS, CX_SECTOR_TICKS, CX_SPRINT_TICKS,
+  type CxAction, type CxOrders, type CxRace, type CxRequest, type CxRider, type CxState,
 } from "@/lib/game/cyclocross-types";
 import {
   actions, canProtect, choose, continuous, instant, preset, reconcileChoices, restoreChoices,
   targetsFor, teamOrders, type Choices, type OrderAction,
 } from "./cyclocross-model";
-import { CyclocrossScene, cxTags } from "./cyclocross-scene";
+import { cxFinishPlan, type CxFinishPlayback } from "./cyclocross-finish";
+import { cxGroupEffort, GroupGaps } from "./cyclocross-gaps";
+import { cxKitSource } from "./cyclocross-kit";
+import { CyclocrossScene, CxTeamKits, cxTags } from "./cyclocross-scene";
 import css from "./cyclocross-pilot.module.css";
 
 type RoomProps = {
@@ -27,6 +31,7 @@ type RoomProps = {
 };
 
 const sectors = ["Prairie", "Bourbier", "Talus", "Relances"];
+const laps = CX_TICKS / CX_LAP_TICKS;
 const gap = (seconds: number) => seconds < 0.05 ? "" : " +" + seconds.toFixed(1).replace(".", ",") + "″";
 const placing = (index: number) => index ? (index + 1) + "e" : "1er";
 
@@ -41,59 +46,82 @@ function GroupName({ group }: { group: CxGroup }) {
   </strong>;
 }
 
-function GroupRibbon({ groups, own, focusedId }: { groups: CxGroup[]; own: CxRider[]; focusedId?: string }) {
-  const active = useRef<HTMLLIElement>(null);
-  const ribbon = useRef<HTMLOListElement>(null);
-  const focused = groups.find(g => g.members.some(s => s.id === focusedId))?.index;
+// Only animate the transition out of a running race. A returning DS gets
+// the full result immediately and can opt into the same local playback.
+function useFinish(done: boolean, standings: CxState["standings"], view: RefObject<HTMLDivElement | null>) {
+  const [arrival, setArrival] = useState({ startedAt: 0, count: 0, complete: done });
+  const plan = useMemo(() => done ? cxFinishPlan(standings) : [], [done, standings]);
+  const replay = useCallback(() => {
+    const track = view.current;
+    if (track && track.getBoundingClientRect().top < 0 && track.getBoundingClientRect().bottom > 0) {
+      track.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+    setArrival({ startedAt: performance.now(), count: 0, complete: false });
+  }, [view]);
+  const playing = done && !arrival.complete;
   useEffect(() => {
-    if (!focusedId && ribbon.current) ribbon.current.scrollLeft = 0;
-  }, [focusedId]);
+    if (!playing || arrival.startedAt) return;
+    const frame = requestAnimationFrame(replay);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, arrival.startedAt, replay]);
+  const onProgress = useCallback((count: number, complete: boolean) => {
+    setArrival(previous => previous.complete || (previous.count === count && !complete)
+      ? previous : { ...previous, count, complete });
+  }, []);
+  const finish = useMemo<CxFinishPlayback | undefined>(() => playing && arrival.startedAt
+    ? { plan, startedAt: arrival.startedAt, onProgress } : undefined,
+    [plan, playing, arrival.startedAt, onProgress]);
+  // A missing canvas or a hidden, zero-sized container must never hold back results.
   useEffect(() => {
-    // Reveal the chosen group inside its rail without scrolling the page.
-    const item = active.current;
-    const rail = item?.parentElement;
-    if (!item || !rail) return;
-    const box = item.getBoundingClientRect();
-    const bounds = rail.getBoundingClientRect();
-    if (box.left < bounds.left) rail.scrollLeft += box.left - bounds.left;
-    else if (box.right > bounds.right) rail.scrollLeft += box.right - bounds.right;
-  }, [focusedId, focused, groups.length]);
-  return <ol ref={ribbon} className={css.groups} aria-label="Groupes en course">
-    {groups.map(group => {
-      const { members } = group;
-      const delta = members[0].gapDelta ?? 0;
-      const closing = delta < 0;
-      return <li key={group.index} ref={group.index === focused ? active : null} data-focused={group.index === focused}>
-        <div>
-          <GroupName group={group} />
-          <span className={css.count}>{members.length}</span>
-        </div>
-        <div>
-          <span>{groupTime(group)}</span>
-          {group.index > 0 && Math.abs(delta) >= 0.05 && (
-            <b className={css.trend} data-closing={closing} role="img"
-              aria-label={closing ? "Se rapproche de la tête" : "Perd du terrain"}>
-              {closing ? "↘" : "↗"}
-            </b>
-          )}
-          {own.map((rider, i) => members.some(pos => pos.id === rider.id) &&
-            <span className={css.bib} key={rider.id} style={{ background: cxTags[i] }}
-              aria-label={rider.name}>{i + 1}</span>)}
-        </div>
-      </li>;
-    })}
-  </ol>;
+    if (!finish) return;
+    const timer = setTimeout(() => onProgress(standings.length, true),
+      (finish.plan.at(-1)?.crossingMs ?? 0) + 4000);
+    return () => clearTimeout(timer);
+  }, [finish, onProgress, standings.length]);
+  return { finish, playing, count: playing ? arrival.count : standings.length,
+    replay, skip: () => onProgress(standings.length, true) };
 }
 
-function Countdown({ until, now }: { until: number; now: () => number }) {
-  const [seconds, setSeconds] = useState(CX_TICK_MS / 1000);
+function useSecondsLeft(until: number, now: () => number, max: number) {
+  const [seconds, setSeconds] = useState(max);
   useEffect(() => {
-    const clock = () => setSeconds(Math.max(0, Math.min(5, Math.ceil((until - now()) / 1000))));
+    if (!until) return;
+    const clock = () => setSeconds(Math.max(0, Math.min(max, Math.ceil((until - now()) / 1000))));
     clock();
     const id = setInterval(clock, 160);
     return () => clearInterval(id);
-  }, [until, now]);
+  }, [until, now, max]);
+  return until ? Math.min(seconds, max) : max;
+}
+
+function Countdown({ until, now }: { until: number; now: () => number }) {
+  const seconds = useSecondsLeft(until, now, CX_TICK_MS / 1000);
   return <strong>{seconds ? "Ordres · " + seconds + " s" : "Calcul…"}</strong>;
+}
+
+// Progress is global, even when tracking a rider behind the leader. Only the
+// countdown interpolates between confirmed steps. Group gaps stay separate.
+function RaceProgress({ tick, next, now }: { tick: number; next: number; now: () => number }) {
+  const remaining = Math.max(0, CX_TICKS - tick);
+  const finish = next && remaining ? next + (remaining - 1) * CX_TICK_MS : 0;
+  const seconds = useSecondsLeft(finish, now, remaining * CX_TICK_MS / 1000);
+  const timer = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  const lap = 1 + Math.floor(tick / CX_LAP_TICKS);
+  const label = !remaining ? "Arrivée" : remaining <= CX_SPRINT_TICKS ? "Sprint final" :
+    lap === laps ? "Dernier tour" : "Tour " + lap + "/" + laps;
+  const progress = 100 * (1 - remaining / CX_TICKS);
+  return <div className={css.raceProgress} data-final={lap >= laps} data-sprint={remaining > 0 && remaining <= CX_SPRINT_TICKS}>
+    <b>{label}</b>
+    <div role="progressbar" aria-label="Progression de la course" aria-valuenow={Math.floor(progress)}
+      aria-valuetext={label + " · " + Math.floor(progress) + " %"}>
+      <i style={{ width: progress + "%" }} />
+      {Array.from({ length: laps - 1 }, (_, i) =>
+        <span key={i} style={{ left: (i + 1) * 100 / laps + "%" }} />)}
+    </div>
+    <time role="timer" aria-label="Temps avant l’arrivée" dateTime={"PT" + seconds + "S"}>
+      {remaining && !seconds ? "Calcul…" : timer}
+    </time>
+  </div>;
 }
 
 type ControlProps = {
@@ -109,14 +137,21 @@ type ControlProps = {
   onChange: (choices: Choices) => void;
 };
 
-function Gauge({ value, kick }: { value: number; kick?: boolean }) {
-  const name = kick ? "Accélération" : "Énergie";
+function Gauge({ value, kick, detailed }: { value: number; kick?: boolean; detailed?: boolean }) {
+  const name = kick ? "Réserve d’attaque" : "Énergie CX";
   const percent = Math.floor(value);
-  return <span className={css.gauge} role="meter" aria-label={name} title={name}
+  // The energy warning is advisory. At less than 6% reserve the engine blocks bursts.
+  const threshold = kick ? 6 : 20;
+  const low = value < threshold;
+  return <span className={detailed ? css.detailGauge : css.gauge} role="meter" aria-label={name} title={name}
+    data-low={low} aria-valuetext={percent + " %" + (low ? " · Faible" : "")}
     aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} data-kick={!!kick}>
-    <span>{kick ? "↗" : "⚡"}</span>
-    <span><i style={{ width: value + "%" }} /></span>
-    {percent} %
+    <span>{detailed ? name : kick ? "↗" : "⚡"}</span>
+    <b>{percent} %</b>
+    <span className={css.track}>
+      <i style={{ width: value + "%" }} />
+      {detailed && <i className={css.threshold} style={{ left: threshold + "%" }} />}
+    </span>
   </span>;
 }
 
@@ -151,7 +186,11 @@ function Tactics({ state, terrain, own, groups, selectedId, onSelect, choices, o
     return { rider, index, pos, group, bib };
   });
   const { rider, pos, group, bib } = squad.find(entry => entry.rider.id === selectedId) ?? squad[0];
+  const pace = cxGroupEffort(group);
   const { id, teamId } = rider;
+  const kit = useContext(CxTeamKits)?.[teamId];
+  const shirt = cxKitSource(kit?.imagePath);
+  const sponsors = [kit?.sponsorName, kit?.partner?.name].filter(Boolean).join(" · ");
   const choice = choices[id];
   const action = choice?.action;
   const once = choice?.once?.action;
@@ -219,24 +258,33 @@ function Tactics({ state, terrain, own, groups, selectedId, onSelect, choices, o
         </div>;
       })}
       <div className={css.legend}>
-        <span>⚡ Énergie</span>
-        <span>↗ Accélération</span>
+        <span>⚡ Énergie CX</span>
+        <span>↗ Réserve d’attaque</span>
       </div>
     </div>
     <section className={css.rider} aria-label={rider.name}>
       <div className={css.identity}>
-        <span className={css.bib} style={{ background: cxTags[bib] }}>{bib + 1}</span>
-        <b>{rider.name}</b>
+        <span className={css.riderBadge} style={shirt ? { backgroundImage: "url(" + shirt + ")" } : undefined}>
+          <span className={css.bib} style={{ background: cxTags[bib] }}>{bib + 1}</span>
+        </span>
+        <b>{rider.name}{sponsors && <small title={sponsors}>{sponsors}</small>}</b>
         <span className={css.ratings}>TER {rider.ter} · REL {rider.rel}</span>
         <button aria-pressed={!action && !once} onClick={() => set(action || once ? null : "manage")}>Pilotage IA</button>
       </div>
       <div className={css.tactics}>
         <GroupName group={group} />
         <span>{groupTime(group)}</span>
+        {pace.effort > 0 && <span className={css.tempo} data-hot={pace.effort >= 90}>
+          {pace.relay ? "» Relais" : "1er"} {pace.effort} %
+        </span>}
         {clock}
         {following && <span>Dans la roue de {following.name}{pos.protectedBy && " · À l’abri"}</span>}
         {sheltered && <span>Protège {riders.find(r => r.id === sheltered.id)?.name}</span>}
         {lost && <b>Roue perdue · {lost.name}</b>}
+      </div>
+      <div className={css.condition}>
+        <Gauge value={pos.energy} detailed />
+        <Gauge value={reserve} kick detailed />
       </div>
       <TerrainPreview terrain={terrain} rider={rider} course={state.course} />
       <div className={css.caption}><strong>Consigne continue</strong>{action && slider(action)}</div>
@@ -266,6 +314,7 @@ function Tactics({ state, terrain, own, groups, selectedId, onSelect, choices, o
           : waiting ? "Protection en attente pendant la manœuvre de ton équipier."
           : action === "follow" && power(action) < 30 ? <b>Effort insuffisant pour tenir la roue · 30 % minimum.</b>
           : action === "protect" && power(action) < 40 ? <b>Protection inactive · Effort minimum de 40 %.</b>
+          : action === "pull" ? <>À plusieurs, les relais économisent de l’énergie dès {CX_RELAY_MIN_EFFORT} % d’effort chacun.</>
           : actions[action].hint}
         {!wheels.length ? <b> Seul dans ce groupe, aucune roue à suivre.</b>
           : !mates.length ? <span> Aucun équipier dans ce groupe.</span>
@@ -287,7 +336,7 @@ function Tactics({ state, terrain, own, groups, selectedId, onSelect, choices, o
         </div>)}
       </div>
       <p className={css.muted}>
-        {reserve < 6 ? <b>Réserve d’accélération insuffisante · 6 % minimum.</b>
+        {reserve < 6 ? <b>Réserve d’attaque insuffisante · 6 % minimum.</b>
           : once ? <><b>{actions[once].label} · {power(once)} %</b> {actions[once].hint}</>
           : "Après l’action, la consigne précédente reprend."}
         {pos.burst && <b> Nouvelle attaque au prochain secteur.</b>}
@@ -310,6 +359,7 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
   const [picked, setChoices] = useState<Choices>();
   const [selectedId, setSelectedId] = useState<string>();
   const [tracking, setTracking] = useState(false);
+  const [groupAnchor, setGroupAnchor] = useState<string>();
   const id = live?.race.id;
   const storageKey = id && "cx:plan:" + teamId + ":" + id;
   const saved = useSyncExternalStore(noSubscription, () => picked ? null : savedPlan(storageKey), () => undefined);
@@ -317,23 +367,41 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
   const state = live ? initial : practice;
   const { tick, riders, standings } = state;
   const done = tick >= CX_TICKS;
+  const stage = useRef<HTMLDivElement>(null);
+  const arrival = useFinish(done, standings, stage);
+  const last = arrival.playing && arrival.count ? standings[arrival.count - 1] : undefined;
   const own = riders.filter(r => r.teamId === teamId);
   const focused = !done && tracking ? own.find(r => r.id === selectedId) : undefined;
   function selectRider(riderId: string) {
+    setGroupAnchor(undefined);
     setSelectedId(riderId);
     setTracking(true);
   }
   const groups = cxGroups(standings);
+  // Follow the group leader by identity across merges and renumbering.
+  // Looking at the opposition never changes which rider receives commands.
+  const camera = !done && groupAnchor ? groups.find(g => g.members.some(s => s.id === groupAnchor)) : undefined;
+  const target = camera ? groupAnchor : focused?.id;
+  function focusGroup(group: CxGroup) {
+    setTracking(false);
+    setGroupAnchor(group.members[0].id);
+  }
+  function overview() {
+    setTracking(false);
+    setGroupAnchor(undefined);
+  }
   const choices = picked ? reconcileChoices(state, teamId, picked)
     : restoreChoices(state, teamId, live?.race.myOrders, saved);
   if (loaded && choices !== picked) setChoices(choices);
   const running = !done && (!!live || !!next);
-  const sector = Math.floor(Math.min(CX_TICKS - 1, tick) / 4) % 4;
+  const sector = Math.floor(Math.min(CX_TICKS - 1, tick) / CX_SECTOR_TICKS) % sectors.length;
   const terrain = cxTerrain(state.course, Math.min(tick, CX_TICKS - 1));
   const leader = riders.find(r => r.id === standings[0].id);
   const orders = teamOrders(state, teamId, choices);
   const active = Object.keys(choices).length > 0;
   const payload = JSON.stringify(orders);
+  const sentTick = useRef<number | undefined>(undefined);
+  const pending = !!live && !!Object.keys(live.race.myOrders ?? {}).length;
   const send = live?.request;
   const until = live ? live.race.start + (tick + 1) * CX_TICK_MS : next;
   const clock = running && <Countdown until={until} now={live?.now ?? Date.now} />;
@@ -349,15 +417,17 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
   // gestures are coalesced. Poll responses do not trigger duplicate commands.
   useEffect(() => {
     if (!loaded || !active || done || !send || !id) return;
+    if (payload === "{}" && !pending && sentTick.current !== tick) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
+      sentTick.current = tick;
       void send({ kind: "orders", raceId: id, tick, orders: JSON.parse(payload) }, controller.signal);
-    }, 90);
+    }, 150);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [loaded, active, done, send, id, tick, payload]);
+  }, [loaded, active, done, send, id, tick, payload, pending]);
 
   const advance = useEffectEvent(() => {
     setPractice(stepCx(state, orders));
@@ -379,7 +449,7 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
   function finishSector() {
     let result = state;
     let activeChoices = choices;
-    for (let i = 4 - tick % 4; i > 0; i--) {
+    for (let i = CX_SECTOR_TICKS - tick % CX_SECTOR_TICKS; i > 0; i--) {
       result = stepCx(result, teamOrders(result, teamId, activeChoices));
       activeChoices = reconcileChoices(result, teamId, activeChoices);
     }
@@ -392,30 +462,72 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
     <div className={css.heading}>
       <div>
         <small>{!live ? "Essai solo" : done ? "Résultats" : "En direct"} · {name}</small>
-        <h2>{done ? "Arrivée" : "Tour " + (1 + Math.floor(tick / 16)) + " / 6"}</h2>
+        <h2>{done ? "Arrivée" : "Tour " + (1 + Math.floor(tick / CX_LAP_TICKS)) + " / " + laps}</h2>
       </div>
       {clock}
     </div>
-    <div className={css.stage}>
-      <div className={css.art} data-racing={!done && !!own.length}>
+    <div className={css.stage} ref={stage}>
+      <div className={css.art} data-racing={arrival.playing || (!done && !!own.length)}>
         <CyclocrossScene riders={riders} standings={standings} teamId={teamId} running={running} sector={sector}
-          focusedId={focused?.id} grade={terrain.grade} />
-        {focused ? <>
-          <span className={css.tracking} style={{ background: cxTags[own.indexOf(focused)] }}>
-            {own.indexOf(focused) + 1} · {focused.name}
+          focusedId={target} groupFocus={!!camera} grade={terrain.grade} tick={tick} next={running ? until : 0}
+          now={live?.now ?? Date.now} course={state.course} finish={arrival.finish} />
+        {done ? <>
+          <span className={css.tracking}>
+            {arrival.playing ? "Arrivée · " + arrival.count + "/" + riders.length : "Victoire · " + leader?.name}
           </span>
-          <button className={css.overview} onClick={() => setTracking(false)}>Vue d’ensemble</button>
-        </> : <span>{done ? "Victoire" : "En tête"} · {leader?.name}</span>}
+          <button className={css.overview} onClick={arrival.playing ? arrival.skip : arrival.replay}>
+            {arrival.playing ? "Voir le classement" : "Revoir l’arrivée"}
+          </button>
+        </> : camera || focused ? <>
+          {camera ? <span className={css.tracking}><GroupName group={camera} /> · {groupTime(camera)}</span> :
+          focused && <span className={css.tracking} style={{ background: cxTags[own.indexOf(focused)] }}>
+            {own.indexOf(focused) + 1} · {focused.name}
+          </span>}
+          <button className={css.overview} onClick={overview}>Vue d’ensemble</button>
+        </> : <span>En tête · {leader?.name}</span>}
+        {!done && <span className={css.finishCamera}>Caméra d’arrivée</span>}
+        <RaceProgress tick={tick} next={running ? until : 0} now={live?.now ?? Date.now} />
       </div>
-      {!done && <GroupRibbon groups={groups} own={own} focusedId={focused?.id} />}
-      <div className={css.sectors}>{sectors.map((label, i) =>
-        <span key={label} aria-current={sector === i && !done}>
-            {done || i < sector ? "✓ " : sector === i ? "▸ " : ""}{!done && sector === i ? terrain.label : label}
+      {!done && <GroupGaps groups={groups} own={own} focusedId={target ?? selectedId ?? own[0]?.id}
+        onFocusGroup={focusGroup} />}
+      {!done && <div className={css.sectors}>{sectors.map((label, i) =>
+        <span key={label} aria-current={sector === i}>
+          {i < sector ? "✓ " : sector === i ? "▸ " : ""}{sector === i ? terrain.label : label}
         </span>)}
-      </div>
-      <div role="status" className={css.comment}>{state.news}</div>
+      </div>}
+      {arrival.playing ? <div className={css.passages}>
+        {last ? <>
+          <strong>{placing(arrival.count - 1)}</strong>
+          <b>{riders.find(r => r.id === last.id)?.name}</b>
+          <span>{arrival.count === 1 ? "Victoire" : gap(last.time - standings[0].time) || "m.t."}</span>
+        </> : <b>Sur la ligne…</b>}
+      </div> : <div role="status" className={css.comment}>{state.news}</div>}
       {!done && !!own.length && <Tactics state={state} terrain={terrain} own={own} groups={groups} choices={choices}
         selectedId={selectedId} onSelect={selectRider} orders={orders} clock={clock} onChange={setChoices} />}
+      <details className={css.details} open={done || !own.length}
+        aria-label={done ? "Classement à l’arrivée" : undefined}>
+        <summary>Classement de la manche</summary>
+        {standings.slice(0, arrival.count).map(({ id, time }, index) => {
+          const rider = riders.find(r => r.id === id)!;
+          const points = done && live && !rider.teamId.startsWith("bot-") ? cxPoints(index + 1) : 0;
+          const group = !done && groups.find(g => g.members[0].id === id);
+          return <Fragment key={id}>
+            {group && <div className={css.groupRow}>
+              <GroupName group={group} />
+              <span>{group.members.length} · {groupTime(group)}</span>
+            </div>}
+            <div className={css.row} data-place={done ? index + 1 : undefined} data-own={teamId === rider.teamId}>
+              <div>
+                <strong>{index + 1}. {rider.name}</strong>
+                <small>{rider.teamName}{rider.teamId.startsWith("bot-") ? " · IA" : ""}</small>
+              </div>
+              <span>{index ? gap(time - standings[0].time) || "m.t." : done ? "Victoire" : "En tête"}
+                {points > 0 && <b> · {points} pts</b>}
+              </span>
+            </div>
+          </Fragment>;
+        })}
+      </details>
     </div>
     {!live && <div className={css.footer}>
       {!done && <>
@@ -426,28 +538,5 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
       </>}
       <button onClick={exit}>{done ? "Nouvel essai" : "Quitter l’essai"}</button>
     </div>}
-    <details className={css.details} open={done || !own.length}>
-      <summary>Classement de la manche</summary>
-      {standings.map(({ id, time }, index) => {
-        const rider = riders.find(r => r.id === id)!;
-        const points = done && live && !rider.teamId.startsWith("bot-") ? cxPoints(index + 1) : 0;
-        const group = !done && groups.find(g => g.members[0].id === id);
-        return <Fragment key={id}>
-          {group && <div className={css.groupRow}>
-            <GroupName group={group} />
-            <span>{group.members.length} · {groupTime(group)}</span>
-          </div>}
-          <div className={css.row} data-own={teamId === rider.teamId}>
-            <div>
-              <strong>{index + 1}. {rider.name}</strong>
-              <small>{rider.teamName}{rider.teamId.startsWith("bot-") ? " · IA" : ""}</small>
-            </div>
-            <span>{index ? gap(time - standings[0].time) || "m.t." : done ? "Victoire" : "En tête"}
-              {points > 0 && <b> · {points} pts</b>}
-            </span>
-          </div>
-        </Fragment>;
-      })}
-    </details>
   </>;
 }

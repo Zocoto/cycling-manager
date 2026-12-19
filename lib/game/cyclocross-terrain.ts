@@ -1,4 +1,4 @@
-import { CX_TICKS, type CxCourse, type CxRider } from "./cyclocross-types";
+import { CX_LAP_TICKS, CX_SECTOR_TICKS, CX_SPRINT_TICKS, CX_TICKS, type CxCourse, type CxRider } from "./cyclocross-types";
 
 const statLabels = {
   flat: "PLA", sprint: "SPR", ter: "TER", resistance: "RES", hills: "VAL",
@@ -14,37 +14,42 @@ type Terrain = {
   nextTick: number;
 };
 
-// Each lap has four 20 s sectors. The crest and the finish also change
+// Each lap has four 30 s sectors. The crest and the finish also change
 // the skills in play, without resetting the once-per-sector attack limit.
 const slopes = { prairie: 4, forest: 7, hills: 11 };
 
 export function cxTerrain(course: CxCourse, tick: number): Terrain {
   const t = Math.max(0, Math.min(tick, CX_TICKS - 1));
-  const lap = t - t % 16;
-  if (t >= CX_TICKS - 2) return {
+  const lap = t - t % CX_LAP_TICKS;
+  const mud = lap + CX_SECTOR_TICKS;
+  const climb = mud + CX_SECTOR_TICKS;
+  const crest = climb + CX_SECTOR_TICKS / 2;
+  const corners = climb + CX_SECTOR_TICKS;
+  const sprint = CX_TICKS - CX_SPRINT_TICKS;
+  if (t >= sprint) return {
     label: "Sprint", grade: 0, stats: ["sprint", "acceleration"],
     primary: 0.8, weight: 0.85, nextTick: CX_TICKS,
   };
-  if (t < lap + 4) return {
+  if (t < mud) return {
     label: "Prairie", grade: 0, stats: ["flat", "sprint"],
-    primary: 0.7, weight: 0.55, nextTick: lap + 4,
+    primary: 0.7, weight: 0.55, nextTick: mud,
   };
-  if (t < lap + 8) return {
+  if (t < climb) return {
     label: "Bourbier", grade: 0, stats: ["ter", "resistance"],
-    primary: 0.78, weight: course === "forest" ? 0.78 : 0.7, nextTick: lap + 8,
+    primary: 0.78, weight: course === "forest" ? 0.78 : 0.7, nextTick: climb,
   };
   const slope = slopes[course];
-  if (t < lap + 10) return {
+  if (t < crest) return {
     label: "Montée", grade: slope, stats: ["hills", "mountain"],
-    primary: 0.8 - 0.02 * slope, weight: 0.5 + 0.02 * slope, nextTick: lap + 10,
+    primary: 0.8 - 0.02 * slope, weight: 0.5 + 0.02 * slope, nextTick: crest,
   };
-  if (t < lap + 12) return {
+  if (t < corners) return {
     label: "Descente", grade: -slope, stats: ["downhill", "hills"],
-    primary: 0.58 + 0.012 * slope, weight: 0.5 + 0.02 * slope, nextTick: lap + 12,
+    primary: 0.58 + 0.012 * slope, weight: 0.5 + 0.02 * slope, nextTick: corners,
   };
   return {
     label: "Relances", grade: 0, stats: ["acceleration", "rel"],
-    primary: 0.6, weight: 0.62, nextTick: Math.min(lap + 16, CX_TICKS - 2),
+    primary: 0.6, weight: 0.62, nextTick: Math.min(lap + CX_LAP_TICKS, sprint),
   };
 }
 

@@ -148,7 +148,7 @@ describe("Cyclocross private server", () => {
     }
   });
 
-  it("uses each registered downhill rating for the simulation and only reveals it to the owning DS", () => {
+  it("makes course ratings inspectable in the private race, never in the rival start list", () => {
     const input = session(-1);
     const rivals = rival.map((r, i) => ({ ...r, downhill: 80 + i }));
     input.races[0].entries = [own, rivals];
@@ -161,7 +161,8 @@ describe("Cyclocross private server", () => {
       const mine = projectCxSession(input).races[0];
       expect(create.mock.calls[0][1].slice(0, 4).map(r => r.downhill)).toEqual([73, 73, 80, 81]);
       expect(mine.state!.riders.find(r => r.id === key(0))?.downhill).toBe(73);
-      expect(mine.state!.riders.find(r => r.id === key(4))).not.toHaveProperty("downhill");
+      expect(mine.state!.riders.find(r => r.id === key(4))?.downhill).toBe(80);
+      expect(mine.riders.find(r => r.id === key(4))).not.toHaveProperty("downhill");
       const theirs = projectCxSession({ ...input, teamId: rivals[0].teamId, roster: rivals }).races[0];
       expect(theirs.riders.find(r => r.id === key(5))?.downhill).toBe(81);
       expect(theirs.riders.find(r => r.id === key(0))).not.toHaveProperty("downhill");
@@ -170,7 +171,7 @@ describe("Cyclocross private server", () => {
     }
   });
 
-  it("isolates pending orders and ratings from the start list and replay", () => {
+  it("only reveals resolved actions and CX ratings while keeping pending orders and reserves private", () => {
     const before = projectCxSession(session(-1));
     expect(before.roster[0]).toMatchObject(cxRatings(own[0]));
     expect(before.races[0].riders).toHaveLength(4);
@@ -179,15 +180,21 @@ describe("Cyclocross private server", () => {
     expect(startList.state?.standings).toHaveLength(16);
     expect(startList.state?.tick).toBe(0);
     expect(startList.myOrders).toEqual(orders);
-    expect(startList.state?.riders.find(r => r.id === key(4))).toMatchObject({ ter: 0, rel: 0, sprint: 0 });
+    expect(startList.riders.find(r => r.id === key(4))).toMatchObject({ ter: 0, rel: 0, sprint: 0 });
+    const inspected = startList.state?.riders.find(r => r.id === key(4));
+    expect(inspected).toMatchObject({ ...cxRatings(rival[0]), sprint: rival[0].sprint });
+    expect(inspected).not.toHaveProperty("prologue");
+    expect(inspected).not.toHaveProperty("cobbles");
+    expect(startList.state?.standings.find(s => s.id === key(4))).toMatchObject({ effort: 0 });
     expect(startList.state?.riders[0]).not.toHaveProperty("prologue");
     const result = projectCxSession(session(5000)).races[0];
     expect(result.myOrders).toEqual({});
     expect(result.state?.tick).toBe(1);
     expect(result.state?.standings.find(s => s.id === key(0))).toMatchObject({ action: "attack", effort: 93 });
-    expect(result.state?.standings.find(s => s.id === key(4))).toMatchObject({ energy: 0, effort: 0 });
+    expect(result.state?.standings.find(s => s.id === key(4))).toMatchObject({ energy: 0, action: "manage", effort: 67 });
     const rivalView = projectCxSession({ ...session(5000), teamId: rival[0].teamId, roster: rival }).races[0];
     expect(rivalView.state?.standings.find(s => s.id === key(4))).toMatchObject({ action: "manage", effort: 67 });
+    expect(rivalView.state?.standings.find(s => s.id === key(0))).toMatchObject({ action: "attack", effort: 93, energy: 0 });
     expect(rivalView.state?.standings.map(r => [r.id, r.time, r.group, r.gapDelta]))
       .toEqual(result.state?.standings.map(r => [r.id, r.time, r.group, r.gapDelta]));
   });

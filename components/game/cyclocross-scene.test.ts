@@ -1,7 +1,36 @@
 import { describe, expect, it } from "vitest";
 import type { CxStanding } from "@/lib/game/cyclocross-types";
 import { practiceField } from "@/lib/game/cyclocross-practice";
+import { cxApproach, cxFinishScenery } from "./cyclocross-finish-scenery";
 import { cxFieldPositions, cxTags, cxTalusProfile } from "./cyclocross-scene";
+
+describe("CX finish approach", () => {
+  it("uses the synchronized clock and preserves progress across a practice pause", () => {
+    const first = cxApproach(undefined, 93, 5000, 2500);
+    expect(first.fraction).toEqual(0.5);
+    const paused = cxApproach(first, 93, 0, 20000);
+    expect(paused.fraction).toEqual(first.fraction);
+    const resumed = cxApproach(paused, 93, 25000, 22500);
+    expect(resumed.fraction).toEqual(0.75);
+    expect(cxApproach(resumed, 93, 25000, 30000).fraction).toEqual(1);
+    expect(cxApproach(resumed, 94, 30000, 25000).fraction).toEqual(0);
+  });
+
+  it.each([320, 960])("passes the pennant, levels the sprint and locks the camera before results at %d px", width => {
+    const view = (phase: number) => cxFinishScenery(phase, width, false);
+    expect(view(92).flag).toBeGreaterThan(width);
+    expect(view(93).flag).toBeGreaterThan(0);
+    expect(view(93).flag).toBeLessThan(width);
+    expect(view(94).flag).toBeLessThan(0);
+    expect(view(94).barriers).toBeLessThanOrEqual(0);
+    expect(view(94).relief).toEqual(0);
+    expect(view(95).fixed).toBe(false);
+    expect(view(95.9).fixed).toBe(true);
+    expect(view(95.9).leadIn).toBeCloseTo(0.13 * width);
+    expect(view(96).leadIn).toEqual(0);
+    expect(cxFinishScenery(95, width, true)).toMatchObject({ fixed: true, leadIn: 0 });
+  });
+});
 
 describe("CX bank terrain", () => {
   it("keeps the original climb for previews and reflects the signed slope", () => {

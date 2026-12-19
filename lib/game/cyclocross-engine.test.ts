@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createCxState, cxAffinity, cxMaxEffort, cxPoints, stepCx } from "./cyclocross-engine";
+import { createCxState, CX_RELAY_MIN_EFFORT, cxAffinity, cxMaxEffort, cxPoints, stepCx } from "./cyclocross-engine";
 import {
-  CX_DURATION_MS, CX_TICKS, cxRatings,
+  CX_DURATION_MS, CX_LAP_TICKS, CX_SECTOR_TICKS, CX_SPRINT_TICKS, CX_TICKS, cxRatings,
   type CxAction, type CxCourse, type CxOrders, type CxRider, type CxState,
 } from "./cyclocross-types";
 
@@ -76,16 +76,16 @@ describe("private CX simulation", () => {
     const plans = { ...steady, "0": command("attack", 90) };
     let state = createCxState("prairie", field);
     const actions = [];
-    for (let t = 0; t < 5; t++) {
+    for (let t = 0; t <= CX_SECTOR_TICKS; t++) {
       state = stepCx(state, plans);
       actions.push(rank(state).action);
     }
-    expect(actions).toEqual(["attack", "manage", "manage", "manage", "attack"]);
+    expect(actions).toEqual(["attack", "manage", "manage", "manage", "manage", "manage", "attack"]);
   });
 
   it("limits counterattacks by the rival's effort and the follower's own traffic", () => {
     function response(attack: number, placed: boolean) {
-      const state = { ...createCxState("forest", field), tick: 4 };
+      const state = { ...createCxState("forest", field), tick: CX_SECTOR_TICKS };
       rank(state, "9").placed = placed;
       return rank(stepCx(state, { ...steady, "0": command("attack", attack), "9": { ...command("follow", 80), targetId: "0" } }), "9");
     }
@@ -93,8 +93,24 @@ describe("private CX simulation", () => {
     expect(response(80, true).time).toBeLessThan(response(40, true).time);
   });
 
+  it.each(["respond", "follow"] as const)("reports the power actually spent by %s without changing wheel commitment", action => {
+    const start = createCxState("forest", field);
+    const ride = (attack: number, effort: number) => rank(stepCx(start, {
+      ...steady, "0": command("attack", attack), "1": { ...command(action, effort), targetId: "0" },
+    }), "1");
+    const capped = ride(65, 95);
+    expect(capped).toMatchObject({ action, effort: 95, appliedEffort: 65, followingId: "0" });
+    expect(capped.energy).toBe(ride(65, 65).energy);
+    expect(capped.kick).toBe(ride(65, 65).kick);
+    expect(ride(95, 65)).not.toHaveProperty("appliedEffort");
+    const next = stepCx(stepCx(start, {
+      ...steady, "0": command("attack", 65), "1": { ...command(action, 95), targetId: "0" },
+    }), steady);
+    expect(rank(next, "1")).not.toHaveProperty("appliedEffort");
+  });
+
   it("prepares entry into the next narrow sector and clears placement afterwards", () => {
-    const start = { ...createCxState("forest", field), tick: 3 };
+    const start = { ...createCxState("forest", field), tick: CX_SECTOR_TICKS - 1 };
     rank(start, "9").time = 1; // still behind the group when it reaches the bottleneck
     const state = stepCx(start, { ...steady, "9": command("place", 75) });
     expect(rank(state, "9")).toMatchObject({ placed: true, prepared: false });
@@ -102,7 +118,7 @@ describe("private CX simulation", () => {
     rank(without, "9").placed = false;
     const after = stepCx(state, steady);
     expect(rank(after, "9").time).toBeLessThan(rank(stepCx(without, steady), "9").time);
-    expect(rank(stepCx({ ...after, tick: 7 }, steady), "9").placed).toBe(false);
+    expect(rank(stepCx({ ...after, tick: 2 * CX_SECTOR_TICKS - 1 }, steady), "9").placed).toBe(false);
   });
 
   it("lets another team take a wheel, with a larger draft effect in the open", () => {
@@ -111,8 +127,8 @@ describe("private CX simulation", () => {
       return rank(stepCx(start, steady), "2").time
         - rank(stepCx(start, { ...steady, "0": command("pull", 80) }), "2").time;
     };
-    expect(bonus(0)).toBeGreaterThan(bonus(4));
-    expect(bonus(4)).toBeGreaterThan(0);
+    expect(bonus(0)).toBeGreaterThan(bonus(CX_SECTOR_TICKS));
+    expect(bonus(CX_SECTOR_TICKS)).toBeGreaterThan(0);
   });
 
   it("limits launch and protection to a nearby teammate and prevents reciprocal protection", () => {
@@ -159,6 +175,78 @@ describe("private CX simulation", () => {
     // The bunch's pace is shared. Only the decision must be independent.
     expect(changed).toMatchObject({action: baseline.action, effort: baseline.effort, energy: baseline.energy});
   });
+
+  it("keeps a final acceleration available to an AI rider entering the longer final sector", () => {
+    let state = createCxState("forest", [field[0]]);
+    state.tick = CX_TICKS - CX_SECTOR_TICKS;
+    Object.assign(rank(state), { energy: 24, kick: 24 });
+    const actions = [];
+    while (state.tick < CX_TICKS) {
+      state = stepCx(state, {});
+      actions.push(rank(state).action);
+    }
+    expect(actions).toEqual(["manage", "manage", "pull", "pull", "pull", "sprint"]);
+    expect(rank(state).energy).toBeGreaterThan(0);
+    expect(rank(state).kick).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("sharing the cost of turns at the front", () => {
+  const relay = (count: number, effort = 70): CxOrders =>
+    Object.fromEntries(field.map(({ id }, i) => [id, i < count ? command("pull", effort) : command("manage")]));
+
+  it("saves 15% for two, 20% for three and at most 25% without changing kick or adding pace", () => {
+    const start = createCxState("prairie", field);
+    for (const [count, cost] of [[1, 1.35], [2, 1.1475], [3, 1.08], [6, 1.0125], [10, 1.0125]]) {
+      const state = stepCx(start, relay(count));
+      for (let i = 0; i < count; i++) {
+        const row = rank(state, String(i));
+        expect(100 - row.energy).toBeCloseTo(cost, 8);
+        expect(row.kick).toBe(98.5);
+      }
+    }
+    const rivals = stepCx(start, { ...relay(1), "2": command("pull") });
+    expect(rank(rivals).energy).toBe(rank(stepCx(start, relay(2))).energy);
+    expect(rank(rivals).time).toBe(rank(stepCx(start, relay(3))).time);
+  });
+
+  it("weights weaker turns and ignores nominal, exhausted or non-pulling partners", () => {
+    const start = createCxState("prairie", field);
+    const cost = (action: CxAction, effort: number) => 100 - rank(stepCx(start,
+      { ...relay(1, 100), "2": command(action, effort) })).energy;
+    const solo = cost("manage", 70);
+    for (const effort of [0, 5, CX_RELAY_MIN_EFFORT - 1]) expect(cost("pull", effort)).toBe(solo);
+    expect(cost("pull", 50)).toBeCloseTo(solo * 0.94);
+    expect(cost("pull", 100)).toBeCloseTo(solo * 0.85);
+    rank(start, "2").energy = 0.1;
+    expect(cost("pull", 100)).toBe(solo);
+  });
+
+  it("does not share across gaps, newly merged groups or a split during the turn", () => {
+    const state = createCxState("prairie", field.slice(0, 2));
+    Object.assign(rank(state, "1"), { group: 1, time: 0.25 });
+    const merged = stepCx(state, relay(2));
+    expect(rank(merged, "1").group).toBe(0);
+    expect(rank(merged).energy).toBeCloseTo(98.65);
+    expect(rank(stepCx(merged, relay(2))).energy).toBeCloseTo(98.65 - 1.1475);
+    Object.assign(rank(state, "1"), { group: 0, time: 1.3 });
+    const split = stepCx(state, { ...relay(1, 100), "1": command("pull", 50) });
+    expect(rank(split, "1").group).toBe(1);
+    expect(rank(split).energy).toBe(rank(stepCx(state, relay(1, 100))).energy);
+  });
+
+  it("never rebates an attack or sprint, nor makes a protected relay cheaper than a steady hold", () => {
+    const state = createCxState("prairie", field);
+    for (const action of ["manage", "attack", "sprint"] as const) {
+      const run = (count: number) => rank(stepCx(state, { ...relay(count), "0": command(action) }));
+      expect(run(3).energy).toBe(run(0).energy);
+      expect(run(3).kick).toBe(run(0).kick);
+    }
+    state.riders[0].resistance = 100;
+    const protectedTurn = stepCx(state, { ...relay(9), "1": command("protect", 100) });
+    expect(rank(protectedTurn).protectedBy).toBe("1");
+    expect(rank(protectedTurn).energy).toBeLessThanOrEqual(rank(stepCx(state, steady)).energy);
+  });
 });
 
 describe("individual attributes with TER and REL held fixed", () => {
@@ -176,7 +264,7 @@ describe("individual attributes with TER and REL held fixed", () => {
     const gap = observe({}, 0, "attack").time - observe({ acceleration: 85 }, 0, "attack").time;
     expect(gap).toBeGreaterThan(0.2);
     expect(gap).toBeLessThan(0.4);
-    expect(observe(high, 12).time).toBeLessThan(observe({}, 12).time);
+    expect(observe(high, 3 * CX_SECTOR_TICKS).time).toBeLessThan(observe({}, 3 * CX_SECTOR_TICKS).time);
   });
 
   it("keeps full-effort finishes distinct even between two elite sprinters", () => {
@@ -203,9 +291,9 @@ describe("individual attributes with TER and REL held fixed", () => {
   it("charges for holding a stronger rider in mud only while the riders are together", () => {
     const hold = (ter: number, separated = false) => {
       let state = createCxState("forest", [{ ...field[0], ter }, field[1]]);
-      state.tick = 4;
+      state.tick = CX_SECTOR_TICKS;
       if (separated) Object.assign(rank(state, "1"), { group: 1, time: 4 });
-      for (let t = 0; t < 4; t++) {
+      for (let t = 0; t < CX_SECTOR_TICKS; t++) {
         state = stepCx(state, { "0": command("manage", 85), "1": command("manage", 85) });
       }
       return rank(state, "1");
@@ -218,16 +306,20 @@ describe("individual attributes with TER and REL held fixed", () => {
     expect(hold(82, true).energy).toBe(even.energy);
   });
 
-  it("gives sprint a larger effect in the last ten seconds", () => {
+  it("gives sprint a larger effect during each of the final fifteen seconds", () => {
     const gain = (tick: number) => observe({}, tick).time - observe({ sprint: 90 }, tick).time;
-    expect(gain(94)).toBeGreaterThan(gain(93));
-    expect(gain(95)).toBeGreaterThan(gain(93));
+    const first = CX_TICKS - CX_SPRINT_TICKS;
+    for (let t = first; t < CX_TICKS; t++) {
+      expect(gain(t)).toBeGreaterThan(gain(first - 1));
+      expect(observe({}, t, "sprint").energy).toBe(observe({}, first - 1, "sprint").energy);
+    }
   });
 
   it("rewards VAL and MON on slopes, PLA on grass and TER in the mud", () => {
-    for (const [stat, tick] of [["hills", 8], ["mountain", 8], ["flat", 0], ["ter", 4], ["rel", 12]] as const) {
+    for (const [stat, sector] of [["hills", 2], ["mountain", 2], ["flat", 0], ["ter", 1], ["rel", 3]] as const) {
+      const tick = sector * CX_SECTOR_TICKS;
       const gain = (t: number) => observe({}, t).time - observe({ [stat]: 90 }, t).time;
-      expect(gain(tick)).toBeGreaterThan(gain((tick + 4) % 16));
+      expect(gain(tick)).toBeGreaterThan(gain((tick + CX_SECTOR_TICKS) % CX_LAP_TICKS));
     }
   });
 

@@ -1,8 +1,16 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef } from "react";
 import { cxGroups } from "@/lib/game/cyclocross-groups";
-import type { CxRider, CxStanding } from "@/lib/game/cyclocross-types";
+import { CX_TICKS, type CxCourse, type CxKit, type CxRider, type CxSkin, type CxStanding } from "@/lib/game/cyclocross-types";
+import { cxFallbackKit, cxKitImages, makeCxKit, type CxKitArt } from "./cyclocross-kit";
+import { cxFinishFrame, cxFinishPlan, type CxFinishPlayback } from "./cyclocross-finish";
+import { cxApproach, cxFinishScenery, drawCxFinish, type CxApproach } from "./cyclocross-finish-scenery";
+import { CxInspector, type CxInspection } from "./cyclocross-inspect";
+
+export const CxTeamKits = createContext<Record<string, CxKit> | undefined>(undefined);
+export const CxRiderSkins = createContext<Record<string, CxSkin> | undefined>(undefined);
+type ArtEntry = { key: string; art: CxKitArt; ready?: Promise<void> };
 
 export const cxTags = ["#086649", "#a33916", "#2a55a1", "#78409a"];
 const { PI, sin, cos } = Math;
@@ -15,7 +23,13 @@ interface SceneProps {
   sector: number;
   running: boolean;
   focusedId?: string;
+  groupFocus?: boolean;
+  course?: CxCourse;
   grade?: number;
+  tick?: number;
+  next?: number;
+  now?: () => number;
+  finish?: CxFinishPlayback;
 }
 
 // Keep the original +8% bank as the preview. Limit its visual height so the
@@ -34,7 +48,7 @@ interface ScenePosition {
 
 // A bicycle occupies 48 drawing units. Fit the whole field into the camera,
 // then spend spare width on the real breaks between groups, not on rank.
-export function cxFieldPositions(standings: CxStanding[], width: number, height: number, sector: number, focusedId?: string) {
+export function cxFieldPositions(standings: CxStanding[], width: number, height: number, sector: number, focusedId?: string, groupFocus = false) {
   const groups = cxGroups(standings);
   const positions = new Map<string, ScenePosition>();
   if (!groups.length || width <= 12 || height <= 0) return positions;
@@ -89,7 +103,7 @@ export function cxFieldPositions(standings: CxStanding[], width: number, height:
     const closeUp = Math.max(scale, Math.min(height / 180, (width - 12) * 0.88 / span));
     const zoom = closeUp / scale;
     const padding = 6 + side * closeUp;
-    const centre = 0.7 * rider.x + 0.3 * (front + back) / 2;
+    const centre = groupFocus ? (front + back) / 2 : 0.7 * rider.x + 0.3 * (front + back) / 2;
     const pan = limit(width / 2 - centre * zoom, padding - back * zoom, width - padding - front * zoom);
     for (const point of positions.values()) {
       point.x = point.x * zoom + pan;
@@ -100,12 +114,24 @@ export function cxFieldPositions(standings: CxStanding[], width: number, height:
 }
 
 // One track renderer for the calendar, the practice ride and the live race.
-export function CyclocrossScene({ riders, standings, teamId, sector, running, focusedId, grade = 8 }: SceneProps) {
+export function CyclocrossScene({ riders, standings, teamId, sector, running, focusedId, grade = 8,
+  tick = 0, next = 0, now: clock = Date.now, finish, groupFocus, course = "prairie" }: SceneProps) {
   const view = useRef<HTMLCanvasElement>(null);
+  const inspection = useRef<CxInspection>({ spots: [] });
+  const highlight = useCallback((id?: string) => {
+    inspection.current.active = id;
+    inspection.current.refresh?.();
+  }, []);
+  const kits = useContext(CxTeamKits);
+  const skins = useContext(CxRiderSkins);
+  const wardrobe = useRef(new Map<string, ArtEntry>());
+  const images = useRef(new Map<string, Promise<HTMLImageElement | undefined>>());
   const position = useRef(new Map<string, ScenePosition>());
   const size = useRef({ width: 0, height: 0 });
   const elapsed = useRef(0);
   const incline = useRef(grade);
+  const approach = useRef<CxApproach | undefined>(undefined);
+  const reported = useRef<{ startedAt: number; count: number; complete: boolean } | undefined>(undefined);
 
   useEffect(() => {
     const canvas = view.current;
@@ -114,7 +140,24 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const dark = window.matchMedia("(prefers-color-scheme: dark)");
     const positions = position.current;
-    const selected = focusedId ? riders.findIndex(rider => rider.id === focusedId) : -1;
+    const artwork = wardrobe.current;
+    let disposed = false;
+    const selected = focusedId && !groupFocus ? riders.findIndex(rider => rider.id === focusedId) : -1;
+    const inspector = inspection.current;
+    const palette = riders.map(({ id }) => {
+      if (skins?.[id]) return skins[id];
+      // Fictional riders keep the same colour when their bib or rank changes.
+      const key = id.replace(/^bot-/, "");
+      const index = Array.from(key).reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 4, 0);
+      return {
+        skinTone: ["#efaa74", "#ac654b", "#d68c5e", "#f7bd83"][index],
+        skinShadow: ["#cf8a54", "#82442b", "#b66c3e", "#d79d63"][index],
+      };
+    });
+    const relays = new Set(standings?.filter(row => row.action === "pull" && row.effort > 0).map(row => row.id));
+    const done = tick >= CX_TICKS;
+    const replay = done ? finish : undefined;
+    const preview = tick === CX_TICKS - 1 ? cxFinishPlan(standings ?? []) : undefined;
     const mud = new Map(standings?.map(r => [r.id, limit((r.mud ?? 0) / 100, 0, 1)]));
     const motion: ScenePosition[] = [];
     let targets: ScenePosition[] = [];
@@ -122,14 +165,35 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
     let previous = performance.now();
     let visible = true;
     const update = (now: number) => {
-      if (!visible || targets.length !== riders.length) return;
+      if ((!visible && !replay) || targets.length !== riders.length) return;
       const delta = Math.min(80, now - previous);
       if (delta < 32 && !reduced.matches) {
         frame = requestAnimationFrame(update);
         return;
       }
       previous = now;
-      if (running && !reduced.matches) elapsed.current += delta / 1000;
+      const { width, height } = size.current;
+      if (!width || !height) return;
+      approach.current = cxApproach(approach.current, tick, running && !reduced.matches ? next : 0, clock());
+      const final = tick >= CX_TICKS - 4
+        ? cxFinishScenery(tick + approach.current.fraction, width, reduced.matches) : undefined;
+      const finishCamera = !!final?.fixed && !done;
+      if (canvas.hasAttribute("data-finish-camera") !== finishCamera) {
+        canvas.toggleAttribute("data-finish-camera", finishCamera);
+      }
+      const crossing = replay
+        ? cxFinishFrame(replay.plan, reduced.matches ? Infinity : Math.max(0, now - replay.startedAt), width, height)
+        : final?.fixed && preview ? cxFinishFrame(preview, 0, width, height) : undefined;
+      if (replay && crossing) {
+        const { count, complete } = crossing;
+        const last = reported.current;
+        if (last?.startedAt !== replay.startedAt || last.count !== count || last.complete !== complete) {
+          reported.current = { startedAt: replay.startedAt, count, complete };
+          replay.onProgress(count, complete);
+        }
+      }
+      const animating = done ? !!crossing && !crossing.complete : running;
+      if (animating && !reduced.matches) elapsed.current += delta / 1000;
       let moving = false;
       const blend = 1 - Math.exp(-delta / (selected < 0 ? 260 : 175));
       if (sector === 2 && !reduced.matches && Math.abs(grade - incline.current) > 0.02) {
@@ -139,6 +203,11 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
         incline.current = grade;
       }
       targets.forEach((target, i) => {
+        if (final?.fixed) {
+          const spot = crossing?.positions.get(riders[i].id);
+          motion[i] = spot ? { ...spot, x: spot.x - final.leadIn } : { x: -100, lane: 0, scale: 1 };
+          return;
+        }
         const point = motion[i];
         if (reduced.matches || (Math.abs(target.x - point.x) < 0.35 &&
             Math.abs(target.lane - point.lane) < 0.02 && Math.abs(target.scale - point.scale) < 0.01)) {
@@ -153,14 +222,39 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
         }
         positions.set(riders[i].id, motion[i]);
       });
-      render(context, canvas.clientWidth, canvas.clientHeight, riders, teamId, motion, sector, dark.matches, elapsed.current, selected, mud, incline.current);
-      if ((running || moving) && !reduced.matches) frame = requestAnimationFrame(update);
+      if (visible) render(context, width, height, riders, teamId, motion, sector, dark.matches, elapsed.current, selected, mud, incline.current, artwork, inspector, relays, palette, final);
+      if ((animating || moving) && !reduced.matches) frame = requestAnimationFrame(update);
     };
     const refresh = () => {
       cancelAnimationFrame(frame);
       previous = performance.now() - 34;
       update(performance.now());
     };
+    // The effect restarts on every live update. Reuse decoded surfaces and
+    // reconnect in-flight loads to the latest frame, including a paused race.
+    const teams = new Set<string>();
+    for (const rider of riders) {
+      const id = rider.teamId;
+      if (teams.has(id)) continue;
+      teams.add(id);
+      const kit = kits?.[id] ?? cxFallbackKit(rider);
+      const key = JSON.stringify(kit);
+      let entry = artwork.get(id);
+      if (entry?.key !== key) {
+        const next: ArtEntry = { key, art: makeCxKit(kit) };
+        const sources = cxKitImages(kit, images.current);
+        if (sources.some(Boolean)) {
+          next.ready = Promise.all(sources).then(([shirt, brand, partner]) => {
+            next.art = makeCxKit(kit, shirt, brand, partner);
+            next.ready = undefined;
+          });
+        }
+        entry = next;
+        artwork.set(id, entry);
+      }
+      void entry.ready?.then(() => { if (!disposed) refresh(); });
+    }
+    inspector.refresh = refresh;
     const observer = new ResizeObserver(() => {
       const ratio = Math.min(2, window.devicePixelRatio || 1);
       const width = canvas.clientWidth, height = canvas.clientHeight;
@@ -169,7 +263,7 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       const resized = size.current.width !== width || size.current.height !== height;
       size.current = { width, height };
-      const layout = cxFieldPositions(standings ?? [], width, height, sector, focusedId);
+      const layout = cxFieldPositions(standings ?? [], width, height, sector, focusedId, groupFocus);
       targets = riders.map(({ id }) => layout.get(id) ?? { x: width / 2, lane: 0, scale: 1 });
       riders.forEach(({ id }, i) => {
         motion[i] = resized ? targets[i] : positions.get(id) ?? targets[i];
@@ -185,6 +279,8 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
     reduced.addEventListener("change", refresh);
     dark.addEventListener("change", refresh);
     return () => {
+      disposed = true;
+      inspector.refresh = undefined;
       observer.disconnect();
       inView.disconnect();
       cancelAnimationFrame(frame);
@@ -192,9 +288,13 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
       dark.removeEventListener("change", refresh);
       if (positions.size > 60) positions.clear();
     };
-  }, [riders, standings, sector, running, teamId, focusedId, grade]);
+  }, [riders, standings, sector, running, teamId, focusedId, groupFocus, grade, kits, skins, tick, next, clock, finish]);
 
-  return <canvas aria-hidden="true" ref={view} />;
+  return <>
+    <canvas aria-hidden="true" ref={view} />
+    {tick < CX_TICKS && !!standings?.length && <CxInspector
+      inspection={inspection} riders={riders} standings={standings} course={course} tick={tick} highlight={highlight} />}
+  </>;
 }
 
 function render(
@@ -210,6 +310,11 @@ function render(
   selected: number,
   mud: ReadonlyMap<string, number>,
   grade: number,
+  artwork: ReadonlyMap<string, ArtEntry>,
+  inspection: CxInspection,
+  relays: ReadonlySet<string>,
+  palette: CxSkin[],
+  final?: ReturnType<typeof cxFinishScenery>,
 ) {
 
 function box(x:number,y:number,w:number,h:number,c:string|CanvasGradient){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
@@ -250,7 +355,8 @@ function mill(x:number,y:number,t:number){
   oval(0,0,3.3,3.3,'#49362c');ctx.restore();
 }
 function cyclist(i:number,x:number,y:number,s:number,t:number,slope:number,leg:number){
-  const shirt=list[i].color, active=list[i].teamId===teamId, darkKit='#18242a',skin=['#efaa74','#ac654b','#d68c5e','#f7bd83'][i%4];
+  const kit=artwork.get(list[i].teamId)!.art;
+  const active=list[i].teamId===teamId, darkKit='#18242a', skin=palette[i].skinTone;
   const dirt=mud.get(list[i].id)??0, wet='#633a25', clay='#965d37', dry='#cc9864';
   const angle=t*8.6+1.93*i;
   const hip=-14+sin(angle*2)*.7;
@@ -284,8 +390,12 @@ function cyclist(i:number,x:number,y:number,s:number,t:number,slope:number,leg:n
     const px=cos(a)*4.7,py=sin(a)*4.7;
     const dx=px+5,dy=py-hip, dist=Math.hypot(dx,dy),extension=Math.sqrt(Math.max(0,110-dist*dist*.25));
     const kx=(px-5)/2+dy/dist*extension, ky=(py+hip)/2-dx/dist*extension;
-    path(far?'#543d38':skin,3,kx,ky,px-1,py);
-    path(far?'#111b24':darkKit,4.6,-5,hip,kx,ky);
+    path(far?palette[i].skinShadow:skin,3,kx,ky,px-1,py);
+    path(far?palette[i].skinShadow:skin,3.8,-5,hip,kx,ky);
+    ctx.save();ctx.translate(-5,hip);ctx.rotate(Math.atan2(ky-hip,kx+5));
+    if(far)ctx.globalAlpha=.72;
+    ctx.drawImage(kit.shorts,-2.8,-2.65,11.3,5.3);
+    ctx.restore();
     path(far?'#b4b1a7':'#fff3d4',2.1,px-1.6,py,px+2.9,py);
     if(dirt){
       const calf=Math.min(.91,dirt*1.2);
@@ -311,9 +421,10 @@ function cyclist(i:number,x:number,y:number,s:number,t:number,slope:number,leg:n
   }
   pedal(angle,false);
   const by=hip-9;
-  path(darkKit,7,-5,hip,-2,hip-3);
-  path(shirt,8,-4,hip-3,5,by);
-  path('#fff4d8',1.8,-3.5,hip-7,.1,hip-2);
+  oval(-5,hip-1.6,3.2,2.4,darkKit);
+  ctx.save();ctx.translate(-4.6,hip-2.2);ctx.rotate(.97);
+  ctx.drawImage(kit.body,-4.8,-14,9.6,14);
+  ctx.restore();
   // Spray spreads up from the saddle. Keep the shoulders and helmet clear.
   if(dirt>.12){
     const fleck=(i%5)*.24;
@@ -327,12 +438,15 @@ function cyclist(i:number,x:number,y:number,s:number,t:number,slope:number,leg:n
     }
   }
   path(skin,2.6,5,by,9,by+7,14,-14);
-  path(shirt,5.3,4,by,7.5,by+4);
+  ctx.save();ctx.translate(5,by);ctx.rotate(-.53);
+  ctx.drawImage(kit.arm,-2.7,-2.3,5.4,7.8);
+  ctx.restore();
   path(darkKit,2.4,13,-14,15,-14);
   oval(9,by-4,3.9,4.6,skin,-.5);
   path('#161f2b',1.5,9,by-5,13,by-4);
-  oval(8,by-7,5.9,3.2,active?'#ffe177':shirt,.16);
-  path(active?'#1a3b30':'#fff4d6',1.1,5,by-8,11,by-7);
+  oval(8,by-7,5.9,3.2,kit.colors.primaryColor,.16);
+  path(kit.colors.secondaryColor,1.3,4,by-7.9,11.8,by-6.7);
+  path(kit.colors.accentColor,1.1,8,by-9,11,by-8.6);
   ctx.restore();
 }
 function draw(t:number){
@@ -360,7 +474,7 @@ function draw(t:number){
   const track=(x:number)=>{
     if(leg===2)return H*bank(x/W);
     if(leg===1)return H*.504+4*sin(x*.016)+2*sin(x*.05);
-    if(leg===3)return H*.49+8*sin(x*.016+.8)+3*sin(x*.041);
+    if(leg===3)return H*.49+(final?.relief??1)*(8*sin(x*.016+.8)+3*sin(x*.041));
     return H*.504+2.6*sin(x*.019)+1.2*sin(x*.05);
   };
   function ground(tint:string,off:number){
@@ -382,7 +496,7 @@ function draw(t:number){
   }
   ground(['#b58d58','#76523d','#a87045','#ba8756'][leg],0);
   for(let z=0;z<140;z++){
-    const x=(W+65)*((z*.618-t*.12+400)%1)-45;
+    const x=(W+65)*((z*.618-(final?.fixed?0:t*.12)+400)%1)-45;
     const d=(((z*37)%109)/109)*H*.445;
     const right=x+(z%3===0?2:6+z%34);
     path(['#efd5a444','#562f1e47','#6e422d4a'][z%3],1+z%3,x,track(x)+d,right,track(right)+d);
@@ -406,11 +520,17 @@ function draw(t:number){
       }
     }
   }
-  tape(-6,42);
+  const corridor=final&&final.barriers<W;
+  if(corridor) {
+    ground('#687d37',H*.45);
+    ctx.save();ctx.beginPath();ctx.rect(0,0,Math.max(0,final.barriers),H);ctx.clip();
+    tape(-6,42);tape(H*.455,75);ctx.restore();
+  } else tape(-6,42);
   const boards:number[]=[];
   if(leg===3||leg===2){
     const every=leg===2?310:225;
     for(let x=every*.6-t*64%every;x<W+50;x+=every){
+      if(final&&x>final.flag-45)continue;
       boards.push(x);
       const y=track(x)+2;
       if(leg===2){
@@ -426,10 +546,11 @@ function draw(t:number){
       }
     }
   }
+  if(final)drawCxFinish(ctx,W,H,track,final);
   let bib=0;
   const points=list.map((rider,i)=>{
     const {x:target,lane,scale:s}=motion[i];
-    const x=target+1.55*s*sin(t*1.6+i*1.47);
+    const x=target+(final?.fixed?0:1.55*s*sin(t*1.6+i*1.47));
     const jump=boards.reduce((v,a)=>Math.max(v,Math.max(0,1-((x-a)/(27*s))**2)),0);
     // Keep a helmet's clearance beneath the names when jumping the planks.
     const middle=limit(track(x)+H*.225,H*.66+(leg===3?10:0),H*.79);
@@ -437,9 +558,39 @@ function draw(t:number){
     const slope=Math.atan((track(x+13*s)-track(x-13*s))/(26*s));
     return {i,x,y,s,slope,n:rider.teamId===teamId?bib++:-1};
   });
-  points.filter(p=>p.x>-40*p.s&&p.x<W+40*p.s)
+  const visible = points.filter(p=>p.x>-40*p.s&&p.x<W+40*p.s);
+  visible
     .sort((a,b)=>Number(a.i===selected)-Number(b.i===selected)||a.y-b.y)
     .forEach(({i,x,y,s,slope})=>cyclist(i,x,y,s,t,slope,leg));
+
+  inspection.spots = [];
+  if (!final?.fixed) for (const { i, x, y, s, slope } of visible) {
+    const id = list[i].id;
+    const cx = x + sin(slope) * 12 * s, cy = y - cos(slope) * 12 * s;
+    inspection.spots.push({ id, x: cx, y: cy, scale: s });
+    if (inspection.active === id) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(12, 27 * s), 0, 2 * PI);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#153931";
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#fff";
+      ctx.stroke();
+    }
+    if (relays.has(id)) {
+      // Two gold chevrons beside the front wheel, independent of bib colour.
+      ctx.save();
+      ctx.translate(x + 16 * s, y + (8 + 14 * sin(slope)) * s);
+      const factor = limit(s, .72, 1.12);
+      ctx.scale(factor, factor);
+      ctx.beginPath(); ctx.roundRect(-9, -6.5, 18, 13, 5);
+      ctx.fillStyle = "#12352d"; ctx.fill();
+      ctx.strokeStyle = "#ffe889"; ctx.lineWidth = 1; ctx.stroke();
+      for (const a of [-5, 1]) path("#ffda58", 2.4, a,-3,a+3,0,a,3);
+      ctx.restore();
+    }
+  }
 
   // Use the bike centre before the pedal sway to avoid a flickering label at
   // either edge. A teammate leaving the shot must never renumber the others.
@@ -486,8 +637,10 @@ function draw(t:number){
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fffcf5';
     ctx.fillText(label,tx,ty+.25,w-8);
   }
-  ground('#687d37',H*.45);
-  tape(H*.455,75);
+  if(!corridor){
+    ground('#687d37',H*.45);
+    tape(H*.455,75);
+  }
   if(night)box(0,0,W,H,'#21152c19');
 }
 
