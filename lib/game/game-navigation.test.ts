@@ -23,7 +23,15 @@ describe("shared management navigation",()=>{
     expect(hrefs).not.toContain("/jeu/gala-saison-4");
     expect(hrefs).not.toContain("/jeu/album");
     expect(hrefs.join(" ")).not.toMatch(/administration|simulateur|export-pcm|suivi-joueurs|apercus/);
-    expect(NAVIGATION_EVENTS_FR).toContainEqual(["Le Grand Gala · Saison 4","/jeu/gala-saison-4"]);
+    expect(NAVIGATION_EVENTS_FR).toContainEqual(["Le Gala des Lumières","/jeu/gala-saison-5"]);
+  });
+  it.each(["fr", "en"])("keeps CX out of ordinary menus in %s", locale => {
+    const privateRaceLink={href:"/jeu/cyclocross",fr:"Cyclocross · Test privé",en:"Cyclocross · Private test"};
+    const links=(pilot:boolean)=>getGameNavigationGroups({locale,privateRaceLink:pilot?privateRaceLink:null})
+      .flatMap(group=>group.links).filter(([,href])=>href===privateRaceLink.href);
+    expect(links(false)).toEqual([]);
+    expect(links(true)).toEqual([[locale==="fr"?privateRaceLink.fr:privateRaceLink.en,privateRaceLink.href]]);
+    expect(links(false)).toEqual([]);
   });
   it.each(["fr","en"])("preserves all previous ordinary destinations with contextual jerseys (%s)",locale=>{
     const hrefs=getGameNavigationGroups({locale,showJerseyWorkshop:true}).flatMap(group=>group.links.map(([,href])=>href));

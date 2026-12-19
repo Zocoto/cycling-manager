@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { notifyCycloStickersBoostersChanged, notifyCycloStickersTradesChanged } from "@/lib/game/cyclo-stickers-booster-sync";
 import { GLOBAL_CHAT_MESSAGES_READ_EVENT } from "@/lib/game/global-chat-read-sync";
+import type { PrivateRaceLink } from "@/lib/game/game-navigation";
 
 const runtime = vi.hoisted(() => {
   const channel = { on: vi.fn(), subscribe: vi.fn() };
@@ -17,6 +18,7 @@ const runtime = vi.hoisted(() => {
     setCollectorAlbumHasUnopenedBoosters: vi.fn(),
     setCollectorAlbumPendingTradeCount: vi.fn(),
     setStickerTradeNotification: vi.fn(),
+    setPrivateRaceLink: vi.fn(),
     stateIndex: 0,
     authState,
     unsubscribeAuth,
@@ -44,6 +46,7 @@ vi.mock("react", async (importOriginal) => ({
     runtime.setCollectorAlbumHasUnopenedBoosters,
     runtime.setCollectorAlbumPendingTradeCount,
     runtime.setStickerTradeNotification,
+    runtime.setPrivateRaceLink,
   ][runtime.stateIndex++]],
   useMemo: (factory: () => unknown) => factory(),
   useRef: (initial: unknown) => ({ current: initial }),
@@ -89,8 +92,8 @@ describe("header subscription initialization", () => {
     vi.unstubAllGlobals();
   });
 
-  async function mount(attendanceReady?: Promise<void>) {
-    GameHeaderIndicatorsProvider({ children: null, attendanceReady });
+  async function mount(attendanceReady?: Promise<void>, privateRace?: Promise<PrivateRaceLink | null>) {
+    GameHeaderIndicatorsProvider({ children: null, attendanceReady, privateRace });
     cleanup = runtime.effects[0]();
     await vi.dynamicImportSettled();
     await vi.advanceTimersByTimeAsync(0);
@@ -100,6 +103,27 @@ describe("header subscription initialization", () => {
     window.dispatchEvent(new Event("focus"));
     await vi.runAllTimersAsync();
   }
+
+  it("clears private race navigation when the account changes", async () => {
+    runtime.maybeSingle.mockResolvedValue(SUCCESS);
+    const link = { href: "/jeu/cyclocross", fr: "Test privé", en: "Private test" };
+    await mount(undefined, Promise.resolve(link));
+    runtime.authState.callback!("INITIAL_SESSION", { user: { id: "pilot" } });
+    expect(runtime.setPrivateRaceLink).toHaveBeenLastCalledWith(link);
+    runtime.authState.callback!("SIGNED_IN", { user: { id: "other" } });
+    await focus();
+    expect(runtime.setPrivateRaceLink).toHaveBeenLastCalledWith(null);
+  });
+
+  it("ignores a private link arriving after logout", async () => {
+    runtime.maybeSingle.mockResolvedValue(SUCCESS);
+    let sendLink!: (link: PrivateRaceLink) => void;
+    await mount(undefined, new Promise(resolve => { sendLink = resolve; }));
+    runtime.authState.callback!("SIGNED_OUT", null);
+    sendLink({ href: "/jeu/cyclocross", fr: "Test privé", en: "Private test" });
+    await vi.runAllTimersAsync();
+    expect(runtime.setPrivateRaceLink).toHaveBeenCalledExactlyOnceWith(null);
+  });
 
   it("clears the settled quiz badge immediately and rejects a delayed open snapshot", async () => {
     const endsAt = new Date(Date.now() + 60_000).toISOString();

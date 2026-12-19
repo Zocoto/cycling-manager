@@ -28,6 +28,7 @@ import { GLOBAL_CHAT_MESSAGES_READ_EVENT } from "@/lib/game/global-chat-read-syn
 import { GLOBAL_CHAT_QUIZ_READ_EVENT } from "@/lib/game/global-chat-quiz";
 import { createVisibleRefreshScheduler } from "@/lib/game/visible-refresh-scheduler";
 import type { GameStaffRole } from "@/lib/game/game-product-news";
+import type { PrivateRaceLink } from "@/lib/game/game-navigation";
 import { canAccessCollectorAlbum } from "@/lib/game/collector-album-access";
 import { showChristmasPreviewInMenu } from "@/lib/game/christmas-preview";
 
@@ -72,6 +73,7 @@ const EMPTY_INDICATORS: GameHeaderIndicators = {
 
 const GameHeaderIndicatorsContext =
   createContext<(GameHeaderIndicators & {
+    privateRaceLink: PrivateRaceLink | null;
     hasUnreadGlobalChatQuiz: boolean;
     collectorAlbumAvailable: boolean;
     collectorAlbumHasUnopenedBoosters: boolean;
@@ -82,9 +84,11 @@ const GameHeaderIndicatorsContext =
 export function GameHeaderIndicatorsProvider({
   children,
   attendanceReady,
+  privateRace,
 }: {
   children: ReactNode;
   attendanceReady?: Promise<void>;
+  privateRace?: Promise<PrivateRaceLink | null>;
 }) {
   const [indicators, setIndicators] =
     useState<GameHeaderIndicators>(EMPTY_INDICATORS);
@@ -93,14 +97,16 @@ export function GameHeaderIndicatorsProvider({
   const [collectorAlbumHasUnopenedBoosters, setCollectorAlbumHasUnopenedBoosters] = useState(false);
   const [collectorAlbumPendingTradeCount, setCollectorAlbumPendingTradeCount] = useState<number | null>(null);
   const [stickerTradeNotification, setStickerTradeNotification] = useState<StickerTradeNotification | null>(null);
+  const [privateRaceLink, setPrivateRaceLink] = useState<PrivateRaceLink | null>(null);
   const quizUnreadUntil = indicators.globalChatQuizUnreadUntil;
   const contextValue = useMemo(() => ({
     ...indicators,
+    privateRaceLink,
     hasUnreadGlobalChatQuiz: quizUnreadUntil !== null,
     collectorAlbumAvailable, collectorAlbumHasUnopenedBoosters,
     collectorAlbumPendingTradeCount: collectorAlbumPendingTradeCount ?? 0,
     collectorAlbumPendingTradeCountReady: collectorAlbumPendingTradeCount !== null,
-  }), [indicators, quizUnreadUntil, collectorAlbumAvailable, collectorAlbumHasUnopenedBoosters, collectorAlbumPendingTradeCount]);
+  }), [indicators, privateRaceLink, quizUnreadUntil, collectorAlbumAvailable, collectorAlbumHasUnopenedBoosters, collectorAlbumPendingTradeCount]);
 
   useEffect(() => {
     let active = true;
@@ -110,6 +116,12 @@ export function GameHeaderIndicatorsProvider({
     let subscriptionGeneration = 0;
     let authUserId: string | null = null;
     let signedOut = false;
+    // The server only supplies a link for the current session. Never carry it
+    // into another account while the authenticated layout is still mounted.
+    let sameSession = true;
+    void privateRace?.then(link => {
+      if (active && sameSession) setPrivateRaceLink(link);
+    });
     let publicAlbumAvailable = false;
     let boosterRevision = 0;
     let stickerTradeRevision = 0;
@@ -305,6 +317,8 @@ export function GameHeaderIndicatorsProvider({
           const signedInAgain = signedOut && nextUserId !== null;
           signedOut = nextUserId === null;
           if (signedOut || accountChanged) {
+            sameSession = false;
+            setPrivateRaceLink(null);
             publicAlbumAvailable = false;
             requestVersionRef.current += 1;
             setIndicators(EMPTY_INDICATORS);
@@ -469,7 +483,7 @@ export function GameHeaderIndicatorsProvider({
       document.removeEventListener("visibilitychange", refreshWhenVisible);
       stopRealtimeIndicators();
     };
-  }, [attendanceReady]);
+  }, [attendanceReady, privateRace]);
 
   useEffect(() => {
     if (!quizUnreadUntil) return;

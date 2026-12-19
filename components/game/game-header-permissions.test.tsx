@@ -3,10 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GREEK_SPONSORS } from "@/data/sponsors/greece";
 import type { GameStaffRole } from "@/lib/game/game-product-news";
+import type { PrivateRaceLink } from "@/lib/game/game-navigation";
 
-const indicators = vi.hoisted(() => ({ role: null as GameStaffRole, collectorAlbumAvailable: false }));
+const indicators = vi.hoisted(() => ({ role: null as GameStaffRole, collectorAlbumAvailable: false, privateRaceLink: null as PrivateRaceLink | null }));
 vi.mock("@/components/game/game-header-indicators-provider", () => ({
-  useGameHeaderIndicators: () => ({ gameStaffRole: indicators.role, collectorAlbumAvailable: indicators.collectorAlbumAvailable }),
+  useGameHeaderIndicators: () => ({ gameStaffRole: indicators.role, collectorAlbumAvailable: indicators.collectorAlbumAvailable, privateRaceLink: indicators.privateRaceLink }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname:()=>"/jeu" }));
 vi.mock("@/app/jeu/actions", () => ({ logoutAccount: vi.fn() }));
@@ -29,7 +30,7 @@ vi.mock("@/components/ui/app-link", () => ({
 
 import { GameHeader } from "./game-header";
 
-beforeEach(() => { indicators.role = null; indicators.collectorAlbumAvailable = false; });
+beforeEach(() => { indicators.role = null; indicators.collectorAlbumAvailable = false; indicators.privateRaceLink = null; });
 
 describe("header sponsor colors", () => {
   it("applies the Kriti Gea olive accent to the controls, stripe and game logo", () => {
@@ -50,6 +51,15 @@ describe("header sponsor colors", () => {
 });
 
 describe("header game staff shortcuts", () => {
+  it("uses the server pilot link independently of display names and staff roles", () => {
+    indicators.role = "game_staff";
+    expect(renderToStaticMarkup(<GameHeader displayName="Gouille" />)).not.toContain("/jeu/cyclocross");
+    indicators.role = null;
+    indicators.privateRaceLink = { href: "/jeu/cyclocross", fr: "Cyclocross · Test privé", en: "Cyclocross · Private test" };
+    const html = renderToStaticMarkup(<GameHeader displayName="Joueur" />);
+    expect(html.match(/href="\/jeu\/cyclocross"/g)).toHaveLength(1);
+    expect(html).toContain("Cyclocross · Test privé");
+  });
   it("moves the standalone album shortcut out of the main header", () => {
     indicators.collectorAlbumAvailable = true;
     const html = renderToStaticMarkup(<GameHeader displayName="Zocoto" />);

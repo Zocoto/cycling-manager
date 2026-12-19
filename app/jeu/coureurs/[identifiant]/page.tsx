@@ -32,6 +32,7 @@ import { SquadStatusEditor } from "@/components/game/squad-status-editor";
 import { canLeadCloseGuard } from "@/lib/game/squad-status";
 import { RiderComparisonLauncher } from "@/components/game/rider-comparison-launcher";
 import { RiderProfileSportingCard } from "@/components/game/rider-profile-sporting-card";
+import { RiderCyclocrossPreview } from "@/components/game/rider-cyclocross-preview";
 import { RiderMentalProfile } from "@/components/game/rider-mental-profile";
 import { RiderSpecialAbilities } from "@/components/game/rider-special-abilities";
 import { RiderEquipmentLoadout } from "@/components/game/rider-equipment-loadout";
@@ -613,6 +614,7 @@ export default async function RiderProfilePage({
             condition={profile.condition}
             medical={profile.medical ? <RiderMedicalCard medical={profile.medical} /> : null}
           />
+          <RiderCyclocrossPreview viewerAuthUserId={user.id} ratings={profile.ratings} />
           <RiderMentalProfile
             personality={profile.personalityKey}
             climateProfile={riderClimateProfile}

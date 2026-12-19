@@ -1,0 +1,116 @@
+import "server-only";
+
+import { canAccessCyclocross } from "@/lib/game/cyclocross-access";
+import { createCxState, stepCx } from "@/lib/game/cyclocross-engine";
+import { practiceField } from "@/lib/game/cyclocross-practice";
+import {
+  CX_TICK_MS, CX_TICKS, cxRatings,
+  type CxAction, type CxOrders, type CxPilotData, type CxRace, type CxRequest, type CxRider,
+} from "@/lib/game/cyclocross-types";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+
+type Snapshot = Omit<CxRider, "ter" | "rel"> & Parameters<typeof cxRatings>[0];
+type RaceLog = Pick<CxRace, "id" | "course" | "name" | "start"> & {
+  entries: Snapshot[][];
+  log: [number, CxOrders][];
+};
+type Session = Pick<CxPilotData, "now" | "teamId"> & { roster: Snapshot[]; races: RaceLog[] };
+
+export class CxError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+const actions = new Set<CxAction>(["manage", "place", "pull", "attack", "follow", "protect", "launch"]);
+const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+function invalid(): never { throw new CxError(400, "Sélection ou consigne invalide."); }
+
+// Only forward identifiers and intent. Teams, attributes, clock and ranking are
+// determined independently on the server.
+export function parseCxRequest(body: unknown): CxRequest {
+  if (!body || typeof body !== "object") return invalid();
+  const data = body as Partial<CxRequest>;
+  const raceId = data.raceId;
+  if (typeof raceId !== "string" || !idPattern.test(raceId.slice(0, 36)) ||
+    !["-prairie", "-forest", "-hills"].includes(raceId.slice(36))) return invalid();
+  if (data.kind === "register") {
+    const ids = data.riderIds;
+    if (!Array.isArray(ids) || ![0, 2].includes(ids.length) || new Set(ids).size !== ids.length ||
+      ids.some(id => typeof id !== "string" || !idPattern.test(id))) return invalid();
+    return { kind: "register", raceId, riderIds: ids };
+  }
+  if (data.kind !== "orders" || typeof data.tick !== "number" || !Number.isInteger(data.tick) ||
+      data.tick < 0 || data.tick >= CX_TICKS || !data.orders || typeof data.orders !== "object" ||
+      Array.isArray(data.orders) || Object.keys(data.orders).length > 2) return invalid();
+  const orders: CxOrders = {};
+  for (const [id, order] of Object.entries(data.orders)) {
+    if (!idPattern.test(id) || !order || !actions.has(order.action) ||
+        !Number.isInteger(order.effort) || order.effort < 0 || order.effort > 100) return invalid();
+    orders[id] = { action: order.action, effort: order.effort };
+  }
+  return { kind: "orders", raceId, tick: data.tick, orders };
+}
+
+function toRider(row: Snapshot): CxRider {
+  const { cobbles, downhill, prologue, ...rider } = row;
+  return { ...rider, ...cxRatings({ ...rider, cobbles, downhill, prologue }) };
+}
+
+function buildRace(race: RaceLog, now: number, teamId: string): CxRace {
+  const { id, course, name, start } = race;
+  const riders = race.entries.flat().map(toRider);
+  // No raw scouting information for the other teams is sent to the browser.
+  const visible = (r: CxRider): CxRider => r.teamId === teamId ? r : {
+    id: r.id, name: r.name, teamId: r.teamId, teamName: r.teamName, color: r.color,
+    ter: 0, rel: 0, flat: 0, hills: 0, mountain: 0, sprint: 0, acceleration: 0, endurance: 0, resistance: 0,
+  };
+  if (start > now || !riders.length) {
+    return { id, course, name, start, riders: riders.map(visible), state: null };
+  }
+  for (const bot of practiceField().slice(2, 12 - riders.length)) {
+    riders.push({ ...bot, id: "bot-" + bot.id, teamId: "bot-" + bot.teamId });
+  }
+  // The committed command log fully specifies the race even if all browsers
+  // disconnect. Replay only closed five-second windows, at most 96 per round.
+  const limit = Math.min(CX_TICKS, Math.floor((now - start) / CX_TICK_MS));
+  const history: CxOrders[] = [];
+  const myOrders: CxOrders = {};
+  for (const [tick, orders] of race.log) {
+    if (tick < limit) Object.assign(history[tick] ??= {}, orders);
+    if (tick === limit) {
+      for (const rider of riders) {
+        if (rider.teamId === teamId && orders[rider.id]) myOrders[rider.id] = orders[rider.id];
+      }
+    }
+  }
+  let state = createCxState(course, riders);
+  for (let tick = 0; tick < limit; tick++) state = stepCx(state, history[tick] ?? {});
+  const field = riders.map(visible);
+  const ownIds = new Set(riders.filter(r => r.teamId === teamId).map(r => r.id));
+  const standings = state.standings.map(row => ownIds.has(row.id) ? row : {
+    id: row.id, time: row.time, energy: 0, effort: 0, action: "manage" as const,
+    burst: false, placed: false, prepared: false,
+  });
+  return { id, course, name, start, riders: field, state: { ...state, riders: field, standings }, myOrders };
+}
+
+export function projectCxSession(session: Session): CxPilotData {
+  const { now, teamId } = session;
+  return {
+    now, teamId, roster: session.roster.map(toRider),
+    races: session.races.map(race => buildRace(race, now, teamId)),
+  };
+}
+
+export async function getCxPilot(userId: string, request?: CxRequest): Promise<CxPilotData> {
+  if (!canAccessCyclocross(userId)) throw new CxError(404, "Page introuvable.");
+  const { data, error } = await createSupabaseAdminClient().rpc("cx_pilot_session", {
+    p_account: userId, p_request: request ?? null,
+  });
+  if (error) {
+    if (error.message === "CX_FORBIDDEN") throw new CxError(404, "Page introuvable.");
+    if (error.message === "CX_LATE") throw new CxError(409, "Délai dépassé. La course a avancé.");
+    if (error.message === "CX_INVALID") return invalid();
+    throw new Error("Chargement de la manche impossible (" + error.code + ").");
+  }
+  return projectCxSession(data);
+}

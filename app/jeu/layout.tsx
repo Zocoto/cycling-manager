@@ -14,6 +14,9 @@ import {
   type TutorialProviderBootstrap,
 } from "@/components/tutorial/tutorial-provider";
 import { TutorialCenterLauncher } from "@/components/tutorial/tutorial-center-launcher";
+import { canAccessCyclocross } from "@/lib/game/cyclocross-access";
+import type { PrivateRaceLink } from "@/lib/game/game-navigation";
+import { getAuthenticatedUser } from "@/lib/supabase/authenticated-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   ONBOARDING_TUTORIAL_KEY,
@@ -101,6 +104,16 @@ async function loadTutorialBootstrap(supabasePromise: Promise<SupabaseServerClie
   }
 }
 
+async function loadPrivateRaceLink(supabasePromise: Promise<SupabaseServerClient>): Promise<PrivateRaceLink | null> {
+  try {
+    const { data: { user }, error } = await getAuthenticatedUser(await supabasePromise);
+    if (error || !canAccessCyclocross(user?.id)) return null;
+    return { href: "/jeu/cyclocross", fr: "Cyclocross · Test privé", en: "Cyclocross · Private test" };
+  } catch {
+    return null;
+  }
+}
+
 async function GameRuntime({ children }: { children: ReactNode }) {
   await connection();
   const supabasePromise = createSupabaseServerClient();
@@ -109,7 +122,7 @@ async function GameRuntime({ children }: { children: ReactNode }) {
 
   return (
     <TutorialProvider bootstrapPromise={tutorialBootstrapPromise}>
-      <GameHeaderIndicatorsProvider attendanceReady={attendanceReady}>
+      <GameHeaderIndicatorsProvider attendanceReady={attendanceReady} privateRace={loadPrivateRaceLink(supabasePromise)}>
         <FinancialRiskWarningProvider>
           <GamePresenceHeartbeat />
           <div className="game-shell">

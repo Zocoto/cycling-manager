@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { useLocale } from "@/components/i18n/locale-provider";
 import {GameNavigationIcon} from "@/components/game/game-navigation-icon";
+import { useGameHeaderIndicators } from "@/components/game/game-header-indicators-provider";
 import {
   getGameNavigationGroups,getActiveGameNavigationGroupId,getActiveGameNavigationHref,
   getGameNavigationEvents,type GameNavigationGroupId,
@@ -108,7 +109,8 @@ export function MobileGameNavigation({
   const [expandedGroupState,setExpandedGroupState] = useState<{
     pathname:string; ids:ReadonlySet<GameNavigationGroupId>;
   }|null>(null);
-  const allGroups=getGameNavigationGroups({locale,federationCountryCode,showJerseyWorkshop});
+  const privateRaceLink = useGameHeaderIndicators()?.privateRaceLink;
+  const allGroups=getGameNavigationGroups({locale,federationCountryCode,showJerseyWorkshop,privateRaceLink});
   const groups=getMobileMoreNavigationGroups(allGroups);
   const activeGroupId=getActiveGameNavigationGroupId(allGroups,pathname)??"team";
   const activeHref=getActiveGameNavigationHref(allGroups,pathname);
@@ -353,7 +355,7 @@ export function MobileGameNavigation({
                       aria-current={href===activeHref?"page":undefined}
                       className={`flex min-h-10 items-center rounded-lg px-2.5 py-2 text-[11px] font-bold leading-4 transition active:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C94C] ${href===activeHref?"bg-white/10 text-[#FFE58A]":"text-[#FFFDF4]"}`}
                     >
-                      {label}
+                      {href===privateRaceLink?.href ? <span className="text-[#FFCAAA]">{label}</span> : label}
                     </Link>
                   ))}
                 </div>

@@ -66,7 +66,10 @@ describe("game header indicators provider", () => {
     expect(provider).not.toContain("get_current_user_game_role");
     expect(provider).toContain("row.collector_album_available === true");
     expect(provider).not.toContain("get_current_cyclo_stickers_catalogue");
-    expect(gameHeader).toContain("headerIndicators?.gameStaffRole ?? null");
+    const userMenu = readFileSync(join(process.cwd(), "components/game/game-user-menu.tsx"), "utf8");
+    expect(gameHeader).toContain("<GameUserMenu");
+    expect(userMenu).toContain("indicators?.gameStaffRole ?? null");
+    expect(userMenu).not.toContain(".rpc(");
     expect(gameHeader).not.toContain(".rpc(");
   });
 
@@ -90,8 +93,15 @@ describe("game header indicators provider", () => {
   });
 
   it("persists across game navigations instead of reconnecting per page", () => {
-    expect(gameLayout).toContain("<GameHeaderIndicatorsProvider attendanceReady={attendanceReady}>");
+    expect(gameLayout).toContain("<GameHeaderIndicatorsProvider attendanceReady={attendanceReady} privateRace={loadPrivateRaceLink(supabasePromise)}>");
     expect(gameHeader).not.toContain("GameHeaderIndicatorsProvider");
+  });
+
+  it("only sends the private race link after checking the authenticated account on the server", () => {
+    expect(gameLayout).toContain("getAuthenticatedUser(await supabasePromise)");
+    expect(gameLayout).toContain("if (error || !canAccessCyclocross(user?.id)) return null");
+    expect(provider).not.toContain("cyclocross-access");
+    expect(provider).not.toContain("/jeu/cyclocross");
   });
 
   it("keeps shortcut components presentational", () => {

@@ -2,6 +2,7 @@ import { CHRISTMAS_EVENT_HREF, isChristmasEventOpen } from "@/lib/game/christmas
 
 export type GameNavigationGroupId = "team" | "races" | "equipment" | "club" | "federation" | "community";
 export type GameNavigationLink = readonly [label: string, href: string];
+export type PrivateRaceLink = { href: string; fr: string; en: string };
 export type GameNavigationGroup = {
   readonly id: GameNavigationGroupId;
   readonly label: string;
@@ -88,14 +89,18 @@ export function getGameNavigationEvents(locale = "fr", now = new Date()): Readon
     : events;
 }
 
-export function getGameNavigationGroups({locale="fr",federationCountryCode,showJerseyWorkshop=false}: {
+export function getGameNavigationGroups({locale="fr",federationCountryCode,showJerseyWorkshop=false,privateRaceLink}: {
   locale?: string;
   federationCountryCode?: string | null;
   showJerseyWorkshop?: boolean;
+  privateRaceLink?: PrivateRaceLink | null;
 } = {}): ReadonlyArray<GameNavigationGroup> {
   const english=locale==="en";
   const country=federationCountryCode?.trim().toLowerCase();
   return (english?NAVIGATION_GROUPS_EN:NAVIGATION_GROUPS_FR).map(group=>{
+    if(group.id==="races"&&privateRaceLink) return {...group,links:[
+      ...group.links, [english?privateRaceLink.en:privateRaceLink.fr,privateRaceLink.href] as const,
+    ]};
     if(group.id==="team"&&showJerseyWorkshop) return {...group,links:[
       group.links[0], [english?"Jersey workshop":"Atelier du maillot","/jeu/maillot"] as const, ...group.links.slice(1),
     ]};
