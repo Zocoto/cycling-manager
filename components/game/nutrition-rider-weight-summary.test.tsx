@@ -10,8 +10,14 @@ const ratings: RiderRatings = {
   resistance: 50, recovery: 50, breakaway: 50, prologue: 50,
 };
 
-function render(heightCm: number | null, weightKg: number | null, seasonWeightDeltaKg: number, profile: RiderRatings = ratings) {
-  const weightStatus = getRiderWeightStatus({ heightCm, weightKg, ratings: profile });
+function render(
+  heightCm: number | null,
+  weightKg: number | null,
+  seasonWeightDeltaKg: number,
+  profile: RiderRatings = ratings,
+  abilityCodes?: string[],
+) {
+  const weightStatus = getRiderWeightStatus({ heightCm, weightKg, ratings: profile, abilityCodes });
   return renderToStaticMarkup(<NutritionRiderWeightSummary {...{ heightCm, weightKg, seasonWeightDeltaKg, weightStatus }} />);
 }
 
@@ -58,5 +64,21 @@ describe("nutrition seasonal weight summary", () => {
     const weightOnly = render(null, 70, 0);
     expect(weightOnly).toContain("Poids 70,0 kg");
     expect(weightOnly).not.toContain("data-nutrition-weight-target");
+  });
+
+  it.each([
+    ["force_du_gabarit", "Force du gabarit", { ...ratings, sprint: 95 }, 75, 83, "Surpoids"],
+    ["plume_du_peloton", "Plume du peloton", { ...ratings, mountain: 95 }, 54, 49, "Sous-poids"],
+  ] as const)("shows %s at its protected weight and a target beyond that range", (abilityCode, name, profile, protectedWeight, extremeWeight, warning) => {
+    const protectedMarkup = render(170, protectedWeight, -1.2, profile, [abilityCode]);
+    expect(protectedMarkup).toContain(`<span>${name}</span>`);
+    expect(protectedMarkup).toContain("−1,2 kg");
+    expect(protectedMarkup).not.toContain(warning);
+    expect(protectedMarkup).not.toContain("data-nutrition-weight-target");
+
+    const extremeMarkup = render(170, extremeWeight, -1.2, profile, [abilityCode]);
+    expect(extremeMarkup).toContain(warning);
+    expect(extremeMarkup).toContain("data-nutrition-weight-target");
+    expect(extremeMarkup).not.toContain(`<span>${name}</span>`);
   });
 });

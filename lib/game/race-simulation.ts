@@ -1745,6 +1745,7 @@ function getResultsOnlyRoadRating(
       physiology: rider.physiology,
       ratings: rider.ratings,
       profileType: input.profileType,
+      abilities: rider,
     }) +
     pistardSprintBonus
   );
@@ -10268,6 +10269,7 @@ function getRoadFinishScores(
       physiology: rider.physiology,
       ratings: rider.ratings,
       profileType: physiologyFinishProfile,
+      abilities: rider,
     });
     let score: number;
     let scoreNoiseFactor = 1;
@@ -12751,6 +12753,7 @@ function getTerrainRating(
     physiology: rider.physiology,
     ratings: rider.ratings,
     segment,
+    abilities: rider,
   });
 
   return (
@@ -13005,7 +13008,10 @@ function getTimeTrialSegmentRating(
       getCrowdSurgePerformanceBonus(rider, segment) * 0.73 +
       getRaceDayBonus(rider) * 0.73 +
       getRiderPhysiologyProfileModifier({
-        physiology: rider.physiology, ratings: rider.ratings, profileType: "time_trial",
+        physiology: rider.physiology,
+        ratings: rider.ratings,
+        profileType: "time_trial",
+        abilities: rider,
       }) * 0.73 + pistardBonus;
   }
   return (
@@ -13019,6 +13025,7 @@ function getTimeTrialSegmentRating(
       physiology: rider.physiology,
       ratings: rider.ratings,
       profileType: "time_trial",
+      abilities: rider,
     }) *
       0.73 +
     pistardBonus
@@ -13057,6 +13064,7 @@ function getTeamTimeTrialAutomaticLeaderScore(
     physiology: rider.physiology,
     ratings: rider.ratings,
     profileType,
+    abilities: rider,
   });
   if (profileType === "hilly") {
     return (

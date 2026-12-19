@@ -1,4 +1,5 @@
 import "server-only";
+import { RIDER_WEIGHT_TALENT_CODES } from "@/lib/game/rider-physiology";
 import { getRiderWeightStatus, type OverweightRiderSummary } from "@/lib/game/rider-weight-status";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -11,6 +12,8 @@ type WeightRatingRow = {
   riders: {
     first_name: string; last_name: string;
     height_cm: number | string | null; weight_kg: number | string | null;
+    baseline_weight_kg: number | string | null;
+    rider_special_abilities?: Array<{ ability_code: string }>;
   };
 };
 type WeightProgramRow = {
@@ -37,8 +40,14 @@ export async function getDashboardOverweightRiders(
   if (riderIds.length === 0) return [];
 
   const ratings = await supabase.from("rider_season_ratings")
-    .select("rider_id, mountain, hills, flat, time_trial, cobbles, sprint, acceleration, downhill, endurance, resistance, recovery, breakaway, prologue, riders!inner(first_name, last_name, height_cm, weight_kg)")
-    .eq("season_id", context.seasonId).in("rider_id", riderIds).limit(100).abortSignal(signal)
+    .select([
+      "rider_id", "mountain", "hills", "flat", "time_trial", "cobbles", "sprint",
+      "acceleration", "downhill", "endurance", "resistance", "recovery", "breakaway", "prologue",
+      "riders!inner(first_name,last_name,height_cm,weight_kg,baseline_weight_kg,rider_special_abilities(ability_code))",
+    ].join(","))
+    .eq("season_id", context.seasonId).in("rider_id", riderIds)
+    .in("riders.rider_special_abilities.ability_code", RIDER_WEIGHT_TALENT_CODES)
+    .limit(100).abortSignal(signal)
     .returns<WeightRatingRow[]>();
   if (ratings.error) throw new Error(`Lecture des profils de l’effectif : ${ratings.error.message}`);
 
@@ -46,6 +55,9 @@ export async function getDashboardOverweightRiders(
     const weightKg = row.riders.weight_kg === null ? null : Number(row.riders.weight_kg);
     const status = getRiderWeightStatus({
       heightCm: row.riders.height_cm === null ? null : Number(row.riders.height_cm), weightKg,
+      abilityCodes: row.riders.baseline_weight_kg == null
+        ? undefined
+        : row.riders.rider_special_abilities?.map((ability) => ability.ability_code),
       ratings: {
         mountain: row.mountain, hills: row.hills, flat: row.flat, timeTrial: row.time_trial,
         cobbles: row.cobbles, sprint: row.sprint, acceleration: row.acceleration,

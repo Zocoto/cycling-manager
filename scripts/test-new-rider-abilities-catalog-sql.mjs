@@ -69,6 +69,22 @@ try {
   await db.exec("reset role");
   await assert.rejects(db.query("insert into public.special_ability_catalog(code,name,effect_description,icon_key,medallion_tone) values ('unknown','Unknown','Invalid','object','silver')"), /special_ability_catalog_code_allowed/);
   assertions += 1;
+  await db.exec(`
+    alter table public.special_ability_catalog drop constraint special_ability_catalog_code_allowed;
+    alter table public.special_ability_catalog add constraint special_ability_catalog_code_allowed check
+      (code in (${[...oldCodes, "nail_layer", "crowd_surge", "tour_resilience"].map(code => "'" + code + "'").join(",")}));
+    insert into public.special_ability_catalog(code,name,effect_description,icon_key,medallion_tone)
+    values ('tour_resilience','Dépassement','Existing effect','stage_course','copper');
+  `);
+  const priorAbilities = await scalar("select jsonb_agg(to_jsonb(catalog) order by code) from public.special_ability_catalog catalog");
+  await db.exec(await read("20261219103541_add_rider_weight_talents.sql"));
+  check(await scalar(`select jsonb_agg(to_jsonb(catalog) order by code) from public.special_ability_catalog catalog
+    where code not in ('force_du_gabarit','plume_du_peloton')`), priorAbilities, "current abilities and their effects stay intact");
+  check(await scalar(`select count(*)::int from public.special_ability_catalog ability
+    join public.inventory_catalog_items medal on medal.effect_payload->>'abilityCode'=ability.code
+    where ability.code in ('force_du_gabarit','plume_du_peloton') and ability.is_active
+    and medal.status='active' and medal.category='special_ability' and medal.is_consumable
+    and medal.effect_summary=ability.effect_description`), 2, "both talents have usable medallions and participate in ability selection");
   check(await scalar("select count(*)::int from public.rider_special_abilities"), 1, "migration grants no unrequested player ability");
   console.log(JSON.stringify({ isolated: true, productionActions: false, assertions, existingCataloguePreserved: true, genericMedallionsSupported: true }));
 } finally {

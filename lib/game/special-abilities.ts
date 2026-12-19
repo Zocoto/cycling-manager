@@ -18,6 +18,8 @@ export const RIDER_SPECIAL_ABILITIES = [
   "nail_layer",
   "crowd_surge",
   "tour_resilience",
+  "force_du_gabarit",
+  "plume_du_peloton",
 ] as const;
 
 export type RiderSpecialAbility =
@@ -45,7 +47,9 @@ export type SpecialAbilityDefinition = {
     | "stage_course"
     | "team_spirit"
     | "nails"
-    | "beer_mug";
+    | "beer_mug"
+    | "iron_weight"
+    | "feather";
   tone:
     | "silver"
     | "gold"
@@ -62,7 +66,9 @@ export type SpecialAbilityDefinition = {
     | "earth_sky"
     | "iridescent"
     | "amber"
-    | "sunrise";
+    | "sunrise"
+    | "steel_blue"
+    | "aqua";
 };
 
 export const PISTARD_SHORT_TIME_TRIAL_MAX_KM = 12;
@@ -210,6 +216,20 @@ export const SPECIAL_ABILITY_CATALOG: SpecialAbilityDefinition[] = [
     effect: "Repousse le seuil d’abandon par usure à 110 % sur les courses par étapes.",
     icon: "stage_course",
     tone: "copper",
+  },
+  {
+    code: "force_du_gabarit",
+    name: "Force du gabarit",
+    effect: "Un léger surpoids améliore la performance des sprinteurs, rouleurs et pavémen sur le plat, au sprint, sur les pavés et les chemins, ainsi qu’en contre-la-montre.",
+    icon: "iron_weight",
+    tone: "steel_blue",
+  },
+  {
+    code: "plume_du_peloton",
+    name: "Plume du peloton",
+    effect: "Neutralise, chez les grimpeurs et les puncheurs, la perte de puissance liée aux 2 premiers points d’IMC sous leur seuil de sous-poids, sur le plat, au sprint, sur les pavés et les chemins, ainsi qu’en contre-la-montre.",
+    icon: "feather",
+    tone: "aqua",
   },
 ];
 

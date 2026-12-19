@@ -163,6 +163,7 @@ export function buildTeamTimeTrialFavorites({
             physiology: rider.physiology,
             ratings: rider.ratings,
             profileType: "time_trial",
+            abilities: rider,
           }),
         ),
       );
@@ -235,6 +236,7 @@ export function getRaceFavoriteScore(
             physiology: rider.physiology,
             ratings: rider.ratings,
             profileType: stage.profileType,
+            abilities: rider,
           }) *
             weight,
         0,
@@ -257,6 +259,7 @@ export function getStageFavoriteScore(
       physiology: rider.physiology,
       ratings: rider.ratings,
       profileType: stage.profileType,
+      abilities: rider,
     })
   );
 }

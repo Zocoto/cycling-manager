@@ -19,7 +19,7 @@ describe("special abilities", () => {
     expect(SPECIAL_ABILITY_CATALOG.map((ability) => ability.code)).toEqual(
       RIDER_SPECIAL_ABILITIES,
     );
-    expect(SPECIAL_ABILITY_CATALOG).toHaveLength(19);
+    expect(SPECIAL_ABILITY_CATALOG).toHaveLength(21);
     expect(
       SPECIAL_ABILITY_CATALOG.find((ability) => ability.code === "sandwich_man")
         ?.effect

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { getRiderMinimumPowerWeight, getRiderPhysiologyProfileModifier, getRiderPhysiologyTerrainModifier,
-  type RiderPhysiology, type RiderPhysiologyProfile } from "./rider-physiology";
+import { getRiderMinimumPowerWeight, getRiderMinimumWeight, getRiderPhysiologyProfileModifier, getRiderPhysiologyTerrainModifier,
+  RIDER_PHYSIOLOGY_PROFILE_REFERENCE, type RiderPhysiology, type RiderPhysiologyProfile } from "./rider-physiology";
 import { getRiderWeightStatus, getRiderWeightStatusLabel } from "./rider-weight-status";
 const ratings = { mountain: 50, hills: 50, flat: 50, timeTrial: 50, cobbles: 50, sprint: 50,
   acceleration: 50, downhill: 50, endurance: 50, resistance: 50, recovery: 50, breakaway: 50, prologue: 50 };
@@ -59,5 +59,50 @@ describe("underweight power specialists", () => {
     for (const profileType of ["mountain","hilly"] as const)
       expect(getRiderPhysiologyProfileModifier({physiology,ratings,profileType})).toBe(0);
     expect(getRiderPhysiologyProfileModifier({physiology,ratings:{...ratings,mountain:130},profileType:"flat"})).toBe(mod(physiology,"flat"));
+  });
+});
+
+describe("Plume du peloton", () => {
+  it.each(["climber", "puncheur"] as const)("protects a %s from further power loss within the light range", (profile) => {
+    const { heightCm, weightKg } = RIDER_PHYSIOLOGY_PROFILE_REFERENCE[profile];
+    const threshold = getRiderMinimumWeight(profile, heightCm, 1).minimumBodyMassIndex;
+    const at = (deficit: number, version: number): RiderPhysiology => ({
+      heightCm,
+      weightKg: (threshold - deficit) * (heightCm / 100) ** 2,
+      baselineWeightKg: weightKg,
+      physiologyVersion: version,
+      naturalProfile: profile,
+    });
+    const abilities = { specialAbilities: ["plume_du_peloton"] };
+    for (const version of [0, 1]) for (const profileType of terrains) {
+      const untalentedAtThreshold = mod(at(0, version), profileType);
+      const withTalent = (deficit: number) => getRiderPhysiologyProfileModifier({
+        physiology: at(deficit, version), ratings, profileType, abilities,
+      });
+      expect(withTalent(-0.2)).toBe(mod(at(-0.2, version), profileType));
+      expect(withTalent(0.000001)).toBeCloseTo(untalentedAtThreshold, 10);
+      expect(withTalent(1)).toBeCloseTo(untalentedAtThreshold, 10);
+      expect(withTalent(2)).toBeCloseTo(untalentedAtThreshold, 10);
+      expect(withTalent(2.000001)).toBeCloseTo(withTalent(2), 5);
+      expect(withTalent(2.5)).toBeLessThan(withTalent(2));
+      expect(withTalent(2.5)).toBeGreaterThan(mod(at(2.5, version), profileType));
+    }
+    const light = at(1, 1);
+    const segment = { terrain: "climb", surface: "asphalt", distanceKm: 8, averageGradientPct: 8 } as const;
+    expect(getRiderPhysiologyTerrainModifier({ physiology: light, ratings, segment, abilities }))
+      .toBe(getRiderPhysiologyTerrainModifier({ physiology: light, ratings, segment }));
+    for (const profileType of ["mountain", "hilly"] as const) {
+      expect(getRiderPhysiologyProfileModifier({ physiology: light, ratings, profileType, abilities }))
+        .toBe(getRiderPhysiologyProfileModifier({ physiology: light, ratings, profileType }));
+    }
+  });
+
+  it("preserves true underweight penalties for an incompatible profile", () => {
+    for (const profileType of terrains) {
+      const physiology = body("rouleur", 180, 1);
+      expect(getRiderPhysiologyProfileModifier({
+        physiology, ratings, profileType, abilities: { specialAbility: "plume_du_peloton" },
+      })).toBe(mod(physiology, profileType));
+    }
   });
 });

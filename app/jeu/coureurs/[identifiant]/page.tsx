@@ -2,6 +2,7 @@ import { QuadrennialChampionJersey, QuadrennialGamesEmblem } from "@/components/
 import { getQuadrennialChampionLabel } from "@/lib/game/quadrennial-games";
 import type { Metadata } from "next";
 import { getRiderWeightStatus, getRiderWeightStatusLabel } from "@/lib/game/rider-weight-status";
+import { getSpecialAbilityDefinition } from "@/lib/game/special-abilities";
 import Link from "@/components/ui/app-link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -290,7 +291,12 @@ export default async function RiderProfilePage({
         : null;
   const fullName = `${profile.firstName} ${profile.lastName}`.trim();
   const protectedLeaderId = comparisonOptions.find(rider => rider.id === profile.id)?.protectedLeaderId ?? null;
-  const weightStatus = profile.physique ? getRiderWeightStatus({ ...profile.physique, ratings: profile.ratings }) : null;
+  const weightStatus = profile.physique ? getRiderWeightStatus({
+    ...profile.physique,
+    ratings: profile.ratings,
+    abilityCodes: profile.specialAbilities,
+  }) : null;
+  const activeWeightTalent = getSpecialAbilityDefinition(weightStatus?.activeWeightTalent);
   const formerChampionshipBorder = resolveFormerChampionshipBorder(profile);
   const equipmentRatingBonuses = getEquipmentRatingBonusTotals(
     combineEquipmentEffects(
@@ -451,7 +457,9 @@ export default async function RiderProfilePage({
                     >{profile.physique.weightKg.toLocaleString("fr-FR", {
                       minimumFractionDigits: 1,
                       maximumFractionDigits: 1,
-                    })} kg{weightStatus?.isOverweight ? " · Surpoids" : weightStatus?.isUnderweight ? " · Sous-poids" : ""}</span>
+                    })} kg{weightStatus?.isOverweight ? " · Surpoids" : weightStatus?.isUnderweight ? " · Sous-poids" : ""}
+                      {activeWeightTalent ? <> · <span>{activeWeightTalent.name}</span></> : null}
+                    </span>
                   </IdentityBadge>
                 ) : null}
                 <IdentityBadge>

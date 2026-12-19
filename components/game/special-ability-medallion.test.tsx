@@ -67,6 +67,8 @@ describe("SpecialAbilityMedallion", () => {
     ["locker_room_favorite", "Coqueluche du vestiaire", "#D66A77", "M9 25v-2a7 7 0 0 1 14 0v2"],
     ["nail_layer", "Poseur de clous", "#222929", "m8 5 5-1"],
     ["crowd_surge", "Coup de pression", "#E28A36", "M7 11h15v15"],
+    ["force_du_gabarit", "Force du gabarit", "#355873", "M10 10h12l5 14"],
+    ["plume_du_peloton", "Plume du peloton", "#87DBD6", "M8 23c-2-6 2-12 8-16"],
   ] as const)(
     "rend l’illustration et la teinte originales de %s",
     (code, name, color, iconPath) => {

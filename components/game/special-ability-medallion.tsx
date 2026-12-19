@@ -21,6 +21,8 @@ const UNLOCKED_TONES: Record<SpecialAbilityDefinition["tone"], string> = {
   iridescent: "border-[#8B7CF6] bg-[linear-gradient(135deg,#FBCFE8_0%,#C4B5FD_38%,#99F6E4_70%,#BFDBFE_100%)] text-[#25205C] shadow-[#6156C7]/30",
   amber: "border-[#E6833C] bg-[linear-gradient(145deg,#FFE3A1,#E28A36)] text-[#4E220C] shadow-[#C45E23]/30",
   sunrise: "border-[#E88770] bg-[linear-gradient(145deg,#FFF0BE,#F4A58A_58%,#D66A77)] text-[#532633] shadow-[#AA455E]/30",
+  steel_blue: "border-[#557993] bg-[linear-gradient(145deg,#7895AD,#355873)] text-[#F5FBFF] shadow-[#365972]/35",
+  aqua: "border-[#6BC8BF] bg-[linear-gradient(145deg,#EFFDF8,#87DBD6)] text-[#175450] shadow-[#399891]/30",
 };
 
 export function SpecialAbilityMedallion({
@@ -101,6 +103,23 @@ export function SpecialAbilityMedallion({
 }
 
 function AbilityIcon({ icon }: { icon: SpecialAbilityDefinition["icon"] }) {
+  if (icon === "iron_weight") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 32 32" className="h-7 w-7 fill-none stroke-current" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 10V8a4 4 0 0 1 8 0v2" />
+        <path d="M10 10h12l5 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2l5-14Z" fill="currentColor" fillOpacity=".2" />
+        <path d="m18 13-5 6h4l-3 5" />
+      </svg>
+    );
+  }
+  if (icon === "feather") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 32 32" className="h-7 w-7 fill-none stroke-current" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M8 23c-2-6 2-12 8-16 4-2 8-3 12-3-1 6-4 12-8 16-3 3-7 4-12 3Z" fill="currentColor" fillOpacity=".12" />
+        <path d="M5 28 22 11m-8 8h7m-3-4v-5" />
+      </svg>
+    );
+  }
   if (icon === "nails") {
     return (
       <svg aria-hidden="true" viewBox="0 0 32 32" className="h-7 w-7 fill-none stroke-current" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

@@ -400,12 +400,13 @@ describe("dashboard DS assistant", () => {
       snapshot: { ...snapshot, overweightRiders: [] }, rewardCount: 0, cashBalance: 100_000,
     }).alerts.some((line) => line.id === "overweight-riders")).toBe(false);
   });
-  it("distinguishes reduced bonuses and severe overweight in the compact assistant alert", () => {
+  it("distinguishes reduced bonuses, fading talent, and severe overweight in the assistant alert", () => {
     const rider = { riderId: "sprinter", name: "Un Sprinteur", profileLabel: "Sprinteur", weightKg: 80, maximumWeightKg: 79.3 };
-    const alertFor = (overweightPhase: "reduced_bonus" | "penalty") => buildDashboardAssistantLines({
+    const alertFor = (overweightPhase: "reduced_bonus" | "talent_fade" | "penalty") => buildDashboardAssistantLines({
       snapshot: { ...snapshot, overweightRiders: [{ ...rider, overweightPhase }] }, rewardCount: 0, cashBalance: 100_000,
     }).alerts.find((line) => line.id === "overweight-riders");
     expect(alertFor("reduced_bonus")?.detail).toContain("Bonus réduit sur pavés, plat/sprint et CLM");
+    expect(alertFor("talent_fade")?.detail).toContain("Effet de Force du gabarit réduit sur pavés, plat/sprint et CLM");
     expect(alertFor("penalty")?.detail).toContain("1 avec malus sur pavés, plat/sprint et CLM");
   });
   it.each([0, 1, 2, 3, 4, 5, 6])("only shows weight cutting after five calendar days (elapsed: %i)", elapsed => {

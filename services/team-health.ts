@@ -20,6 +20,7 @@ import {
 } from "@/lib/game/staff-talents";
 import type { RiderRatings } from "@/lib/game/rider-profile";
 import type { RiderMoraleEvent } from "@/lib/game/rider-morale";
+import { RIDER_WEIGHT_TALENT_CODES } from "@/lib/game/rider-physiology";
 import { getWeightProgramCooldownDays, normalizeWeightProgramFormPreservationPercentage } from "@/lib/game/weight-program";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { collectPaginatedRows } from "@/lib/supabase/pagination";
@@ -329,7 +330,8 @@ export async function getCurrentTeamHealthOverview(
   {
     includeConsumableWeight = false,
     includeAllAbilities = false,
-  }: { includeConsumableWeight?: boolean; includeAllAbilities?: boolean } = {},
+    includeWeightTalents = false,
+  }: { includeConsumableWeight?: boolean; includeAllAbilities?: boolean; includeWeightTalents?: boolean } = {},
 ): Promise<TeamHealthOverview | null> {
   const admin = createSupabaseAdminClient();
 
@@ -452,7 +454,11 @@ export async function getCurrentTeamHealthOverview(
     )
     .in("id", riderIds);
   if (!includeAllAbilities) {
-    ridersQuery.eq("rider_special_abilities.ability_code", "etapovore");
+    if (includeWeightTalents) {
+      ridersQuery.in("rider_special_abilities.ability_code", ["etapovore", ...RIDER_WEIGHT_TALENT_CODES]);
+    } else {
+      ridersQuery.eq("rider_special_abilities.ability_code", "etapovore");
+    }
   }
 
   const [ridersResult, ratingsResult, daysResult, injuriesResult, campsResult] =
@@ -782,7 +788,7 @@ export async function getCurrentTeamHealthOverview(
           morale: toNumber(condition?.morale ?? 60),
           seasonRaceDays: rating?.season_race_days,
           hasEtapovore: abilityCodes.includes("etapovore"),
-          ...(includeAllAbilities ? { abilityCodes } : {}),
+          ...(includeAllAbilities || includeWeightTalents ? { abilityCodes } : {}),
           moraleEvents: moraleEventsByRiderId.get(rider.id) ?? [],
           injury: injury
             ? {

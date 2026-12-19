@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getRiderWeightStatus, getRiderWeightStatusLabel } from "./rider-weight-status";
+import { getRiderWeightThreshold, RIDER_PHYSIOLOGY_PROFILE_REFERENCE } from "./rider-physiology";
 import type { RiderRatings } from "./rider-profile";
 
 const ratings: RiderRatings = {
@@ -63,5 +64,35 @@ describe("profile-specific sporting weight warning", () => {
     const penalty = getRiderWeightStatus({ heightCm: 180, weightKg: 85.9, ratings: sprinter })!;
     expect(penalty.overweightPhase).toBe("penalty");
     expect(getRiderWeightStatusLabel(penalty)).toContain("malus sur pavés, plat/sprint et CLM");
+  });
+
+  it("suppresses a compatible heavy talent's alert until the bonus tapers", () => {
+    const heightCm = 180;
+    const sprinter = { ...ratings, sprint: 95 };
+    const threshold = getRiderWeightThreshold("sprinter", heightCm).maximumBodyMassIndex;
+    const status = (excess: number, abilityCodes: string[] = ["force_du_gabarit"], riderRatings = sprinter) =>
+      getRiderWeightStatus({ heightCm, weightKg: (threshold + excess) * 1.8 ** 2, ratings: riderRatings, abilityCodes })!;
+    expect(status(0).activeWeightTalent).toBeNull();
+    expect(status(2.5, []).isOverweight).toBe(true);
+    expect(status(2.5, ["force_du_gabarit"], climber).isOverweight).toBe(true);
+    expect(status(2.5, ["plume_du_peloton"]).isOverweight).toBe(true);
+    expect(status(3)).toMatchObject({ isOverweight: false, activeWeightTalent: "force_du_gabarit", overweightPhase: "none" });
+    expect(getRiderWeightStatusLabel(status(3))).toContain("Force du gabarit actif");
+    expect(status(3.1)).toMatchObject({ isOverweight: true, activeWeightTalent: null, overweightPhase: "talent_fade" });
+    expect(getRiderWeightStatusLabel(status(3.1))).toContain("effet du talent réduit");
+    expect(status(4.1)).toMatchObject({ isOverweight: true, activeWeightTalent: null, overweightPhase: "penalty" });
+  });
+
+  it("warns a light talent carrier only after the cap and leaves ordinary climbers unchanged", () => {
+    const { heightCm, weightKg } = RIDER_PHYSIOLOGY_PROFILE_REFERENCE.climber;
+    const status = (deficit: number, abilityCodes = ["plume_du_peloton"]) => getRiderWeightStatus({
+      heightCm, weightKg: weightKg - deficit * (heightCm / 100) ** 2, ratings: climber, abilityCodes,
+    })!;
+    expect(status(0.9).activeWeightTalent).toBeNull();
+    expect(status(2).activeWeightTalent).toBe("plume_du_peloton");
+    expect(getRiderWeightStatusLabel(status(2))).toContain("Plume du peloton active");
+    expect(status(3)).toMatchObject({ isUnderweight: false, activeWeightTalent: "plume_du_peloton" });
+    expect(status(3.1)).toMatchObject({ isUnderweight: true, activeWeightTalent: null, minimumWeightKg: 50.4 });
+    expect(status(3.1, []).isUnderweight).toBe(false);
   });
 });

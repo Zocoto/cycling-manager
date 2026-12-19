@@ -160,7 +160,10 @@ export default async function HealthCenterPage({
   ] =
     await Promise.all([
       getGameHeaderData(supabase, user.id),
-      getCurrentTeamHealthOverview(user.id, { includeConsumableWeight: activeTab === "nutrition" }),
+      getCurrentTeamHealthOverview(user.id, {
+        includeConsumableWeight: activeTab === "nutrition",
+        includeWeightTalents: activeTab === "nutrition",
+      }),
       getTeamAmateurIdentityForAuthUser(user.id),
       getAuthenticatedTutorialProgress(
         supabase,
@@ -996,7 +999,12 @@ function NutritionPanel({
             <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
               {nutritionRiders.map((rider) => {
                 const applied = interventionByRiderId.get(rider.id);
-                const weightStatus = getRiderWeightStatus({ heightCm: rider.heightCm, weightKg: rider.weightKg, ratings: rider.ratings });
+                const weightStatus = getRiderWeightStatus({
+                  heightCm: rider.heightCm,
+                  weightKg: rider.weightKg,
+                  ratings: rider.ratings,
+                  abilityCodes: rider.baselineWeightKg === null ? undefined : rider.abilityCodes,
+                });
 
                 return (
                   <article

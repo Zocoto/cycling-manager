@@ -64,6 +64,51 @@ describe("dashboard weight reads", () => {
     expect(normalized.supabase.from).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps weight alerts outside each talent's protected range or native specialty", async () => {
+    function rider(id: string, weight: string, sprint: boolean, abilityCode: string, baseline = true) {
+      return {
+        ...row,
+        rider_id: id,
+        mountain: sprint ? 50 : 95,
+        sprint: sprint ? 95 : 50,
+        riders: {
+          ...row.riders,
+          last_name: id,
+          weight_kg: weight,
+          baseline_weight_kg: baseline ? weight : null,
+          rider_special_abilities: [{ ability_code: abilityCode }],
+        },
+      };
+    }
+    const riders = [
+      rider("A", "75", true, "force_du_gabarit"),
+      rider("B", "83", true, "force_du_gabarit"),
+      rider("C", "54", false, "plume_du_peloton"),
+      rider("D", "49", false, "plume_du_peloton"),
+      rider("E", "61", false, "force_du_gabarit"),
+      rider("F", "61", true, "plume_du_peloton"),
+      rider("G", "75", true, "force_du_gabarit", false),
+      rider("H", "81", true, "force_du_gabarit"),
+    ];
+    const { input, query, supabase } = client([
+      { data: riders.map(({ rider_id }) => ({ rider_id })), error: null },
+      { data: riders, error: null },
+      { data: [], error: null },
+    ]);
+
+    expect(await getDashboardOverweightRiders(context, input)).toMatchObject([
+      { riderId: "B", overweightPhase: "penalty" },
+      { riderId: "D", isUnderweight: true },
+      { riderId: "E", overweightPhase: "reduced_bonus" },
+      { riderId: "F", isUnderweight: true },
+      { riderId: "G", overweightPhase: "reduced_bonus" },
+      { riderId: "H", overweightPhase: "talent_fade", maximumWeightKg: 79.4 },
+    ]);
+    expect(query.in).toHaveBeenCalledWith("riders.rider_special_abilities.ability_code", ["force_du_gabarit", "plume_du_peloton"]);
+    expect(query.in).toHaveBeenCalledWith("rider_id", ["B", "D", "E", "F", "G", "H"]);
+    expect(supabase.from.mock.calls).toEqual([["rider_contracts"], ["rider_season_ratings"], ["rider_weight_events"]]);
+  });
+
   it("loads the shared cooldown when only the underweight alert applies", async () => {
     const { input, supabase, query } = client([
       { data: [{ rider_id: "sprinter" }], error: null },

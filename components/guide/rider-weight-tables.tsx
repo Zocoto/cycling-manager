@@ -34,6 +34,11 @@ export function RiderWeightGuideTables() {
         au jeu, pas des classifications médicales. L’IMC correspond au poids
         divisé par la taille en mètres au carré.
       </p>
+      <p className="mt-3 text-sm font-medium leading-6 text-[#60756E]">
+        Les seuils de ce barème s’appliquent en règle générale. Force du gabarit
+        et Plume du peloton ajustent les effets du poids et les seuils d’alerte
+        pour les profils compatibles.
+      </p>
       <div className={wrapper}>
         <table className={table}>
           <caption className="bg-[#F3F8F6] px-4 py-3 text-left font-black text-[#176951]">Début de l’alerte de surpoids</caption>

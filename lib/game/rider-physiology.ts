@@ -62,6 +62,34 @@ export const RIDER_PHYSIOLOGY_WEIGHT_LIMITS: Record<
 export const RIDER_OVERWEIGHT_BONUS_FADE_BMI = 2;
 export const RIDER_POWER_UNDERWEIGHT_BMI_ALLOWANCE = 1;
 export const RIDER_POWER_PROFILES: RiderPhysiologyProfile[] = ["rouleur", "northern_classics", "sprinter"];
+export const RIDER_WEIGHT_TALENT_CODES = ["force_du_gabarit", "plume_du_peloton"] as const;
+export type RiderWeightTalent = (typeof RIDER_WEIGHT_TALENT_CODES)[number];
+
+type RiderWeightTalentSource = {
+  specialAbility?: string | null;
+  specialAbilities?: readonly string[] | null;
+};
+
+export const HEAVY_TALENT_FULL_BONUS_EXCESS_BMI = 3;
+export const HEAVY_TALENT_MAX_EXCESS_BMI = 4;
+export const LIGHT_TALENT_PROTECTED_DEFICIT_BMI = 2;
+
+export function getRiderWeightTalent(
+  profile: RiderPhysiologyProfile,
+  abilities?: RiderWeightTalentSource,
+): RiderWeightTalent | null {
+  if (!abilities?.specialAbility && !abilities?.specialAbilities?.length) return null;
+  const compatibleTalent = RIDER_POWER_PROFILES.includes(profile)
+    ? "force_du_gabarit"
+    : profile === "climber" || profile === "puncheur"
+      ? "plume_du_peloton"
+      : null;
+  return compatibleTalent && (
+    abilities.specialAbility === compatibleTalent ||
+    abilities.specialAbilities?.includes(compatibleTalent)
+  ) ? compatibleTalent : null;
+}
+
 export const RIDER_OVERWEIGHT_RULES = {
   cobbles: { label: "Pavés", penaltyPerBmi: 0.6, maximumPenalty: 3 },
   flat: { label: "Plat / sprint", penaltyPerBmi: 0.8, maximumPenalty: 4 },
@@ -69,19 +97,31 @@ export const RIDER_OVERWEIGHT_RULES = {
 } as const;
 type OverweightTerrain = keyof typeof RIDER_OVERWEIGHT_RULES;
 
-export function getRiderWeightThreshold(profile: RiderPhysiologyProfile, heightCm: number) {
+export function getRiderWeightThreshold(
+  profile: RiderPhysiologyProfile,
+  heightCm: number,
+  extraBmiAllowance = 0,
+) {
   const reference = RIDER_PHYSIOLOGY_PROFILE_REFERENCE[profile];
   const warning = RIDER_PHYSIOLOGY_WEIGHT_LIMITS[profile];
-  const maximumBodyMassIndex = reference.weightKg / (reference.heightCm / 100) ** 2 + warning.bmiAllowance;
+  const maximumBodyMassIndex = reference.weightKg / (reference.heightCm / 100) ** 2 + warning.bmiAllowance + extraBmiAllowance;
   const maximumWeightKg = Math.floor(maximumBodyMassIndex * (heightCm / 100) ** 2 * 10) / 10;
   return { maximumBodyMassIndex, maximumWeightKg, profileLabel: warning.label };
 }
 
 export function getRiderMinimumPowerWeight(profile: RiderPhysiologyProfile, heightCm: number) {
   if (!RIDER_POWER_PROFILES.includes(profile)) return null;
+  return getRiderMinimumWeight(profile, heightCm, RIDER_POWER_UNDERWEIGHT_BMI_ALLOWANCE);
+}
+
+export function getRiderMinimumWeight(
+  profile: RiderPhysiologyProfile,
+  heightCm: number,
+  bmiAllowance: number,
+) {
   const reference = RIDER_PHYSIOLOGY_PROFILE_REFERENCE[profile];
   const referenceBmi = reference.weightKg / (reference.heightCm / 100) ** 2;
-  const minimumBodyMassIndex = referenceBmi - RIDER_POWER_UNDERWEIGHT_BMI_ALLOWANCE;
+  const minimumBodyMassIndex = referenceBmi - bmiAllowance;
   return {
     minimumBodyMassIndex,
     minimumWeightKg: Math.ceil(minimumBodyMassIndex * (heightCm / 100) ** 2 * 10 - 1e-9) / 10,
@@ -126,10 +166,12 @@ export function getRiderPhysiologyProfileModifier({
   physiology,
   ratings,
   profileType,
+  abilities,
 }: {
   physiology?: RiderPhysiology | null;
   ratings: RiderSimulationRatings;
   profileType: RaceProfileType;
+  abilities?: RiderWeightTalentSource;
 }) {
   if (!isUsablePhysiology(physiology)) return 0;
   const reference = getReference(physiology, ratings);
@@ -143,13 +185,13 @@ export function getRiderPhysiologyProfileModifier({
     return clamp(-massDelta * 0.36 - heightDelta * 0.012, -3, 3);
   }
   if (profileType === "cobbles") {
-    return getPowerTerrainModifier(physiology, ratings, reference, "cobbles", 0.2, 0.035, 2.2);
+    return getPowerTerrainModifier(physiology, ratings, reference, abilities, "cobbles", 0.2, 0.035, 2.2);
   }
   if (profileType === "sprint" || profileType === "flat") {
-    return getPowerTerrainModifier(physiology, ratings, reference, "flat", 0.14, 0.025, 1.8);
+    return getPowerTerrainModifier(physiology, ratings, reference, abilities, "flat", 0.14, 0.025, 1.8);
   }
   if (profileType === "time_trial") {
-    return getPowerTerrainModifier(physiology, ratings, reference, "time_trial", 0.08, 0.035, 1.6);
+    return getPowerTerrainModifier(physiology, ratings, reference, abilities, "time_trial", 0.08, 0.035, 1.6);
   }
   return clamp(-massDelta * 0.12 + heightDelta * 0.008, -1.5, 1.5);
 }
@@ -158,10 +200,12 @@ export function getRiderPhysiologyTerrainModifier({
   physiology,
   ratings,
   segment,
+  abilities,
 }: {
   physiology?: RiderPhysiology | null;
   ratings: RiderSimulationRatings;
   segment: TerrainPhysiologyContext;
+  abilities?: RiderWeightTalentSource;
 }) {
   if (!isUsablePhysiology(physiology)) return 0;
   const reference = getReference(physiology, ratings);
@@ -172,7 +216,7 @@ export function getRiderPhysiologyTerrainModifier({
     const roughness = segment.surface === "cobbles" ? 1 : 0.68;
     // Retain the existing surface multiplier; both positive stability and
     // excess-weight penalties are weaker on gravel than on cobbles.
-    return getPowerTerrainModifier(physiology, ratings, reference, "cobbles", 0.2 * roughness, 0.035 * roughness, 2.2, roughness);
+    return getPowerTerrainModifier(physiology, ratings, reference, abilities, "cobbles", 0.2 * roughness, 0.035 * roughness, 2.2, roughness);
   }
   if (segment.terrain === "climb") {
     const difficulty = clamp(
@@ -191,13 +235,14 @@ export function getRiderPhysiologyTerrainModifier({
   if (segment.terrain === "descent") {
     return clamp(massDelta * 0.1 + heightDelta * 0.012, -1.2, 1.2);
   }
-  return getPowerTerrainModifier(physiology, ratings, reference, "flat", 0.07, 0.015, 1);
+  return getPowerTerrainModifier(physiology, ratings, reference, abilities, "flat", 0.07, 0.015, 1);
 }
 
 function getPowerTerrainModifier(
   physiology: RiderPhysiology,
   ratings: RiderSimulationRatings,
   reference: { heightCm: number; weightKg: number },
+  abilities: RiderWeightTalentSource | undefined,
   terrain: OverweightTerrain,
   massCoefficient: number,
   heightCoefficient: number,
@@ -208,24 +253,29 @@ function getPowerTerrainModifier(
   const { maximumBodyMassIndex } = getRiderWeightThreshold(profile, physiology.heightCm);
   const heightSquared = (physiology.heightCm / 100) ** 2;
   const excessBmi = physiology.weightKg / heightSquared - maximumBodyMassIndex;
+  // Both underweight effects begin one BMI point below the natural profile reference.
+  const deficitBmi = -excessBmi - RIDER_PHYSIOLOGY_WEIGHT_LIMITS[profile].bmiAllowance -
+    RIDER_POWER_UNDERWEIGHT_BMI_ALLOWANCE;
+  const massDelta = physiology.weightKg - reference.weightKg;
+  let effectiveMassDelta = massDelta;
+  if (deficitBmi > 0 && massDelta < 0 && getRiderWeightTalent(profile, abilities) === "plume_du_peloton") {
+    const protectedMassKg = Math.min(deficitBmi, LIGHT_TALENT_PROTECTED_DEFICIT_BMI) * heightSquared;
+    // Cancel only the contribution of the protected weight loss. A lighter
+    // rider cannot gain a positive power modifier from this talent.
+    effectiveMassDelta = Math.min(0, massDelta + protectedMassKg);
+  }
   const currentModifier = clamp(
-    (physiology.weightKg - reference.weightKg) * massCoefficient +
+    effectiveMassDelta * massCoefficient +
       (physiology.heightCm - reference.heightCm) * heightCoefficient,
     -currentCap, currentCap,
   );
-  if (profile === "rouleur" || profile === "northern_classics" || profile === "sprinter") {
-    // Reuse the already computed BMI delta in this hot sector-by-sector path;
-    // avoid another profile lookup, exponentiation and temporary object.
-    const deficitBmi = -excessBmi - RIDER_PHYSIOLOGY_WEIGHT_LIMITS[profile].bmiAllowance -
-      RIDER_POWER_UNDERWEIGHT_BMI_ALLOWANCE;
-    if (deficitBmi > 0) {
-      const rule = RIDER_OVERWEIGHT_RULES[terrain];
-      return clamp(
-        Math.min(0, currentModifier) + Math.max(0, currentModifier) * Math.max(0, 1 - deficitBmi) -
-          Math.min(rule.maximumPenalty, deficitBmi * rule.penaltyPerBmi) * penaltyMultiplier,
-        -Math.max(currentCap, rule.maximumPenalty * penaltyMultiplier), currentCap,
-      );
-    }
+  if (deficitBmi > 0 && RIDER_POWER_PROFILES.includes(profile)) {
+    const rule = RIDER_OVERWEIGHT_RULES[terrain];
+    return clamp(
+      Math.min(0, currentModifier) + Math.max(0, currentModifier) * Math.max(0, 1 - deficitBmi) -
+        Math.min(rule.maximumPenalty, deficitBmi * rule.penaltyPerBmi) * penaltyMultiplier,
+      -Math.max(currentCap, rule.maximumPenalty * penaltyMultiplier), currentCap,
+    );
   }
   if (excessBmi <= 0) return currentModifier;
 
@@ -245,10 +295,21 @@ function getPowerTerrainModifier(
   ) * penaltyMultiplier;
   // Never turn an existing negative modifier into a bonus or erase it.
   // Keep the maximum a bound on this modifier, not an extra additive tax.
-  return clamp(
+  const ordinaryModifier = clamp(
     Math.min(0, currentModifier, thresholdModifier) + retainedBonus - excessPenalty,
     -Math.max(currentCap, rule.maximumPenalty * penaltyMultiplier), currentCap,
   );
+  if (excessBmi >= HEAVY_TALENT_MAX_EXCESS_BMI || getRiderWeightTalent(profile, abilities) !== "force_du_gabarit") {
+    return ordinaryModifier;
+  }
+  const strength = Math.min(
+    1,
+    excessBmi,
+    (HEAVY_TALENT_MAX_EXCESS_BMI - excessBmi) /
+      (HEAVY_TALENT_MAX_EXCESS_BMI - HEAVY_TALENT_FULL_BONUS_EXCESS_BMI),
+  );
+  const talentTarget = Math.max(ordinaryModifier, Math.min(currentCap, penaltyMultiplier));
+  return ordinaryModifier + (talentTarget - ordinaryModifier) * strength;
 }
 
 export function getRiderBodyMassIndex({

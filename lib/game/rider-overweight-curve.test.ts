@@ -131,3 +131,56 @@ describe("approved power-terrain overweight curve", () => {
     expect(modifier({ ...physiology("sprinter", 180, 30), weightKg: Number.NaN }, "flat")).toBe(0);
   });
 });
+
+describe("Force du gabarit", () => {
+  it.each(["sprinter", "rouleur", "northern_classics"] as const)(
+    "converts the normal excess penalty on power terrains for a %s",
+    (profile) => {
+      const threshold = getRiderWeightThreshold(profile, 180).maximumBodyMassIndex;
+      const withTalent = { specialAbilities: ["pistard", "force_du_gabarit"] };
+      for (const profileType of terrains) {
+        const body = physiology(profile, 180, threshold + 2.5);
+        expect(modifier(body, profileType)).toBeLessThan(0);
+        expect(getRiderPhysiologyProfileModifier({ physiology: body, ratings, profileType, abilities: withTalent })).toBeCloseTo(1, 10);
+      }
+    },
+  );
+
+  it("preserves existing good results and transitions into and out of the bonus continuously", () => {
+    const threshold = getRiderWeightThreshold("sprinter", 180).maximumBodyMassIndex;
+    const profileType = "cobbles";
+    const at = (offset: number, hasTalent: boolean) => getRiderPhysiologyProfileModifier({
+      physiology: physiology("sprinter", 180, threshold + offset),
+      ratings,
+      profileType,
+      abilities: hasTalent ? { specialAbility: "force_du_gabarit" } : undefined,
+    });
+    expect(at(-0.1, true)).toBe(at(-0.1, false));
+    expect(at(0.000001, true)).toBeCloseTo(at(0, false), 5);
+    expect(at(0.1, true)).toBeGreaterThanOrEqual(at(0.1, false));
+    expect(at(3.000001, true)).toBeCloseTo(at(3, true), 5);
+    expect(at(3.5, true)).toBeLessThan(at(3, true));
+    expect(at(3.5, true)).toBeGreaterThan(at(3.5, false));
+    expect(at(3.999999, true)).toBeCloseTo(at(4, false), 5);
+    expect(at(4.5, true)).toBe(at(4.5, false));
+  });
+
+  it("uses the natural profile and applies the talent to power sectors with the usual gravel attenuation", () => {
+    const body = (profile: RiderPhysiologyProfile) => physiology(
+      profile, 180, getRiderWeightThreshold(profile, 180).maximumBodyMassIndex + 2.5,
+    );
+    const withTalent = { specialAbility: "force_du_gabarit" };
+    for (const [surface, expected] of [["asphalt", 1], ["cobbles", 1], ["gravel", 0.68]] as const) {
+      const segment = { terrain: "flat", surface, distanceKm: 8, averageGradientPct: 0 } as const;
+      expect(getRiderPhysiologyTerrainModifier({
+        physiology: body("sprinter"), ratings: { ...ratings, mountain: 130 }, segment, abilities: withTalent,
+      })).toBeCloseTo(expected, 10);
+      expect(getRiderPhysiologyTerrainModifier({ physiology: body("climber"), ratings, segment, abilities: withTalent }))
+        .toBe(getRiderPhysiologyTerrainModifier({ physiology: body("climber"), ratings, segment }));
+    }
+    for (const profileType of ["mountain", "hilly"] as const) {
+      expect(getRiderPhysiologyProfileModifier({ physiology: body("sprinter"), ratings, profileType, abilities: withTalent }))
+        .toBe(getRiderPhysiologyProfileModifier({ physiology: body("sprinter"), ratings, profileType }));
+    }
+  });
+});

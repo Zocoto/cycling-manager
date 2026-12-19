@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { getStageFavoriteScore } from "./race-favorites";
 import type { RaceStageSegment } from "./race-profiles";
+import { getRiderWeightThreshold } from "./rider-physiology";
 import {
   simulateRaceStage,
   simulateRaceStageResultsOnly,
@@ -100,6 +101,31 @@ const summitFinish = [segment(1, 6, 8)];
 const consecutivePasses = [segment(1, 3, 8), segment(2, 2, -6), segment(3, 3, 8)];
 
 describe("mountain time-trial rating behavior", () => {
+  it("uses native profile for weight talent in stage forecasts and both simulation paths", () => {
+    const timeTrialist = rider("native-rouleur", { timeTrial: 100 });
+    const heightCm = 183;
+    const threshold = getRiderWeightThreshold("rouleur", heightCm).maximumBodyMassIndex;
+    timeTrialist.physiology = {
+      heightCm,
+      weightKg: (threshold + 2.5) * (heightCm / 100) ** 2,
+      baselineWeightKg: 74,
+      physiologyVersion: 0,
+    };
+    const talented = { ...timeTrialist, specialAbilities: ["force_du_gabarit" as const] };
+    const route = [segment(1, 15, 0)];
+    const regular = stage(route, [timeTrialist]);
+    const boosted = stage(route, [talented]);
+    expect(getStageFavoriteScore(boosted, talented)).toBeGreaterThan(getStageFavoriteScore(regular, timeTrialist));
+    const regularResults = simulateRaceStage(regular).results;
+    const boostedResults = simulateRaceStage(boosted).results;
+    expect(boostedResults[0].elapsedTimeSeconds).toBeLessThan(regularResults[0].elapsedTimeSeconds);
+    const anchor = rider("anchor", { flat: 95, timeTrial: 95, endurance: 95 });
+    const resultsOnlyGap = (challenger: RiderSimulationInput) =>
+      simulateRaceStageResultsOnly(stage(route, [anchor, challenger])).results
+        .find((result) => result.riderId === challenger.id)!.gapToWinnerSeconds;
+    expect(resultsOnlyGap(talented)).toBeLessThan(resultsOnlyGap(timeTrialist));
+  });
+
   it.each(["individual_time_trial", "prologue"] as const)(
     "does not use hills on a single sustained ascent in %s",
     (stageType) => {

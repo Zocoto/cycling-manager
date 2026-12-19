@@ -57,6 +57,9 @@ describe("medical weight-program preservation preview", () => {
         },
         in(key: string, values: string[]) {
           if (table === "halloween_rider_effects" || paginated) filters.push(row => values.includes(row[key]));
+          if (table === "riders" && key === "rider_special_abilities.ability_code") {
+            mocks.riderAbilityFilters.push(...values);
+          }
           return query;
         },
         gte(key: string, value: string) {
@@ -125,6 +128,25 @@ describe("medical weight-program preservation preview", () => {
       hasEtapovore: true,
       abilityCodes: ["etapovore", "panache"],
     });
+  });
+
+  it("includes weight talents in the existing rider query for Nutrition", async () => {
+    prepareRiders(["rider"]);
+    Object.assign((mocks.rows.riders as object[])[0], {
+      rider_special_abilities: [
+        { ability_code: "etapovore" }, { ability_code: "force_du_gabarit" },
+        { ability_code: "plume_du_peloton" },
+      ],
+    });
+
+    const overview = await getCurrentTeamHealthOverview("auth-user", { includeWeightTalents: true });
+
+    expect(mocks.riderAbilityFilters).toEqual(["etapovore", "force_du_gabarit", "plume_du_peloton"]);
+    expect(overview?.riders[0]).toMatchObject({
+      hasEtapovore: true,
+      abilityCodes: ["etapovore", "force_du_gabarit", "plume_du_peloton"],
+    });
+    expect(mocks.from).not.toHaveBeenCalledWith("rider_special_abilities");
   });
 
   it("includes each successful tea dose in the seasonal total only for Nutrition", async () => {

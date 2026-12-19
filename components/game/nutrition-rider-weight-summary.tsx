@@ -2,6 +2,7 @@ import {
   getRiderWeightStatusLabel,
   type RiderWeightStatus,
 } from "@/lib/game/rider-weight-status";
+import { getSpecialAbilityDefinition } from "@/lib/game/special-abilities";
 
 export function NutritionRiderWeightSummary({
   heightCm,
@@ -25,6 +26,7 @@ export function NutritionRiderWeightSummary({
     : weightStatus?.isOverweight ? weightStatus.maximumWeightKg : null;
   const hasTarget = hasWeight && targetWeightKg !== null && Number.isFinite(targetWeightKg);
   const differenceKg = hasTarget ? Math.round(Math.abs(weightKg - targetWeightKg) * 10) / 10 : 0;
+  const activeWeightTalent = getSpecialAbilityDefinition(weightStatus?.activeWeightTalent);
 
   return (
     <div className="mt-1 min-w-0" data-nutrition-weight-summary>
@@ -37,6 +39,7 @@ export function NutritionRiderWeightSummary({
           >
             Poids {formatWeight(weightKg)} kg
             {weightStatus?.isOverweight ? " · Surpoids" : weightStatus?.isUnderweight ? " · Sous-poids" : ""}
+            {activeWeightTalent ? <> · <span>{activeWeightTalent.name}</span></> : null}
           </span>
         ) : null}
       </p>

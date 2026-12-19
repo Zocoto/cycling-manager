@@ -506,9 +506,16 @@ export function buildDashboardAssistantLines({
     });
     const names = riders.slice(0, 2).map((rider) => `${rider.name} (${rider.profileLabel})`).join(", ");
     const penalizedCount = riders.filter((rider) => rider.overweightPhase === "penalty").length;
-    const weightImpact = penalizedCount > 0
-      ? `${penalizedCount} avec malus sur pavés, plat/sprint et CLM.`
-      : "Bonus réduit sur pavés, plat/sprint et CLM.";
+    const weightImpacts = [];
+    if (penalizedCount > 0) {
+      weightImpacts.push(`${penalizedCount} avec malus sur pavés, plat/sprint et CLM.`);
+    } else if (riders.some((rider) => rider.overweightPhase !== "talent_fade")) {
+      weightImpacts.push("Bonus réduit sur pavés, plat/sprint et CLM.");
+    }
+    if (riders.some((rider) => rider.overweightPhase === "talent_fade")) {
+      weightImpacts.push("Effet de Force du gabarit réduit sur pavés, plat/sprint et CLM.");
+    }
+    const weightImpact = weightImpacts.join(" ");
     if (riders.length > 0) alerts.push({
       id: "overweight-riders",
       tone: "alert",

@@ -1501,6 +1501,20 @@ function TeamManagementSection() {
             seul tronçon par étape, y compris en contre-la-montre. Sur une course
             entièrement plate, il concerne le tronçon final.
           </p>
+          <p className="mt-4 text-sm font-medium leading-7 text-[#60756E]">
+            <strong className="block text-[#176951]">Force du gabarit</strong>
+            {getSpecialAbilityDefinition("force_du_gabarit")?.effect}
+            {" "}La plage utile s’étend jusqu’à 3 points d’IMC au-dessus du seuil
+            de surpoids du profil. L’effet du talent s’estompe ensuite jusqu’à
+            4 points au-dessus du seuil.
+          </p>
+          <p className="mt-4 text-sm font-medium leading-7 text-[#60756E]">
+            <strong className="block text-[#176951]">Plume du peloton</strong>
+            {getSpecialAbilityDefinition("plume_du_peloton")?.effect}
+            {" "}Le seuil de sous-poids est situé 1 point d’IMC sous la référence
+            du profil. L’alerte s’affiche lorsque l’IMC descend de plus de
+            3 points sous cette référence.
+          </p>
         </article>
       </div>
       <div className="mt-7">
