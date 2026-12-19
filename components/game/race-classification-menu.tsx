@@ -41,7 +41,7 @@ export function RaceClassificationMenu({ tabs, active, isStageRace, stageNumber,
     const classification = RACE_CLASSIFICATIONS[tab];
     const selected = tab === active;
     const label = tab === "stage" && !isStageRace ? "Classement" : classification.shortLabel;
-    const compact = secondary.includes(tab);
+    const compact = tab !== "stage" && tab !== "general";
     return (
       <button
         key={tab}
