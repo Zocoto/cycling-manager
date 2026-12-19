@@ -12,6 +12,7 @@ type DashboardProject = {
 
 const context = { teamSeasonId: "team-season", sportingDirectorId: "president", seasonId: "season" };
 const row = {
+  team_id: "team",
   season: { game_year: 5, current_day_number: 8 },
   country: {
     id: "federation",
@@ -46,11 +47,22 @@ function mockRead(data: typeof row | null, balance = "2000000.01", reservedAmoun
       data: { balance, reserved_amount: reservedAmount }, error: null,
     }),
   };
-  const client = { from: vi.fn().mockReturnValue(query), rpc: vi.fn().mockReturnValue(budget) };
+  const architect = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+    abortSignal: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+  };
+  const client = {
+    from: vi.fn((table: string) => table === "staff_contracts" ? architect : query),
+    rpc: vi.fn().mockReturnValue(budget),
+  };
   vi.mocked(createSupabaseAdminClient).mockReturnValueOnce(
     client as unknown as ReturnType<typeof createSupabaseAdminClient>,
   );
-  return { client, query };
+  return { client, query, architect };
 }
 
 describe("dashboard federation construction", () => {
@@ -125,5 +137,44 @@ describe("dashboard federation construction", () => {
   it("omits an alert if the projects would consume reserved money", async () => {
     mockRead(row, "2000000.00", "800000.01");
     await expect(getDashboardFederationConstructionOpportunity(context)).resolves.toBeNull();
+  });
+
+  it("includes a project affordable with the cost priority and a free club architect", async () => {
+    const { client, architect } = mockRead(row, "2000000.00", "368000.00");
+    architect.maybeSingle.mockResolvedValueOnce({ data: { id: "free-contract" }, error: null });
+
+    const opportunity = await getDashboardFederationConstructionOpportunity(context);
+    expect(opportunity?.projects).toContainEqual({
+      code: "national_detection_network", name: "Réseau national de détection", targetLevel: 2,
+      cost: 1_632_000, requiresArchitect: true,
+    });
+    expect(client.from.mock.calls).toEqual([["team_seasons"], ["staff_contracts"]]);
+    expect(architect.eq.mock.calls).toEqual([
+      ["team_id", "team"], ["status", "active"], ["member.role", "architect"],
+      ["club.status", "active"], ["federal.project.status", "active"],
+    ]);
+    expect(architect.is.mock.calls).toEqual([["club", null], ["federal", null]]);
+    expect(architect.limit).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it("keeps gross-affordable projects when all architects are busy or the staff lookup fails", async () => {
+    mockRead(row, "2000000.00", "368000.00");
+    const { architect } = mockRead(row, "2000000.00", "368000.00");
+    architect.maybeSingle.mockRejectedValueOnce(new Error("Staff lookup timed out"));
+
+    const expected = {
+      countryCode: "be",
+      projects: [{ code: "federal_integration_office", name: "Bureau fédéral d’intégration", targetLevel: 1, cost: 1_200_000 }],
+    };
+    await expect(getDashboardFederationConstructionOpportunity(context)).resolves.toEqual(expected);
+    await expect(getDashboardFederationConstructionOpportunity(context)).resolves.toEqual(expected);
+  });
+
+  it("skips the staff lookup if the discounted price still exceeds the budget by one cent", async () => {
+    const { client } = mockRead(row, "2000000.00", "368000.01");
+
+    const opportunity = await getDashboardFederationConstructionOpportunity(context);
+    expect(opportunity?.projects.some((project) => project.requiresArchitect)).toBe(false);
+    expect(client.from).toHaveBeenCalledExactlyOnceWith("team_seasons");
   });
 });

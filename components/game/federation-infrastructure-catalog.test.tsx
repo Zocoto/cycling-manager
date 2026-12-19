@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { FederationInfrastructureCatalog } from "@/components/game/federation-infrastructure-catalog";
+import { FEDERATION_INFRASTRUCTURE_DEFINITIONS } from "@/lib/game/federation-infrastructures";
 import type { FederationInfrastructureProjectState, FederationInfrastructureState } from "@/services/federation-infrastructures";
 
 vi.mock("@/app/jeu/federations/infrastructure-actions", () => ({
@@ -30,7 +31,10 @@ const project: FederationInfrastructureProjectState = {
   viewerTeamHasContributed: false,
 };
 
-function renderCatalog(activeProjects: FederationInfrastructureState["activeProjects"]) {
+function renderCatalog(
+  activeProjects: FederationInfrastructureState["activeProjects"],
+  overrides: Partial<FederationInfrastructureState> = {},
+) {
   return renderToStaticMarkup(
     <FederationInfrastructureCatalog countryCode="FR" managementLocked={false} infrastructureState={{
       levels: {},
@@ -41,9 +45,11 @@ function renderCatalog(activeProjects: FederationInfrastructureState["activeProj
       canManageSpecializations: false,
       gameYear: 5,
       balance: 10_000_000,
+      availableConstructionBudget: 10_000_000,
       specializations: {},
       schoolCyclingPlan: null,
       sponsorCreationJobs: [],
+      ...overrides,
     }} />,
   );
 }
@@ -59,6 +65,35 @@ describe("limite des chantiers fédéraux", () => {
     expect(markup).toContain("Un seul chantier à la fois par fédération.");
     expect(launches.length).toBeGreaterThan(0);
     expect(launches.some(button => button.includes(' disabled=""'))).toBe(false);
+  });
+
+  it("laisse choisir un architecte si seul le coût réduit entre dans le budget disponible", () => {
+    const level = FEDERATION_INFRASTRUCTURE_DEFINITIONS.find(
+      (definition) => definition.code === "national_detection_network",
+    )!.levels[0];
+    const markup = renderCatalog([], {
+      balance: level.cost,
+      availableConstructionBudget: level.cost * 0.97,
+    });
+    const form = [...markup.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/g)]
+      .map(([formMarkup]) => formMarkup)
+      .find((formMarkup) => formMarkup.includes('name="infrastructureCode" value="national_detection_network"')) ?? "";
+    const architectSelect = form.match(/<select name="staffContractId"[^>]*>/)?.[0];
+
+    expect(architectSelect).toBeDefined();
+    expect(architectSelect).not.toContain(' disabled=""');
+    expect(form).toContain('<option value="" selected="">Sans architecte</option>');
+    expect(form).toContain('<option value="architect">Camille Martin');
+    expect(form).toContain('<option value="cost">Maîtrise du budget</option>');
+    expect(form).toContain("Un architecte peut ramener le coût dans votre budget.");
+    expect(launchButtons(form)[0]).toContain(' disabled=""');
+  });
+
+  it("permet de lancer un chantier sans architecte libre si le budget le permet", () => {
+    const markup = renderCatalog([], { availableArchitects: [] });
+    expect(markup).not.toContain('name="staffContractId"');
+    expect(markup).toContain("Aucun architecte libre dans votre staff.");
+    expect(launchButtons(markup).some(button => button.includes(' disabled=""'))).toBe(false);
   });
 
   it("bloque tous les nouveaux lancements et conserve les chantiers existants avec leurs architectes", () => {
@@ -105,7 +140,7 @@ describe("limite des chantiers fédéraux", () => {
 
     expect(markup).toContain("37 min");
     expect(markup).toContain("5 j 19 h 41 min");
-    expect(markup).toMatch(/\+0,42\s€ · −4 h 19 min/);
+    expect(markup).toMatch(/Économie 0,42\s€ · −4 h 19 min/);
     expect(launchButtons(markup).every(button => button.includes(' disabled=""'))).toBe(true);
   });
 });

@@ -142,8 +142,13 @@ export async function startFederationInfrastructureProjectAction(
     formData.get("infrastructureCode"),
   );
   const priority = prioritySchema.safeParse(formData.get("priority"));
+  const staffContract = formData.get("staffContractId");
+  const staffContractId = uuidSchema.nullable().safeParse(staffContract === "" ? null : staffContract);
   if (!countryCode.success || !infrastructureCode.success || !priority.success) {
     return failure("Les paramètres du chantier sont invalides.");
+  }
+  if (!staffContractId.success) {
+    return failure("L’architecte ou le chantier sélectionné est invalide.");
   }
 
   const supabase = await createSupabaseServerClient();
@@ -153,13 +158,16 @@ export async function startFederationInfrastructureProjectAction(
       p_country_code: countryCode.data,
       p_infrastructure_code: infrastructureCode.data,
       p_priority: priority.data,
+      ...(staffContractId.data ? { p_staff_contract_id: staffContractId.data } : {}),
     },
   );
   if (result.error) return failure(result.error.message);
   revalidate(countryCode.data);
   return {
     status: "success",
-    message: "Le chantier a été lancé et débité de la trésorerie fédérale.",
+    message: staffContractId.data
+      ? "Le chantier est lancé avec votre architecte. Le coût net a été débité."
+      : "Le chantier a été lancé et débité de la trésorerie fédérale.",
   };
 }
 

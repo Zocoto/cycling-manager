@@ -471,12 +471,13 @@ export function buildDashboardAssistantLines({
   const federalProject = federationConstruction?.projects[0];
   if (federationConstruction && federalProject) {
     const count = federationConstruction.projects.length;
+    const details = `${federalProject.name} · niveau ${federalProject.targetLevel} · ${formatAssistantCurrency(federalProject.cost)}`;
     alerts.push({
       id: "federation-infrastructure-construction",
       tone: "alert",
       metric: String(count),
       title: pluralize(count, "Construction fédérale possible", "Constructions fédérales possibles"),
-      detail: `${federalProject.name} · niveau ${federalProject.targetLevel} · ${formatAssistantCurrency(federalProject.cost)}`,
+      detail: federalProject.requiresArchitect ? `${details} · avec un architecte` : details,
       href: `/jeu/federations/${federationConstruction.countryCode.toLowerCase()}?onglet=infrastructures`,
     });
   }

@@ -21,6 +21,7 @@ import {
   calculateFederationConstructionPreview,
   type FederationConstructionPriority,
   type FederationInfrastructureDefinition,
+  type FederationInfrastructureLevel,
 } from "@/lib/game/federation-infrastructures";
 import {
   SCHOOL_CYCLING_PLAN_COST,
@@ -98,8 +99,7 @@ export function FederationInfrastructureCatalog({
           </h2>
           <p className="mt-3 max-w-4xl text-sm font-semibold leading-6 text-[#60756E]">
             Chaque DS peut affecter un seul architecte de son staff par
-            chantier. Le bonus financier est recrédité immédiatement et le
-            planning est recalculé à chaque arrivée ou départ.
+            chantier. Le coût et le délai sont recalculés à chaque arrivée ou départ.
           </p>
           <div className="mt-6 grid gap-5 xl:grid-cols-2">
             {activeProjects.map((project) => (
@@ -629,24 +629,13 @@ function FederationInfrastructureCard({
     (candidate) => candidate.level === currentLevel + 1,
   );
   const quoteLevel = managementLocked ? previewLevel : nextLevel;
-  const quote = quoteLevel
-    ? calculateFederationConstructionPreview({
-        level: quoteLevel,
-        architectCount: 0,
-        priority: "balanced",
-      })
-    : null;
-  const balance = infrastructureState?.balance ?? 0;
-  const insufficientFunds = Boolean(quote && balance < quote.cost);
   const launchDisabledReason = !infrastructureState?.canLaunch
     ? "Lancement réservé au président élu."
     : constructionInProgress
       ? "Un chantier est déjà en cours dans cette fédération."
-      : infrastructureState.balance == null
+      : infrastructureState.availableConstructionBudget == null
         ? "La trésorerie S3 est en cours d’initialisation."
-        : insufficientFunds
-          ? "Trésorerie fédérale insuffisante."
-          : null;
+        : null;
   const specializationProposal = getInfrastructureSpecializationProposal(
     "federation",
     definition.code,
@@ -736,46 +725,34 @@ function FederationInfrastructureCard({
             Ce chantier est suivi dans l’encart « Construction en cours » en
             tête de page.
           </aside>
-        ) : quote && quoteLevel ? (
+        ) : quoteLevel ? (
           <aside className="h-fit rounded-2xl border border-[#F2C94C]/35 bg-[#FFF9E5] p-5">
             <p className="text-[10px] font-black uppercase tracking-[0.14em] text-[#75631C]">
               {managementLocked ? "Devis prévisionnel" : "Prochain chantier"} · niveau {quoteLevel.level}
             </p>
-            <dl className="mt-4 grid grid-cols-2 gap-4">
-              <QuoteMetric label="Coût fédéral" value={formatMoney(quote.cost, currency)} />
-              <QuoteMetric label="Durée" value={formatConstructionDuration(quote.durationMinutes)} />
-              <QuoteMetric
-                label="Économie simulée"
-                value={quote.savedAmount > 0 ? formatMoney(quote.savedAmount, currency) : "—"}
-              />
-              <QuoteMetric
-                label="Temps simulé"
-                value={quote.savedMinutes > 0 ? formatConstructionDuration(quote.savedMinutes) : "—"}
-              />
-            </dl>
-            <p className="mt-4 text-xs font-bold leading-5 text-[#75631C]">
-              {managementLocked && quote.architectCount > 0
-                ? `${quote.architectCount} architecte${quote.architectCount > 1 ? "s" : ""} · −${quote.costReductionPercentage} % coût · −${quote.durationReductionPercentage} % délai`
-                : managementLocked
-                  ? "Aucun architecte mobilisé sur cette estimation."
-                  : "Le devis brut est débité, puis les architectes des clubs peuvent réduire le coût et le délai."}
-            </p>
             {managementLocked ? (
-              <button
-                type="button"
-                disabled
-                className="mt-5 min-h-11 w-full cursor-not-allowed rounded-xl bg-[#9AA9A3] px-4 text-sm font-black text-white"
-              >
-                Construction disponible en S3
-              </button>
+              <>
+                <ConstructionQuote
+                  quote={calculateFederationConstructionPreview({ level: quoteLevel, architectCount: 0, priority: "balanced" })}
+                  currency={currency}
+                />
+                <button
+                  type="button"
+                  disabled
+                  className="mt-5 min-h-11 w-full cursor-not-allowed rounded-xl bg-[#9AA9A3] px-4 text-sm font-black text-white"
+                >
+                  Construction disponible en S3
+                </button>
+              </>
             ) : (
               <LaunchProjectForm
                 countryCode={countryCode}
                 infrastructureCode={definition.code}
-                targetLevel={quoteLevel.level}
-                priority="balanced"
-                disabled={launchDisabledReason !== null}
-                disabledReason={launchDisabledReason}
+                level={quoteLevel}
+                currency={currency}
+                constructionBudget={infrastructureState?.availableConstructionBudget ?? null}
+                architects={infrastructureState?.availableArchitects ?? []}
+                blockedReason={launchDisabledReason}
               />
             )}
           </aside>
@@ -939,7 +916,7 @@ function ActiveProjectPanel({
                 </span>
               </span>
               <span className="shrink-0 text-[var(--federation-secondary)]">
-                +{formatMoney(architect.costRefund, currency)} · −{formatConstructionDuration(architect.savedMinutes)}
+                Économie {formatMoney(architect.costRefund, currency)} · −{formatConstructionDuration(architect.savedMinutes)}
               </span>
             </li>
           ))}
@@ -973,39 +950,123 @@ function ActiveProjectPanel({
 function LaunchProjectForm({
   countryCode,
   infrastructureCode,
-  targetLevel,
-  priority,
-  disabled,
-  disabledReason,
+  level,
+  currency,
+  constructionBudget,
+  architects,
+  blockedReason,
 }: {
   countryCode: string;
   infrastructureCode: string;
-  targetLevel: number;
-  priority: FederationConstructionPriority;
-  disabled: boolean;
-  disabledReason: string | null;
+  level: FederationInfrastructureLevel;
+  currency: string;
+  constructionBudget: number | null;
+  architects: FederationInfrastructureState["availableArchitects"];
+  blockedReason: string | null;
 }) {
+  const [selectedContractId, setSelectedContractId] = useState("");
+  const [priority, setPriority] = useState<FederationConstructionPriority>("balanced");
   const [state, action, pending] = useActionState(
     startFederationInfrastructureProjectAction,
     initialFederationInfrastructureActionState,
   );
+  const architectId = architects.some((architect) => architect.contractId === selectedContractId)
+    ? selectedContractId
+    : "";
+  const quote = calculateFederationConstructionPreview({ level, architectCount: architectId ? 1 : 0, priority });
+  const insufficientFunds = constructionBudget !== null && constructionBudget < quote.cost;
+  const disabledReason = blockedReason ?? (insufficientFunds ? "Trésorerie fédérale insuffisante." : null);
+  const canAffordWithArchitect = !blockedReason && insufficientFunds && architects.length > 0 &&
+    constructionBudget >= calculateFederationConstructionPreview({ level, architectCount: 1, priority: "cost" }).cost;
+
   return (
-    <form action={action} className="mt-5">
+    <form action={action} className="mt-4 min-w-0">
       <input type="hidden" name="countryCode" value={countryCode} />
       <input type="hidden" name="infrastructureCode" value={infrastructureCode} />
-      <input type="hidden" name="priority" value={priority} />
+      {blockedReason === null && architects.length > 0 ? (
+        <div className="grid min-w-0 gap-3">
+          <label className="block min-w-0">
+            <span className="text-[10px] font-black uppercase tracking-[0.12em] text-[#60756E]">
+              Architecte (optionnel)
+            </span>
+            <select
+              name="staffContractId"
+              value={architectId}
+              onChange={(event) => setSelectedContractId(event.target.value)}
+              disabled={pending}
+              className="mt-2 min-h-11 w-full rounded-xl border border-[#315B3E]/15 bg-white px-3 text-sm font-bold text-[#183F37] disabled:bg-[#EDF1EF]"
+            >
+              <option value="">Sans architecte</option>
+              {architects.map((architect) => (
+                <option key={architect.contractId} value={architect.contractId}>
+                  {architect.firstName} {architect.lastName} · N{architect.level} · {architect.specialty}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block min-w-0">
+            <span className="text-[10px] font-black uppercase tracking-[0.12em] text-[#60756E]">
+              Priorité du chantier
+            </span>
+            <select
+              name="priority"
+              value={priority}
+              onChange={(event) => setPriority(event.target.value as FederationConstructionPriority)}
+              disabled={pending}
+              className="mt-2 min-h-11 w-full rounded-xl border border-[#315B3E]/15 bg-white px-3 text-sm font-bold text-[#183F37] disabled:bg-[#EDF1EF]"
+            >
+              {PRIORITIES.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+            <span className="mt-2 block text-[10px] font-semibold text-[#60756E]">
+              {PRIORITIES.find((option) => option.value === priority)?.detail}
+            </span>
+          </label>
+        </div>
+      ) : (
+        <>
+          <input type="hidden" name="priority" value="balanced" />
+          {blockedReason === null ? (
+            <p className="text-xs font-semibold text-[#60756E]">Aucun architecte libre dans votre staff.</p>
+          ) : null}
+        </>
+      )}
+      <ConstructionQuote quote={quote} currency={currency} />
+      {blockedReason === null ? (
+        <p className="mt-4 text-xs font-bold leading-5 text-[#75631C]">
+          Le coût affiché sera débité au lancement.
+        </p>
+      ) : null}
       <button
         type="submit"
-        disabled={disabled || pending}
-        className="min-h-11 w-full rounded-xl bg-[var(--federation-primary)] px-4 text-sm font-black text-white disabled:cursor-not-allowed disabled:bg-[#9AA9A3]"
+        disabled={disabledReason !== null || pending}
+        className="mt-5 min-h-11 w-full rounded-xl bg-[var(--federation-primary)] px-4 text-sm font-black text-white disabled:cursor-not-allowed disabled:bg-[#9AA9A3]"
       >
-        {pending ? "Lancement…" : `Lancer le niveau ${targetLevel}`}
+        {pending ? "Lancement…" : `Lancer le niveau ${level.level}`}
       </button>
       {disabledReason ? (
         <p className="mt-3 text-xs font-bold text-[#9D3E37]">{disabledReason}</p>
       ) : null}
+      {canAffordWithArchitect ? (
+        <p className="mt-2 text-xs font-bold text-[#75631C]">Un architecte peut ramener le coût dans votre budget.</p>
+      ) : null}
       <ActionFeedback state={state} />
     </form>
+  );
+}
+
+function ConstructionQuote({ quote, currency }: {
+  quote: ReturnType<typeof calculateFederationConstructionPreview>;
+  currency: string;
+}) {
+  return (
+    <dl aria-live="polite" className="mt-4 grid grid-cols-2 gap-4">
+      <QuoteMetric label="Coût fédéral" value={formatMoney(quote.cost, currency)} />
+      <QuoteMetric label="Durée" value={formatConstructionDuration(quote.durationMinutes)} />
+      <QuoteMetric label="Économie simulée" value={quote.savedAmount > 0 ? formatMoney(quote.savedAmount, currency) : "—"} />
+      <QuoteMetric label="Temps simulé" value={quote.savedMinutes > 0 ? formatConstructionDuration(quote.savedMinutes) : "—"} />
+    </dl>
   );
 }
 

@@ -59,6 +59,7 @@ export type FederationInfrastructureState = {
   canManageSpecializations: boolean;
   gameYear: number;
   balance: number | null;
+  availableConstructionBudget: number | null;
   specializations: Partial<
     Record<FederationInfrastructureCode, InfrastructureSpecializationSelection>
   >;
@@ -130,8 +131,8 @@ type ContributionRow = {
   saved_minutes: number | null;
 };
 type AssignmentRow = { sporting_director_id: string };
-type TermRow = { president_director_id: string | null };
-type AccountRow = { balance: number | string };
+type TermRow = { president_director_id: string | null; governance_mode: string };
+type AccountRow = { balance: number | string; reserved_amount: number | string };
 type ContractRow = { id: string; staff_member_id: string };
 type StaffMemberRow = {
   id: string;
@@ -188,6 +189,7 @@ export async function getFederationInfrastructureState({
     canManageSpecializations: false,
     gameYear,
     balance: null,
+    availableConstructionBudget: null,
     specializations: {},
     schoolCyclingPlan: null,
     sponsorCreationJobs: [],
@@ -254,16 +256,16 @@ export async function getFederationInfrastructureState({
           : Promise.resolve({ data: null, error: null }),
         admin
           .from("national_federation_terms")
-          .select("president_director_id")
+          .select("president_director_id, governance_mode")
           .eq("country_id", countryId)
           .lte("start_game_year", gameYear)
           .gte("end_game_year", gameYear)
           .maybeSingle<TermRow>(),
         admin
-          .from("national_federation_accounts")
-          .select("balance")
-          .eq("country_id", countryId)
-          .eq("season_id", seasonId)
+          .rpc("get_national_federation_hosting_budget", {
+            p_country_id: countryId,
+            p_season_id: seasonId,
+          })
           .maybeSingle<AccountRow>(),
         viewerTeamId
           ? admin
@@ -397,9 +399,10 @@ export async function getFederationInfrastructureState({
         contractIds.length
           ? admin
               .from("national_federation_project_architects")
-              .select("staff_contract_id, project_id")
+              .select("staff_contract_id, project:national_federation_infrastructure_projects!inner(status)")
               .in("staff_contract_id", contractIds)
-              .returns<Array<{ staff_contract_id: string; project_id: string }>>()
+              .eq("project.status", "active")
+              .returns<Array<{ staff_contract_id: string }>>()
           : Promise.resolve({ data: [], error: null }),
       ]);
     for (const [result, label] of [
@@ -412,17 +415,10 @@ export async function getFederationInfrastructureState({
       }
     }
 
-    const activeProjectIds = new Set(projectIds);
-    const busyContractIds = new Set(
-      (activeTeamProjects.data ?? []).map(
-        (project) => project.architect_contract_id,
-      ),
-    );
-    for (const contribution of ownFederalContributions.data ?? []) {
-      if (activeProjectIds.has(contribution.project_id)) {
-        busyContractIds.add(contribution.staff_contract_id);
-      }
-    }
+    const busyContractIds = new Set([
+      ...(activeTeamProjects.data ?? []).map((project) => project.architect_contract_id),
+      ...(ownFederalContributions.data ?? []).map((contribution) => contribution.staff_contract_id),
+    ]);
     const memberById = new Map(
       (members.data ?? []).map((member) => [member.id, member]),
     );
@@ -550,7 +546,13 @@ export async function getFederationInfrastructureState({
     >;
     const viewerIsPresident =
       Boolean(viewerDirectorId) &&
+      term.data?.governance_mode === "elected" &&
       viewerDirectorId === term.data?.president_director_id;
+
+    const balance = account.data ? Number(account.data.balance) : null;
+    const availableConstructionBudget = account.data
+      ? (Math.round(Number(account.data.balance) * 100) - Math.round(Number(account.data.reserved_amount) * 100)) / 100
+      : null;
 
     return {
       levels,
@@ -562,7 +564,8 @@ export async function getFederationInfrastructureState({
       canContribute: gameYear >= 3 && Boolean(viewerTeamId),
       canManageSpecializations: gameYear >= 3 && viewerIsPresident,
       gameYear,
-      balance: account.data ? Number(account.data.balance) : null,
+      balance,
+      availableConstructionBudget,
       specializations: specializationState,
       schoolCyclingPlan: schoolCyclingPlan.data
         ? {

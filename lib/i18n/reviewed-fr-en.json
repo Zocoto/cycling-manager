@@ -1,4 +1,11 @@
 {
+  "Le chantier est lancé avec votre architecte. Le coût net a été débité.": "Construction has started with your architect. The net cost has been charged.",
+  "Le coût affiché sera débité au lancement.": "The displayed cost will be charged when construction starts.",
+  "Un architecte peut ramener le coût dans votre budget.": "An architect can bring the cost within your budget.",
+  "Chaque DS peut affecter un seul architecte de son staff par chantier. Le coût et le délai sont recalculés à chaque arrivée ou départ.": "Each sporting director can assign one club architect per project. The cost and deadline are recalculated when an architect joins or leaves.",
+  "· avec un architecte": "· with an architect",
+  "{{0}} · avec un architecte": "{{0}} · with an architect",
+  "Économie": "Savings",
   "Carnet d’essais": "Test Notebook",
   "Protocole d’innovation": "Innovation Protocol",
   "Les relevés du laboratoire raccourcissent les essais d’une recherche R&D en cours.": "Laboratory records shorten the testing phase of an ongoing R&D project.",
