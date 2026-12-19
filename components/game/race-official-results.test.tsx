@@ -15,6 +15,7 @@ import type { OfficialRaceEditionResults } from "@/lib/game/race-results";
 import { RaceOfficialResults } from "./race-official-results";
 import { createRaceJournalFixture } from "@/test/race-journal-fixture";
 import { getRaceWeather } from "@/lib/game/race-weather";
+import { createAmateurRiderJersey } from "@/lib/rider-jersey";
 
 const stage = {
   id: "stage-1",
@@ -110,8 +111,52 @@ describe("RaceOfficialResults", () => {
 
     result.tourWear = { value: 91, limit: 110 };
     results.general = [{ ...result, tourWear: { value: 101, limit: 110 } }];
-    expect(render("stage")).toContain("91 % / 110 %");
+    const markup = render("stage");
+    expect(markup).toContain("91 % / 110 %");
+    expect(markup).toContain('role="meter" aria-label="Usure" aria-valuemin="0" aria-valuemax="110" aria-valuenow="91"');
+    expect(markup.indexOf("Points annexes")).toBeLessThan(markup.indexOf(">Usure</th>"));
     expect(render("general")).toContain("101 % / 110 %");
+  });
+
+  it.each(["sprint", "mountain"] as const)("affiche les points et l’écart réel sans temps dans le classement %s", (classification) => {
+    const results = buildResults("team-active");
+    const winner = { ...results.stages[0].results[0], elapsedTimeMs: null, gapToWinnerMs: null, sprintPoints: 22, mountainPoints: 12 };
+    const riders = [winner, { ...winner, riderId: "rider-2", rank: 2, sprintPoints: 18, mountainPoints: 10 }];
+    results.general = results.stages[0].results;
+    results.secondary = [
+      { type: "sprint", riders, teams: [] },
+      { type: "mountain", riders, teams: [] },
+    ];
+    const markup = renderToStaticMarkup(<RaceOfficialResults gameYear={7} edition={{ ...edition, raceFormat: "stage_race" }} selectedStageId="stage-1" officialResults={results} initialClassification={classification} />);
+
+    expect(markup.match(/role="tab"/g)).toHaveLength(4);
+    expect(markup).toContain(`-${classification}" role="tab" type="button" tabindex="0" aria-selected="true"`);
+    expect(markup).toContain('role="tabpanel"');
+    expect(markup).toContain(classification === "sprint" ? "Classement par points" : "Meilleur grimpeur");
+    expect(markup).toContain(classification === "sprint" ? "−4 pts" : "−2 pts");
+    expect(markup).toContain(">Points</th>");
+    expect(markup).not.toContain(">Temps / écart</th>");
+    expect(markup).not.toContain(">Classé<");
+  });
+
+  it("ne propose le filtre personnel que si le DS a un coureur dans le classement", () => {
+    const render = (currentTeamRiderIds: string[]) => renderToStaticMarkup(
+      <RaceOfficialResults gameYear={7} edition={{ ...edition, currentTeamRiderIds }} selectedStageId="stage-1" officialResults={buildResults("team-active")} />,
+    );
+    expect(render(["rider-1"])).toContain("Mes coureurs");
+    expect(render(["rider-2"])).not.toContain("Mes coureurs");
+  });
+
+  it("réutilise l’identité historique quand le coureur et l’équipe correspondent au résultat", () => {
+    const historicalJersey = {
+      ...createAmateurRiderJersey({ primaryColor: "#151F34", secondaryColor: "#CD2F48", accentColor: "#EDE6DA", pattern: "classic" }),
+      imagePath: "/images/sponsors/almyra/jersey-classic.webp",
+    };
+    const identity = { id: "rider-1", teamId: "team-active", age: 28, avatarSeed: 11, teamPrimaryColor: "#151F34", teamSecondaryColor: "#CD2F48", teamJersey: historicalJersey };
+    const render = (teamId: string) => renderToStaticMarkup(<RaceOfficialResults gameYear={7} edition={edition} selectedStageId="stage-1" officialResults={buildResults("team-active")} resultIdentity={{ "rider-1": { ...identity, teamId } }} />);
+    expect(render("team-active")).toContain('loading="lazy"');
+    expect(render("team-active")).toContain('src="/images/sponsors/almyra/jersey-classic.webp"');
+    expect(render("new-team")).not.toContain('src="/images/sponsors/almyra/jersey-classic.webp"');
   });
 
   it("affiche les conditions officielles discrètement dans l’en-tête du classement", () => {

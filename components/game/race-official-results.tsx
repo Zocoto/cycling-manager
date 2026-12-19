@@ -1,19 +1,24 @@
 "use client";
 
 import Link from "@/components/ui/app-link";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
+import styles from "./race-official-results.module.css";
 
+import { RaceClassificationMenu, RACE_CLASSIFICATIONS, type RaceClassificationKey } from "@/components/game/race-classification-menu";
 import { RaceCourseJournal } from "@/components/game/race-course-journal";
 import type { TeamStageReport } from "@/lib/game/race-team-stage-report";
 import { isSponsorRaceReportFinal, type SponsorRaceBrief } from "@/lib/game/sponsor-project";
 import { PostRaceInterviewPanel } from "@/components/game/post-race-interview-panel";
 import { RaceRewardDetails } from "@/components/game/race-reward-details";
+import { RaceResultRiderAvatar, RaceResultTeamJersey } from "@/components/game/race-result-identity";
 import { RaceStageEquipmentBadge } from "@/components/game/race-stage-equipment-badge";
 import { RaceWeatherBadge } from "@/components/game/race-weather-overlay";
 import type { RaceWeather } from "@/lib/game/race-weather";
-import type { RaceCalendarEdition } from "@/lib/game/race-calendar";
+import { getRaceProfileLabel, type RaceCalendarEdition } from "@/lib/game/race-calendar";
 import type { RaceCourseJournalEntry } from "@/lib/game/race-course-journal";
 import { formatTourWear } from "@/lib/game/race-rider-condition";
+import { buildRaceResultIdentityDirectory, type RaceResultIdentityDirectory, type RaceResultRiderIdentity } from "@/lib/game/race-result-identity";
+import type { TourWear } from "@/lib/game/tour-wear";
 import type { PostRaceInterviewSnapshot } from "@/lib/game/post-race-interview";
 import type {
   OfficialAttackParticipant,
@@ -22,23 +27,6 @@ import type {
   OfficialRiderResult,
   OfficialSecondaryClassification,
 } from "@/lib/game/race-results";
-
-type ClassificationKey =
-  | "stage"
-  | "general"
-  | "mountain"
-  | "sprint"
-  | "youth"
-  | "team";
-
-const CLASSIFICATION_LABELS: Record<ClassificationKey, string> = {
-  stage: "Résultat de l’étape",
-  general: "Classement général",
-  mountain: "Meilleur grimpeur",
-  sprint: "Classement par points",
-  youth: "Meilleur jeune",
-  team: "Équipes",
-};
 
 export function RaceOfficialResults({
   edition,
@@ -51,6 +39,7 @@ export function RaceOfficialResults({
   sponsorRaceBrief = null,
   postRaceInterview = null,
   initialClassification,
+  resultIdentity,
 }: {
   edition: RaceCalendarEdition;
   gameYear: number;
@@ -61,23 +50,21 @@ export function RaceOfficialResults({
   teamStageReport?: TeamStageReport | null;
   sponsorRaceBrief?: SponsorRaceBrief | null;
   postRaceInterview?: PostRaceInterviewSnapshot | null;
-  initialClassification?: ClassificationKey;
+  initialClassification?: RaceClassificationKey;
+  resultIdentity?: RaceResultIdentityDirectory;
 }) {
+  const resultId = useId();
+  const isStageRace = edition.raceFormat === "stage_race";
+  const stage = edition.stages.find(({ id }) => id === selectedStageId);
   const stageClassification = officialResults.stages.find(
     (stage) => stage.stageId === selectedStageId
   );
-  const availableTabs = useMemo(() => {
-    const tabs: ClassificationKey[] = [];
-    if (stageClassification) tabs.push("stage");
-    if (edition.raceFormat === "stage_race" && officialResults.general.length > 0) {
-      tabs.push("general");
-    }
-    for (const secondary of officialResults.secondary) {
-      tabs.push(secondary.type);
-    }
-    return tabs;
-  }, [edition.raceFormat, officialResults, stageClassification]);
-  const [activeTab, setActiveTab] = useState<ClassificationKey>(
+  const availableTabs = (Object.keys(RACE_CLASSIFICATIONS) as RaceClassificationKey[]).filter((tab) =>
+    tab === "stage" ? Boolean(stageClassification)
+      : tab === "general" ? isStageRace && officialResults.general.length > 0
+      : officialResults.secondary.some(({ type }) => type === tab),
+  );
+  const [activeTab, setActiveTab] = useState<RaceClassificationKey>(
     initialClassification && availableTabs.includes(initialClassification)
       ? initialClassification
       : availableTabs[0] ?? "stage"
@@ -97,54 +84,93 @@ export function RaceOfficialResults({
         ? officialResults.general
         : secondary?.riders ?? [];
   const winner = riderResults.find((result) => result.rank === 1) ?? null;
+  const winningTeam = resolvedTab === "team" ? secondary?.teams.find((team) => team.rank === 1) : null;
+  const leader = winner ?? winningTeam;
+  const activeClassification = RACE_CLASSIFICATIONS[resolvedTab];
+  const classificationLabel = resolvedTab === "stage" && !isStageRace ? "Classement" : activeClassification.label;
+  const leaderMetric = winningTeam ? formatDuration(winningTeam.totalTimeMs)
+    : winner && (resolvedTab === "mountain" || resolvedTab === "sprint") ? formatSecondaryPoints(winner, resolvedTab)
+    : winner?.elapsedTimeMs != null ? formatDuration(winner.elapsedTimeMs) : null;
+  const stageNumber = stage?.stageNumber ?? stageClassification?.stageNumber;
+  const showCombativity = (officialResults.combativityAwards ?? []).some((award) =>
+    award.scope === "race" || award.stageId === selectedStageId,
+  );
+  const showTabs = availableTabs.length > 1;
+  const riderIdentities = useMemo(() => buildRaceResultIdentityDirectory({
+    riders: resultIdentity ? Object.values(resultIdentity) : [],
+    fallbackRiders: edition.engagedRiders,
+  }), [edition.engagedRiders, resultIdentity]);
+  const teamIdentities = useMemo(() => {
+    const teams = new Map<string, RaceResultRiderIdentity>();
+    for (const source of [resultIdentity, riderIdentities]) {
+      for (const rider of Object.values(source ?? {})) {
+        if (!teams.has(rider.teamId)) teams.set(rider.teamId, rider);
+      }
+    }
+    return teams;
+  }, [resultIdentity, riderIdentities]);
+  const leaderIdentity = winner ? getResultRiderIdentity(riderIdentities, winner) : winningTeam ? teamIdentities.get(winningTeam.teamId) : undefined;
+  const [onlyMine, setOnlyMine] = useState(false);
+  const ownRiders = useMemo(() => new Set([
+    ...(edition.currentTeamRiderIds ?? []),
+    ...(teamStageReport?.riders.map(({ result }) => result.riderId) ?? []),
+  ]), [edition.currentTeamRiderIds, teamStageReport]);
+  const myResults = riderResults.filter(({ riderId }) => ownRiders.has(riderId));
+  const filtered = onlyMine && myResults.length > 0;
 
   return (
-    <section className="overflow-hidden rounded-[2rem] border border-[#315B3E]/15 bg-white shadow-[0_28px_80px_rgba(19,60,46,0.14)]">
-      <header className="bg-[linear-gradient(135deg,#071A17,#123F35)] px-5 py-6 text-white sm:px-8 sm:py-8">
-        <div className="flex flex-wrap items-start justify-between gap-5">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-[0.22em] text-[#72D4B7]">
-              Résultats officiels enregistrés
+    <section className="@container min-w-0 overflow-hidden rounded-[1.65rem] border border-[#315B3E]/20 bg-white shadow-[0_20px_56px_rgba(19,60,46,0.12)]">
+      <header className="relative isolate overflow-hidden bg-[radial-gradient(ellipse_at_90%_10%,#245848_0%,#0F352E_45%,#091C18_100%)] p-4 text-white sm:px-6 sm:py-5">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-14 -top-20 -z-10 h-80 w-80 rotate-[-18deg] bg-[repeating-linear-gradient(90deg,transparent_0_16px,rgba(228,243,235,.09)_16px_17px)]" />
+        <div className="grid items-center gap-3 @min-[42rem]:grid-cols-[minmax(0,1fr)_minmax(16rem,19rem)] @min-[42rem]:gap-6">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.18em] text-[#A6E5CF]">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#79D2B9] shadow-[0_0_12px_#79D2B9]" />
+              Résultats officiels
             </p>
-            <h2 className="mt-2 text-2xl font-black sm:text-3xl">
+            <h2 className="mt-2 text-[clamp(1.55rem,4vw,2.4rem)] font-black leading-[1.06] tracking-tight">
               {edition.name}
             </h2>
-            <p className="mt-2 text-sm font-semibold text-[#AFC6BB]">
-              {resolvedTab === "stage" && stageClassification
-                ? `${edition.raceFormat === "stage_race" ? `Étape ${stageClassification.stageNumber} · ` : ""}${stageClassification.stageName}`
-                : `${CLASSIFICATION_LABELS[resolvedTab]}${officialResults.generalIsProvisional && resolvedTab === "general" ? " · provisoire" : ""}`}
-            </p>
+            {isStageRace && stageNumber ? (
+              <p className="mt-2 text-sm font-semibold text-[#C2DDD1]">Étape {stageNumber} · {stageClassification?.stageName ?? stage?.name}</p>
+            ) : null}
+            {stage ? (
+              <p className="mt-1 text-xs font-bold tabular-nums text-[#AFC6BB]">{getRaceProfileLabel(stage)} · {formatRaceDistance(stage.distanceKm)}</p>
+            ) : null}
             {weather ? (
-              <div data-race-results-weather={weather.condition} className="mt-4">
-                <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#AFC6BB]">
+              <div data-race-results-weather={weather.condition} className="mt-2 flex flex-wrap items-center gap-2">
+                <p className="sr-only text-[10px] font-bold text-[#BED6CA] @min-[58rem]:not-sr-only">
                   {edition.raceFormat === "stage_race" && stageClassification
                     ? `Météo de l’étape ${stageClassification.stageNumber}`
                     : "Météo de la course"}
                 </p>
-                <div className="mt-2 flex max-w-full">
+                <div className="flex max-w-full">
                   <RaceWeatherBadge weather={weather} />
                 </div>
               </div>
             ) : null}
           </div>
-          {winner ? (
-            <div className="min-w-[230px] rounded-2xl border border-[#F2C94C]/30 bg-[#F2C94C]/10 px-4 py-3">
-              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#F2C94C]">
-                En tête du classement
-              </p>
-              <Link
-                href={`/jeu/coureurs/${winner.riderId}`}
-                className="mt-1 block text-lg font-black text-white hover:text-[#F2C94C]"
-              >
-                {winner.riderName}
-              </Link>
-              <TeamHistoryName
-                teamId={winner.teamId}
-                teamProfileId={winner.teamProfileId}
-                teamName={winner.teamName}
-                className="text-xs font-bold text-[#BFD2C9]"
-                linkClassName="hover:text-white"
-              />
+          {leader ? (
+            <div className="flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-white/15 border-l-[3px] bg-[#0A241F]/75 p-2.5 shadow-[0_12px_25px_rgba(5,19,15,.3)] @min-[42rem]:block @min-[42rem]:p-3.5" style={{ borderLeftColor: activeClassification.accent }}>
+              <div className="flex min-w-0 items-center gap-2.5">
+                {winner ? <RaceResultRiderAvatar identity={leaderIdentity} riderId={winner.riderId} riderName={winner.riderName} className="h-12 w-12 shrink-0 rounded-full bg-[#DDECE4] ring-2 ring-white/15" />
+                  : leaderIdentity ? <RaceResultTeamJersey identity={leaderIdentity} teamName={leader.teamName} className="h-11 w-11" /> : null}
+                <div className="min-w-0">
+                  <p className="text-[9px] font-black uppercase tracking-wide @min-[42rem]:text-[10px] @min-[42rem]:tracking-[0.14em]" style={{ color: activeClassification.accent }}>En tête du classement</p>
+                  {winner ? (
+                    <Link href={`/jeu/coureurs/${winner.riderId}`} prefetch={false} className="mt-0.5 block text-sm font-black leading-tight text-white hover:underline @min-[42rem]:text-lg">
+                      {winner.riderName}
+                    </Link>
+                  ) : (
+                    <TeamHistoryName {...leader} className="mt-1 block text-lg font-black leading-tight text-white" linkClassName="hover:underline" />
+                  )}
+                  {winner ? <div className="mt-1 flex items-center gap-1.5">
+                    {leaderIdentity ? <RaceResultTeamJersey identity={leaderIdentity} teamName={winner.teamName} className="h-5 w-5" /> : null}
+                    <TeamHistoryName {...winner} className="text-xs font-bold text-[#BFDBCF]" linkClassName="hover:text-white" />
+                  </div> : null}
+                </div>
+              </div>
+              {leaderMetric ? <p className="shrink-0 text-right text-xs font-black tabular-nums text-white @min-[42rem]:mt-2.5 @min-[42rem]:border-t @min-[42rem]:border-white/15 @min-[42rem]:pt-2 @min-[42rem]:text-sm">{leaderMetric}</p> : null}
             </div>
           ) : null}
         </div>
@@ -153,58 +179,73 @@ export function RaceOfficialResults({
           gameYear={gameYear}
           tone="dark"
           compact
-          className="mt-5"
+          className="mt-3"
         />
       </header>
 
       <RaceCourseJournal key={selectedStageId} entries={courseJournal} teamReport={teamStageReport}
         sponsorRaceBrief={teamStageReport && isSponsorRaceReportFinal(edition, officialResults, selectedStageId) ? sponsorRaceBrief : null} />
 
-      <CombativityTrophies
-        awards={officialResults.combativityAwards ?? []}
-        selectedStageId={selectedStageId}
-        isStageRace={edition.raceFormat === "stage_race"}
+      <RaceClassificationMenu
+        tabs={availableTabs}
+        active={resolvedTab}
+        id={resultId}
+        stageNumber={stageNumber}
+        isStageRace={isStageRace}
+        onSelect={(tab) => {
+          if (tab !== resolvedTab) setOnlyMine(false);
+          setActiveTab(tab);
+        }}
       />
-
-      {postRaceInterview ? (
-        <PostRaceInterviewPanel initialInterview={postRaceInterview} />
-      ) : null}
-
-      <nav
-        aria-label="Classements de la course"
-        className="flex gap-2 overflow-x-auto border-b border-[#315B3E]/12 bg-[#F3F8F5] px-4 py-3 sm:px-6"
+      <div
+        id={`${resultId}-panel`}
+        role={showTabs ? "tabpanel" : "region"}
+        tabIndex={showTabs ? 0 : undefined}
+        aria-label={showTabs ? undefined : "Classements de la course"}
+        aria-labelledby={showTabs ? `${resultId}-${resolvedTab}` : undefined}
       >
-        {availableTabs.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => setActiveTab(tab)}
-            aria-pressed={resolvedTab === tab}
-            className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-black transition ${
-              resolvedTab === tab
-                ? "bg-[#0B302B] text-white shadow-sm"
-                : "border border-[#315B3E]/15 bg-white text-[#315B3E] hover:border-[#176951]/45"
-            }`}
-          >
-            {edition.raceFormat === "one_day" && tab === "stage"
-              ? "Classement"
-              : CLASSIFICATION_LABELS[tab]}
-          </button>
-        ))}
-      </nav>
-
-      {resolvedTab === "team" && secondary ? (
-        <TeamResultsTable classification={secondary} />
-      ) : (
-        <RiderResultsTable
-          key={`${selectedStageId}-${resolvedTab}`}
-          results={riderResults}
-          classification={resolvedTab}
-          showTimeBonus={
-            edition.raceFormat === "stage_race" && resolvedTab === "stage"
-          }
-        />
-      )}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5 sm:px-6">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h3 className="flex items-center gap-2 text-base font-black leading-tight text-[#0B302B] sm:text-xl">
+              <span aria-hidden="true" className="h-5 w-1 rounded-full" style={{ backgroundColor: activeClassification.accent }} />
+              {classificationLabel}
+            </h3>
+            {resolvedTab === "general" && officialResults.generalIsProvisional ? (
+              <span className="rounded-full bg-[#FAEFCC] px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-[#725200]">Provisoire</span>
+            ) : null}
+          </div>
+          {showCombativity || postRaceInterview || myResults.length > 0 ? <div className="flex flex-wrap items-center gap-3 text-xs font-bold text-[#176951]">
+            {myResults.length > 0 ? (
+              <button type="button" aria-pressed={filtered} onClick={() => setOnlyMine(!filtered)}
+                className="flex min-h-9 items-center gap-2 rounded-full border border-[#176951]/25 bg-[#EDF7F3] px-3 text-[11px] font-black transition-colors hover:border-[#176951] aria-pressed:bg-[#176951] aria-pressed:text-white">
+                Mes coureurs <span className="tabular-nums">{myResults.length}</span>
+              </button>
+            ) : null}
+            {showCombativity ? <a href={`#${resultId}-combativity`} className="underline decoration-[#176951]/30 underline-offset-4 hover:decoration-current">Combativité</a> : null}
+            {postRaceInterview ? <a href={`#${resultId}-interview`} className="underline decoration-[#176951]/30 underline-offset-4 hover:decoration-current">Zone mixte</a> : null}
+          </div> : null}
+        </div>
+        {resolvedTab === "team" && secondary ? (
+          <TeamResultsTable classification={secondary} teamIdentities={teamIdentities} />
+        ) : (
+          <RiderResultsTable
+            key={`${selectedStageId}-${resolvedTab}`}
+            results={filtered ? myResults : riderResults}
+            leader={winner}
+            filtered={filtered}
+            ownRiders={ownRiders}
+            classification={resolvedTab}
+            riderIdentities={riderIdentities}
+            showTimeBonus={isStageRace && resolvedTab === "stage"}
+          />
+        )}
+      </div>
+      {showCombativity ? <div id={`${resultId}-combativity`} className="scroll-mt-24">
+        <CombativityTrophies awards={officialResults.combativityAwards ?? []} selectedStageId={selectedStageId} isStageRace={isStageRace} />
+      </div> : null}
+      {postRaceInterview ? <div id={`${resultId}-interview`} className="scroll-mt-24">
+        <PostRaceInterviewPanel initialInterview={postRaceInterview} />
+      </div> : null}
       <RaceAnimators
         participants={officialResults.attackParticipants}
         isStageRace={edition.raceFormat === "stage_race"}
@@ -418,93 +459,122 @@ function RaceAnimators({
   );
 }
 
+function getResultRiderIdentity(identities: RaceResultIdentityDirectory, result: OfficialRiderResult) {
+  const identity = identities[result.riderId];
+  return identity?.teamId === result.teamId ? identity : undefined;
+}
+
 function RiderResultsTable({
   results,
+  leader,
+  filtered,
+  ownRiders,
   classification,
   showTimeBonus,
+  riderIdentities,
 }: {
   results: OfficialRiderResult[];
-  classification: ClassificationKey;
+  leader: OfficialRiderResult | null;
+  filtered: boolean;
+  ownRiders: ReadonlySet<string>;
+  classification: RaceClassificationKey;
   showTimeBonus: boolean;
+  riderIdentities: RaceResultIdentityDirectory;
 }) {
   const [visibleCount, setVisibleCount] = useState(40);
   const visibleResults = results.slice(0, visibleCount);
   const showTourWear = (classification === "stage" || classification === "general") &&
     results.some((result) => result.tourWear);
+  const isPointsClassification = classification === "mountain" || classification === "sprint";
+  const pointsKey = classification === "mountain" ? "mountainPoints" : "sprintPoints";
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[760px] border-collapse text-left">
+      <table className={`${styles.riders} w-full border-collapse text-left`}>
         <thead>
-          <tr className="border-b border-[#315B3E]/12 bg-white text-[10px] font-black uppercase tracking-[0.16em] text-[#688176]">
-            <th className="w-20 px-5 py-4 sm:px-7">Pos.</th>
-            <th className="px-4 py-4">Coureur</th>
-            {showTourWear ? <th className="px-4 py-4 text-right">Usure</th> : null}
-            <th className="px-4 py-4">Équipe</th>
-            <th className="px-4 py-4">Temps / écart</th>
-            {(classification === "stage" || classification === "mountain" || classification === "sprint") ? (
-              <th className="px-4 py-4 text-right">Points annexes</th>
-            ) : null}
+          <tr className="border-y border-[#DDE9E2] bg-[#F3F8F5] text-[10px] font-black uppercase tracking-wide text-[#526F63]">
+            <th scope="col" className="w-12 px-2.5 py-3 text-center sm:w-16 sm:px-4">Pos.</th>
+            <th scope="col" className="min-w-36 px-2 py-3 sm:px-4">Coureur</th>
+            {isPointsClassification ? (
+              <>
+                <th scope="col" className="px-2.5 py-3 text-right sm:px-4">Points</th>
+                <th scope="col" className={`${styles.extra} px-2.5 py-3 text-right sm:px-4`}>Écart</th>
+              </>
+            ) : <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right sm:px-4">Temps / écart</th>}
+            {classification === "stage" ? <th scope="col" className={`${styles.extra} px-2.5 py-3 text-right sm:px-4`}>Points annexes</th> : null}
+            {showTourWear ? <th scope="col" className={`${styles.extra} px-3 py-3 text-right sm:px-5`}>Usure</th> : null}
           </tr>
         </thead>
         <tbody className="divide-y divide-[#315B3E]/10">
-          {visibleResults.map((result, index) => (
-            <tr
-              key={result.riderId}
-              className={`${result.rank !== null && result.rank <= 3 ? "bg-[#F7FAF0]" : "bg-white"} transition hover:bg-[#EEF7F2]`}
-            >
-              <td className="px-5 py-4 sm:px-7">
-                <Rank rank={result.rank} />
-              </td>
-              <td className="px-4 py-4">
-                <div className="flex items-center gap-1">
-                <Link
-                  href={`/jeu/coureurs/${result.riderId}`}
-                  className="font-black text-[#0B302B] hover:text-[#176951] hover:underline"
-                >
-                  {result.riderName}
-                </Link>
-                {classification === "stage" && result.stageEquipmentSnapshot && result.status !== "did_not_start" ? (
-                  <RaceStageEquipmentBadge riderName={result.riderName} snapshot={result.stageEquipmentSnapshot} />
-                ) : null}
-                {result.status !== "finished" ? (
-                  <span className="ml-2 rounded-full bg-[#A33A3A]/10 px-2 py-1 text-[9px] font-black uppercase text-[#A33A3A]">
-                    {result.abandonmentReason === "tour_wear" ? "Abandon sur usure" : statusLabel(result.status)}
-                  </span>
-                ) : null}
-                </div>
-              </td>
-              {showTourWear ? (
-                <td className={`whitespace-nowrap px-4 py-4 text-right text-xs font-black tabular-nums ${(result.tourWear?.value ?? 0) >= 80 ? "text-[#A62B3D]" : "text-[#48665F]"}`}>
-                  {result.tourWear ? formatTourWear(result.tourWear) : "—"}
+          {visibleResults.map((result, index) => {
+            const identity = getResultRiderIdentity(riderIdentities, result);
+            const own = ownRiders.has(result.riderId);
+            const gap = isPointsClassification && leader ? leader[pointsKey] - result[pointsKey] : null;
+            return (
+              <tr
+                key={result.riderId}
+                className={`${result.rank === 1 ? "bg-[#FFFAEB]" : own ? "bg-[#EDF8F2]" : "bg-white even:bg-[#F9FCFA]"} ${own ? "shadow-[inset_3px_0_#278B70]" : ""} transition-colors hover:bg-[#EAF5EF]`}
+              >
+                <td className="px-2.5 py-2.5 text-center sm:px-4">
+                  <Rank rank={result.rank} />
                 </td>
-              ) : null}
-              <td className="px-4 py-4">
-                <TeamHistoryName
-                  teamId={result.teamId}
-                  teamProfileId={result.teamProfileId}
-                  teamName={result.teamName}
-                  className="text-sm font-bold text-[#48665F]"
-                  linkClassName="hover:text-[#176951] hover:underline"
-                />
-              </td>
-              <td className="px-4 py-4 font-mono text-sm font-black text-[#173E35]">
-                <span className="block">
-                  {formatResultTime(result, results[index - 1])}
-                </span>
-                {showTimeBonus && (result.timeBonusSeconds ?? 0) > 0 ? (
-                  <span className="mt-1 block font-sans text-[10px] font-black uppercase tracking-wide text-[#176951]">
-                    Bonif. −{result.timeBonusSeconds} s
-                  </span>
-                ) : null}
-              </td>
-              {(classification === "stage" || classification === "mountain" || classification === "sprint") ? (
-                <td className="px-4 py-4 text-right text-xs font-black text-[#176951]">
-                  {formatSecondaryPoints(result, classification)}
+                <td className="px-2 py-2.5 sm:px-4">
+                  <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                    <RaceResultRiderAvatar identity={identity} riderId={result.riderId} riderName={result.riderName} className="h-7 w-7 shrink-0 rounded-full bg-[#E4EFE8] ring-1 ring-[#315B3E]/15 sm:h-8 sm:w-8" />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Link href={`/jeu/coureurs/${result.riderId}`} prefetch={false} className="text-[13px] font-black leading-snug text-[#0B302B] hover:text-[#176951] hover:underline sm:text-sm">
+                          {result.riderName}
+                        </Link>
+                        {classification === "stage" && result.stageEquipmentSnapshot && result.status !== "did_not_start" ? (
+                          <RaceStageEquipmentBadge riderName={result.riderName} snapshot={result.stageEquipmentSnapshot} />
+                        ) : null}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1.5">
+                        {identity ? <RaceResultTeamJersey miniature identity={identity} teamName={result.teamName} className="h-5 w-5" /> : null}
+                        <TeamHistoryName {...result} className="inline-block text-[11px] font-semibold leading-tight text-[#557368] sm:text-xs" linkClassName="hover:text-[#176951] hover:underline" />
+                      </div>
+                      {result.status !== "finished" && result.abandonmentReason === "tour_wear" ? (
+                        <span className="block text-[10px] font-bold text-[#9A3443]">Abandon sur usure</span>
+                      ) : null}
+                    </div>
+                  </div>
                 </td>
-              ) : null}
-            </tr>
-          ))}
+                {isPointsClassification ? (
+                  <>
+                    <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-sm font-black tabular-nums text-[#176951] sm:px-4">
+                      {formatSecondaryPoints(result, classification)}
+                    </td>
+                    <td className={`${styles.gap} whitespace-nowrap px-2.5 py-2.5 text-right text-xs font-bold tabular-nums text-[#557368] sm:px-4`}>
+                      {gap === null || result.rank === 1 ? "—" : `${gap > 0 ? "−" : ""}${gap} pts`}
+                    </td>
+                  </>
+                ) : (
+                  <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-xs font-black tabular-nums text-[#173E35] sm:px-4 sm:text-sm">
+                    <span className="block">
+                      {formatResultTime(result, filtered ? undefined : results[index - 1])}
+                    </span>
+                    {showTimeBonus && (result.timeBonusSeconds ?? 0) > 0 ? (
+                      <span className="mt-1 block font-sans text-[10px] font-black uppercase tracking-wide text-[#176951]">
+                        Bonif. −{result.timeBonusSeconds} s
+                      </span>
+                    ) : null}
+                  </td>
+                )}
+                {classification === "stage" ? (
+                  <td className={`${styles.points} px-2.5 py-2.5 text-right text-xs font-bold tabular-nums text-[#557368] sm:px-4`}>
+                    {formatSecondaryPoints(result, classification)}
+                  </td>
+                ) : null}
+                {showTourWear ? (
+                  <td className={`${styles.wear} min-w-25 px-3 py-2.5 text-right sm:min-w-32 sm:px-5`}>
+                    <span className="hidden @max-[40rem]:block">Usure</span>
+                    {result.tourWear ? <TourWearGauge wear={result.tourWear} /> : <span className="text-xs text-[#688176]">—</span>}
+                  </td>
+                ) : null}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       {results.length === 0 ? (
@@ -531,36 +601,57 @@ function RiderResultsTable({
   );
 }
 
+function TourWearGauge({ wear }: { wear: TourWear }) {
+  const label = formatTourWear(wear);
+  const measuredValue = Math.min(wear.limit, Math.max(0, wear.value));
+  return (
+    <div
+      role="meter"
+      aria-label="Usure"
+      aria-valuemin={0}
+      aria-valuemax={wear.limit}
+      aria-valuenow={measuredValue}
+      aria-valuetext={label}
+      data-tour-wear-gauge=""
+      className="ml-auto grid max-w-24 gap-1.5 whitespace-nowrap text-[10px] font-bold leading-none tabular-nums text-[#843A45]"
+    >
+      <span>{label}</span>
+      <span aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-[#F3DFE1]">
+        <span className="block h-full rounded-full bg-[linear-gradient(90deg,#F0A29A,#BC354C)]" style={{ width: `${(measuredValue / wear.limit) * 100}%` }} />
+      </span>
+    </div>
+  );
+}
+
 function TeamResultsTable({
   classification,
+  teamIdentities,
 }: {
   classification: OfficialSecondaryClassification;
+  teamIdentities: ReadonlyMap<string, RaceResultRiderIdentity>;
 }) {
   const winnerTime = classification.teams[0]?.totalTimeMs ?? 0;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[620px] border-collapse text-left">
+      <table className="w-full border-collapse text-left">
         <thead>
-          <tr className="border-b border-[#315B3E]/12 text-[10px] font-black uppercase tracking-[0.16em] text-[#688176]">
-            <th className="w-20 px-5 py-4 sm:px-7">Pos.</th>
-            <th className="px-4 py-4">Équipe</th>
-            <th className="px-4 py-4">Temps moyen pondéré</th>
+          <tr className="border-y border-[#DDE9E2] bg-[#F3F8F5] text-[10px] font-black uppercase tracking-wide text-[#526F63]">
+            <th scope="col" className="w-12 px-2.5 py-3 text-center sm:w-16 sm:px-4">Pos.</th>
+            <th scope="col" className="px-2 py-3 sm:px-4">Équipe</th>
+            <th scope="col" className="px-3 py-3 text-right sm:px-6">Temps moyen pondéré</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-[#315B3E]/10">
           {classification.teams.map((team) => (
-            <tr key={team.teamId} className="bg-white hover:bg-[#EEF7F2]">
-              <td className="px-5 py-4 sm:px-7"><Rank rank={team.rank} /></td>
-              <td className="px-4 py-4">
-                <TeamHistoryName
-                  teamId={team.teamId}
-                  teamProfileId={team.teamProfileId}
-                  teamName={team.teamName}
-                  className="font-black text-[#0B302B]"
-                  linkClassName="hover:text-[#176951] hover:underline"
-                />
+            <tr key={team.teamId} className={`${team.rank === 1 ? "bg-[#FFFAEB]" : "bg-white even:bg-[#F9FCFA]"} hover:bg-[#EAF5EF]`}>
+              <td className="px-2.5 py-2.5 text-center sm:px-4"><Rank rank={team.rank} /></td>
+              <td className="px-2 py-2.5 sm:px-4">
+                <div className="flex items-center gap-2.5">
+                  {teamIdentities.has(team.teamId) ? <RaceResultTeamJersey miniature identity={teamIdentities.get(team.teamId)} teamName={team.teamName} className="h-8 w-8" /> : null}
+                  <TeamHistoryName {...team} className="text-sm font-black text-[#0B302B]" linkClassName="hover:text-[#176951] hover:underline" />
+                </div>
               </td>
-              <td className="px-4 py-4 font-mono text-sm font-black text-[#173E35]">
+              <td className="whitespace-nowrap px-3 py-2.5 text-right text-sm font-black tabular-nums text-[#173E35] sm:px-6">
                 {team.rank === 1
                   ? formatDuration(team.totalTimeMs)
                   : formatGap(team.totalTimeMs - winnerTime)}
@@ -602,6 +693,7 @@ function TeamHistoryName({
   return (
     <Link
       href={`/jeu/equipes/${resolvedTeamProfileId}`}
+      prefetch={false}
       className={`${className} ${linkClassName}`}
     >
       {teamName}
@@ -647,7 +739,7 @@ function formatGap(milliseconds: number) {
 
 function formatSecondaryPoints(
   result: OfficialRiderResult,
-  classification: ClassificationKey
+  classification: RaceClassificationKey
 ) {
   if (classification === "mountain") return `${result.mountainPoints} pts`;
   if (classification === "sprint") return `${result.sprintPoints} pts`;

@@ -35,6 +35,7 @@ import { getRaceLiveMessages } from "@/services/race-live-chat";
 import { getOfficialRaceResults } from "@/services/race-results";
 import { settleDueStandardRaceResults } from "@/services/race-settlement-runner";
 import { getLockedOfficialRaceSimulations } from "@/services/official-race-simulations";
+import { buildRaceResultIdentityDirectory } from "@/lib/game/race-result-identity";
 import { getOrCreatePostRaceInterview } from "@/services/post-race-interviews";
 import { precomputeRequestedOfficialRaceReplay } from "@/services/race-simulation-runner";
 
@@ -387,6 +388,9 @@ export default async function RaceLivePage({
             nowIso={now.toISOString()}
             officialResults={officialResults}
             noStageStarters={noStageStarters}
+            resultIdentity={officialResults && selectedLockedSimulation && !shouldLoadReplay
+              ? buildRaceResultIdentityDirectory({ riders: selectedLockedSimulation.simulation.resolvedRiders })
+              : undefined}
             resultWeather={resultWeather}
             currentDirectorId={directorResult.data!.id}
             initialMessages={initialMessages}

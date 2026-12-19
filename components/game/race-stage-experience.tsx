@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   useTransition,
@@ -9,6 +10,7 @@ import {
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { buildRaceResultIdentityDirectory, type RaceResultIdentityDirectory } from "@/lib/game/race-result-identity";
 
 import { RaceStageProfile } from "@/components/game/race-stage-profile";
 import {
@@ -80,6 +82,7 @@ export function RaceStageExperience({
   nowIso,
   officialResults,
   noStageStarters = false,
+  resultIdentity,
   resultWeather = null,
   currentDirectorId,
   initialMessages,
@@ -97,6 +100,7 @@ export function RaceStageExperience({
   nowIso: string;
   officialResults: OfficialRaceEditionResults | null;
   noStageStarters?: boolean;
+  resultIdentity?: RaceResultIdentityDirectory;
   resultWeather?: RaceWeather | null;
   currentDirectorId: string;
   initialMessages: RaceLiveMessage[];
@@ -150,6 +154,11 @@ export function RaceStageExperience({
       ? "results"
       : "live"
   );
+  const resolvedResultIdentity = useMemo(() => {
+    if (resultIdentity || view !== "results") return resultIdentity;
+    const identifiers = lockedSimulations.find(({ stageId }) => stageId === entry.stage.id)?.simulation.resolvedRiders;
+    return identifiers ? buildRaceResultIdentityDirectory({ riders: identifiers }) : undefined;
+  }, [entry.stage.id, lockedSimulations, resultIdentity, view]);
   const replayHref = getRaceResultsHref(entry.edition.slug, entry.stage.stageNumber, { replay: true });
   const officialStandings = buildOfficialStandings(
     entry,
@@ -449,6 +458,7 @@ export function RaceStageExperience({
               gameYear={gameYear}
               selectedStageId={entry.stage.id}
               officialResults={officialResults}
+              resultIdentity={resolvedResultIdentity}
               weather={resultWeather}
               courseJournal={courseJournal}
               teamStageReport={teamStageReport}
