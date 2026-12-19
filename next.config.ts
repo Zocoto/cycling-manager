@@ -74,6 +74,12 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        source: "/images/sponsor-mini/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=86400" },
+        ],
+      },
+      {
         source: "/jeu/gala-saison-5",
         headers: [
           { key: "Content-Security-Policy", value: siteCsp + "; frame-src https://player.twitch.tv" },

@@ -154,9 +154,27 @@ describe("RaceOfficialResults", () => {
     };
     const identity = { id: "rider-1", teamId: "team-active", age: 28, avatarSeed: 11, teamPrimaryColor: "#151F34", teamSecondaryColor: "#CD2F48", teamJersey: historicalJersey };
     const render = (teamId: string) => renderToStaticMarkup(<RaceOfficialResults gameYear={7} edition={edition} selectedStageId="stage-1" officialResults={buildResults("team-active")} resultIdentity={{ "rider-1": { ...identity, teamId } }} />);
-    expect(render("team-active")).toContain('loading="lazy"');
-    expect(render("team-active")).toContain('src="/images/sponsors/almyra/jersey-classic.webp"');
-    expect(render("new-team")).not.toContain('src="/images/sponsors/almyra/jersey-classic.webp"');
+    const markup = render("team-active");
+    const thumbnail = 'src="/images/sponsor-mini/almyra/jersey-classic.webp"';
+    expect(markup).toContain('loading="lazy"');
+    expect(markup.split(thumbnail)).toHaveLength(3); // winner and standings share one URL
+    expect(markup).not.toContain("/images/sponsors/");
+    expect(render("new-team")).not.toContain(thumbnail);
+  });
+
+  it("affiche le vrai maillot de l’équipe même si le premier coureur n’a pas de visuel", () => {
+    const results = buildResults("team-active");
+    results.secondary = [{ type: "team", riders: [], teams: [
+      { teamId: "team-active", teamName: "Almyra", rank: 1, totalTimeMs: 3600000 },
+    ] }];
+    const rider = { id: "rider-1", teamId: "team-active", age: 25, teamPrimaryColor: "#151F34", teamSecondaryColor: "#CD2F48" };
+    const teamJersey = { primaryColor: "#151F34", secondaryColor: "#CD2F48", accentColor: "#EDE6DA", pattern: "split" as const, status: "sponsored" as const, imagePath: "/images/sponsors/almyra/jersey-bold.webp" };
+    const markup = renderToStaticMarkup(
+      <RaceOfficialResults gameYear={7} edition={edition} selectedStageId="stage-1" officialResults={results} initialClassification="team"
+        resultIdentity={{ "rider-1": rider, "rider-2": { ...rider, id: "rider-2", teamJersey } }} />,
+    );
+    expect(markup.split('src="/images/sponsor-mini/almyra/jersey-bold.webp"')).toHaveLength(3);
+    expect(markup).not.toContain('Maillot amateur');
   });
 
   it("affiche les conditions officielles discrètement dans l’en-tête du classement", () => {

@@ -64,12 +64,14 @@ describe("race result identity", () => {
     expect(markup).not.toContain('data-avatar-render-mode="compact"');
   });
 
-  it("reuses a lazy, fixed-size public jersey without paid image transformation", () => {
+  it("reuses a lazy, static thumbnail without paid image transformation", () => {
     const markup = renderToStaticMarkup(<RaceResultTeamJersey identity={identity} teamName="Historic Team" />);
-    expect(markup).toContain(`src="${identity.teamJersey!.imagePath}"`);
+    expect(markup).toContain('src="/images/sponsor-mini/historic-team/jersey-classic.webp"');
+    expect(markup).not.toContain("/images/sponsors/");
     expect(markup).toContain('loading="lazy"');
     expect(markup).toContain('decoding="async"');
-    expect(markup).toContain('width="28"');
+    expect(markup).toContain('width="72"');
+    expect(markup).toContain('height="90"');
     expect(markup).not.toContain("/_next/image");
     expect(markup).not.toContain("<svg");
   });
@@ -80,8 +82,28 @@ describe("race result identity", () => {
     expect(markup).toContain("<svg");
   });
 
-  it("renders a miniature jersey with the team palette without loading the sponsor artwork", () => {
-    const markup = renderToStaticMarkup(<RaceResultTeamJersey miniature identity={identity} teamName="Historic Team" />);
+  it.each(["classic", "bold", "modern"])("keeps the sponsor jersey revision for %s", (style) => {
+    const file = `windmill-foods/jersey-${style}-v2.webp`;
+    const teamJersey = { ...identity.teamJersey!, imagePath: `/images/sponsors/${file}?v=2` };
+    const markup = renderToStaticMarkup(<RaceResultTeamJersey identity={{ ...identity, teamJersey }} teamName="Windmill Foods" />);
+    expect(markup).toContain(`src="/images/sponsor-mini/${file}"`);
+  });
+
+  it("uses the same rider's registered kit only when the team still matches", () => {
+    const missing = { ...identity, teamJersey: undefined };
+    const palette = { ...identity, teamJersey: { ...identity.teamJersey!, imagePath: undefined } };
+    const resolve = (rider: RaceResultRiderIdentity) => buildRaceResultIdentityDirectory({
+      riders: [rider], fallbackRiders: [identity],
+    })[rider.id].teamJersey;
+    expect(resolve(missing)).toEqual(identity.teamJersey);
+    expect(resolve(palette)).toEqual(identity.teamJersey);
+    expect(resolve({ ...missing, teamId: "another-team" })).toBeUndefined();
+    expect(resolve({ ...palette, teamJersey: { ...palette.teamJersey, pattern: "hoops" } })?.imagePath).toBeUndefined();
+  });
+
+  it("keeps the vector design for a team without a sponsor", () => {
+    const teamJersey = { ...identity.teamJersey!, status: "amateur" as const, imagePath: undefined };
+    const markup = renderToStaticMarkup(<RaceResultTeamJersey identity={{ ...identity, teamJersey }} teamName="Historic Team" />);
     expect(markup).not.toContain("<img");
     expect(markup).toContain('fill="#123456"');
     expect(markup).toContain('fill="#FAFAFA"');

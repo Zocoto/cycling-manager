@@ -18,6 +18,8 @@ Ces règles s'appliquent à toute création ou retouche de maillot sponsor.
 
 ## Contrôles avant livraison
 
+Après tout ajout ou changement de maillot, lancer `npm run sponsors:thumbnails` et versionner les miniatures WebP de 72 × 90 px dans `public/images/sponsor-mini/`. Les classements les servent directement sans redimensionnement à la demande.
+
 1. Ouvrir visuellement les trois variantes finales sur fond clair et sombre.
 2. Vérifier la lisibilité et les marges du nom du sponsor à l'échelle mobile.
 3. Exécuter `npm run sponsors:validate:strict`.

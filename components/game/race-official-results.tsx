@@ -104,7 +104,12 @@ export function RaceOfficialResults({
     const teams = new Map<string, RaceResultRiderIdentity>();
     for (const source of [resultIdentity, riderIdentities]) {
       for (const rider of Object.values(source ?? {})) {
-        if (!teams.has(rider.teamId)) teams.set(rider.teamId, rider);
+        const existing = teams.get(rider.teamId);
+        if (!existing || (!existing.teamJersey && rider.teamJersey) ||
+            (existing.teamJersey?.status === "sponsored" && !existing.teamJersey.imagePath &&
+              rider.teamJersey?.status === "sponsored" && rider.teamJersey.imagePath)) {
+          teams.set(rider.teamId, rider);
+        }
       }
     }
     return teams;
@@ -165,7 +170,7 @@ export function RaceOfficialResults({
                     <TeamHistoryName {...leader} className="mt-1 block text-lg font-black leading-tight text-white" linkClassName="hover:underline" />
                   )}
                   {winner ? <div className="mt-1 flex items-center gap-1.5">
-                    {leaderIdentity ? <RaceResultTeamJersey identity={leaderIdentity} teamName={winner.teamName} className="h-5 w-5" /> : null}
+                    {leaderIdentity ? <RaceResultTeamJersey identity={leaderIdentity} teamName={winner.teamName} className="h-6 w-5" /> : null}
                     <TeamHistoryName {...winner} className="text-xs font-bold text-[#BFDBCF]" linkClassName="hover:text-white" />
                   </div> : null}
                 </div>
@@ -519,25 +524,21 @@ function RiderResultsTable({
                   <Rank rank={result.rank} />
                 </td>
                 <td className="px-2 py-2.5 sm:px-4">
-                  <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                  <div className={styles.riderIdentity}>
                     <RaceResultRiderAvatar identity={identity} riderId={result.riderId} riderName={result.riderName} className="h-7 w-7 shrink-0 rounded-full bg-[#E4EFE8] ring-1 ring-[#315B3E]/15 sm:h-8 sm:w-8" />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Link href={`/jeu/coureurs/${result.riderId}`} prefetch={false} className="text-[13px] font-black leading-snug text-[#0B302B] hover:text-[#176951] hover:underline sm:text-sm">
-                          {result.riderName}
-                        </Link>
-                        {classification === "stage" && result.stageEquipmentSnapshot && result.status !== "did_not_start" ? (
-                          <RaceStageEquipmentBadge riderName={result.riderName} snapshot={result.stageEquipmentSnapshot} />
-                        ) : null}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1.5">
-                        {identity ? <RaceResultTeamJersey miniature identity={identity} teamName={result.teamName} className="h-5 w-5" /> : null}
-                        <TeamHistoryName {...result} className="inline-block text-[11px] font-semibold leading-tight text-[#557368] sm:text-xs" linkClassName="hover:text-[#176951] hover:underline" />
-                      </div>
-                      {result.status !== "finished" && result.abandonmentReason === "tour_wear" ? (
-                        <span className="block text-[10px] font-bold text-[#9A3443]">Abandon sur usure</span>
+                    <div className="col-start-2 col-end-4 row-start-1 flex min-w-0 flex-wrap items-center gap-1.5 @min-[40rem]:col-start-3">
+                      <Link href={`/jeu/coureurs/${result.riderId}`} prefetch={false} className="text-[13px] font-black leading-snug text-[#0B302B] hover:text-[#176951] hover:underline sm:text-sm">
+                        {result.riderName}
+                      </Link>
+                      {classification === "stage" && result.stageEquipmentSnapshot && result.status !== "did_not_start" ? (
+                        <RaceStageEquipmentBadge riderName={result.riderName} snapshot={result.stageEquipmentSnapshot} />
                       ) : null}
                     </div>
+                    {identity ? <RaceResultTeamJersey identity={identity} teamName={result.teamName} className="col-start-2 row-start-2 h-6 w-5 @min-[40rem]:row-span-2 @min-[40rem]:row-start-1 @min-[40rem]:h-10 @min-[40rem]:w-8" /> : null}
+                    <TeamHistoryName {...result} className="col-start-3 row-start-2 min-w-0 text-[11px] font-semibold leading-tight text-[#557368] sm:text-xs" linkClassName="hover:text-[#176951] hover:underline" />
+                    {result.status !== "finished" && result.abandonmentReason === "tour_wear" ? (
+                      <span className="col-start-2 col-end-4 text-[10px] font-bold text-[#9A3443] @min-[40rem]:col-start-3">Abandon sur usure</span>
+                    ) : null}
                   </div>
                 </td>
                 {isPointsClassification ? (
@@ -647,7 +648,7 @@ function TeamResultsTable({
               <td className="px-2.5 py-2.5 text-center sm:px-4"><Rank rank={team.rank} /></td>
               <td className="px-2 py-2.5 sm:px-4">
                 <div className="flex items-center gap-2.5">
-                  {teamIdentities.has(team.teamId) ? <RaceResultTeamJersey miniature identity={teamIdentities.get(team.teamId)} teamName={team.teamName} className="h-8 w-8" /> : null}
+                  {teamIdentities.has(team.teamId) ? <RaceResultTeamJersey identity={teamIdentities.get(team.teamId)} teamName={team.teamName} className="h-10 w-8" /> : null}
                   <TeamHistoryName {...team} className="text-sm font-black text-[#0B302B]" linkClassName="hover:text-[#176951] hover:underline" />
                 </div>
               </td>

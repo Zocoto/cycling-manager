@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { useState } from "react";
 
 import type { AmateurJerseyConfig } from "@/lib/amateur-team";
 import type { RaceResultRiderIdentity } from "@/lib/game/race-result-identity";
@@ -52,18 +53,15 @@ export function RaceResultRiderAvatar({
 export function RaceResultTeamJersey({
   identity,
   teamName,
-  miniature = false,
   className = "h-8 w-7",
 }: {
   identity?: RaceResultRiderIdentity | null;
   teamName: string;
-  miniature?: boolean;
   className?: string;
 }) {
   const jersey = identity ? getTeamJersey(identity) : null;
-  // Use the kit's existing vector design for repeated rows. Only the leader
-  // needs a full sponsor image, regardless of the number of teams in the race.
-  const imagePath = miniature ? null : getPublicJerseyImagePath(jersey?.imagePath);
+  const imagePath = getResultJerseyThumbnail(jersey?.imagePath);
+  const [unavailable, setUnavailable] = useState<string | null>(null);
 
   return (
     <span
@@ -71,17 +69,17 @@ export function RaceResultTeamJersey({
       aria-label={jersey ? `Maillot de ${teamName}` : `Maillot indisponible : ${teamName}`}
       className={`relative inline-flex shrink-0 items-center justify-center ${className}`}
     >
-      {imagePath ? (
+      {imagePath && unavailable !== imagePath ? (
         <Image
           src={imagePath}
           alt=""
-          width={28}
-          height={32}
-          sizes="28px"
+          width={72}
+          height={90}
           loading="lazy"
           decoding="async"
           unoptimized
           draggable={false}
+          onError={() => setUnavailable(imagePath)}
           className="h-full w-full select-none object-contain"
         />
       ) : jersey?.countryCode && (jersey.status === "national-team" || jersey.status === "national-champion") ? (
@@ -130,11 +128,11 @@ function toAmateurJersey(jersey: RiderJerseyAppearance): AmateurJerseyConfig {
   };
 }
 
-function getPublicJerseyImagePath(value: string | undefined): string | null {
-  // Only reuse an existing public image. Never turn rider/team IDs into an
-  // image API request or fetch an arbitrary URL found in a historical payload.
-  const path = value?.trim();
-  return path && /^\/images\/(?!.*(?:\.\.|\\))[^?#]+\.(?:webp|png|jpe?g|avif|svg)(?:\?[^#]*)?$/i.test(path)
-    ? path
-    : null;
+function getResultJerseyThumbnail(value: string | undefined): string | null {
+  // Keep the team's exact style and artwork revision. Every occurrence uses
+  // the same static file, including the leader above the standings.
+  const match = value?.trim().match(
+    /^\/images\/sponsors\/([a-z0-9-]+\/jersey-(?:classic|modern|bold)(?:-v[0-9]+)?\.webp)(?:\?[^#]*)?$/,
+  );
+  return match ? `/images/sponsor-mini/${match[1]}` : null;
 }
