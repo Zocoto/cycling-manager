@@ -660,7 +660,8 @@ function RiderShortlist({ shortlist, filtersWithView, returnPath }: {
               const riderName = `${rider.firstName} ${rider.lastName}`;
               return <li key={rider.riderId} className="flex min-w-0 items-center gap-3 border-b border-[#315B3E]/10 px-4 py-3 last:border-b-0">
                 <Link href={`/jeu/coureurs/${rider.riderId}`} target="_blank" className="inline-flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-sm font-black text-[#183F37] hover:text-[#176951] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#42B99A]" title={riderName}>
-                  <span className="truncate">{riderName}</span><span aria-hidden="true">↗</span>
+                  <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{riderName}</span>
+                  <span aria-hidden="true" className="shrink-0">↗</span>
                 </Link>
                 <TransferRiderShortlistControl riderId={rider.riderId} riderName={riderName} saved returnPath={returnPath} compact />
               </li>;
