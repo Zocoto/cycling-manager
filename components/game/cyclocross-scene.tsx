@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { cxGroups } from "@/lib/game/cyclocross-groups";
 import type { CxRider, CxStanding } from "@/lib/game/cyclocross-types";
 
-export const cxTags = ["#086649", "#a33916"];
+export const cxTags = ["#086649", "#a33916", "#2a55a1", "#78409a"];
 const { PI, sin, cos } = Math;
 const limit = (n: number, min: number, max: number) => Math.max(min, Math.min(n, max));
 
@@ -15,10 +16,66 @@ interface SceneProps {
   running: boolean;
 }
 
+interface ScenePosition {
+  x: number;
+  lane: number;
+  scale: number;
+}
+
+// A bicycle occupies 48 drawing units. Fit the whole field into the camera,
+// then spend spare width on the real breaks between groups, not on rank.
+export function cxFieldPositions(standings: CxStanding[], width: number, height: number, sector: number) {
+  const groups = cxGroups(standings);
+  const positions = new Map<string, ScenePosition>();
+  if (!groups.length || width <= 12 || height <= 0) return positions;
+  const narrow = sector === 1 || sector === 2;
+  const side = 28;
+  const separation = 74;
+  let length = 2 * side + (groups.length - 1) * separation;
+  let weight = 0;
+  const rows = groups.map(({ members }, groupIndex) => {
+    const previous = groups[groupIndex - 1]?.members.at(-1);
+    const gap = previous ? Math.sqrt(Math.max(0.05, members[0].time - previous.time)) : 0;
+    weight += gap;
+    // Stagger the bunch across the road. Keep a little more room in single
+    // file on the steep bank and in the mud. Protected pairs share a lane.
+    const spacing = members.length <= 2 ? 40 : members.length <= 5 ? 29 : members.length <= 10 ? 21 : 17;
+    let laneIndex = 0;
+    let lane = 0;
+    const slots = members.map(({ id, protectedBy, followingId }, index) => {
+      const ahead = members[index - 1]?.id;
+      const onWheel = ahead && (ahead === protectedBy || ahead === followingId);
+      const distance = !index ? 0 : onWheel ? 49 : spacing + (narrow ? 4 : 0);
+      if (!onWheel) {
+        lane = members.length === 2 ? (index ? 0.62 : -0.3) : [0, -1, 1][laneIndex % 3];
+        laneIndex++;
+      }
+      length += distance;
+      return { id, distance, lane };
+    });
+    return { slots, gap };
+  });
+  // Even with a full field on a phone, keep spare room for visible attacks.
+  const reserve = standings.length > 10 ? Math.min(width * 0.16, 85) / Math.max(1, groups.length / 3) : 0;
+  const scale = Math.min(limit(width / 540, 0.76, 1.36), height / 185, (width - 12 - reserve) / length);
+  const space = Math.max(0, width - 12 - length * scale);
+  const breaks = weight ? space * Math.min(0.94, 0.42 + 0.22 * Math.log1p(weight)) : 0;
+  let x = width - 6 - side * scale - (space - breaks) * 0.44;
+  for (const { slots, gap } of rows) {
+    if (gap) x -= separation * scale + breaks * gap / weight;
+    for (const slot of slots) {
+      x -= slot.distance * scale;
+      positions.set(slot.id, { x, lane: slot.lane, scale });
+    }
+  }
+  return positions;
+}
+
 // One track renderer for the calendar, the practice ride and the live race.
 export function CyclocrossScene({ riders, standings, teamId, sector, running }: SceneProps) {
   const view = useRef<HTMLCanvasElement>(null);
-  const position = useRef(new Map<string, number>());
+  const position = useRef(new Map<string, ScenePosition>());
+  const size = useRef({ width: 0, height: 0 });
   const elapsed = useRef(0);
 
   useEffect(() => {
@@ -27,14 +84,14 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running }: 
     if (!canvas || !context) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const dark = window.matchMedia("(prefers-color-scheme: dark)");
-    const motion = riders.map(({ id }, index) => position.current.get(id) ?? index);
-    const rank = riders.map((r, i) => standings?.findIndex(s => s.id === r.id) ?? i);
+    const positions = position.current;
+    const motion: ScenePosition[] = [];
+    let targets: ScenePosition[] = [];
     let frame = 0;
     let previous = performance.now();
     let visible = true;
-    const paint = () => render(context, canvas.clientWidth, canvas.clientHeight, riders, teamId, motion, sector, dark.matches, elapsed.current);
     const update = (now: number) => {
-      if (!visible) return;
+      if (!visible || targets.length !== riders.length) return;
       const delta = Math.min(80, now - previous);
       if (delta < 32 && !reduced.matches) {
         frame = requestAnimationFrame(update);
@@ -43,16 +100,23 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running }: 
       previous = now;
       if (running && !reduced.matches) elapsed.current += delta / 1000;
       let moving = false;
-      rank.forEach((place, i) => {
-        const d = place - motion[i];
-        if (reduced.matches || Math.abs(d) < 0.02) motion[i] = place;
-        else {
-          motion[i] += d * (1 - Math.exp(-delta / 145));
+      const blend = 1 - Math.exp(-delta / 260);
+      targets.forEach((target, i) => {
+        const point = motion[i];
+        if (reduced.matches || (Math.abs(target.x - point.x) < 0.35 &&
+            Math.abs(target.lane - point.lane) < 0.02 && Math.abs(target.scale - point.scale) < 0.01)) {
+          motion[i] = target;
+        } else {
+          motion[i] = {
+            x: point.x + (target.x - point.x) * blend,
+            lane: point.lane + (target.lane - point.lane) * blend,
+            scale: point.scale + (target.scale - point.scale) * blend,
+          };
           moving = true;
         }
-        position.current.set(riders[i].id, motion[i]);
+        positions.set(riders[i].id, motion[i]);
       });
-      paint();
+      render(context, canvas.clientWidth, canvas.clientHeight, riders, teamId, motion, sector, dark.matches, elapsed.current);
       if ((running || moving) && !reduced.matches) frame = requestAnimationFrame(update);
     };
     const refresh = () => {
@@ -62,9 +126,17 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running }: 
     };
     const observer = new ResizeObserver(() => {
       const ratio = Math.min(2, window.devicePixelRatio || 1);
-      canvas.width = Math.round(canvas.clientWidth * ratio);
-      canvas.height = Math.round(canvas.clientHeight * ratio);
+      const width = canvas.clientWidth, height = canvas.clientHeight;
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const resized = size.current.width !== width || size.current.height !== height;
+      size.current = { width, height };
+      const layout = cxFieldPositions(standings ?? [], width, height, sector);
+      targets = riders.map(({ id }) => layout.get(id) ?? { x: width / 2, lane: 0, scale: 1 });
+      riders.forEach(({ id }, i) => {
+        motion[i] = resized ? targets[i] : positions.get(id) ?? targets[i];
+      });
       refresh();
     });
     const inView = new IntersectionObserver(([entry]) => {
@@ -75,7 +147,6 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running }: 
     inView.observe(canvas);
     reduced.addEventListener("change", refresh);
     dark.addEventListener("change", refresh);
-    const positions = position.current;
     return () => {
       observer.disconnect();
       inView.disconnect();
@@ -95,7 +166,7 @@ function render(
   H: number,
   list: CxRider[],
   teamId: string,
-  motion: number[],
+  motion: ScenePosition[],
   leg: number,
   night: boolean,
   elapsed: number,
@@ -273,29 +344,60 @@ function draw(t:number){
       }
     }
   }
-  const margin=W<490?28:40,s=limit(W/552,.69,1.23);
   const points=list.map((_,i)=>{
-    const index=motion[i];
-    const x=W-margin-index*(W-2*margin)/Math.max(1,list.length-1);
+    const {x:target,lane,scale:s}=motion[i];
+    const x=target+1.55*s*sin(t*1.6+i*1.47);
     const jump=boards.reduce((v,a)=>Math.max(v,Math.max(0,1-((x-a)/(27*s))**2)),0);
-    const y=track(x)+H*(.166+.056*([0,2,1,3,2,0,1,3,0,2][i%10]))-jump*(leg===3?12:3);
-    return {i,x,y};
+    // Keep a helmet's clearance beneath the names when jumping the planks.
+    const middle=limit(track(x)+H*.225,H*.66+(leg===3?10:0),H*.79);
+    const y=middle+H*lane*.101+1.3*sin(t*2+i)-jump*(leg===3?12:3);
+    const slope=Math.atan((track(x+13*s)-track(x-13*s))/(26*s));
+    return {i,x,y,s,slope};
   });
-  points.slice().sort((a,b)=>a.y-b.y).forEach(({i,x,y})=>cyclist(i,x,y,s,t,Math.atan((track(x+13*s)-track(x-13*s))/(26*s)),leg));
-  const own=points.filter(({i})=>list[i].teamId===teamId);
+  points.slice().sort((a,b)=>a.y-b.y).forEach(({i,x,y,s,slope})=>cyclist(i,x,y,s,t,slope,leg));
+
+  // Keep the team bib numbers stable through overtakes. Offset labels side by
+  // side when both riders share a wheel, anchoring each line at its own helmet.
   ctx.font='bold 11px system-ui, sans-serif';
-  own.forEach(({i,x,y},n)=>{
+  const own=points.filter(({i})=>list[i].teamId===teamId);
+  const spacing=5;
+  const maxWidth=Math.min(W*.46,(W-6-spacing*(own.length-1))/Math.max(1,own.length));
+  const tags=own.map(({i,x,y,s,slope},n)=>{
     const label=(n+1)+' '+list[i].name.split(' ')[0];
-    const w=Math.min(W*.46,ctx.measureText(label).width+14);
-    const tx=limit(x+8*s,w/2+2,W-w/2-2);
-    const ty=H*.49-s*32-(n===0?9:-13);
-    const c=cxTags[n%2];
-    path('#fff4da',2.8,tx,ty+8,x+8*s,y-35*s);
-    path(c,1.4,tx,ty+8,x+8*s,y-35*s);
+    const w=Math.min(maxWidth,ctx.measureText(label).width+12);
+    const hx=x+s*(8*cos(slope)+35*sin(slope));
+    const hy=y+s*(8*sin(slope)-35*cos(slope));
+    return {label,c:cxTags[n],w,hx,hy,tx:limit(hx,w/2+3,W-w/2-3)};
+  }).sort((a,b)=>a.hx-b.hx);
+  // Only pack tags that would collide. Centre each pack over its riders.
+  const packs: {left:number;count:number}[]=[];
+  let span=0;
+  for(const tag of tags){
+    const pack={left:tag.hx-tag.w/2-span,count:1};
+    while(packs.length && packs.at(-1)!.left>pack.left){
+      const prev=packs.pop()!;
+      pack.left=(prev.left*prev.count+pack.left*pack.count)/(prev.count+pack.count);
+      pack.count+=prev.count;
+    }
+    packs.push(pack);
+    tag.tx=span+tag.w/2;
+    span+=tag.w+spacing;
+  }
+  let index=0;
+  for(const pack of packs){
+    const offset=limit(pack.left,3,W-3-span+spacing);
+    for(let n=0;n<pack.count;n++)tags[index++].tx+=offset;
+  }
+  const ty=Math.max(51,H*.29);
+  const elbow=Math.max(ty+12,Math.min(...tags.map(tag=>tag.hy))-2);
+  for(const {tx,w,c,hx,hy,label} of tags){
+    path('#fff4da',3,tx,ty+8,hx,elbow,hx,hy);
+    path(c,1.5,tx,ty+8,hx,elbow,hx,hy);
+    oval(hx,hy,2.4,2.4,c);
     ctx.beginPath();ctx.roundRect(tx-w/2,ty-9,w,18,5);ctx.fillStyle=c;ctx.fill();
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fffcf5';
     ctx.fillText(label,tx,ty+.25,w-8);
-  });
+  }
   ground('#687d37',H*.45);
   tape(H*.455,75);
   if(night)box(0,0,W,H,'#21152c19');

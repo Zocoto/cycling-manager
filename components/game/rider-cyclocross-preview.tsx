@@ -17,7 +17,7 @@ export async function RiderCyclocrossPreview({ viewerAuthUserId, ratings }: {
   const { ter, rel } = cxRatings(ratings);
   const english = (await getRequestLocale()) === "en";
   const skills = [
-    { code: "TER", score: ter, label: "Terrain", detail: english ? "Mud and obstacles" : "Boue et obstacles" },
+    { code: "TER", score: ter, label: "Terrain", detail: english ? "Mud and obstacles · 70% cobbles" : "Boue et obstacles · 70 % PAV" },
     { code: "REL", score: rel, label: english ? "Kick" : "Relance", detail: english ? "Out of corners" : "Sortie de virage" },
   ];
 

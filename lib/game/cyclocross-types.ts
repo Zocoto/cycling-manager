@@ -1,5 +1,5 @@
 export type CxCourse = "prairie" | "forest" | "hills";
-export type CxAction = "manage" | "place" | "pull" | "attack" | "follow" | "protect" | "launch";
+export type CxAction = "manage" | "place" | "pull" | "attack" | "follow" | "protect" | "launch" | "respond" | "sprint";
 export interface CxRider {
   id: string;
   name: string;
@@ -17,17 +17,22 @@ export interface CxRider {
   endurance: number;
 }
 
-export type CxCommand = { action: CxAction; effort: number };
+export type CxCommand = { action: CxAction; effort: number; targetId?: string };
 export type CxOrders = Record<string, CxCommand>; // rider ID, missing means AI
 export interface CxStanding {
   id: string; // rider ID
   time: number; // seconds
   energy: number; // 0..100
+  kick?: number; // acceleration reserve, never above remaining energy
   action: CxAction;
   effort: number;
   placed: boolean;
   prepared: boolean;
   burst: boolean;
+  group?: number; // zero-based, in road order
+  gapDelta?: number; // change in seconds to the front over the last tick
+  protectedBy?: string;
+  followingId?: string;
 }
 export interface CxState {
   tick: number; // resolved ticks, 0..96
@@ -64,7 +69,7 @@ export function cxRatings(r: {
   acceleration: number; prologue: number;
 }) {
   return {
-    ter: Math.round((40 * r.cobbles + 30 * r.downhill + 20 * r.resistance + 10 * r.hills) / 100),
+    ter: Math.round((70 * r.cobbles + 15 * r.downhill + 10 * r.resistance + 5 * r.hills) / 100),
     rel: Math.round((40 * r.acceleration + 25 * r.prologue + 20 * r.hills + 15 * r.resistance) / 100),
   };
 }

@@ -28,7 +28,7 @@ function usePilot(initial: CxPilotData) {
   const clock = useRef({ server: initial.now, local: 0 });
   const now = useCallback(() => clock.current.server + performance.now() - clock.current.local, []);
 
-  // Serialize changes to the complete pair of orders. An older response must
+  // Serialize changes to all of the team's orders. An older response must
   // never replace a newer order, even when the network is slow.
   const request = useCallback((body?: CxRequest, obsolete?: AbortSignal) => {
     async function send(refresh = false) {
@@ -113,49 +113,65 @@ function Lineup({ course, roster, registered, onPick, saving, withdraw }: {
   course: CxCourse;
   roster: CxRider[];
   registered?: CxRider[];
-  onPick: (duo: CxRider[]) => void;
+  onPick: (team: CxRider[]) => void;
   saving?: boolean;
   withdraw?: () => void;
 }) {
   const sorted = [...roster].sort((a, b) => cxAffinity(course, b) - cxAffinity(course, a));
-  const [selection, select] = useState(() => (registered?.length ? registered : sorted.slice(0, 2)).map(r => r.id));
-  const duo = selection.map(id => sorted.find(r => r.id === id));
-  const valid = duo.length === 2 && duo.every(Boolean) && selection[0] !== selection[1];
-  const unchanged = registered?.length === 2 && registered.every(r => selection.includes(r.id));
+  const [size, setSize] = useState(registered?.length || 4);
+  const [selection, select] = useState(() => (registered?.length ? registered : sorted.slice(0, 4)).map(r => r.id));
+  // Retain the reserved bibs when reducing and then expanding a line-up.
+  const available = selection.filter(id => sorted.some(r => r.id === id));
+  const order = [...available, ...sorted.filter(r => !available.includes(r.id)).map(r => r.id)];
+  const count = Math.min(size, order.length);
+  const team = order.slice(0, count).map(id => sorted.find(r => r.id === id)!);
+  const valid = team.length >= 2 && team.length <= 4 && new Set(team.map(r => r.id)).size === team.length;
+  const unchanged = registered?.length === team.length && registered.every((r, i) => r.id === team[i].id);
+  function replace(index: number, riderId: string) {
+    const from = order.indexOf(riderId);
+    if (from < count) return;
+    const next = order.slice();
+    [next[index], next[from]] = [next[from], next[index]];
+    select(next.slice(0, 4));
+  }
   return (
     <section className={css.pad}>
       <div className={css.split}>
-        <h3>{registered?.length ? "Duo inscrit" : "Choisis ton duo"}</h3>
+        <h3>{registered?.length ? "Équipe inscrite" : "Choisis ton équipe"}</h3>
         <span className={css.muted}>Trié par affinité avec le circuit</span>
       </div>
+      {roster.length > 2 && <div className={css.buttons} role="group" aria-label="Nombre de coureurs">
+        <span className={css.muted} style={{ alignSelf: "center" }}>Nombre de coureurs</span>
+        {[2, 3, 4].filter(n => n <= roster.length).map(n =>
+          <button key={n} disabled={saving} aria-pressed={count === n} onClick={() => setSize(n)}>{n}</button>)}
+      </div>}
       {roster.length < 2 ? <p>Il faut deux coureurs disponibles pour s’inscrire.</p> :
         <div className={css.pair}>
-          {duo.map((rider, i) => (
+          {(unchanged ? registered : team).map((rider, i) => (
             <div key={i} className={css.pick}>
               <label>
                 <span className={css.bib} style={{ background: cxTags[i] }}>{i + 1}</span>
-                <select aria-label={"Coureur " + (i + 1)} value={rider?.id ?? ""} disabled={saving}
-                  onChange={event => select(selection.map((id, n) => n === i ? event.target.value : id))}>
-                  {!rider && <option value="">Choisir un coureur</option>}
-                  {sorted.map(r => <option key={r.id} value={r.id} disabled={selection[1 - i] === r.id}>
+                <select aria-label={"Coureur " + (i + 1)} value={rider.id} disabled={saving}
+                  onChange={event => replace(i, event.target.value)}>
+                  {sorted.map(r => <option key={r.id} value={r.id} disabled={r.id !== rider.id && team.some(t => t.id === r.id)}>
                     {r.name} · TER {r.ter} · REL {r.rel}
                   </option>)}
                 </select>
               </label>
-              {rider && <div className={css.attributes}>
+              <div className={css.attributes}>
                 <span className={css.ratings}>TER {rider.ter} · REL {rider.rel}</span>
                 <span>ACC {Math.round(rider.acceleration)} · SPR {Math.round(rider.sprint)} · VAL {Math.round(rider.hills)}</span>
                 <span>END {Math.round(rider.endurance)} · RES {Math.round(rider.resistance)}</span>
-              </div>}
+              </div>
             </div>
           ))}
         </div>}
       <p className={css.muted}>Notes expérimentales · TER pour le pilotage sur terre, REL pour les relances.</p>
       <div className={css.footer}>
-        {!unchanged && <button className={css.cta} disabled={saving || !valid} onClick={() => valid && onPick(duo as CxRider[])}>
-          {!registered ? "Démarrer l’essai" : registered.length ? "Modifier mon duo" : "Inscrire mon duo"}
+        {!unchanged && <button className={css.cta} disabled={saving || !valid} onClick={() => valid && onPick(team)}>
+          {!registered ? "Démarrer l’essai" : registered.length ? "Modifier mon équipe" : "Inscrire mon équipe"}
         </button>}
-        {!!registered?.length && <button disabled={saving} onClick={withdraw}>Retirer mon duo</button>}
+        {!!registered?.length && <button disabled={saving} onClick={withdraw}>Retirer mon équipe</button>}
         {registered && <small>Notes figées à l’inscription. L’IA dirige tes coureurs en ton absence.</small>}
       </div>
     </section>
@@ -211,13 +227,13 @@ function Calendar({ pilot }: { pilot: Pilot }) {
           <Preview course={race.course} name={race.name} subtitle={formatRace.format(race.start) + " · Paris"} />
           {race.start > data.now ? <>
             <Lineup key={registered.map(r => r.id).join()} course={race.course} roster={data.roster} registered={registered}
-              saving={saving} onPick={duo => request({ kind: "register", raceId: race.id, riderIds: duo.map(r => r.id) })}
+              saving={saving} onPick={team => request({ kind: "register", raceId: race.id, riderIds: team.map(r => r.id) })}
               withdraw={() => request({ kind: "register", raceId: race.id, riderIds: [] })} />
             <details className={css.details}>
               <summary>Liste de départ · {race.riders.length} coureurs</summary>
               {race.riders.map(r => <div key={r.id} className={css.row}><b>{r.name}</b><span>{r.teamName}</span></div>)}
             </details>
-          </> : <p className={css.pad}>Aucun duo engagé sur cette manche.</p>}
+          </> : <p className={css.pad}>Aucune équipe engagée sur cette manche.</p>}
         </>}
     </article>
   </div>;
@@ -237,9 +253,9 @@ function Practice({ data }: { data: CxPilotData }) {
         <button key={id} aria-pressed={course === id} onClick={() => change(id)}>{courses[id].name}</button>)}
     </div>
     <Preview course={course} name="Cross du Moulin" subtitle="Essai solo · Hors classement" />
-    {fallback && <p className={css.comment}>Deux coureurs fictifs sont disponibles pour cet essai.</p>}
-    <Lineup key={course} course={course} roster={fallback ? field.slice(0, 2) : data.roster}
-      onPick={duo => setRide(createCxState(course, [...duo, ...field.slice(2)]))} />
+    {fallback && <p className={css.comment}>Quatre coureurs fictifs sont disponibles pour cet essai.</p>}
+    <Lineup key={course} course={course} roster={fallback ? field.slice(0, 4) : data.roster}
+      onPick={team => setRide(createCxState(course, [...team, ...field.slice(4)]))} />
   </article>;
 }
 

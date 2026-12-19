@@ -22,7 +22,9 @@ function finish(start: CxState, orders: CxOrders = {}) {
 describe("private CX simulation", () => {
   it("uses independent road-derived ratings and course affinities", () => {
     expect(cxRatings({ cobbles: 81, downhill: 70, resistance: 80, hills: 88, acceleration: 77, prologue: 60 }))
-      .toEqual({ ter: 78, rel: 75 });
+      .toEqual({ ter: 80, rel: 75 });
+    const r0 = { cobbles: 70, downhill: 70, resistance: 70, hills: 70, acceleration: 70, prologue: 70 };
+    expect(cxRatings({ ...r0, cobbles: 80 }).ter - cxRatings(r0).ter).toBe(7);
     const r = field[0];
     expect(cxAffinity("prairie", { ...r, rel: 85 })).toBeCloseTo(79);
     expect(cxAffinity("forest", { ...r, ter: 85 })).toBeCloseTo(80);
@@ -59,11 +61,11 @@ describe("private CX simulation", () => {
 
   it("resolves attacks simultaneously, with no advantage from order insertion sequence", () => {
     const start = createCxState("prairie", field);
-    const plans = { ...steady, "0": command("attack", 90), "1": command("follow"), "2": command("follow") };
+    const plans = { ...steady, "0": command("attack", 90), "1": command("follow"), "2": { ...command("follow"), targetId: "0" } };
     const next = stepCx(start, plans);
     expect(next).toEqual(stepCx(start, Object.fromEntries(Object.entries(plans).reverse())));
     expect(rank(next).action).toBe("attack");
-    expect(rank(next, "1").action).toBe("manage"); // a teammate is not a rival
+    expect(rank(next, "1").action).toBe("manage"); // no target selected
     expect(rank(next, "2").action).toBe("follow");
     expect(rank(next, "2").time).toBeLessThan(rank(next, "1").time);
     rank(start, "2").time = 3.01;
@@ -85,7 +87,7 @@ describe("private CX simulation", () => {
     function response(attack: number, placed: boolean) {
       const state = { ...createCxState("forest", field), tick: 4 };
       rank(state, "9").placed = placed;
-      return rank(stepCx(state, { ...steady, "0": command("attack", attack), "9": command("follow", 80) }), "9");
+      return rank(stepCx(state, { ...steady, "0": command("attack", attack), "9": { ...command("follow", 80), targetId: "0" } }), "9");
     }
     expect(response(80, true).time).toBeLessThan(response(80, false).time);
     expect(response(80, true).time).toBeLessThan(response(40, true).time);
@@ -122,9 +124,10 @@ describe("private CX simulation", () => {
     expect(rank(protectedState, "2").energy).toEqual(rank(alone, "2").energy);
     const mutual = stepCx(start, { ...steady, "0": command("protect"), "1": command("protect") });
     expect(mutual).toEqual(alone);
+    expect(rank(stepCx(start, { ...steady, "1": command("launch") })).time).toBeLessThan(rank(alone).time);
     rank(start, "1").time = 4;
     expect(rank(stepCx(start, { ...steady, "1": command("protect") }), "1").action).toBe("manage");
-    expect(rank(stepCx(start, { ...steady, "1": command("launch") })).time).toBeLessThan(rank(alone).time);
+    expect(rank(stepCx(start, { ...steady, "1": command("launch") }), "1").action).toBe("manage");
     rank(start, "1").time = 5.01;
     expect(rank(stepCx(start, { ...steady, "1": command("launch") }), "1").action).toBe("manage");
   });
@@ -153,7 +156,8 @@ describe("private CX simulation", () => {
     expect(rank(exhausted).time).toBeGreaterThan(rank(automatic).time);
     const baseline = rank(stepCx(start, {}), "1");
     const changed = rank(stepCx(start, { "9": command("manage", 60) }), "1");
-    expect(changed).toEqual(baseline);
+    // The bunch's pace is shared. Only the decision must be independent.
+    expect(changed).toMatchObject({action: baseline.action, effort: baseline.effort, energy: baseline.energy});
   });
 });
 

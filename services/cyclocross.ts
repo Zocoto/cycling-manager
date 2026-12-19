@@ -20,8 +20,14 @@ export class CxError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-const actions = new Set<CxAction>(["manage", "place", "pull", "attack", "follow", "protect", "launch"]);
+const actions = new Set<CxAction>(["manage", "place", "pull", "attack", "follow", "protect", "launch", "respond", "sprint"]);
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const teamSize = 4;
+const teamCount = 5;
+// The first practice team is reserved for the DS.
+const pilotBots = practiceField().slice(teamSize).map(rider => ({
+  ...rider, id: "bot-" + rider.id, teamId: "bot-" + rider.teamId,
+}));
 function invalid(): never { throw new CxError(400, "Sélection ou consigne invalide."); }
 
 // Only forward identifiers and intent. Teams, attributes, clock and ranking are
@@ -34,18 +40,26 @@ export function parseCxRequest(body: unknown): CxRequest {
     !["-prairie", "-forest", "-hills"].includes(raceId.slice(36))) return invalid();
   if (data.kind === "register") {
     const ids = data.riderIds;
-    if (!Array.isArray(ids) || ![0, 2].includes(ids.length) || new Set(ids).size !== ids.length ||
+    if (!Array.isArray(ids) || ids.length === 1 || ids.length > teamSize || new Set(ids).size !== ids.length ||
       ids.some(id => typeof id !== "string" || !idPattern.test(id))) return invalid();
     return { kind: "register", raceId, riderIds: ids };
   }
   if (data.kind !== "orders" || typeof data.tick !== "number" || !Number.isInteger(data.tick) ||
       data.tick < 0 || data.tick >= CX_TICKS || !data.orders || typeof data.orders !== "object" ||
-      Array.isArray(data.orders) || Object.keys(data.orders).length > 2) return invalid();
+      Array.isArray(data.orders) || Object.keys(data.orders).length > teamSize) return invalid();
   const orders: CxOrders = {};
   for (const [id, order] of Object.entries(data.orders)) {
     if (!idPattern.test(id) || !order || !actions.has(order.action) ||
         !Number.isInteger(order.effort) || order.effort < 0 || order.effort > 100) return invalid();
-    orders[id] = { action: order.action, effort: order.effort };
+    const { action, effort, targetId } = order;
+    if (action === "follow" || action === "protect") {
+      // The engine checks group membership against the authoritative tick.
+      if (typeof targetId !== "string" || targetId === id ||
+          (!idPattern.test(targetId) && !(action === "follow" && pilotBots.some(bot => bot.id === targetId)))) return invalid();
+      orders[id] = { action, effort, targetId };
+    } else {
+      orders[id] = { action, effort };
+    }
   }
   return { kind: "orders", raceId, tick: data.tick, orders };
 }
@@ -66,9 +80,9 @@ function buildRace(race: RaceLog, now: number, teamId: string): CxRace {
   if (start > now || !riders.length) {
     return { id, course, name, start, riders: riders.map(visible), state: null };
   }
-  for (const bot of practiceField().slice(2, 12 - riders.length)) {
-    riders.push({ ...bot, id: "bot-" + bot.id, teamId: "bot-" + bot.teamId });
-  }
+  // Only replace absent teams. Existing duos and trios keep their own roster.
+  const botTeams = Math.max(0, teamCount - race.entries.length);
+  riders.push(...pilotBots.slice(0, botTeams * teamSize));
   // The committed command log fully specifies the race even if all browsers
   // disconnect. Replay only closed five-second windows, at most 96 per round.
   const limit = Math.min(CX_TICKS, Math.floor((now - start) / CX_TICK_MS));
@@ -87,8 +101,8 @@ function buildRace(race: RaceLog, now: number, teamId: string): CxRace {
   const field = riders.map(visible);
   const ownIds = new Set(riders.filter(r => r.teamId === teamId).map(r => r.id));
   const standings = state.standings.map(row => ownIds.has(row.id) ? row : {
-    id: row.id, time: row.time, energy: 0, effort: 0, action: "manage" as const,
-    burst: false, placed: false, prepared: false,
+    id: row.id, time: row.time, group: row.group, gapDelta: row.gapDelta,
+    energy: 0, effort: 0, action: "manage" as const, burst: false, placed: false, prepared: false,
   });
   return { id, course, name, start, riders: field, state: { ...state, riders: field, standings }, myOrders };
 }

@@ -10,9 +10,9 @@ import { GET, POST } from "./route";
 const pilot = "58140add-54c6-40af-9528-f823d0051d0f";
 const raceId = "10000000-0000-4000-8000-000000000001-hills";
 const body = { kind: "register", raceId, riderIds: [] };
-const request = (origin = "https://cyclostratege.fr") => new Request("https://cyclostratege.fr/api/cyclocross", {
+const request = (origin = "https://cyclostratege.fr", intent: object = body) => new Request("https://cyclostratege.fr/api/cyclocross", {
   method: "POST", headers: { origin, "content-type": "application/json" },
-  body: JSON.stringify({ ...body, teamId: "another team", account: "someone else" }),
+  body: JSON.stringify({ ...intent, teamId: "another team", account: "someone else" }),
 });
 beforeEach(() => {
   vi.clearAllMocks();
@@ -43,5 +43,18 @@ describe("CX route isolation", () => {
     expect((await POST(request())).status).toBe(409);
     rpc.mockResolvedValueOnce({ error: { message: "CX_FORBIDDEN" } });
     expect((await GET()).status).toBe(404);
+  });
+
+  it.each(["follow", "protect"])("requires an explicit target before logging a manual %s command", async action => {
+    const rider = "10000000-0000-4000-8000-000000000002";
+    const command = { action, effort: 85 };
+    const intent = { kind: "orders", raceId, tick: 3 };
+    const missing = { ...intent, orders: { [rider]: command } };
+    expect((await POST(request(undefined, missing))).status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+    const targetId = action === "follow" ? "bot-demo-4" : "10000000-0000-4000-8000-000000000003";
+    const valid = { ...intent, orders: { [rider]: { ...command, targetId } } };
+    expect((await POST(request(undefined, valid))).status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith("cx_pilot_session", { p_account: pilot, p_request: valid });
   });
 });

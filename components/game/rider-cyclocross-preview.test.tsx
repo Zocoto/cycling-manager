@@ -35,7 +35,8 @@ describe("private CX ratings", () => {
     const html = renderToStaticMarkup(await RiderCyclocrossPreview({ viewerAuthUserId: "pilot", ratings }));
     expect(html).toContain("Test privé");
     expect(html).toContain('href="/jeu/cyclocross"');
-    expect(html).toMatch(/>TER<.*>77<.*>REL<.*>82</);
+    expect(html).toMatch(/>TER<.*>84<.*>REL<.*>82</);
+    expect(html).toContain("70 % PAV");
   });
 
   it.each(["fr", "en"] as const)("limits desktop and mobile links to the current session (%s)", locale => {

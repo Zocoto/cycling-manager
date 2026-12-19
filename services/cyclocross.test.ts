@@ -10,15 +10,15 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 const raceId = "10000000-0000-4000-8000-000000000001-forest";
-const key = (n: number) => "10000000-0000-4000-8000-00000000000" + n;
-const snapshot = practiceField().slice(0, 4).map((r, i) => ({
+const key = (n: number) => "10000000-0000-4000-8000-" + String(n).padStart(12, "0");
+const snapshot = practiceField().map((r, i) => ({
   ...r, id: key(i), downhill: 73, cobbles: 81, prologue: 85,
 }));
 const own = snapshot.slice(0, 2);
-const rival = snapshot.slice(2);
+const rival = snapshot.slice(4, 6);
 const start = 1_800_000_000_000;
 const orders = { [key(0)]: { action: "attack", effort: 93 } } as const;
-const away = { [key(2)]: { action: "manage", effort: 67 } } as const;
+const away = { [key(4)]: { action: "manage", effort: 67 } } as const;
 type Input = Parameters<typeof projectCxSession>[0];
 function session(time: number): Input {
   return {
@@ -49,25 +49,104 @@ describe("Cyclocross private server", () => {
     }
   });
 
+  it("allows 2 to 4 distinct riders, 4 simultaneous commands and no client-supplied reserves", () => {
+    const body = { kind: "register", raceId };
+    for (const n of [2, 3, 4]) {
+      const request = { ...body, riderIds: snapshot.slice(0, n).map(r => r.id) };
+      expect(parseCxRequest(request)).toEqual(request);
+    }
+    for (const ids of [[0, 1, 2, 1], [0, 1, 2, 3, 4]]) {
+      expect(() => parseCxRequest({ ...body, riderIds: ids.map(key) })).toThrow();
+    }
+    const four = {
+      [key(0)]: { action: "respond", effort: 87 },
+      [key(1)]: { action: "sprint", effort: 100 },
+      [key(2)]: { action: "protect", effort: 68, targetId: key(0) },
+      [key(3)]: { action: "follow", effort: 70, targetId: key(4) },
+    };
+    const send = (orders: object) => parseCxRequest({ kind: "orders", raceId, tick: 1, orders });
+    expect(send({ ...four, [key(0)]: { ...four[key(0)], kick: 100, targetId: key(1) } }))
+      .toEqual({ kind: "orders", raceId, tick: 1, orders: four });
+    expect(() => send({ ...four, ...away })).toThrow();
+    for (const targetId of [undefined, key(2), "bot-demo-4", "invalid"]) {
+      expect(() => send({ [key(2)]: { ...four[key(2)], targetId } })).toThrow();
+    }
+  });
+
+  it("only forwards explicit follow targets, whether teammate, rival or scheduled bot", () => {
+    const body = { kind: "orders", raceId, tick: 0 };
+    const send = (targetId: unknown) => parseCxRequest({ ...body, orders: {
+      [key(0)]: { action: "follow", effort: 72, targetId, group: 0, followingId: key(3) },
+    } });
+    for (const targetId of [key(1), key(4), "bot-demo-4", "bot-demo-19"]) {
+      expect(send(targetId)).toEqual({ ...body, orders: {
+        [key(0)]: { action: "follow", effort: 72, targetId },
+      } });
+    }
+    for (const target of [undefined, null, "", key(0), [key(2)], { id: key(2) }, "demo-3", "bot-demo-3", "bot-demo-20"]) {
+      expect(() => send(target)).toThrow();
+    }
+    expect(parseCxRequest({ ...body, orders: { [key(0)]: { ...orders[key(0)], targetId: key(1) } } }))
+      .toEqual({ ...body, orders });
+  });
+
+  it("keeps the selected wheel private and exposes identical groups to each DS", () => {
+    const input = session(4999);
+    const follow = { ...orders, [key(1)]: { action: "follow", effort: 93, targetId: key(0) } } as const;
+    const cover = { ...away, [key(5)]: { action: "protect", effort: 80, targetId: key(4) } } as const;
+    input.races[0].log = [[0, follow], [0, cover]];
+    const view = (team: typeof own) => projectCxSession({ ...input, teamId: team[0].teamId, roster: team }).races[0];
+    expect(view(own).myOrders).toEqual(follow);
+    expect(view(rival).myOrders).toEqual(cover);
+    input.now = start + 5000;
+    const mine = view(own).state!.standings;
+    const theirs = view(rival).state!.standings;
+    expect(mine.find(s => s.id === key(1))?.followingId).toBe(key(0));
+    expect(theirs.find(s => s.id === key(4))?.protectedBy).toBe(key(5));
+    expect(mine.every(s => Number.isInteger(s.group) && Number.isFinite(s.gapDelta))).toBe(true);
+    expect(mine.find(s => s.id === key(4))?.group).toBeGreaterThan(0);
+    expect(theirs.map(s => [s.id, s.group, s.gapDelta])).toEqual(mine.map(s => [s.id, s.group, s.gapDelta]));
+    expect(mine.find(s => s.id === key(4))).not.toHaveProperty("protectedBy");
+    expect(theirs.find(s => s.id === key(1))).not.toHaveProperty("followingId");
+    expect(mine.find(s => s.id === key(0))?.kick).toEqual(expect.any(Number));
+    for (const row of mine.filter(s => !own.some(r => r.id === s.id))) expect(row).not.toHaveProperty("kick");
+  });
+
+  it("fills only missing teams with four bots, leaving partial registrations intact", () => {
+    const input = session(0);
+    for (const sizes of [[2], [3, 4], [4], [2, 3, 4, 2, 3], [4, 4, 4, 4, 4]]) {
+      input.races[0].entries = sizes.map((size, i) => snapshot.slice(i * 4, i * 4 + size));
+      const { riders } = projectCxSession(input).races[0];
+      const teamIds = [...new Set(riders.map(r => r.teamId))];
+      expect(teamIds.map(id => riders.filter(r => r.teamId === id).length))
+        .toEqual([...sizes, ...Array(5 - sizes.length).fill(4)]);
+      expect(new Set(riders.map(r => r.id)).size).toBe(riders.length);
+      expect(riders.length).toBeLessThanOrEqual(20);
+      expect(riders.filter(r => r.id.startsWith("bot-")).map(r => r.id))
+        .toEqual(Array.from({ length: 4 * (5 - sizes.length) }, (_, i) => "bot-demo-" + (i + 4)));
+    }
+  });
+
   it("isolates pending orders and ratings from the start list and replay", () => {
     const before = projectCxSession(session(-1));
     expect(before.roster[0]).toMatchObject(cxRatings(own[0]));
     expect(before.races[0].riders).toHaveLength(4);
     expect(before.races[0].state).toBeNull();
     const startList = projectCxSession(session(4999)).races[0];
-    expect(startList.state?.standings).toHaveLength(10);
+    expect(startList.state?.standings).toHaveLength(16);
     expect(startList.state?.tick).toBe(0);
     expect(startList.myOrders).toEqual(orders);
-    expect(startList.state?.riders.find(r => r.id === key(2))).toMatchObject({ ter: 0, rel: 0, sprint: 0 });
+    expect(startList.state?.riders.find(r => r.id === key(4))).toMatchObject({ ter: 0, rel: 0, sprint: 0 });
     expect(startList.state?.riders[0]).not.toHaveProperty("prologue");
     const result = projectCxSession(session(5000)).races[0];
     expect(result.myOrders).toEqual({});
     expect(result.state?.tick).toBe(1);
     expect(result.state?.standings.find(s => s.id === key(0))).toMatchObject({ action: "attack", effort: 93 });
-    expect(result.state?.standings.find(s => s.id === key(2))).toMatchObject({ energy: 0, effort: 0 });
+    expect(result.state?.standings.find(s => s.id === key(4))).toMatchObject({ energy: 0, effort: 0 });
     const rivalView = projectCxSession({ ...session(5000), teamId: rival[0].teamId, roster: rival }).races[0];
-    expect(rivalView.state?.standings.find(s => s.id === key(2))).toMatchObject({ action: "manage", effort: 67 });
-    expect(rivalView.state?.standings.map(r => [r.id, r.time])).toEqual(result.state?.standings.map(r => [r.id, r.time]));
+    expect(rivalView.state?.standings.find(s => s.id === key(4))).toMatchObject({ action: "manage", effort: 67 });
+    expect(rivalView.state?.standings.map(r => [r.id, r.time, r.group, r.gapDelta]))
+      .toEqual(result.state?.standings.map(r => [r.id, r.time, r.group, r.gapDelta]));
   });
 
   it("reconstructs the same finish without any spectators, and leaves empty races alone", () => {
