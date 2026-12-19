@@ -25,6 +25,7 @@ export function practiceField() {
   ];
   return profiles.map(([name, teamName, color, ter, rel, hills, flat], i): CxRider => ({
     id: "demo-" + i, teamId: "demo-team-" + Math.floor(i / 4), name, teamName, color,
-    ter, rel, hills, flat, mountain: hills - 2, acceleration: rel + 1, sprint: flat + 1, resistance: ter - 1, endurance: hills,
+    ter, rel, hills, flat, mountain: hills - 2, downhill: Math.round((ter + hills) / 2),
+    acceleration: rel + 1, sprint: flat + 1, resistance: ter - 1, endurance: hills,
   }));
 }

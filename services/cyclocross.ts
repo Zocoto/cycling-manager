@@ -65,8 +65,8 @@ export function parseCxRequest(body: unknown): CxRequest {
 }
 
 function toRider(row: Snapshot): CxRider {
-  const { cobbles, downhill, prologue, ...rider } = row;
-  return { ...rider, ...cxRatings({ ...rider, cobbles, downhill, prologue }) };
+  const { cobbles, prologue, ...rider } = row;
+  return { ...rider, ...cxRatings({ ...rider, cobbles, prologue }) };
 }
 
 function buildRace(race: RaceLog, now: number, teamId: string): CxRace {
@@ -102,6 +102,7 @@ function buildRace(race: RaceLog, now: number, teamId: string): CxRace {
   const ownIds = new Set(riders.filter(r => r.teamId === teamId).map(r => r.id));
   const standings = state.standings.map(row => ownIds.has(row.id) ? row : {
     id: row.id, time: row.time, group: row.group, gapDelta: row.gapDelta,
+    mud: Math.round((row.mud ?? 0) / 10) * 10,
     energy: 0, effort: 0, action: "manage" as const, burst: false, placed: false, prepared: false,
   });
   return { id, course, name, start, riders: field, state: { ...state, riders: field, standings }, myOrders };

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createCxState, cxAffinity } from "@/lib/game/cyclocross-engine";
+import { createCxState, cxCourseFit } from "@/lib/game/cyclocross-engine";
 import {
   CX_TICKS, CX_TICK_MS, type CxCourse, type CxPilotData, type CxRace,
   type CxRequest, type CxRider, type CxState,
@@ -117,7 +117,8 @@ function Lineup({ course, roster, registered, onPick, saving, withdraw }: {
   saving?: boolean;
   withdraw?: () => void;
 }) {
-  const sorted = [...roster].sort((a, b) => cxAffinity(course, b) - cxAffinity(course, a));
+  const sorted = roster.map(rider => ({ rider, fit: cxCourseFit(course, rider) }))
+    .sort((a, b) => b.fit - a.fit).map(entry => entry.rider);
   const [size, setSize] = useState(registered?.length || 4);
   const [selection, select] = useState(() => (registered?.length ? registered : sorted.slice(0, 4)).map(r => r.id));
   // Retain the reserved bibs when reducing and then expanding a line-up.
@@ -160,7 +161,8 @@ function Lineup({ course, roster, registered, onPick, saving, withdraw }: {
               </label>
               <div className={css.attributes}>
                 <span className={css.ratings}>TER {rider.ter} · REL {rider.rel}</span>
-                <span>ACC {Math.round(rider.acceleration)} · SPR {Math.round(rider.sprint)} · VAL {Math.round(rider.hills)}</span>
+                <span>PLA {Math.round(rider.flat)} · ACC {Math.round(rider.acceleration)} · SPR {Math.round(rider.sprint)}</span>
+                <span>VAL {Math.round(rider.hills)} · MON {Math.round(rider.mountain)} · DES {Math.round(rider.downhill ?? rider.ter)}</span>
                 <span>END {Math.round(rider.endurance)} · RES {Math.round(rider.resistance)}</span>
               </div>
             </div>

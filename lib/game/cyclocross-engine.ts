@@ -1,4 +1,5 @@
 import { CX_CONTACT, CX_SPLIT, cxGroups, cxSameGroup } from "./cyclocross-groups";
+import { cxTerrain, cxTerrainScore } from "./cyclocross-terrain";
 import {
   CX_TICK_MS,
   CX_TICKS,
@@ -84,17 +85,22 @@ export function cxAffinity(course: CxCourse, r: CxRider): number {
   }
 }
 
-function ability(r: CxRider, course: CxCourse, sector: number, sprint: boolean) {
-  // Blend rather than stack bonuses. TER and REL already contain some VAL and ACC.
-  const sectors = [
-    0.65 * r.flat + 0.35 * r.sprint,
-    0.8 * r.ter + 0.2 * r.resistance,
-    0.7 * r.hills + 0.3 * r.mountain,
-    0.3 * r.rel + 0.55 * r.acceleration + 0.15 * r.sprint,
-  ];
-  const local = sectors[sector] - sectors.reduce((sum, score) => sum + score, 0) / sectors.length;
-  const score = 0.6 * cxAffinity(course, r) + 0.4 * sectors[sector];
-  return { score: sprint ? 0.5 * score + 0.5 * r.sprint : score, local };
+function ability(r: CxRider, course: CxCourse, terrain: ReturnType<typeof cxTerrain>) {
+  const base = cxAffinity(course, r);
+  const skill = cxTerrainScore(r, terrain);
+  return { score: base + terrain.weight * (skill - base), skill, local: skill - base };
+}
+
+// Average the same passages the simulation uses, including both sides
+// of the hill. Registration and the solo mode use this to sort the roster.
+export function cxCourseFit(course: CxCourse, rider: CxRider) {
+  let total = 0;
+  for (let tick = 0; tick < CX_TICKS;) {
+    const terrain = cxTerrain(course, tick);
+    total += ability(rider, course, terrain).score * (terrain.nextTick - tick);
+    tick = terrain.nextTick;
+  }
+  return total / CX_TICKS;
 }
 
 export function createCxState(course: CxCourse, riders: CxRider[]): CxState {
@@ -104,7 +110,7 @@ export function createCxState(course: CxCourse, riders: CxRider[]): CxState {
     tick: 0,
     riders: riders.map((r) => ({ ...r })),
     standings: grid.map(({ id }) => ({
-      id, time: 0, energy: 100, kick: 100, action: "manage", effort: 0,
+      id, time: 0, energy: 100, kick: 100, mud: 0, action: "manage", effort: 0,
       placed: false, prepared: false, burst: false, group: 0, gapDelta: 0,
     })),
     news: "Départ dans la prairie. Placez vos coureurs avant le bourbier.",
@@ -116,6 +122,7 @@ interface Participant {
   previous: CxStanding;
   rank: number;
   score: number;
+  skill: number;
   local: number;
   seed: number;
 }
@@ -254,9 +261,10 @@ function ride(p: Participant, field: Participant[], plan: ReturnType<typeof plan
   const traffic = narrow && !previous.placed ? Math.min(7, Math.max(0, blockers - 2)) * (1 - shelter) : 0;
   const fatigue = Math.max(0, 14 - previous.energy) * 0.042 * (1 + (75 - rider.resistance) * 0.012);
   const accelerating = action === "attack" || response || action === "launch" || action === "sprint";
-  const aptitude = action === "sprint" ? 0.45 * p.score + 0.55 * rider.sprint :
-    accelerating ? 0.5 * p.score + 0.5 * rider.acceleration : p.score;
-  const ground = (76 - aptitude) * (accelerating ? 0.055 : 0.04);
+  // The surface still matters at full effort. A sharp acceleration helps
+  // create a gap, but a specialist can carry more speed through the mud.
+  const burstSkill = action === "sprint" ? rider.sprint : rider.acceleration;
+  const ground = (76 - p.score) * 0.04 + (accelerating ? (76 - burstSkill) * 0.0275 : 0);
   const variation = 0.07 * Math.sin(p.seed + 11 * tick);
   const pulls = pack.filter(q => commands[q.rank].action === "pull");
   const wheel = pulls.reduce((best, q) => q === p ? best : Math.max(best, commands[q.rank].effort / 100), 0);
@@ -273,7 +281,14 @@ function ride(p: Participant, field: Participant[], plan: ReturnType<typeof plan
     launch: -0.55,
   }[action];
   const power = response ? Math.min(effort, following.effort) : effort;
-  const speed = pace * (power / 70) ** 1.5;
+  // Spend the same energy at two different points on the lap and the move
+  // pays off more on the rider's preferred ground. Keep the effect bounded
+  // and scale it with the move so traffic still blunts a badly placed attack.
+  // Anchor the bonus to a fixed rating. Improving a different skill must
+  // never make the rider worse at attacking here.
+  const timing = Math.max(-0.15, Math.min(0.15, (p.skill - 75) * 0.012));
+  const speed = pace * (power / 70) ** 1.5 *
+    (1 + (action === "pull" || action === "attack" || response || action === "sprint" ? timing : 0));
   const required = 50 + 21 * wheel + (narrow ? 4 : 0);
   const slack = Math.max(0, required - power);
   const shelterFactor = 1 - 0.45 * shelter;
@@ -472,18 +487,33 @@ function commentary(standings: CxStanding[], riders: CxRider[], previous: Map<st
   return notes.slice(0, 2).join(" ") || who(leader.id) + " en tête · " + SECTORS[Math.floor(tick / TICKS_PER_SECTOR) % SECTORS.length];
 }
 
+// Cosmetic only. Accumulate exposure after wheel, shelter and energy costs
+// are resolved. No random events or new persistence are needed for replays.
+const mudBySector = [0.08, 1, 0.22, 0.16];
+const wetness = { prairie: 0.85, forest: 1.3, hills: 1 };
+function accumulateMud(before: CxStanding, row: CxStanding, course: CxCourse, sector: number) {
+  const spent = Math.min(1.5, Math.max(0, before.energy - row.energy - 0.5));
+  const exposure = row.action === "pull" ? 0.35 * row.effort / 100 : 0;
+  const spray = row.followingId || row.protectedBy ? 0.22 : 0;
+  const fatigue = (100 - row.energy) / 100;
+  const dirt = mudBySector[sector] * wetness[course]
+    * (0.65 + 0.45 * row.effort / 100 + 0.5 * spent + exposure + spray + 0.2 * fatigue);
+  return Math.min(100, ms((before.mud ?? 0) + dirt));
+}
+
 /** A five-second window resolves everyone's decisions from the same prior state. */
 export function stepCx(state: CxState, orders: CxOrders): CxState {
   const { tick, course, riders } = state;
   if (tick >= CX_TICKS || !state.standings.length) return state;
   const sector = Math.floor(tick / TICKS_PER_SECTOR) % SECTORS.length;
+  const terrain = cxTerrain(course, tick);
   const boundary = (tick + 1) % TICKS_PER_SECTOR === 0;
   const narrow = sector === 1 || sector === 2;
   const field = state.standings.map((previous, rank) => {
     const rider = riders.find(r => r.id === previous.id)!;
     let seed = 0;
     for (const char of rider.id) seed = (31 * seed + char.charCodeAt(0)) % 65521;
-    return { previous, rider, rank, seed, ...ability(rider, course, sector, tick >= CX_TICKS - 2) };
+    return { previous, rider, rank, seed, ...ability(rider, course, terrain) };
   });
   const plan = planTick(field, orders, tick, sector);
   const rows = field.map(p => ride(p, field, plan, tick, narrow, boundary));
@@ -499,6 +529,7 @@ export function stepCx(state: CxState, orders: CxOrders): CxState {
       const cost = p.previous.energy - row.energy;
       row.energy += cost * 0.15;
     }
+    row.mud = accumulateMud(p.previous, row, course, sector);
   }
   const news = commentary(standings, riders, old, tick + 1);
   return { ...state, tick: tick + 1, standings, news };

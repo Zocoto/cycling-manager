@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { cxMaxEffort, cxPoints, stepCx } from "@/lib/game/cyclocross-engine";
 import { cxGroups, type CxGroup } from "@/lib/game/cyclocross-groups";
+import { cxTerrain, cxTerrainStats } from "@/lib/game/cyclocross-terrain";
 import {
   CX_TICKS, CX_TICK_MS, type CxAction, type CxOrders, type CxRace, type CxRequest, type CxRider, type CxState,
 } from "@/lib/game/cyclocross-types";
@@ -97,6 +98,7 @@ function Countdown({ until, now }: { until: number; now: () => number }) {
 
 type ControlProps = {
   state: CxState;
+  terrain: ReturnType<typeof cxTerrain>;
   own: CxRider[];
   groups: CxGroup[];
   selectedId?: string;
@@ -118,7 +120,29 @@ function Gauge({ value, kick }: { value: number; kick?: boolean }) {
   </span>;
 }
 
-function Tactics({ state, own, groups, selectedId, onSelect, choices, orders, clock, onChange }: ControlProps) {
+function TerrainPreview({ terrain, rider, course }: {
+  terrain: ReturnType<typeof cxTerrain>;
+  rider: CxRider;
+  course: CxState["course"];
+}) {
+  const next = terrain.nextTick < CX_TICKS ? cxTerrain(course, terrain.nextTick) : null;
+  function passage(part: typeof terrain) {
+    const grade = part.grade ? " " + (part.grade > 0 ? "+" : "−") + Math.abs(part.grade) + " %" : "";
+    return <>
+      <strong>{part.label}{grade}</strong>
+      <span>{cxTerrainStats(rider, part)}</span>
+    </>;
+  }
+  return <div className={css.terrain}>
+    <div role="group" aria-label="Passage actuel">{passage(terrain)}</div>
+    {next && <>
+      <b aria-hidden="true">→</b>
+      <div role="group" aria-label="Prochain passage">{passage(next)}</div>
+    </>}
+  </div>;
+}
+
+function Tactics({ state, terrain, own, groups, selectedId, onSelect, choices, orders, clock, onChange }: ControlProps) {
   const { riders, standings, tick } = state;
   const squad = own.map((rider, bib) => {
     const index = standings.findIndex(s => s.id === rider.id);
@@ -214,6 +238,7 @@ function Tactics({ state, own, groups, selectedId, onSelect, choices, orders, cl
         {sheltered && <span>Protège {riders.find(r => r.id === sheltered.id)?.name}</span>}
         {lost && <b>Roue perdue · {lost.name}</b>}
       </div>
+      <TerrainPreview terrain={terrain} rider={rider} course={state.course} />
       <div className={css.caption}><strong>Consigne continue</strong>{action && slider(action)}</div>
       <div className={css.orders} role="group" aria-label="Consigne continue">
         {continuous.map(key => <button key={key} aria-pressed={action === key}
@@ -304,6 +329,7 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
   if (loaded && choices !== picked) setChoices(choices);
   const running = !done && (!!live || !!next);
   const sector = Math.floor(Math.min(CX_TICKS - 1, tick) / 4) % 4;
+  const terrain = cxTerrain(state.course, Math.min(tick, CX_TICKS - 1));
   const leader = riders.find(r => r.id === standings[0].id);
   const orders = teamOrders(state, teamId, choices);
   const active = Object.keys(choices).length > 0;
@@ -373,7 +399,7 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
     <div className={css.stage}>
       <div className={css.art} data-racing={!done && !!own.length}>
         <CyclocrossScene riders={riders} standings={standings} teamId={teamId} running={running} sector={sector}
-          focusedId={focused?.id} />
+          focusedId={focused?.id} grade={terrain.grade} />
         {focused ? <>
           <span className={css.tracking} style={{ background: cxTags[own.indexOf(focused)] }}>
             {own.indexOf(focused) + 1} · {focused.name}
@@ -384,11 +410,11 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
       {!done && <GroupRibbon groups={groups} own={own} focusedId={focused?.id} />}
       <div className={css.sectors}>{sectors.map((label, i) =>
         <span key={label} aria-current={sector === i && !done}>
-          {done || i < sector ? "✓ " : sector === i ? "▸ " : ""}{label}
+            {done || i < sector ? "✓ " : sector === i ? "▸ " : ""}{!done && sector === i ? terrain.label : label}
         </span>)}
       </div>
       <div role="status" className={css.comment}>{state.news}</div>
-      {!done && !!own.length && <Tactics state={state} own={own} groups={groups} choices={choices}
+      {!done && !!own.length && <Tactics state={state} terrain={terrain} own={own} groups={groups} choices={choices}
         selectedId={selectedId} onSelect={selectRider} orders={orders} clock={clock} onChange={setChoices} />}
     </div>
     {!live && <div className={css.footer}>

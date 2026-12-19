@@ -180,6 +180,28 @@ describe("Cyclocross privé", () => {
     expect(markup).not.toContain("Pause");
   });
 
+  it("annonce les notes du prochain passage et distingue les deux versants du talus", () => {
+    const field = roster.map(r => r === leader ? { ...r, hills: 82, mountain: 73, downhill: 86 } : r);
+    const cross = createCxState("hills", field);
+    const screen = (tick: number) => renderToStaticMarkup(<CyclocrossPilot initial={{
+      teamId, roster: field.slice(0, 4), now: tick * 5000,
+      races: [{ id: "one", name: "Essai", start: 0, riders: field, course: "hills", state: { ...cross, tick } }],
+    }} />);
+    const uphill = screen(8);
+    const [active, next] = uphill.split('aria-label="Passage actuel"')[1].split('aria-label="Prochain passage"');
+    expect(active).toContain("Montée +11 %");
+    expect(active).toContain("VAL 82 · MON 73");
+    expect(next).toContain("Descente −11 %");
+    expect(next).toContain("DES 86 · VAL 82");
+    const downhill = screen(10);
+    expect(downhill).toContain('aria-current="true">▸ Descente');
+    expect(downhill.split('aria-label="Prochain passage"')[1]).toContain("Relances");
+    expect(screen(CX_TICKS - 3).split('aria-label="Prochain passage"')[1]).toContain("Sprint");
+    const sprint = screen(CX_TICKS - 2);
+    expect(sprint).toContain('aria-current="true">▸ Sprint');
+    expect(sprint).not.toContain('aria-label="Prochain passage"');
+  });
+
   it.each([2, 3, 4])("permet de modifier ou retirer une équipe de %i coureurs avant le départ", size => {
     const markup = renderToStaticMarkup(<CyclocrossPilot initial={{
       teamId, roster: roster.slice(0, 4), now: 1,

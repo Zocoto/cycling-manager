@@ -11,6 +11,7 @@ export interface CxRider {
   flat: number;
   hills: number;
   mountain: number;
+  downhill?: number;
   sprint: number;
   acceleration: number;
   resistance: number;
@@ -24,6 +25,7 @@ export interface CxStanding {
   time: number; // seconds
   energy: number; // 0..100
   kick?: number; // acceleration reserve, never above remaining energy
+  mud?: number; // 0..100, visual only, resets at the next start
   action: CxAction;
   effort: number;
   placed: boolean;

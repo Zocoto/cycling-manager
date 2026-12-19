@@ -1,7 +1,33 @@
 import { describe, expect, it } from "vitest";
 import type { CxStanding } from "@/lib/game/cyclocross-types";
 import { practiceField } from "@/lib/game/cyclocross-practice";
-import { cxFieldPositions, cxTags } from "./cyclocross-scene";
+import { cxFieldPositions, cxTags, cxTalusProfile } from "./cyclocross-scene";
+
+describe("CX bank terrain", () => {
+  it("keeps the original climb for previews and reflects the signed slope", () => {
+    const change = (grade?: number) => {
+      const bank = cxTalusProfile(grade);
+      return bank(0) - bank(1);
+    };
+    expect(change()).toBeCloseTo(change(8));
+    expect(change(8)).toBeGreaterThan(change(4));
+    expect(change(1)).toBeGreaterThan(0);
+    expect(change(0)).toEqual(0);
+    expect(change(-1)).toBeLessThan(0);
+    expect(change(-6)).toBeLessThan(change(-4));
+    expect(change(-8)).toBeCloseTo(-change(8));
+  });
+
+  it("bounds steep gradients to the visible track", () => {
+    for (const grade of [-24, -6, 8, 24]) {
+      const bank = cxTalusProfile(grade);
+      for (let n = 0; n <= 100; n++) {
+        expect(bank(n / 100)).toBeGreaterThan(0.34);
+        expect(bank(n / 100)).toBeLessThan(0.66);
+      }
+    }
+  });
+});
 
 function peloton(): CxStanding[] {
   return Array.from({ length: 10 }, (_, i) => ({

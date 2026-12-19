@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { canAccessCyclocross } from "@/lib/game/cyclocross-access";
+import * as engine from "@/lib/game/cyclocross-engine";
 import { practiceField } from "@/lib/game/cyclocross-practice";
 import { cxRatings } from "@/lib/game/cyclocross-types";
 import { getCxPilot, parseCxRequest, projectCxSession } from "@/services/cyclocross";
@@ -65,7 +66,7 @@ describe("Cyclocross private server", () => {
       [key(3)]: { action: "follow", effort: 70, targetId: key(4) },
     };
     const send = (orders: object) => parseCxRequest({ kind: "orders", raceId, tick: 1, orders });
-    expect(send({ ...four, [key(0)]: { ...four[key(0)], kick: 100, targetId: key(1) } }))
+    expect(send({ ...four, [key(0)]: { ...four[key(0)], kick: 100, mud: 0, targetId: key(1) } }))
       .toEqual({ kind: "orders", raceId, tick: 1, orders: four });
     expect(() => send({ ...four, ...away })).toThrow();
     for (const targetId of [undefined, key(2), "bot-demo-4", "invalid"]) {
@@ -112,6 +113,26 @@ describe("Cyclocross private server", () => {
     for (const row of mine.filter(s => !own.some(r => r.id === s.id))) expect(row).not.toHaveProperty("kick");
   });
 
+  it("shows precise mud only to the rider's DS and rounds other teams to visual levels", () => {
+    const create = engine.createCxState;
+    const spy = vi.spyOn(engine, "createCxState").mockImplementationOnce((course, riders) => {
+      const state = create(course, riders);
+      for (const row of state.standings) {
+        row.mud = row.id.startsWith("bot-") ? 98 : row.id === key(4) ? 34.9 : 35;
+      }
+      return state;
+    });
+    try {
+      const rows = projectCxSession(session(0)).races[0].state!.standings;
+      expect(rows.find(r => r.id === key(0))?.mud).toBe(35);
+      expect(rows.find(r => r.id === key(4))).toMatchObject({ mud: 30, energy: 0, effort: 0 });
+      expect(rows.find(r => r.id === key(5))?.mud).toBe(40);
+      expect(rows.find(r => r.id === "bot-demo-4")?.mud).toBe(100);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("fills only missing teams with four bots, leaving partial registrations intact", () => {
     const input = session(0);
     for (const sizes of [[2], [3, 4], [4], [2, 3, 4, 2, 3], [4, 4, 4, 4, 4]]) {
@@ -124,6 +145,28 @@ describe("Cyclocross private server", () => {
       expect(riders.length).toBeLessThanOrEqual(20);
       expect(riders.filter(r => r.id.startsWith("bot-")).map(r => r.id))
         .toEqual(Array.from({ length: 4 * (5 - sizes.length) }, (_, i) => "bot-demo-" + (i + 4)));
+    }
+  });
+
+  it("uses each registered downhill rating for the simulation and only reveals it to the owning DS", () => {
+    const input = session(-1);
+    const rivals = rival.map((r, i) => ({ ...r, downhill: 80 + i }));
+    input.races[0].entries = [own, rivals];
+    const before = projectCxSession(input);
+    expect(before.roster[0].downhill).toBe(own[0].downhill);
+    expect(before.races[0].riders.find(r => r.id === key(4))).not.toHaveProperty("downhill");
+    const create = vi.spyOn(engine, "createCxState");
+    try {
+      input.now = start + 5000;
+      const mine = projectCxSession(input).races[0];
+      expect(create.mock.calls[0][1].slice(0, 4).map(r => r.downhill)).toEqual([73, 73, 80, 81]);
+      expect(mine.state!.riders.find(r => r.id === key(0))?.downhill).toBe(73);
+      expect(mine.state!.riders.find(r => r.id === key(4))).not.toHaveProperty("downhill");
+      const theirs = projectCxSession({ ...input, teamId: rivals[0].teamId, roster: rivals }).races[0];
+      expect(theirs.riders.find(r => r.id === key(5))?.downhill).toBe(81);
+      expect(theirs.riders.find(r => r.id === key(0))).not.toHaveProperty("downhill");
+    } finally {
+      create.mockRestore();
     }
   });
 

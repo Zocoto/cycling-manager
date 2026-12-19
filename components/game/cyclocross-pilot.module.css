@@ -376,6 +376,36 @@
 .identity .ratings { font-size: 10px; padding: 2px 4px; }
 .identity button, .caption button { font-size: 12px; padding: 4px 8px; min-height: 32px; white-space: nowrap; }
 .identity button[aria-pressed=true]::before { content: "✓ "; }
+.terrain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 5px;
+  align-items: center;
+  margin-top: 6px;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 650;
+}
+.terrain div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  min-height: 100%;
+  padding: 5px 6px;
+  border-radius: 6px;
+  background: var(--base);
+}
+.terrain div:first-child {
+  color: var(--ink);
+  background: var(--mint);
+  box-shadow: inset 3px 0 var(--action);
+}
+.terrain strong { font-weight: 850; }
+.terrain div:only-child { grid-column: 1 / -1; }
+.terrain > b { font-size: 16px; }
 .caption {
   display: flex;
   justify-content: space-between;
@@ -422,6 +452,9 @@
   .groups li > div { gap: 3px; }
   .groups .bib { padding-inline: 3px; }
   .tactics { font-size: 11px; }
+  .terrain { font-size: 11px; gap: 3px; margin-top: 4px; }
+  .terrain div { flex-direction: column; padding: 3px; }
+  .rider .caption { margin: 1px 0; min-height: 26px; }
   .target { font-size: 11px; gap: 4px; }
   .target select { padding-inline: 5px; }
   .squad { gap: 4px; }

@@ -15,6 +15,15 @@ interface SceneProps {
   sector: number;
   running: boolean;
   focusedId?: string;
+  grade?: number;
+}
+
+// Keep the original +8% bank as the preview. Limit its visual height so the
+// outermost lane and the name tags still fit, even on a steep descent.
+export function cxTalusProfile(grade = 8) {
+  const rise = .103 * limit(grade / 8, -1.15, 1.15);
+  const relief = limit(grade / 2, -1, 1);
+  return (f: number) => .50 - rise * Math.tanh((f - .52) * 7) + relief * (.025 * sin(f * 11) + .015 * sin(f * 18));
 }
 
 interface ScenePosition {
@@ -91,11 +100,12 @@ export function cxFieldPositions(standings: CxStanding[], width: number, height:
 }
 
 // One track renderer for the calendar, the practice ride and the live race.
-export function CyclocrossScene({ riders, standings, teamId, sector, running, focusedId }: SceneProps) {
+export function CyclocrossScene({ riders, standings, teamId, sector, running, focusedId, grade = 8 }: SceneProps) {
   const view = useRef<HTMLCanvasElement>(null);
   const position = useRef(new Map<string, ScenePosition>());
   const size = useRef({ width: 0, height: 0 });
   const elapsed = useRef(0);
+  const incline = useRef(grade);
 
   useEffect(() => {
     const canvas = view.current;
@@ -105,6 +115,7 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
     const dark = window.matchMedia("(prefers-color-scheme: dark)");
     const positions = position.current;
     const selected = focusedId ? riders.findIndex(rider => rider.id === focusedId) : -1;
+    const mud = new Map(standings?.map(r => [r.id, limit((r.mud ?? 0) / 100, 0, 1)]));
     const motion: ScenePosition[] = [];
     let targets: ScenePosition[] = [];
     let frame = 0;
@@ -121,6 +132,12 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
       if (running && !reduced.matches) elapsed.current += delta / 1000;
       let moving = false;
       const blend = 1 - Math.exp(-delta / (selected < 0 ? 260 : 175));
+      if (sector === 2 && !reduced.matches && Math.abs(grade - incline.current) > 0.02) {
+        incline.current += (grade - incline.current) * blend;
+        moving = true;
+      } else {
+        incline.current = grade;
+      }
       targets.forEach((target, i) => {
         const point = motion[i];
         if (reduced.matches || (Math.abs(target.x - point.x) < 0.35 &&
@@ -136,7 +153,7 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
         }
         positions.set(riders[i].id, motion[i]);
       });
-      render(context, canvas.clientWidth, canvas.clientHeight, riders, teamId, motion, sector, dark.matches, elapsed.current, selected);
+      render(context, canvas.clientWidth, canvas.clientHeight, riders, teamId, motion, sector, dark.matches, elapsed.current, selected, mud, incline.current);
       if ((running || moving) && !reduced.matches) frame = requestAnimationFrame(update);
     };
     const refresh = () => {
@@ -175,7 +192,7 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
       dark.removeEventListener("change", refresh);
       if (positions.size > 60) positions.clear();
     };
-  }, [riders, standings, sector, running, teamId, focusedId]);
+  }, [riders, standings, sector, running, teamId, focusedId, grade]);
 
   return <canvas aria-hidden="true" ref={view} />;
 }
@@ -191,6 +208,8 @@ function render(
   night: boolean,
   elapsed: number,
   selected: number,
+  mud: ReadonlyMap<string, number>,
+  grade: number,
 ) {
 
 function box(x:number,y:number,w:number,h:number,c:string|CanvasGradient){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
@@ -232,6 +251,7 @@ function mill(x:number,y:number,t:number){
 }
 function cyclist(i:number,x:number,y:number,s:number,t:number,slope:number,leg:number){
   const shirt=list[i].color, active=list[i].teamId===teamId, darkKit='#18242a',skin=['#efaa74','#ac654b','#d68c5e','#f7bd83'][i%4];
+  const dirt=mud.get(list[i].id)??0, wet='#633a25', clay='#965d37', dry='#cc9864';
   const angle=t*8.6+1.93*i;
   const hip=-14+sin(angle*2)*.7;
   ctx.save();ctx.translate(x,y);ctx.rotate(slope);ctx.scale(s,s);
@@ -251,6 +271,14 @@ function cyclist(i:number,x:number,y:number,s:number,t:number,slope:number,leg:n
     }
     ctx.beginPath();ctx.arc(a,0,9,0,2*PI);ctx.strokeStyle='#202326';ctx.lineWidth=2.2;ctx.stroke();
     ctx.beginPath();ctx.arc(a,0,7.6,0,2*PI);ctx.strokeStyle='#ebd8b8';ctx.lineWidth=.85;ctx.stroke();
+    if(dirt){
+      // The same patches rotate with the spokes, spreading along the rim.
+      const start=t*13+i*1.7+a;
+      ctx.beginPath();ctx.arc(a,0,8.2,start,start+3.1*dirt);
+      ctx.strokeStyle=clay;ctx.lineWidth=1.5+1.4*dirt;ctx.stroke();
+      ctx.beginPath();ctx.arc(a,0,8.1,start+3.5,start+3.5+2.35*dirt);
+      ctx.strokeStyle=wet;ctx.lineWidth=1.2+1.5*dirt;ctx.stroke();
+    }
   }
   function pedal(a:number,far:boolean){
     const px=cos(a)*4.7,py=sin(a)*4.7;
@@ -259,16 +287,45 @@ function cyclist(i:number,x:number,y:number,s:number,t:number,slope:number,leg:n
     path(far?'#543d38':skin,3,kx,ky,px-1,py);
     path(far?'#111b24':darkKit,4.6,-5,hip,kx,ky);
     path(far?'#b4b1a7':'#fff3d4',2.1,px-1.6,py,px+2.9,py);
+    if(dirt){
+      const calf=Math.min(.91,dirt*1.2);
+      path(wet,2.1,px-1.6,py,px-1.6+4.4*calf,py);
+      path(far?wet:clay,2.7,px-1,py,px-1+(kx-px+1)*calf,py+(ky-py)*calf);
+      if(!far&&dirt>.28){
+        oval(kx-.4,ky,1.9*dirt,1.3*dirt,wet);
+        oval((kx-5)/2, (ky+hip)/2,1.8*dirt,1.4*dirt,clay);
+        oval(px+.2,py-.4,1.2*dirt,.7*dirt,dry);
+      }
+    }
   }
   pedal(angle+PI,true);
   path(active?'#fff5cd':'#edc586',1.7,-14,0,-5,-10,10,-11,0,0,-14,0);
   path('#272829',1.6,-7,-15,0,0,cos(angle)*4.7,sin(angle)*4.7);
   path('#211f28',1.8,-10,-15,-4,-15);path('#272829',1.8,14,0,9,-14,14,-15,15,-12,13,-11);
+  if(dirt){
+    path(wet,2.1,-13*dirt,0,0,0,8*dirt,-8.8*dirt);
+    if(dirt>.36){
+      path(clay,2,14,0,14-3*dirt,-8.4*dirt);
+      oval(-9,-5.7,1.15*dirt,2*dirt,wet,.72);
+    }
+  }
   pedal(angle,false);
   const by=hip-9;
   path(darkKit,7,-5,hip,-2,hip-3);
   path(shirt,8,-4,hip-3,5,by);
   path('#fff4d8',1.8,-3.5,hip-7,.1,hip-2);
+  // Spray spreads up from the saddle. Keep the shoulders and helmet clear.
+  if(dirt>.12){
+    const fleck=(i%5)*.24;
+    oval(-5.4,hip-.3,3.2*dirt,2.4*dirt,wet,-.5);
+    oval(-6+fleck,hip-2.6,2.5*dirt,1.9*dirt,clay,-.6);
+    oval(-3.2,hip-1.3-fleck,1.1*dirt,1.4*dirt,dry);
+    if(dirt>.48){
+      oval(-3.8+fleck,hip-5,1.8*dirt,1.35*dirt,wet,-.5);
+      oval(-1.3,hip-4+fleck,1.1*dirt,.9*dirt,clay);
+      oval(-2.2+fleck,hip-7.5,.9*dirt,.8*dirt,dry);
+    }
+  }
   path(skin,2.6,5,by,9,by+7,14,-14);
   path(shirt,5.3,4,by,7.5,by+4);
   path(darkKit,2.4,13,-14,15,-14);
@@ -299,9 +356,9 @@ function draw(t:number){
   }
   house(millX-40,H*.415,1.16);house(millX+34,H*.425,.83);mill(millX,H*.407,t);
   terrain('#74863c',.445,6,2.6+leg);
+  const bank=cxTalusProfile(grade);
   const track=(x:number)=>{
-    const f=x/W;
-    if(leg===2)return H*(.50-.103*Math.tanh((f-.52)*7)+.025*Math.sin(f*11)+.015*Math.sin(f*18));
+    if(leg===2)return H*bank(x/W);
     if(leg===1)return H*.504+4*sin(x*.016)+2*sin(x*.05);
     if(leg===3)return H*.49+8*sin(x*.016+.8)+3*sin(x*.041);
     return H*.504+2.6*sin(x*.019)+1.2*sin(x*.05);
