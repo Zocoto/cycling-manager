@@ -33,6 +33,27 @@ export async function loadDirectTransferTradeCandidatesAction(timing: "immediate
   }
 }
 
+export async function setTransferRiderShortlistAction(formData: FormData) {
+  const riderId = readValue(formData, "rider_id");
+  const saved = readValue(formData, "saved");
+  const returnPath = sanitizeTransferMarketReturnPath(readValue(formData, "return_path"));
+  const errorMessage = "Impossible de modifier votre shortlist. Réessayez dans un instant.";
+  if (!isUuid(riderId) || (saved !== "true" && saved !== "false")) {
+    redirectWithMessage(returnPath, "erreur", errorMessage);
+  }
+
+  const supabase = await authenticatedClient();
+  const { error } = await supabase.rpc("set_rider_shortlist_entry", {
+    p_rider_id: riderId,
+    p_saved: saved === "true",
+  });
+  if (error) {
+    console.error("transfer_rider_shortlist_update_failed", error.code);
+    redirectWithMessage(returnPath, "erreur", errorMessage);
+  }
+  revalidatePath("/jeu/transferts");
+}
+
 export async function placeTransferBidAction(formData: FormData) {
   const listingId = readValue(formData, "listingId");
   const amount = Number(readValue(formData, "amount"));

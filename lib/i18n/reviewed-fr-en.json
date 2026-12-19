@@ -6502,5 +6502,22 @@
   "Usure au dernier pointage": "Wear at the last checkpoint",
   "Usure du tour": "Tour wear",
   "Un médaillon cuivré pour les coureurs qui savent aller au bout d’un tour.": "A copper medallion for riders who know how to finish a tour.",
-  "Valeur à la dernière arrivée, avant récupération. L’usure débute à zéro.": "Wear recorded at the last finish, before recovery. Wear starts at zero."
+  "Valeur à la dernière arrivée, avant récupération. L’usure débute à zéro.": "Wear recorded at the last finish, before recovery. Wear starts at zero.",
+  "Vue de la recherche de coureurs": "Rider search view",
+  "Recherche": "Search",
+  "Ma shortlist": "My shortlist",
+  "La shortlist est momentanément indisponible.": "The shortlist is temporarily unavailable.",
+  "Réessayer": "Try again",
+  "Coureurs de ma shortlist": "Riders on my shortlist",
+  "Pagination de ma shortlist": "Shortlist pages",
+  "Votre shortlist est vide": "Your shortlist is empty",
+  "Ajoutez des coureurs depuis les résultats de recherche pour les retrouver ici.": "Add riders from the search results to find them here.",
+  "Rechercher des coureurs": "Search for riders",
+  "Retrait…": "Removing…",
+  "Ajout…": "Adding…",
+  "Dans ma shortlist · retirer": "On my shortlist · remove",
+  "Ajouter à ma shortlist": "Add to my shortlist",
+  "de la shortlist": "from the shortlist",
+  "Impossible de modifier votre shortlist. Réessayez dans un instant.": "Unable to update your shortlist. Try again in a moment.",
+  "Ce coureur est introuvable.": "This rider could not be found."
 }

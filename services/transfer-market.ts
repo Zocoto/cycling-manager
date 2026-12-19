@@ -264,6 +264,7 @@ export type TransferMarketFilters = {
 };
 
 export type TransferMarketOverview = {
+  directorId: string;
   teamId: string;
   teamName: string;
   seasonId: string;
@@ -810,6 +811,7 @@ export async function getTransferMarketOverview(
   return {
     teamId: context.teamSeason.team_id,
     teamName: context.teamSeason.display_name,
+    directorId: context.director.id,
     seasonId: context.season.id,
     seasonName: context.season.name,
     currentDayNumber: context.season.current_day_number ?? 1,

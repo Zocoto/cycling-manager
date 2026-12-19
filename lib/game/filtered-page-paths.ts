@@ -26,6 +26,7 @@ import {
 } from "@/lib/game/transfer-market";
 
 const LOCAL_ORIGIN = "https://cycling-manager.local";
+const MAX_SHORTLIST_PAGE = 2_147_483_647;
 
 export type TransferMarketTab =
   | "quotidiennes"
@@ -35,6 +36,8 @@ export type TransferMarketTab =
 
 export type TransferMarketReturnFilters = {
   offerView?: "received" | "sent";
+  riderView?: "search" | "shortlist";
+  shortlistPage?: number;
   contractStatus?: TransferContractFilter;
   profile?: TransferRiderProfileFilter;
   country?: string;
@@ -69,6 +72,10 @@ export function buildTransferMarketReturnPath(
     setOptionalParam(params, "stat", normalizeRating(filters.rating));
     setOptionalNumber(params, "statMin", filters.minimumRating, 0, 100);
     setOptionalNumber(params, "page", filters.page, 2, 100);
+    if (filters.riderView === "shortlist") {
+      params.set("vue", "shortlist");
+      setOptionalNumber(params, "pageShortlist", filters.shortlistPage, 2, MAX_SHORTLIST_PAGE);
+    }
   }
 
   return `/jeu/transferts?${params.toString()}`;
@@ -80,6 +87,8 @@ export function sanitizeTransferMarketReturnPath(value: string) {
 
   return buildTransferMarketReturnPath(readTransferTab(url.searchParams.get("onglet")), {
     offerView: url.searchParams.get("vue") === "envoyees" ? "sent" : "received",
+    riderView: url.searchParams.get("vue") === "shortlist" ? "shortlist" : "search",
+    shortlistPage: readBoundedNumber(url.searchParams.get("pageShortlist"), 2, MAX_SHORTLIST_PAGE),
     contractStatus: normalizeTransferContract(url.searchParams.get("contrat")),
     profile: readTransferProfile(url.searchParams.get("profil")),
     country: normalizeCountryCode(url.searchParams.get("pays")),

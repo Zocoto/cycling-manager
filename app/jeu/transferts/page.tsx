@@ -25,6 +25,7 @@ import { TransferCountdown } from "@/components/game/transfer-countdown";
 import { TransferScoutingReportPanel } from "@/components/game/transfer-scouting-report";
 import { RiderPersonalityBadge } from "@/components/game/rider-personality";
 import { TransferSubmitButton } from "@/components/game/transfer-submit-button";
+import { TransferRiderShortlistControl } from "@/components/game/transfer-rider-shortlist-control";
 import { TutorialLaunchButton } from "@/components/tutorial/tutorial-launch-button";
 import { TutorialRouteResume } from "@/components/tutorial/tutorial-route-resume";
 import {
@@ -34,7 +35,7 @@ import {
   getNationalChampionPalette,
   type RiderJerseyAppearance,
 } from "@/lib/rider-jersey";
-import { buildTransferMarketReturnPath } from "@/lib/game/filtered-page-paths";
+import { buildTransferMarketReturnPath, type TransferMarketReturnFilters } from "@/lib/game/filtered-page-paths";
 import { RIDER_RATING_AXES, type RiderRatingKey } from "@/lib/game/rider-profile";
 import { formatPotentialStars } from "@/lib/game/recruitment-alerts";
 import { getTransferAuctionSource } from "@/lib/game/transfer-auction-sources";
@@ -63,6 +64,7 @@ import {
   type TransferMarketListing,
   type TransferRiderSearchResult,
 } from "@/services/transfer-market";
+import { loadTransferRiderShortlist } from "@/services/transfer-rider-shortlist";
 import type { Sponsor } from "@/types/sponsor";
 
 export const metadata: Metadata = {
@@ -71,6 +73,7 @@ export const metadata: Metadata = {
 };
 
 type TransferTab = "quotidiennes" | "directeurs" | "libres" | "offres";
+type TransferRiderShortlist = Awaited<ReturnType<typeof loadTransferRiderShortlist>>;
 
 type TransferPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -88,6 +91,10 @@ export default async function TransferMarketPage({ searchParams }: TransferPageP
   const tab = readTab(readQuery(query.onglet));
   const offerView = readQuery(query.vue) === "envoyees" ? "sent" : "received";
   const filters = readFilters(query);
+  const riderView = readQuery(query.vue) === "shortlist" ? "shortlist" : "search";
+  const filtersWithView: TransferMarketReturnFilters = {
+    ...filters, riderView, shortlistPage: readShortlistPage(query.pageShortlist),
+  };
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: authenticationError } = await getAuthenticatedUser(supabase);
   if (authenticationError || !user) redirect("/connexion");
@@ -96,7 +103,7 @@ export default async function TransferMarketPage({ searchParams }: TransferPageP
     getGameHeaderData(supabase, user.id),
     getTransferMarketOverview(supabase, user.id, filters, {
       includeDirectOffers: tab === "offres",
-      includeRiderSearch: tab === "libres",
+      includeRiderSearch: tab === "libres" && riderView === "search",
       includeRoster: tab === "directeurs",
     }),
     getAuthenticatedTutorialProgress(supabase, TRANSFER_TUTORIAL_KEY).catch(
@@ -111,6 +118,15 @@ export default async function TransferMarketPage({ searchParams }: TransferPageP
   ]);
   if (!overview) redirect("/jeu");
   const sentDirectOffers = overview.sentDirectOffers ?? [];
+  const riderShortlistPromise = tab === "libres"
+    ? loadTransferRiderShortlist(supabase, overview.directorId, riderView === "shortlist"
+        ? { view: "shortlist", page: filtersWithView.shortlistPage ?? 1 }
+        : { view: "search", riderIds: overview.riderSearchResults.map((rider) => rider.id) })
+        .catch((error: unknown) => {
+          console.error("transfer_rider_shortlist_load_failed", error);
+          return null;
+        })
+    : Promise.resolve(null);
 
   const displayedListings =
     tab === "quotidiennes"
@@ -136,8 +152,9 @@ export default async function TransferMarketPage({ searchParams }: TransferPageP
     ? overview.riderSearchResults.map((rider) => rider.id)
     : [...displayedListings.map((listing) => listing.rider.id),
         ...(tab === "directeurs" ? overview.roster.map((candidate) => candidate.rider.id) : [])];
-  const [championshipJerseys] = await Promise.all([
+  const [championshipJerseys, riderShortlist] = await Promise.all([
     getRiderChampionshipJerseyOverrides(visibleRiderIds).catch(() => ({} as Record<string, RiderJerseyAppearance>)),
+    riderShortlistPromise,
     Promise.all(visualTeamIds.map(async (teamId) => {
       const [amateur, sponsor] = await Promise.all([
         getTeamAmateurIdentity(teamId).catch(() => null),
@@ -161,7 +178,7 @@ export default async function TransferMarketPage({ searchParams }: TransferPageP
 
   const success = readQuery(query.succes);
   const errorMessage = readQuery(query.erreur);
-  const currentPath = buildTransferMarketReturnPath(tab, { ...filters, offerView });
+  const currentPath = buildTransferMarketReturnPath(tab, { ...filtersWithView, offerView });
   const currentTransferTutorialRoute =
     tab === "directeurs"
       ? TRANSFER_DIRECTORS_TUTORIAL_ROUTE
@@ -269,6 +286,9 @@ export default async function TransferMarketPage({ searchParams }: TransferPageP
             countries={overview.countries}
             query={query}
             filters={filters}
+            filtersWithView={filtersWithView}
+            riderView={riderView}
+            shortlist={riderShortlist}
             currency={overview.currency}
             currentTeamId={overview.teamId}
             rosterSize={overview.rosterSize}
@@ -529,12 +549,15 @@ function ReceivedDirectOffers({ offers, returnPath }: {
   );
 }
 
-function RiderSearch({ riders, championshipJerseys, countries, query, filters, currency, currentTeamId, rosterSize, rosterLimit, rosterIsFull, total, page, pageSize, returnPath }: {
+function RiderSearch({ riders, championshipJerseys, countries, query, filters, filtersWithView, riderView, shortlist, currency, currentTeamId, rosterSize, rosterLimit, rosterIsFull, total, page, pageSize, returnPath }: {
   riders: TransferRiderSearchResult[];
   championshipJerseys: Record<string, RiderJerseyAppearance>;
   countries: Array<{ name: string; code: string }>;
   query: Record<string, string | string[] | undefined>;
   filters: TransferMarketFilters;
+  filtersWithView: TransferMarketReturnFilters;
+  riderView: "search" | "shortlist";
+  shortlist: TransferRiderShortlist | null;
   currency: string;
   currentTeamId: string;
   rosterSize: number;
@@ -549,6 +572,8 @@ function RiderSearch({ riders, championshipJerseys, countries, query, filters, c
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const firstResult = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const lastResult = Math.min(page * pageSize, total);
+  const shortlistAvailable = shortlist !== null && !shortlist.error;
+  const savedRiderIds = new Set(shortlistAvailable ? shortlist.savedRiderIds : []);
 
   return (
     <section data-tutorial-id="transfer-free-agents-overview" className="mt-7">
@@ -557,6 +582,25 @@ function RiderSearch({ riders, championshipJerseys, countries, query, filters, c
         title="Recherche de coureurs"
         detail="Explorez les coureurs libres ou sous contrat sans charger toute la base. Les résultats sont filtrés et paginés côté serveur, tandis que leur niveau reste soumis à la qualité de votre rapport de scouting."
       />
+      <nav aria-label="Vue de la recherche de coureurs" className="mt-5 flex max-w-full flex-wrap gap-1 rounded-xl border border-[#315B3E]/15 bg-white p-1" data-transfer-rider-view>
+        <Link href={buildTransferMarketReturnPath("libres", { ...filtersWithView, riderView: "search" })} prefetch={false} aria-current={riderView === "search" ? "page" : undefined}
+          className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-lg px-4 py-2 text-center text-xs font-black transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#42B99A] sm:flex-none ${riderView === "search" ? "bg-[#0B302B] text-white" : "text-[#48665F] hover:bg-[#EEF5F1]"}`}>
+          Recherche
+        </Link>
+        <Link href={buildTransferMarketReturnPath("libres", { ...filtersWithView, riderView: "shortlist" })} prefetch={false} aria-current={riderView === "shortlist" ? "page" : undefined}
+          className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-center text-xs font-black transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#42B99A] sm:flex-none ${riderView === "shortlist" ? "bg-[#0B302B] text-white" : "text-[#48665F] hover:bg-[#EEF5F1]"}`}>
+          <span>Ma shortlist</span>{riderView === "shortlist" && shortlistAvailable ? <span className="rounded-full bg-current/10 px-2 py-0.5 text-[10px]">{shortlist.total}</span> : null}
+        </Link>
+      </nav>
+      {!shortlistAvailable ? (
+        <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D6A600]/25 bg-[#FFF8DD] px-4 py-3 text-xs font-bold text-[#705B00]">
+          <p>La shortlist est momentanément indisponible.</p>
+          <Link href={returnPath} prefetch={false} className="inline-flex min-h-11 items-center rounded-lg border border-current/20 px-3 font-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current">Réessayer</Link>
+        </div>
+      ) : null}
+      {riderView === "shortlist" ? (
+        shortlistAvailable ? <RiderShortlist shortlist={shortlist} filtersWithView={filtersWithView} returnPath={returnPath} /> : null
+      ) : <>
       {rosterIsFull ? (
         <p className="mt-5 rounded-2xl border border-[#C94F4F]/25 bg-[#FFF0EE] px-5 py-4 text-sm font-bold text-[#8A2F2F]">
           Effectif complet : {rosterSize} / {rosterLimit} coureurs. La recherche reste disponible, mais libérez une place avant tout recrutement.
@@ -584,19 +628,60 @@ function RiderSearch({ riders, championshipJerseys, countries, query, filters, c
               {firstResult}–{lastResult} sur {total} coureur{total > 1 ? "s" : ""}
             </p>
             <div className="mt-3 grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {riders.map((rider) => <RiderSearchCard key={rider.id} rider={rider} jersey={championshipJerseys[rider.id] ?? FREE_AGENT_RIDER_JERSEY} currency={currency} currentTeamId={currentTeamId} rosterIsFull={rosterIsFull} returnPath={returnPath} />)}
+              {riders.map((rider) => <RiderSearchCard key={rider.id} rider={rider} jersey={championshipJerseys[rider.id] ?? FREE_AGENT_RIDER_JERSEY} currency={currency} currentTeamId={currentTeamId} rosterIsFull={rosterIsFull} returnPath={returnPath} shortlistSaved={shortlistAvailable ? savedRiderIds.has(rider.id) : undefined} />)}
             </div>
             {totalPages > 1 ? (
               <nav aria-label="Pagination des coureurs" className="mt-6 flex items-center justify-center gap-3">
-                {page > 1 ? <Link href={buildTransferMarketReturnPath("libres", { ...filters, page: page - 1 })} className="rounded-xl border border-[#315B3E]/20 bg-white px-4 py-3 text-xs font-black uppercase tracking-wider text-[#315B3E]">Précédent</Link> : <span className="rounded-xl border border-[#315B3E]/10 bg-white/50 px-4 py-3 text-xs font-black uppercase tracking-wider text-[#9AA9A4]">Précédent</span>}
+                {page > 1 ? <Link href={buildTransferMarketReturnPath("libres", { ...filtersWithView, page: page - 1 })} className="rounded-xl border border-[#315B3E]/20 bg-white px-4 py-3 text-xs font-black uppercase tracking-wider text-[#315B3E]">Précédent</Link> : <span className="rounded-xl border border-[#315B3E]/10 bg-white/50 px-4 py-3 text-xs font-black uppercase tracking-wider text-[#9AA9A4]">Précédent</span>}
                 <span className="text-xs font-black text-[#48665F]">Page {page} / {totalPages}</span>
-                {page < totalPages ? <Link href={buildTransferMarketReturnPath("libres", { ...filters, page: page + 1 })} className="rounded-xl border border-[#315B3E]/20 bg-white px-4 py-3 text-xs font-black uppercase tracking-wider text-[#315B3E]">Suivant</Link> : <span className="rounded-xl border border-[#315B3E]/10 bg-white/50 px-4 py-3 text-xs font-black uppercase tracking-wider text-[#9AA9A4]">Suivant</span>}
+                {page < totalPages ? <Link href={buildTransferMarketReturnPath("libres", { ...filtersWithView, page: page + 1 })} className="rounded-xl border border-[#315B3E]/20 bg-white px-4 py-3 text-xs font-black uppercase tracking-wider text-[#315B3E]">Suivant</Link> : <span className="rounded-xl border border-[#315B3E]/10 bg-white/50 px-4 py-3 text-xs font-black uppercase tracking-wider text-[#9AA9A4]">Suivant</span>}
               </nav>
             ) : null}
           </>
         ) : <EmptyState title={contractStatus === "free" ? "Aucun coureur libre pour ces filtres" : contractStatus === "contracted" ? "Aucun coureur sous contrat pour ces filtres" : "Aucun coureur pour ces filtres"} detail="Élargissez les critères de recherche pour afficher davantage de profils." />}
       </div>
+      </>}
     </section>
+  );
+}
+
+function RiderShortlist({ shortlist, filtersWithView, returnPath }: {
+  shortlist: TransferRiderShortlist;
+  filtersWithView: TransferMarketReturnFilters;
+  returnPath: string;
+}) {
+  const totalPages = Math.max(1, Math.ceil(shortlist.total / shortlist.pageSize));
+  return (
+    <div className="mt-4">
+      {shortlist.entries.length > 0 ? (
+        <>
+          <ul aria-label="Coureurs de ma shortlist" className="overflow-hidden rounded-2xl border border-[#315B3E]/12 bg-white shadow-sm">
+            {shortlist.entries.map((rider) => {
+              const riderName = `${rider.firstName} ${rider.lastName}`;
+              return <li key={rider.riderId} className="flex min-w-0 items-center gap-3 border-b border-[#315B3E]/10 px-4 py-3 last:border-b-0">
+                <Link href={`/jeu/coureurs/${rider.riderId}`} target="_blank" className="inline-flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-sm font-black text-[#183F37] hover:text-[#176951] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#42B99A]" title={riderName}>
+                  <span className="truncate">{riderName}</span><span aria-hidden="true">↗</span>
+                </Link>
+                <TransferRiderShortlistControl riderId={rider.riderId} riderName={riderName} saved returnPath={returnPath} compact />
+              </li>;
+            })}
+          </ul>
+          {totalPages > 1 ? (
+            <nav aria-label="Pagination de ma shortlist" className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              {shortlist.page > 1 ? <Link href={buildTransferMarketReturnPath("libres", { ...filtersWithView, riderView: "shortlist", shortlistPage: shortlist.page - 1 })} prefetch={false} className="inline-flex min-h-11 items-center rounded-xl border border-[#315B3E]/20 bg-white px-3 text-xs font-black text-[#315B3E]">Précédent</Link> : null}
+              <span className="text-xs font-black text-[#48665F]">Page {shortlist.page} / {totalPages}</span>
+              {shortlist.page < totalPages ? <Link href={buildTransferMarketReturnPath("libres", { ...filtersWithView, riderView: "shortlist", shortlistPage: shortlist.page + 1 })} prefetch={false} className="inline-flex min-h-11 items-center rounded-xl border border-[#315B3E]/20 bg-white px-3 text-xs font-black text-[#315B3E]">Suivant</Link> : null}
+            </nav>
+          ) : null}
+        </>
+      ) : (
+        <div className="rounded-2xl border border-dashed border-[#315B3E]/25 bg-white/70 px-5 py-8 text-center">
+          <h3 className="text-lg font-black text-[#183F37]">Votre shortlist est vide</h3>
+          <p className="mt-2 text-sm font-semibold text-[#60756E]">Ajoutez des coureurs depuis les résultats de recherche pour les retrouver ici.</p>
+          <Link href={buildTransferMarketReturnPath("libres", { ...filtersWithView, riderView: "search" })} prefetch={false} className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#0B302B] px-4 py-3 text-xs font-black text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#42B99A]">Rechercher des coureurs</Link>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -807,13 +892,14 @@ function NationalDayAuctionBanner({
   );
 }
 
-function RiderSearchCard({ rider, jersey, currency, currentTeamId, rosterIsFull, returnPath }: { rider: TransferRiderSearchResult; jersey: RiderJerseyAppearance; currency: string; currentTeamId: string; rosterIsFull: boolean; returnPath: string }) {
+function RiderSearchCard({ rider, jersey, currency, currentTeamId, rosterIsFull, returnPath, shortlistSaved }: { rider: TransferRiderSearchResult; jersey: RiderJerseyAppearance; currency: string; currentTeamId: string; rosterIsFull: boolean; returnPath: string; shortlistSaved?: boolean }) {
   const seasonSalary = rider.salaryPerSeason;
   const isFreeAgent = rider.contractStatus === "free";
   const isOwnRider = rider.teamId === currentTeamId;
   return (
     <article className="min-w-0 max-w-full overflow-hidden rounded-[2rem] border border-[#315B3E]/12 bg-white p-5 shadow-[0_16px_42px_rgba(19,60,46,0.09)]">
       <div className="flex items-center gap-4"><RiderAvatar profileKey={rider.avatarProfileKey} seed={rider.avatarSeed} riderId={rider.id} age={rider.age} jersey={jersey} label={`Portrait de ${rider.firstName} ${rider.lastName}`} className="h-20 w-20" /><div className="min-w-0 flex-1"><Link href={`/jeu/coureurs/${rider.id}`} target="_blank" className="block truncate text-lg font-black text-[#183F37] hover:text-[#176951]">{rider.firstName} {rider.lastName} ↗</Link><p className="mt-1 text-xs font-bold text-[#60756E]"><span className={`fi fi-${rider.countryCode.toLowerCase()} mr-2 rounded-sm`} />{rider.countryName} · {rider.age} ans</p><div className="mt-2 flex gap-2"><span className="rounded-full bg-[#EAF2FA] px-2.5 py-1 text-[10px] font-black text-[#256390]">{rider.profileLabel}</span></div></div></div>
+      {shortlistSaved !== undefined ? <TransferRiderShortlistControl riderId={rider.id} riderName={`${rider.firstName} ${rider.lastName}`} saved={shortlistSaved} returnPath={returnPath} /> : null}
       <div className={`mt-4 rounded-xl px-4 py-3 ${isFreeAgent ? "bg-[#ECF8F1] text-[#176951]" : "bg-[#FFF8DD] text-[#705B00]"}`}><p className="text-[10px] font-black uppercase tracking-wider">{isFreeAgent ? "Libre" : isOwnRider ? "Votre effectif" : "Sous contrat"}</p><p className="mt-1 truncate text-sm font-black">{isFreeAgent ? "Disponible immédiatement" : (rider.teamName ?? "Équipe actuelle")}</p></div>
       <div className="mt-3"><RiderPersonalityBadge personality={rider.personalityKey} /></div>
       <div className="mt-4"><TransferScoutingReportPanel report={rider.scoutingReport} compact /></div>
@@ -851,6 +937,10 @@ function readQuery(value: string | string[] | undefined) { return Array.isArray(
 function readTab(value: string): TransferTab { return value === "directeurs" || value === "libres" || value === "offres" ? value : "quotidiennes"; }
 function readNumber(value: string | string[] | undefined) { const parsed = Number(readQuery(value)); return Number.isFinite(parsed) && readQuery(value) !== "" ? parsed : undefined; }
 function readContractStatus(value: string | string[] | undefined): TransferContractFilter | undefined { const status = readQuery(value); return status === "free" || status === "contracted" ? status : undefined; }
+function readShortlistPage(value: string | string[] | undefined) {
+  const parsed = Number(readQuery(value));
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 2_147_483_647 ? parsed : 1;
+}
 function readSearchPage(value: string | string[] | undefined) { const parsed = Number(readQuery(value)); return Number.isInteger(parsed) && parsed >= 1 && parsed <= 100 ? parsed : 1; }
 function readPotentialSteps(value: string | string[] | undefined) { const parsed = Number(readQuery(value)); return Number.isInteger(parsed) && parsed >= 1 && parsed <= 8 ? parsed : undefined; }
 function readFilters(query: Record<string, string | string[] | undefined>): TransferMarketFilters {

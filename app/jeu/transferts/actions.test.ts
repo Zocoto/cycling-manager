@@ -16,6 +16,7 @@ import {
   cancelDirectTransferOfferAction,
   loadDirectTransferTradeCandidatesAction,
   respondToDirectTransferOfferAction,
+  setTransferRiderShortlistAction,
   submitDirectTransferOfferAction,
 } from "./actions";
 
@@ -39,6 +40,33 @@ beforeEach(() => {
   mocks.from.mockReturnValue(query);
   mocks.client.mockResolvedValue({ auth: { getUser: mocks.auth }, rpc: mocks.rpc, from: mocks.from });
   mocks.candidates.mockResolvedValue([{ id: outgoing, firstName: "Jean", lastName: "Sortant", currentSalary: 5000, salaryPerSeason: 7000 }]);
+});
+
+describe("rider shortlist", () => {
+  const returnPath = "/jeu/transferts?onglet=libres&pays=FR&page=3&vue=shortlist&pageShortlist=2";
+
+  it.each([true, false])("applies the requested saved state %s without redirecting", async (saved) => {
+    await setTransferRiderShortlistAction(form({ rider_id: target, saved: String(saved), return_path: returnPath }));
+
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("set_rider_shortlist_entry", {
+      p_rider_id: target,
+      p_saved: saved,
+    });
+    expect(mocks.path).toHaveBeenCalledExactlyOnceWith("/jeu/transferts");
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("preserves both page numbers when the update fails", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: "P0001" } });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(setTransferRiderShortlistAction(form({ rider_id: target, saved: "false", return_path: returnPath })))
+        .rejects.toThrow(returnPath + "&erreur=");
+      expect(mocks.path).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
+  });
 });
 
 describe("director auction withdrawal", () => {

@@ -13,6 +13,19 @@ import {
 } from "@/lib/game/filtered-page-paths";
 
 describe("filtered page return paths", () => {
+  it("conserve séparément les pages de recherche et de shortlist", () => {
+    const path = "/jeu/transferts?onglet=libres&pays=FR&page=3&vue=shortlist&pageShortlist=2";
+    expect(buildTransferMarketReturnPath("libres", {
+      country: "FR", page: 3, riderView: "shortlist", shortlistPage: 2,
+    })).toBe(path);
+    expect(sanitizeTransferMarketReturnPath(path + "&erreur=ancienne")).toBe(path);
+    expect(buildTransferMarketReturnPath("libres", {
+      country: "FR", page: 3, riderView: "search", shortlistPage: 2,
+    })).toBe("/jeu/transferts?onglet=libres&pays=FR&page=3");
+    expect(sanitizeTransferMarketReturnPath("/jeu/transferts?onglet=offres&vue=shortlist&pageShortlist=2"))
+      .toBe("/jeu/transferts?onglet=offres");
+  });
+
   it("conserve tous les filtres valides du marché des transferts", () => {
     const path = buildTransferMarketReturnPath("libres", {
       contractStatus: "contracted",
