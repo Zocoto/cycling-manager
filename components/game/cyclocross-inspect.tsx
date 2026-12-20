@@ -67,6 +67,17 @@ export function CxRaceSkills({ rider, course, tick }: { rider: CxRider; course: 
   </div>;
 }
 
+type Point = { x: number; y: number };
+
+// Only give the mouse a grace period when it is on its way up to the
+// rating buttons. Lateral passes through a bunch must never be debounced.
+export function cxHeadsToPanel(from: Point, to: Point, panel: Pick<DOMRect, "bottom" | "left" | "right">) {
+  const rise = from.y - to.y;
+  if (rise <= 0 || to.y < panel.bottom) return false;
+  const crossing = to.x + (to.x - from.x) * (to.y - panel.bottom) / rise;
+  return crossing >= panel.left && crossing <= panel.right;
+}
+
 export function CxInspector({ inspection, standings, riders, tick, highlight, course }: {
   inspection: RefObject<CxInspection>; standings: CxStanding[]; riders: CxRider[]; tick: number;
   course: CxCourse;
@@ -74,10 +85,11 @@ export function CxInspector({ inspection, standings, riders, tick, highlight, co
 }) {
   const element = useRef<HTMLDivElement>(null);
   const target = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const previous = useRef<Point | undefined>(undefined);
+  const mouseDown = useRef(false);
   const pending = useRef<number | undefined>(undefined);
-  const [hover, setHover] = useState<string>();
-  const [pin, setPin] = useState<string>();
-  const id = pin ?? hover;
+  const [id, setId] = useState<string>();
   const listId = useId();
   const index = standings.findIndex(s => s.id === id);
   const row = standings[index];
@@ -85,8 +97,8 @@ export function CxInspector({ inspection, standings, riders, tick, highlight, co
   const rider = riders.find(r => r.id === id);
   const clear = useCallback(() => {
     window.clearTimeout(pending.current);
-    setHover(undefined);
-    setPin(undefined);
+    previous.current = undefined;
+    setId(undefined);
   }, []);
   useEffect(() => {
     highlight(id);
@@ -113,21 +125,33 @@ export function CxInspector({ inspection, standings, riders, tick, highlight, co
     target.current?.focus({ preventScroll: true });
   }
   return <div ref={element} className={css.inspect}
-    onPointerLeave={() => { cancelSwitch(); setHover(undefined); }}
+    onPointerLeave={e => { if (e.pointerType === "mouse") clear(); }}
     onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) clear(); }}
     onKeyDown={e => { if (e.key === "Escape") close(); }}>
     <div ref={target} className={tip.target} role="listbox" tabIndex={0}
       aria-label="Observer les coureurs" aria-activedescendant={row ? listId + index : undefined}
       onPointerMove={e => {
-        if (pin || e.pointerType !== "mouse") return;
+        if (e.pointerType !== "mouse") return;
         cancelSwitch();
+        const from = previous.current;
+        const to = { x: e.clientX, y: e.clientY };
+        previous.current = to;
         const next = at(e);
-        // Crossing another rider on the way to the panel should not swap
-        // the rider being inspected. Settle only after the pointer stops.
-        if (!hover || hover === next) setHover(next);
-        else pending.current = window.setTimeout(() => setHover(next), 240);
+        if (next === id) return;
+        if (id && (!next || (from && from.y > to.y && panel.current &&
+            cxHeadsToPanel(from, to, panel.current.getBoundingClientRect())))) {
+          pending.current = window.setTimeout(() => setId(next), 160);
+        } else {
+          setId(next);
+        }
       }}
-      onClick={e => { cancelSwitch(); setHover(undefined); setPin(at(e, pin)); }}
+      onPointerDown={e => { mouseDown.current = e.pointerType === "mouse"; }}
+      onClick={e => {
+        cancelSwitch();
+        // A click never locks out further mouse moves. Successive taps still
+        // cycle through overlapping bikes and dismiss the last rider.
+        setId(at(e, mouseDown.current ? undefined : id));
+      }}
       onKeyDown={e => {
         const step = ["ArrowDown", "ArrowRight"].includes(e.key) ? 1 :
           ["ArrowUp", "ArrowLeft"].includes(e.key) ? -1 : 0;
@@ -135,7 +159,7 @@ export function CxInspector({ inspection, standings, riders, tick, highlight, co
         e.preventDefault();
         cancelSwitch();
         const start = index < 0 && step < 0 ? 0 : index;
-        setPin(standings[(start + step + standings.length) % standings.length].id);
+        setId(standings[(start + step + standings.length) % standings.length].id);
       }}>
       {standings.map((pos, i) => {
         const notice = cxSignal(pos);
@@ -146,8 +170,8 @@ export function CxInspector({ inspection, standings, riders, tick, highlight, co
         </span>;
       })}
     </div>
-    {rider && row && <div className={css.riderTip + " " + tip.panel} role="group" aria-label={rider.name}
-      onPointerEnter={cancelSwitch} onPointerDown={() => setPin(rider.id)} onFocus={() => setPin(rider.id)}>
+    {rider && row && <div ref={panel} className={css.riderTip + " " + tip.panel} role="group" aria-label={rider.name}
+      onPointerEnter={cancelSwitch} onPointerDown={cancelSwitch} onFocus={cancelSwitch}>
       <span><b>{rider.name}</b><small>{rider.teamName}</small></span>
       <div className={signalCSS.detail}>
         <strong data-relay={row.action === "pull"}>

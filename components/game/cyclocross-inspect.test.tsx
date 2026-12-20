@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createCxState } from "@/lib/game/cyclocross-engine";
 import { cxAbility, cxCoursePassages, cxTerrain } from "@/lib/game/cyclocross-terrain";
 import { practiceField } from "@/lib/game/cyclocross-practice";
-import { cxInspectAt, cxOrderLabel, CxInspector, CxRaceSkills } from "./cyclocross-inspect";
+import { cxHeadsToPanel, cxInspectAt, cxOrderLabel, CxInspector, CxRaceSkills } from "./cyclocross-inspect";
 import { cxFieldPositions } from "./cyclocross-scene";
 import { mergeCxFrame } from "./cyclocross-pilot";
 
@@ -11,6 +11,21 @@ const riders = practiceField();
 const initial = createCxState("forest", riders);
 
 describe("CX inspection", () => {
+  it("switches immediately on a lateral sweep and only protects a path towards the ratings", () => {
+    const panel = { left: 250, right: 730, bottom: 80 };
+    const spots = [5, 8, 11].map((id, i) => ({ id: String(id), x: 300 + 33 * i, y: 170, scale: 1 }));
+    const seen: string[] = [];
+    for (let x = 300; x <= 366; x += 3) {
+      expect(cxHeadsToPanel({ x: x - 3, y: 170 }, { x, y: 170 }, panel)).toBe(false);
+      const id = cxInspectAt(spots, x, 170);
+      if (id && id !== seen.at(-1)) seen.push(id);
+    }
+    expect(seen).toEqual(["5", "8", "11"]);
+    expect(cxHeadsToPanel(spots[0], { x: 345, y: 135 }, panel)).toBe(true);
+    expect(cxHeadsToPanel(spots[0], { x: 282, y: 161 }, panel)).toBe(false);
+    expect(cxHeadsToPanel(spots[0], { x: 312, y: 177 }, panel)).toBe(false);
+  });
+
   it("only hits the painted area and cycles through overlapping riders on successive taps", () => {
     const spots = [{ id: "team", x: 120, y: 80, scale: 1 }, { id: "rival", x: 123, y: 76, scale: 1 }];
     expect(cxInspectAt(spots, 20, 90)).toBeUndefined();
