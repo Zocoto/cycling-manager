@@ -1420,7 +1420,7 @@ function getResultPodiumProgression(
   if (
     !result.academy_rider_id ||
     (result.result_scope === "stage" &&
-      (result.rank !== 1 || stageNumber === undefined))
+      (result.rank < 1 || result.rank > 3 || stageNumber === undefined))
   ) {
     return null;
   }

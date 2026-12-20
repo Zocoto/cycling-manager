@@ -17,7 +17,7 @@ export function DevelopmentPodiumProgressionBadge({
 
   if (gains.length === 0) return null;
   const progressionLabel = progression.stageNumber !== null
-    ? "Victoire d’étape"
+    ? progression.rank === 1 ? "Victoire d’étape" : "Podium d’étape"
     : progression.rank >= 4 && progression.rank <= 10
       ? "Progression top 10"
       : "Progression podium";

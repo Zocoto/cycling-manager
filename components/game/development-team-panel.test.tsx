@@ -11,6 +11,9 @@ import {
 describe("DevelopmentPodiumProgressionBadge", () => {
   it("traduit le libellé top 10 dans le catalogue réellement utilisé par l’interface", () => {
     expect(translateUiText("Progression top 10")).toBe("Top 10 progression");
+    expect(translateUiText("Progression podium")).toBe("Podium progression");
+    expect(translateUiText("Victoire d’étape")).toBe("Stage win");
+    expect(translateUiText("Podium d’étape")).toBe("Stage podium");
   });
 
   it.each([
@@ -31,6 +34,21 @@ describe("DevelopmentPodiumProgressionBadge", () => {
 
     expect(markup).toContain(label);
     expect(markup).toContain("+0,248");
+  });
+
+  it.each([2, 3])("affiche le gain réel du podium d’étape à la place %i", (rank) => {
+    const markup = renderToStaticMarkup(
+      <DevelopmentPodiumProgressionBadge progression={{
+        stageNumber: 2, rank, profileType: "hilly", primaryRatingKey: "hills",
+        ratingChanges: { hills: rank === 2 ? 0.144 : 0.08 },
+      }} />,
+    );
+    expect(markup).toContain("Podium d’étape");
+    expect(markup).toContain(rank === 2 ? "+0,144" : "+0,08");
+    expect(markup).toContain("VAL");
+    expect(markup).not.toContain("Victoire d’étape");
+    expect(markup).not.toContain("Progression top 10");
+    expect(markup).not.toContain("MON");
   });
 
   it.each([4, 5, 6, 7, 8, 9, 10])("affiche le gain réel du top 10 final à la place %i", (rank) => {

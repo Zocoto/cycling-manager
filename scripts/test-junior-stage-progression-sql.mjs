@@ -16,6 +16,8 @@ const recalibration = migration('20260824130000_recalibrate_youth_progression');
 const potentialCaps = migration('20261011133000_enforce_training_potential_stat_caps');
 const stageReward = migration('20261124190000_reward_junior_stage_winners');
 const topTenReward = migration('20261210120000_reward_junior_top_ten');
+const stagePodiumReward = migration('20261220134000_reward_junior_stage_podium');
+const openingStageCatchup = migration('20261220134100_credit_piccolo_giro_opening_stage_podium');
 const firstSeason = '00000000-0000-4000-8000-000000000001';
 const nextSeason = '00000000-0000-4000-8000-000000000002';
 const statKeys = [
@@ -85,9 +87,9 @@ const awards = rider => query(
   [rider],
 );
 
-async function assertStageWin(race, stageId, rider, stageNumber, profile, ratingKey, dbRatingKey, gain) {
+async function assertStagePodium(race, stageId, rider, stageNumber, profile, ratingKey, dbRatingKey, gain, rank = 1) {
   const before = await ratings(rider);
-  const resultId = await result(race, stageId, 1, rider);
+  const resultId = await result(race, stageId, rank, rider);
   const after = await ratings(rider);
   assert.deepEqual(
     after,
@@ -97,7 +99,7 @@ async function assertStageWin(race, stageId, rider, stageNumber, profile, rating
 
   const reward = (await awards(rider)).find(row => row.race_edition_id === race && row.stage_number === stageNumber);
   assert.ok(reward);
-  assert.equal(reward.final_rank, 1);
+  assert.equal(reward.final_rank, rank);
   assert.equal(reward.profile_type, profile);
   assert.equal(reward.primary_rating_key, ratingKey);
   assert.deepEqual(reward.projected_rating_changes, { [ratingKey]: gain });
@@ -113,6 +115,9 @@ try {
     create role authenticated;
     create role service_role;
     create schema private;
+    create table public.seasons (id uuid primary key, game_year integer not null, status text not null);
+    insert into public.seasons (id, game_year, status) values
+      ('${firstSeason}', 6, 'active'), ('${nextSeason}', 7, 'planned');
     create table public.youth_academy_riders (
       id uuid primary key default gen_random_uuid(), team_id uuid, potential_steps smallint not null,
       updated_at timestamptz not null default now(),
@@ -120,7 +125,8 @@ try {
     );
     create table public.development_race_editions (
       id uuid primary key default gen_random_uuid(), profile_type text not null, race_format text not null,
-      season_id uuid not null, status text not null default 'planned'
+      season_id uuid not null, status text not null default 'planned',
+      slug text not null default ('fixture-' || gen_random_uuid()::text)
     );
     create table public.development_teams (id uuid primary key);
     create function public.current_user_manages_team(uuid) returns boolean language sql as 'select false';
@@ -173,7 +179,7 @@ try {
   const third = await academyRider();
   const initialSecond = await ratings(second);
   const initialThird = await ratings(third);
-  const firstWin = await assertStageWin(tour, mountain, winner, 1, 'mountain', 'mountain', 'mountain', 0.248);
+  const firstWin = await assertStagePodium(tour, mountain, winner, 1, 'mountain', 'mountain', 'mountain', 0.248);
   await result(tour, mountain, 2, second);
   await result(tour, mountain, 3, third);
   assert.deepEqual(await ratings(second), initialSecond);
@@ -186,7 +192,7 @@ try {
   assert.deepEqual(await ratings(winner), firstWin.after, 'A replayed result cannot pay its reward twice');
   assert.equal((await awards(winner)).length, 1);
 
-  await assertStageWin(tour, timeTrial, winner, 2, 'time_trial', 'timeTrial', 'time_trial', 0.248);
+  await assertStagePodium(tour, timeTrial, winner, 2, 'time_trial', 'timeTrial', 'time_trial', 0.248);
   await result(tour, sprint, 1, null);
   assert.equal((await query(
     'select count(*)::int as n from public.development_race_podium_progression where race_edition_id=$1 and stage_number=3',
@@ -226,11 +232,11 @@ try {
     'select (round(0.25 * public.get_development_podium_rating_factor(66) / 8, 3) * 8)::float8 as gain',
   );
   assert.ok(gain > 0 && gain < 0.248);
-  await assertStageWin(tour, strongerStage, strongerRider, 4, 'sprint', 'sprint', 'sprint', gain);
+  await assertStagePodium(tour, strongerStage, strongerRider, 4, 'sprint', 'sprint', 'sprint', gain);
 
   const nearCap = await academyRider(1, 4.49);
   const nearCapStage = await stage(tour, 5, 'hilly');
-  await assertStageWin(tour, nearCapStage, nearCap, 5, 'hilly', 'hills', 'hills', 0.08);
+  await assertStagePodium(tour, nearCapStage, nearCap, 5, 'hilly', 'hills', 'hills', 0.08);
   assert.equal((await ratings(nearCap)).hills, 4.5, 'A 0.5-star rider caps at 70 projected');
 
   const aboveCap = await academyRider(1, 4.75);
@@ -282,7 +288,7 @@ try {
   await result(secondTour, secondTourStage, 4, stageFourth);
   assert.deepEqual(await awards(stageFourth), [], 'Stage places do not create another set of top-10 bonuses');
   const stageWinner = await academyRider();
-  await assertStageWin(secondTour, secondTourStage, stageWinner, 1, 'sprint', 'sprint', 'sprint', 0.248);
+  await assertStagePodium(secondTour, secondTourStage, stageWinner, 1, 'sprint', 'sprint', 'sprint', 0.248);
   await result(secondTour, null, 8, stageFourth);
   assert.deepEqual((await awards(stageFourth))[0].projected_rating_changes, { endurance: 0.08 });
 
@@ -306,7 +312,171 @@ try {
   const alreadyCapped = await academyRider(1, 4.75);
   await result(await edition('hilly', 'one_day'), null, 4, alreadyCapped);
   assert.equal((await ratings(alreadyCapped)).hills, 4.75, 'The new reward never reduces a legacy note above the potential cap');
-  console.log('Junior final top-10, podium and stage progression passed in isolated PGlite.');
+
+  // Results already published by the old rule stay unchanged on deployment.
+  const pastStageResults = [];
+  for (const status of ['planned', 'completed', 'cancelled']) {
+    const race = await edition('mixed', 'stage_race');
+    const stageId = await stage(race, 1, 'mountain');
+    for (const rank of [2, 3]) {
+      const rider = await academyRider();
+      const resultId = await result(race, stageId, rank, rider);
+      pastStageResults.push({ race, stageId, rank, rider, resultId, status, before: await ratings(rider) });
+    }
+    await query('update public.development_race_editions set status=$1 where id=$2', [status, race]);
+  }
+  const openingRace = await edition('mixed', 'stage_race');
+  await query("update public.development_race_editions set slug='piccolo-giro-juniores' where id=$1", [openingRace]);
+  const openingStage = await stage(openingRace, 1, 'sprint');
+  const openingPodium = [];
+  for (const rank of [1, 2, 3]) {
+    const rider = await academyRider();
+    await result(openingRace, openingStage, rank, rider);
+    openingPodium.push({ rank, rider, before: await ratings(rider), priorAwards: await awards(rider) });
+  }
+  const openingSourceResults = await query('select * from public.development_race_results where race_edition_id=$1 order by rank', [openingRace]);
+  const nextOpeningRace = await edition('mixed', 'stage_race', nextSeason);
+  await query("update public.development_race_editions set slug='piccolo-giro-juniores' where id=$1", [nextOpeningRace]);
+  const nextOpeningRider = await academyRider();
+  await result(nextOpeningRace, await stage(nextOpeningRace, 1, 'mountain'), 2, nextOpeningRider);
+
+  await db.exec(stagePodiumReward);
+  for (const entry of pastStageResults) {
+    assert.deepEqual(await ratings(entry.rider), entry.before, 'Deploying the stage podium rule does not retroactively grant old stage places');
+    assert.deepEqual(await awards(entry.rider), []);
+  }
+  for (const entry of openingPodium) {
+    assert.deepEqual(await ratings(entry.rider), entry.before);
+    assert.deepEqual(await awards(entry.rider), entry.priorAwards);
+  }
+
+  const newTour = await edition('mixed', 'stage_race');
+  const newMountain = await stage(newTour, 1, 'mountain');
+  const nominal = [[1, 0.248], [2, 0.152], [3, 0.088]];
+  for (const [rank, gain] of nominal) {
+    const rider = await academyRider();
+    const awarded = await assertStagePodium(newTour, newMountain, rider, 1, 'mountain', 'mountain', 'mountain', gain, rank);
+    await query('update public.development_race_results set rank=rank where id=$1', [awarded.resultId]);
+    assert.deepEqual(await ratings(rider), awarded.after, 'An unchanged result update cannot duplicate stage progression');
+    await query('delete from public.development_race_results where id=$1', [awarded.resultId]);
+    await result(newTour, newMountain, rank, rider);
+    assert.deepEqual(await ratings(rider), awarded.after, 'Reinserting each podium place cannot pay its stage reward twice');
+    assert.equal((await awards(rider)).length, 1);
+  }
+  for (const rank of [4, 5, 6, 7, 8, 9, 10, 11]) {
+    const rider = await academyRider();
+    const before = await ratings(rider);
+    await result(newTour, newMountain, rank, rider);
+    assert.deepEqual(await ratings(rider), before, 'Stage ranks outside the podium never get a progression');
+    assert.deepEqual(await awards(rider), []);
+  }
+
+  for (const [rank, profile, ratingKey, dbKey, gain] of [
+    [2, 'time_trial', 'timeTrial', 'time_trial', 0.152],
+    [3, 'cobbles', 'cobbles', 'cobbles', 0.088],
+    [2, 'hilly', 'hills', 'hills', 0.152],
+    [3, 'sprint', 'sprint', 'sprint', 0.088],
+  ]) {
+    const rider = await academyRider();
+    const race = await edition('mixed', 'stage_race');
+    await assertStagePodium(race, await stage(race, 1, profile), rider, 1, profile, ratingKey, dbKey, gain, rank);
+  }
+  for (const [rank, nominalGain] of [[2, 0.15], [3, 0.0875]]) {
+    const rider = await academyRider(8, 4);
+    const race = await edition('mixed', 'stage_race');
+    const [{ gain }] = await query(
+      'select ((public.get_youth_training_next_raw_rating(4::numeric, $1::numeric * public.get_development_podium_rating_factor(66), 8) - 4) * 8)::float8 as gain',
+      [nominalGain],
+    );
+    assert.ok(gain > 0 && gain < nominalGain, 'High ratings reduce both new stage-place rewards');
+    await assertStagePodium(race, await stage(race, 1, 'sprint'), rider, 1, 'sprint', 'sprint', 'sprint', gain, rank);
+
+    const capped = await academyRider(1, 4.499);
+    const capRace = await edition('mixed', 'stage_race');
+    await assertStagePodium(capRace, await stage(capRace, 1, 'hilly'), capped, 1, 'hilly', 'hills', 'hills', 0.008, rank);
+    assert.equal((await ratings(capped)).hills, 4.5, 'Each stage-place reward respects the talent cap');
+    const legacy = await academyRider(1, 4.75);
+    const legacyBefore = await ratings(legacy);
+    const legacyRace = await edition('mixed', 'stage_race');
+    await result(legacyRace, await stage(legacyRace, 1, 'cobbles'), rank, legacy);
+    assert.deepEqual(await ratings(legacy), legacyBefore, 'A stage-place reward cannot reduce a legacy note above talent cap');
+    assert.ok((await awards(legacy)).every(row => Object.keys(row.projected_rating_changes).length === 0));
+  }
+
+  const cumulativeRider = await academyRider();
+  const cumulativeTour = await edition('mixed', 'stage_race');
+  for (const [rank, gain] of nominal) {
+    const profile = rank === 1 ? 'mountain' : rank === 2 ? 'time_trial' : 'sprint';
+    const key = rank === 2 ? 'timeTrial' : profile;
+    const dbKey = rank === 2 ? 'time_trial' : profile;
+    await assertStagePodium(cumulativeTour, await stage(cumulativeTour, rank, profile), cumulativeRider, rank, profile, key, dbKey, gain, rank);
+  }
+  await result(cumulativeTour, null, 2, cumulativeRider);
+  const cumulativeAwards = await awards(cumulativeRider);
+  assert.equal(cumulativeAwards.length, 4, 'Three separate stage places and the final general reward each count once');
+  assert.deepEqual(cumulativeAwards.map(row => row.stage_number).sort(), [1, 2, 3, null]);
+  assert.equal(cumulativeAwards.find(row => row.stage_number === null).projected_rating_changes.endurance, 0.6);
+  assert.ok(cumulativeAwards.find(row => row.stage_number === null).projected_rating_changes.hills > 0, 'The general podium still grants its secondary stats');
+
+  for (const entry of pastStageResults.filter(row => row.status !== 'planned')) {
+    await query('delete from public.development_race_results where id=$1', [entry.resultId]);
+    await result(entry.race, entry.stageId, entry.rank, entry.rider);
+    assert.deepEqual(await ratings(entry.rider), entry.before, 'Replaying a closed historical result cannot activate a new stage award');
+    assert.deepEqual(await awards(entry.rider), []);
+  }
+  const podiumClassic = await edition('cobbles', 'one_day');
+  const classicStage = await stage(podiumClassic, 1, 'cobbles');
+  for (const [rank] of nominal) {
+    const rider = await academyRider();
+    const before = await ratings(rider);
+    await result(podiumClassic, classicStage, rank, rider);
+    assert.deepEqual(await ratings(rider), before);
+    assert.deepEqual(await awards(rider), [], 'A one-day race never grants a stage podium bonus');
+    await result(podiumClassic, null, rank, rider);
+    assert.equal((await awards(rider)).length, 1, 'The ordinary one-day general podium remains rewarded');
+  }
+  for (const [rank] of nominal) {
+    const virtualRace = await edition('mixed', 'stage_race');
+    await result(virtualRace, await stage(virtualRace, 1, 'mountain'), rank, null);
+    assert.equal((await query('select count(*)::integer as n from public.development_race_podium_progression where race_edition_id=$1', [virtualRace]))[0].n, 0);
+  }
+  const invalidStageRider = await academyRider();
+  const invalidStageTour = await edition('mixed', 'stage_race');
+  await result(invalidStageTour, newMountain, 2, invalidStageRider);
+  assert.deepEqual(await awards(invalidStageRider), [], 'A new stage-place reward still validates stage ownership');
+
+  // A separately reviewed, narrow catch-up credits only the active Piccolo
+  // Giro opening podium. Replays never rewrite or reinsert sporting results.
+  await db.exec(openingStageCatchup);
+  for (const entry of openingPodium) {
+    const changes = await awards(entry.rider);
+    if (entry.rank === 1) {
+      assert.deepEqual(await ratings(entry.rider), entry.before, 'Catch-up preserves an already paid opening-stage winner');
+      assert.deepEqual(changes, entry.priorAwards);
+    } else {
+      const gain = entry.rank === 2 ? 0.152 : 0.088;
+      assert.deepEqual(await ratings(entry.rider), { ...entry.before, sprint: Math.round((entry.before.sprint + gain / 8) * 1000) / 1000 });
+      assert.equal(changes.length, 1);
+      assert.equal(changes[0].stage_number, 1);
+      assert.equal(changes[0].final_rank, entry.rank);
+      assert.deepEqual(changes[0].projected_rating_changes, { sprint: gain });
+    }
+  }
+  const paidOpening = await Promise.all(openingPodium.map(async entry => ({
+    rider: entry.rider, ratings: await ratings(entry.rider), awards: await awards(entry.rider),
+  })));
+  await db.exec(openingStageCatchup);
+  for (const entry of paidOpening) {
+    assert.deepEqual(await ratings(entry.rider), entry.ratings, 'The opening-stage catch-up is idempotent');
+    assert.deepEqual(await awards(entry.rider), entry.awards);
+  }
+  assert.deepEqual(await query('select * from public.development_race_results where race_edition_id=$1 order by rank', [openingRace]), openingSourceResults, 'Catch-up must preserve original result IDs and sporting data');
+  for (const entry of pastStageResults) {
+    assert.deepEqual(await ratings(entry.rider), entry.before, 'Narrow catch-up never rewards another historical tour');
+    assert.deepEqual(await awards(entry.rider), []);
+  }
+  assert.deepEqual(await awards(nextOpeningRider), [], 'The next season Piccolo Giro is outside the catch-up');
+  console.log('Junior final top-10, stage podium, potential caps, retry safety and targeted opening-stage catch-up passed in isolated PGlite.');
 } catch (error) {
   console.error(error.message);
   if (error.where) console.error(error.where);

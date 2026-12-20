@@ -66,6 +66,24 @@ describe("Bilan de saison", () => {
     expect(review.revelation).toMatchObject({ previousBest: 14, weekBest: 2, weekRace: "releve" });
   });
 
+  it("cumule les gains de chaque podium d’étape et du général sans doubler une classique", () => {
+    const progression = (rank: number, stageNumber: number | null, mountain: number) => ({
+      rank, stageNumber, profileType: "mountain" as const, primaryRatingKey: "mountain" as const,
+      ratingChanges: { mountain },
+    });
+    const data = fixture([
+      { ...result(tour, 1, 1), podiumProgression: progression(1, 1, 0.248) },
+      { ...result(tour, 2, 2), podiumProgression: progression(2, 2, 0.144) },
+      { ...result(tour, 3, 3), podiumProgression: progression(3, 3, 0.08) },
+      { ...result(tour, 2), podiumProgression: progression(2, null, 0.592) },
+      { ...result(classic, 7), podiumProgression: progression(7, null, 0.016) },
+      { ...result(classic, 7, 1), podiumProgression: progression(7, 1, 50) },
+    ]);
+    const review = getDevelopmentSeasonReview({ ...data, currentDayNumber: 23 });
+    expect(review.standings[0].gains.get("mountain")).toBeCloseTo(1.08, 3);
+    expect(review.standings[0]).toMatchObject({ stageWins: 1, wins: 0, podiums: 1, bestRank: 2 });
+  });
+
   it("attend un résultat antérieur pour retenir une révélation et ignore les gains des rivaux", () => {
     const data = fixture([result(tour, 2), { ...result(classic, 10), academyRiderId: "rival" }]);
     const review = getDevelopmentSeasonReview({ ...data, currentDayNumber: 23 });
@@ -114,6 +132,19 @@ describe("Résultats de l’équipe de développement", () => {
     expect(getDevelopmentStandings(data, classic)[0].highlight).not.toMatch(/carrière/);
     data.previousWinningRiderIds = undefined;
     expect(getDevelopmentStandings(data, classic)[0].highlight).not.toMatch(/carrière/);
+  });
+
+  it.each([2, 3])("montre le gain enregistré sous le junior classé %i sur la dernière étape", (rank) => {
+    const own = result(tour, rank, 2);
+    own.podiumProgression = {
+      rank, stageNumber: 2, profileType: "hilly", primaryRatingKey: "hills", ratingChanges: { hills: 0.088 },
+    };
+    const markup = renderToStaticMarkup(<DevelopmentResults overview={fixture([own])} />);
+    expect(markup).toContain("Nils Meyer");
+    expect(markup).toContain("Podium d’étape");
+    expect(markup).toContain("+0,088");
+    expect(markup).not.toContain("Victoire d’étape");
+    expect(markup).not.toContain("Progression podium");
   });
 
   it("conserve le rang et les gains du junior dans un peloton de plus de 20 coureurs", () => {
