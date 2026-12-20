@@ -59,6 +59,21 @@ describe("authenticated login redirects", () => {
     expect(response.cookies.get("fixture-session")?.value).toBe("refreshed");
   });
 
+  it.each(["/jeu/gala-saison-6", "/jeu/inscriptions-gala"])(
+    "keeps the gala destination through login and drops arbitrary parameters (%s)",
+    async (path) => {
+      runtime.authenticated = false;
+      const request = new NextRequest(`https://cyclostratege.fr${path}?returnTo=https://example.test&source=share`);
+      const redirect = await updateSession(request);
+      const login = redirect.headers.get("location");
+      expect(login).toBe(`https://cyclostratege.fr/connexion?returnTo=${encodeURIComponent(path)}`);
+      expect(redirect.cookies.get("fixture-session")?.value).toBe("refreshed");
+      runtime.authenticated = true;
+      const back = await updateSession(new NextRequest(login!));
+      expect(back.headers.get("location")).toBe(`https://cyclostratege.fr${path}`);
+    },
+  );
+
   it("preserves the existing protected game redirect and refreshed cookie", async () => {
     runtime.authenticated = false;
     const response = await updateSession(new NextRequest("https://cyclostratege.fr/jeu/effectif?tri=age"));

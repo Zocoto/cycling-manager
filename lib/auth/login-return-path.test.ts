@@ -9,6 +9,7 @@ describe("getLoginReturnPath", () => {
     "/apercus/gala-saison-5",
     "/jeu/gala-saison-5",
     "/jeu/gala-saison-6",
+    "/jeu/inscriptions-gala",
   ])("preserves the explicitly allowed destination %s", (path) => {
     expect(getLoginReturnPath(path)).toBe(path);
   });

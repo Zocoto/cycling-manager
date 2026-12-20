@@ -78,6 +78,11 @@ export async function updateSession(
 
     redirectUrl.pathname = "/connexion";
     redirectUrl.search = "";
+    // Keep only an allowlisted destination, never query parameters from a shared link.
+    const returnPath = getLoginReturnPath(pathname);
+    if (returnPath !== "/jeu") {
+      redirectUrl.searchParams.set("returnTo", returnPath);
+    }
 
     return createRedirectResponse(
       redirectUrl,
