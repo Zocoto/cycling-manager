@@ -48,6 +48,7 @@ export default async function RaceTourPage({ params }: RaceTourPageProps) {
     getActiveSeasonRaceCalendar(supabase, now, {
       raceSlug: slug,
       includeEngagedRiders: false,
+      includeSimulationEnhancements: false,
       includeIneligibleRegionalRaces: true,
     }),
   ]);

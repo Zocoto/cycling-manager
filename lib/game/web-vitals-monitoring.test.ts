@@ -14,7 +14,11 @@ describe("real user performance monitoring", () => {
 
     expect(layout).toContain("<WebVitalsReporter />");
     expect(reporter).toContain("useReportWebVitals(bufferWebVital)");
-    expect(reporter).toContain("SAMPLE_RATE = 0.25");
+    expect(reporter).toContain("SAMPLE_RATE = 0.1;");
+    expect(reporter).toContain('new Set(["LCP", "INP", "CLS", "TTFB"])');
+    expect(reporter).not.toContain("metric.id");
+    expect(readFileSync(join(root, "lib/supabase/server.ts"), "utf8"))
+      .toContain("Math.random() < 0.1;");
     expect(reporter).toContain("navigator.sendBeacon");
   });
 

@@ -52,6 +52,8 @@ export default async function NationalChampionshipDisciplineResultsPage({
     getActiveSeasonRaceCalendar(supabase, now, {
       includeCancelledEditions: true,
       includeEngagedRiders: false,
+      includeSimulationEnhancements: false,
+      includeStageSegments: false,
     }),
   ]);
   if (!calendar) redirect("/jeu");

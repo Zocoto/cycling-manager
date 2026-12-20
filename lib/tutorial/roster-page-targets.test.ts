@@ -3,10 +3,10 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-const rosterPage = readFileSync(
-  join(process.cwd(), "app/jeu/effectif/page.tsx"),
-  "utf8",
-);
+const rosterPage = [
+  "app/jeu/effectif/page.tsx",
+  "components/game/roster-sort-controls.tsx",
+].map(path => readFileSync(join(process.cwd(), path), "utf8")).join("\n");
 
 const riderPage = readFileSync(
   join(process.cwd(), "app/jeu/coureurs/[identifiant]/page.tsx"),

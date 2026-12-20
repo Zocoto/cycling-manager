@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getDashboardOverweightRiders } from "./dashboard-rider-weight";
+import { getDashboardOverweightRiders, getDashboardTeamRiders } from "./dashboard-rider-weight";
 
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: vi.fn() }));
 
@@ -24,6 +24,30 @@ const row = {
 const context = { teamId: "team", seasonId: "season" };
 
 describe("dashboard weight reads", () => {
+  it("shares one bounded roster RPC, preserves cooldowns and applies talents to active contracts", async () => {
+    const { riders, ...ratings } = row;
+    const profile = { ...ratings, ...riders, in_roster: true, weight_talents: null, last_weight_program_date: "2026-10-14" };
+    const query = {
+      abortSignal: vi.fn().mockResolvedValue({ error: null, data: [
+        profile,
+        { ...profile, rider_id: "protected", weight_kg: "54", weight_talents: ["plume_du_peloton"] },
+        { ...profile, rider_id: "late", in_roster: false, last_weight_program_date: null },
+      ] }),
+    };
+    const rpc = vi.fn().mockReturnValue(query);
+    const result = await getDashboardTeamRiders(context, { rpc } as unknown as ReturnType<typeof createSupabaseAdminClient>);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("get_dashboard_team_riders", {
+      p_team_id: "team", p_season_id: "season", p_weight_talents: ["force_du_gabarit", "plume_du_peloton"],
+    });
+    expect(query.abortSignal).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal));
+    expect(result?.roster.map(rider => rider.rider_id)).toEqual(["climber", "protected"]);
+    expect(result?.overweightRiders).toMatchObject([
+      { riderId: "climber", maximumWeightKg: 60.4, lastWeightProgramDate: "2026-10-14" },
+      { riderId: "late", maximumWeightKg: 60.4 },
+    ]);
+    expect(result?.overweightRiders[1]).not.toHaveProperty("lastWeightProgramDate");
+  });
+
   it("bounds weight reads to active teammates and loads shared programme dates for both weight alerts", async () => {
     const { input, query, supabase } = client([
       { data: [{ rider_id: "climber" }, { rider_id: "sprinter" }], error: null },

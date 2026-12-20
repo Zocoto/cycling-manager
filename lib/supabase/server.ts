@@ -19,7 +19,7 @@ export async function createSupabaseServerClient() {
   }
 
   const samples: PerformanceSample[] = [];
-  const sampled = Math.random() < 0.25;
+  const sampled = Math.random() < 0.1;
   if (sampled) after(() => persistPerformanceSamples(samples));
 
   return createServerClient(

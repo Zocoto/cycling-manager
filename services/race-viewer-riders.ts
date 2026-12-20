@@ -1,7 +1,6 @@
 import "server-only";
 
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
-import { collectChunkedPaginatedRows } from "@/lib/supabase/pagination";
 import {
   getViewerRiderIdsByEdition,
   resolveRaceViewerTeamId,
@@ -20,33 +19,16 @@ export async function loadViewerNationalRaceRiderIds(
 
   try {
     const signal = AbortSignal.timeout(1_000);
-    const result = await collectChunkedPaginatedRows<
-      { rider_id: string },
-      { message: string },
-      string
-    >({
-      values: [...new Set(engagedRiderIds)].sort(),
-      chunkSize: 100,
-      maxConcurrency: 1,
-      fetchPage: async (chunk, from, to) => {
-        // Do not start another batch after the shared deadline has expired.
-        signal.throwIfAborted();
-        const response = await supabase
-          .from("rider_contracts")
-          .select("rider_id")
-          .eq("team_id", viewerTeamId)
-          .eq("status", "active")
-          .in("rider_id", chunk)
-          .order("rider_id", { ascending: true })
-          .range(from, to)
-          .abortSignal(signal)
-          .returns<Array<{ rider_id: string }>>();
-        return { data: response.data, error: response.error };
-      },
-    });
-
+    const result = await supabase
+      .rpc("get_my_active_race_rider_ids", { p_team_id: viewerTeamId })
+      .select("rider_id")
+      .abortSignal(signal)
+      .returns<Array<{ rider_id: string }>>();
+    signal.throwIfAborted();
     if (result.error) throw result.error;
-    return new Set(result.data.map((row) => row.rider_id));
+    if (!Array.isArray(result.data)) throw new TypeError("Invalid club roster response");
+    const engaged = new Set(engagedRiderIds);
+    return new Set(result.data.map((row) => row.rider_id).filter((id) => engaged.has(id)));
   } catch {
     console.warn("Optional federation rider ownership unavailable; keeping the default list order.");
     return new Set();

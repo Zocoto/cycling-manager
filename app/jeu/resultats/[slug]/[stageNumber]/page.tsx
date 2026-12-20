@@ -318,6 +318,17 @@ export default async function RaceLivePage({
     ? `/jeu/resultats/championnats-nationaux/${nationalDiscipline}`
     : "/jeu/resultats";
 
+  // The result tab displays this stage and the already computed overall
+  // standings. The replay has a separate route and rebuilds splits from
+  // previous stages. Keep the complete history for that route and for the
+  // server-side interview/report above, never serialize it for a simple read.
+  const displayedResults = officialResults && !replayRequested && selectedStageResultAvailable
+    ? {
+        ...officialResults,
+        stages: officialResults.stages.filter((result) => result.stageId === stage.id),
+      }
+    : officialResults;
+
   return (
     <main className="min-h-screen bg-[#EAF5F3] text-[#082A2A]">
       {state.status === "finished" && selectedStageResultAvailable && !replayRequested &&
@@ -377,7 +388,7 @@ export default async function RaceLivePage({
             gameYear={calendar.gameYear}
             stage={stage}
             nowIso={now.toISOString()}
-            officialResults={officialResults}
+            officialResults={displayedResults}
             weather={resultWeather}
           />
         ) : (
@@ -386,7 +397,7 @@ export default async function RaceLivePage({
             entry={{ edition, stage }}
             gameYear={calendar.gameYear}
             nowIso={now.toISOString()}
-            officialResults={officialResults}
+            officialResults={displayedResults}
             noStageStarters={noStageStarters}
             resultIdentity={officialResults && selectedLockedSimulation && !shouldLoadReplay
               ? buildRaceResultIdentityDirectory({ riders: selectedLockedSimulation.simulation.resolvedRiders })

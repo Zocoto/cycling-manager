@@ -24,6 +24,13 @@ const settlementRunner = readFileSync(
 );
 
 describe("race route performance", () => {
+  it("only sends the selected stage to the result tab and keeps full history for replay", () => {
+    expect(stagePage).toContain("officialResults && !replayRequested && selectedStageResultAvailable");
+    expect(stagePage).toContain("stages: officialResults.stages.filter((result) => result.stageId === stage.id)");
+    expect(stagePage.match(/officialResults=\{displayedResults\}/g)).toHaveLength(2);
+    expect(stageExperience).toContain("useMemo(() => replayRequested");
+  });
+
   it("loads the live, results and chat modules only when displayed", () => {
     expect(stageExperience).toContain('import dynamic from "next/dynamic"');
     expect(stageExperience).toContain('import("@/components/game/race-live-lab")');

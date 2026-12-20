@@ -155,9 +155,15 @@ export async function startYouthManualTrainingAction(input: {
     { p_academy_rider_id: input.academyRiderId },
   );
   if (result.error) {
+    // Another tab may already have completed this slot. Refresh only the
+    // stale school view and leave all other errors retryable.
+    const alreadyCompleted = result.error.code === "P0001" &&
+      result.error.message === "Ce créneau d’entraînement a déjà été réalisé.";
+    if (alreadyCompleted) revalidatePath(CENTER_PATH);
     return {
       ok: false as const,
       error: result.error.message.slice(0, 280),
+      alreadyCompleted,
     };
   }
 

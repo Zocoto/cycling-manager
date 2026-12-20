@@ -1,4 +1,5 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { RiderJerseyAppearance } from "@/lib/rider-jersey";
 
 import { parseRiderPersonalityKey, type RiderPersonalityKey } from "@/lib/game/rider-personalities";
@@ -324,6 +325,49 @@ export type TeamHealthOverview = {
   weightProgramFormPreservationPercentage: number;
   nutritionInterventionsToday: TeamNutritionIntervention[];
 };
+
+type RosterHealthRow = Pick<TeamHealthRider,
+  "id" | "form" | "fatigue" | "morale" | "heightCm" | "weightKg" | "baselineWeightKg"
+> & {
+  personalityKey: string | null;
+  seasonRaceDays: number | null;
+  abilityCodes: string[];
+  moraleEvents: Pick<RiderMoraleEvent, "label" | "delta" | "occurredAt">[];
+  injury: { code: string; expectedRecoveryAt: string } | null;
+  formCamp: Pick<RiderFormCamp, "type" | "startDay" | "endDay"> | null;
+};
+
+/** Snapshot for the roster and its export. Access is derived from auth.uid() in SQL. */
+export async function getCurrentTeamRosterHealth(supabase: SupabaseClient) {
+  const { data: snapshot, error } = await supabase.rpc("get_current_team_roster_health");
+  assertQuery(error, "la santé de l’effectif");
+  const data = snapshot as {
+    teamName: string;
+    gameYear: number;
+    currentDayNumber: number;
+    riders: RosterHealthRow[];
+  } | null;
+  if (!data) return null;
+  return {
+    ...data,
+    riders: data.riders.map((row) => ({
+      ...row,
+      personalityKey: parseRiderPersonalityKey(row.personalityKey),
+      seasonRaceDays: row.seasonRaceDays ?? undefined,
+      hasEtapovore: row.abilityCodes.includes("etapovore"),
+      injury: row.injury ? {
+        label: getInjuryLabel(row.injury.code),
+        expectedRecoveryAt: row.injury.expectedRecoveryAt,
+      } : null,
+      formCamp: row.formCamp ? {
+        ...row.formCamp,
+        label: FORM_CAMP_TYPES[row.formCamp.type].label,
+      } : null,
+    })),
+  };
+}
+
+export type RosterHealthRider = NonNullable<Awaited<ReturnType<typeof getCurrentTeamRosterHealth>>>["riders"][number];
 
 export async function getCurrentTeamHealthOverview(
   authUserId: string,

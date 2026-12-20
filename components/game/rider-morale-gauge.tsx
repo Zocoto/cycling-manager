@@ -10,7 +10,7 @@ export function RiderMoraleGauge({
   compact = false,
 }: {
   value: number;
-  events?: readonly RiderMoraleEvent[];
+  events?: readonly (RiderMoraleEvent | Pick<RiderMoraleEvent, "label" | "delta" | "occurredAt">)[];
   compact?: boolean;
 }) {
   const morale = normalizeRiderMorale(value);

@@ -148,6 +148,7 @@ type SupabaseAdminClient = ReturnType<typeof createSupabaseAdminClient>;
 type FederationInfrastructureLevelRow = {
   country_id: string;
   infrastructure_code:
+    | "federal_medical_network"
     | "national_technical_laboratory"
     | "home_advantage_program";
   level: number;
@@ -170,29 +171,10 @@ type TeamSeasonCountryRow = {
   registration_country_id: string;
 };
 
-type FederationMedicalNetworkInfrastructureRow = {
-  country_id: string;
-  level: number;
-};
-
-type FederationMedicalNetworkSpecializationRow = {
-  country_id: string;
-  active_specialization_code: string | null;
-};
-
-type FederationTechnicalLaboratoryInfrastructureRow = {
-  country_id: string;
-  level: number;
-};
-
-type FederationTechnicalLaboratorySpecializationRow = {
-  country_id: string;
-  active_specialization_code: string | null;
-};
-
 type FederationRaceSpecializationRow = {
   country_id: string;
   infrastructure_code:
+    | "federal_medical_network"
     | "national_technical_laboratory"
     | "home_advantage_program";
   active_specialization_code: string | null;
@@ -463,10 +445,9 @@ type CalendarEngagedRiderRow = {
 
 type RiderMoraleConditionRow = {
   rider_id: string;
-  season_day_id: string;
-  morale: number | string;
-  form?: number | string | null;
-  updated_at?: string | null;
+  morale: number | string | null;
+  form: number | string | null;
+  updated_at: string | null;
 };
 
 type RiderPerformancePreparationRow = {
@@ -1252,9 +1233,22 @@ export async function getActiveSeasonRaceCalendar(
   );
   const engagedTeamIds = unique(engagedRiderRows.map((rider) => rider.team_id));
   const raceDataAdmin = createSupabaseAdminClient();
+  const teamRegistrationCountriesPromise = includeSimulationEnhancements
+    ? loadTeamRegistrationCountries(
+        raceDataAdmin,
+        season.id,
+        engagedTeamIds,
+      )
+    : Promise.resolve<TeamSeasonCountryRow[]>([]);
+  const riderContextPromise = loadRaceCalendarRiderContext({
+    supabase,
+    admin: raceDataAdmin,
+    riderIds: engagedRiderIds,
+    gameYear: season.game_year,
+  });
   const raceStaffEffectsPromise = includeSimulationEnhancements
     ? loadRaceStaffEffects(raceDataAdmin, {
-        seasonId: season.id,
+        teamRegistrationCountries: teamRegistrationCountriesPromise,
         teamIds: engagedTeamIds,
         riderIds: engagedRiderIds,
       })
@@ -1269,7 +1263,7 @@ export async function getActiveSeasonRaceCalendar(
     ? loadWelcomeCenterLocalRaceCountries(
         raceDataAdmin,
         engagedTeamIds,
-        engagedRiderIds,
+        riderContextPromise.then((context) => context.riderCountryRows),
       )
     : Promise.resolve<WelcomeCenterLocalRaceContext>({
         eligibleTeamIds: new Set(),
@@ -1279,8 +1273,6 @@ export async function getActiveSeasonRaceCalendar(
     includeSimulationEnhancements
       ? loadRaceInfrastructureSpecializations(
           raceDataAdmin,
-          season.id,
-          season.game_year,
           engagedTeamIds,
         )
       : Promise.resolve<RaceInfrastructureSpecializations>({
@@ -1291,13 +1283,6 @@ export async function getActiveSeasonRaceCalendar(
           federalMedicalNetwork: new Map(),
           federalTechnicalLaboratory: new Map(),
         });
-  const teamRegistrationCountryCodesPromise = includeSimulationEnhancements
-    ? loadTeamRegistrationCountryCodes(
-        raceDataAdmin,
-        season.id,
-        engagedTeamIds,
-      )
-    : Promise.resolve(new Map<string, string>());
   const fanClubRaceBoostsPromise = includeSimulationEnhancements
     ? loadFanClubRaceBoostDirectory(raceDataAdmin, {
         raceEditionIds: editionIds,
@@ -1315,12 +1300,25 @@ export async function getActiveSeasonRaceCalendar(
           return new Map<string, Set<string>>();
         })
       : Promise.resolve(new Map<string, Set<string>>());
-  const riderContext = await loadRaceCalendarRiderContext({
-    supabase,
-    admin: raceDataAdmin,
-    riderIds: engagedRiderIds,
-    gameYear: season.game_year,
-  });
+  const [
+    riderContext,
+    raceStaffEffects,
+    teamSponsorVisuals,
+    welcomeCenterLocalRaceContext,
+    raceInfrastructureSpecializations,
+    teamRegistrationCountries,
+    fanClubRaceBoosts,
+    favoriteRaceRiderIdsByRace,
+  ] = await Promise.all([
+    riderContextPromise,
+    raceStaffEffectsPromise,
+    teamSponsorVisualsPromise,
+    localRaceCountriesPromise,
+    raceInfrastructureSpecializationsPromise,
+    teamRegistrationCountriesPromise,
+    fanClubRaceBoostsPromise,
+    favoriteRaceRiderIdsPromise,
+  ]);
   const {
     continentalChampionshipTitlesByRiderId,
     nationalChampionshipTitlesByRiderId,
@@ -1330,23 +1328,6 @@ export async function getActiveSeasonRaceCalendar(
     worldChampionshipTitlesByRiderId,
     quadrennialChampionshipTitlesByRiderId,
   } = riderContext;
-  const [
-    raceStaffEffects,
-    teamSponsorVisuals,
-    welcomeCenterLocalRaceContext,
-    raceInfrastructureSpecializations,
-    teamRegistrationCountryCodes,
-    fanClubRaceBoosts,
-    favoriteRaceRiderIdsByRace,
-  ] = await Promise.all([
-    raceStaffEffectsPromise,
-    teamSponsorVisualsPromise,
-    localRaceCountriesPromise,
-    raceInfrastructureSpecializationsPromise,
-    teamRegistrationCountryCodesPromise,
-    fanClubRaceBoostsPromise,
-    favoriteRaceRiderIdsPromise,
-  ]);
 
   const dayRows = daysResult.data ?? [];
   const dayIds = dayRows.map((day) => day.id);
@@ -1681,6 +1662,7 @@ export async function getActiveSeasonRaceCalendar(
   );
 
   const countryIds = unique([
+    ...teamRegistrationCountries.map((team) => team.registration_country_id),
     ...raceRows.map((race) => race.country_id),
     ...editionRows.flatMap((edition) =>
       edition.host_country_id ? [edition.host_country_id] : [],
@@ -1709,6 +1691,13 @@ export async function getActiveSeasonRaceCalendar(
       : emptyResult<CountryRow>();
 
   assertQuerySucceeded(countriesResult.error, "les pays des courses");
+  const federationCodes = [
+    "national_technical_laboratory",
+    "home_advantage_program",
+  ];
+  if (season.game_year >= 3 && teamRegistrationCountries.length) {
+    federationCodes.push("federal_medical_network");
+  }
   const [federationInfrastructureResult, federationSpecializationResult] =
     countryIds.length && includeSimulationEnhancements
       ? await Promise.all([
@@ -1716,20 +1705,14 @@ export async function getActiveSeasonRaceCalendar(
             .from("national_federation_infrastructures")
             .select("country_id, infrastructure_code, level")
             .in("country_id", countryIds)
-            .in("infrastructure_code", [
-              "national_technical_laboratory",
-              "home_advantage_program",
-            ])
+            .in("infrastructure_code", federationCodes)
             .returns<FederationInfrastructureLevelRow[]>(),
           raceDataAdmin
             .from("national_federation_infrastructure_specializations")
             .select(
               "country_id, infrastructure_code, active_specialization_code",
             )
-            .in("infrastructure_code", [
-              "national_technical_laboratory",
-              "home_advantage_program",
-            ])
+            .in("infrastructure_code", federationCodes)
             .in("country_id", countryIds)
             .returns<FederationRaceSpecializationRow[]>(),
         ])
@@ -1755,31 +1738,33 @@ export async function getActiveSeasonRaceCalendar(
     parisDate: formatParisDate(now),
   });
   const includeCurrentRaceForm = options.includeCurrentRaceForm === true;
-  const conditionDayIds = dayRows
-    .filter((day) =>
-      day.day_number <= persistedDayNumber ||
-      (includeCurrentRaceForm && day.day_number === currentDayNumber),
-    )
+  // A stage may run before the daily rollover has persisted. Form must
+  // match the effective day exactly, morale may only use persisted days.
+  const moraleDayIds = dayRows
+    .filter((day) => day.day_number <= persistedDayNumber)
+    .sort((a, b) => b.day_number - a.day_number)
     .map((day) => day.id);
+  const formDayId = includeCurrentRaceForm
+    ? dayRows.find((day) => day.day_number === currentDayNumber)?.id ?? null
+    : null;
   const moraleConditionResult =
-    engagedRiderIds.length > 0 && conditionDayIds.length > 0
+    engagedRiderIds.length > 0 && (moraleDayIds.length > 0 || formDayId)
       ? await collectChunkedPaginatedRows<
           RiderMoraleConditionRow,
           { message: string },
           string
         >({
           values: engagedRiderIds,
-          chunkSize: 40,
+          chunkSize: 400,
+          maxConcurrency: 2,
           fetchPage: async (chunk, from, to) => {
             const query = await raceDataAdmin
-              .from("rider_condition_states")
-              .select(includeCurrentRaceForm
-                ? "rider_id, season_day_id, morale, form, updated_at"
-                : "rider_id, season_day_id, morale")
-              .in("rider_id", chunk)
-              .in("season_day_id", conditionDayIds)
-              .order("rider_id", { ascending: true })
-              .order("season_day_id", { ascending: true })
+              .rpc("get_race_calendar_conditions", {
+                p_rider_ids: chunk,
+                p_morale_day_ids: moraleDayIds,
+                p_form_day_id: formDayId,
+              })
+              .select(includeCurrentRaceForm ? "rider_id, morale, form, updated_at" : "rider_id, morale")
               .range(from, to)
               .returns<RiderMoraleConditionRow[]>();
             return { data: query.data, error: query.error };
@@ -1790,14 +1775,13 @@ export async function getActiveSeasonRaceCalendar(
     moraleConditionResult.error,
     "le moral des coureurs engagés",
   );
-  const latestMoraleByRiderId = new Map<
-    string,
-    { dayNumber: number; morale: number }
-  >();
+  const moraleByRiderId = new Map<string, number>();
   const currentRaceFormByRiderId: NonNullable<SeasonRaceCalendar["currentRaceFormByRiderId"]> = {};
   for (const condition of moraleConditionResult.data ?? []) {
-    const dayNumber = dayById.get(condition.season_day_id)?.day_number ?? 0;
-    if (includeCurrentRaceForm && dayNumber === currentDayNumber) {
+    if (condition.morale != null) {
+      moraleByRiderId.set(condition.rider_id, Number(condition.morale));
+    }
+    if (formDayId) {
       const { form: rawForm, updated_at: updatedAt } = condition;
       const form = typeof rawForm === "number" || (typeof rawForm === "string" && rawForm.trim())
         ? Number(rawForm)
@@ -1807,21 +1791,7 @@ export async function getActiveSeasonRaceCalendar(
         currentRaceFormByRiderId[condition.rider_id] = { form, updatedAt };
       }
     }
-    if (dayNumber > persistedDayNumber) continue;
-    const current = latestMoraleByRiderId.get(condition.rider_id);
-    if (!current || dayNumber > current.dayNumber) {
-      latestMoraleByRiderId.set(condition.rider_id, {
-        dayNumber,
-        morale: Number(condition.morale ?? 60),
-      });
-    }
   }
-  const moraleByRiderId = new Map(
-    [...latestMoraleByRiderId].map(([riderId, condition]) => [
-      riderId,
-      condition.morale,
-    ]),
-  );
   const categoryById = new Map(
     (categoriesResult.data ?? []).map((category) => [category.id, category]),
   );
@@ -1882,6 +1852,36 @@ export async function getActiveSeasonRaceCalendar(
       specialization.active_specialization_code,
     ]),
   );
+  const teamRegistrationCountryCodes = new Map<string, string>();
+  const medicalSpecializationByCountryId = new Map(
+    (federationSpecializationResult.data ?? [])
+      .filter((row) => row.infrastructure_code === "federal_medical_network")
+      .map((row) => [row.country_id, row.active_specialization_code]),
+  );
+  for (const { team_id: teamId, registration_country_id: countryId } of teamRegistrationCountries) {
+    const countryCode = countryById.get(countryId)?.iso_alpha2;
+    if (countryCode) teamRegistrationCountryCodes.set(teamId, countryCode);
+    if (season.game_year < 3) continue;
+
+    const medicalLevel = federationInfrastructureLevelByCountryAndCode.get(
+      `${countryId}:federal_medical_network`,
+    ) ?? 0;
+    const medicalCode = medicalSpecializationByCountryId.get(countryId);
+    if (medicalLevel >= 3 && isFederalMedicalNetworkSpecializationCode(medicalCode)) {
+      raceInfrastructureSpecializations.federalMedicalNetwork.set(
+        teamId, getFederalMedicalNetworkEffects({ level: medicalLevel, specializationCode: medicalCode }),
+      );
+    }
+    const technicalLevel = federationInfrastructureLevelByCountryAndCode.get(
+      `${countryId}:national_technical_laboratory`,
+    ) ?? 0;
+    const technicalCode = technicalLaboratorySpecializationByCountryId.get(countryId);
+    if (technicalLevel >= 3 && isNationalTechnicalLaboratorySpecializationCode(technicalCode)) {
+      raceInfrastructureSpecializations.federalTechnicalLaboratory.set(teamId, {
+        code: technicalCode, infrastructureLevel: technicalLevel,
+      });
+    }
+  }
   const stagesByEditionId = groupStages(
     stageRows,
     dayById,
@@ -2978,8 +2978,6 @@ const RACE_INFRASTRUCTURE_CODES = [
 
 async function loadRaceInfrastructureSpecializations(
   admin: SupabaseAdminClient,
-  seasonId: string,
-  gameYear: number,
   teamIds: string[],
 ): Promise<RaceInfrastructureSpecializations> {
   const result: RaceInfrastructureSpecializations = {
@@ -3070,146 +3068,15 @@ async function loadRaceInfrastructureSpecializations(
     }
   }
 
-  if (gameYear < 3) return result;
-
-  const teamSeasonsResult = await admin
-    .from("team_seasons")
-    .select("team_id, registration_country_id")
-    .eq("season_id", seasonId)
-    .in("team_id", teamIds)
-    .returns<TeamSeasonCountryRow[]>();
-  assertQuerySucceeded(
-    teamSeasonsResult.error,
-    "les fédérations d’affiliation des équipes engagées",
-  );
-  const countryIds = unique(
-    (teamSeasonsResult.data ?? []).map((row) => row.registration_country_id),
-  );
-  if (!countryIds.length) return result;
-
-  const [
-    medicalNetworksResult,
-    federalMedicalSpecializationsResult,
-    technicalLaboratoriesResult,
-    federalTechnicalSpecializationsResult,
-  ] =
-    await Promise.all([
-      admin
-        .from("national_federation_infrastructures")
-        .select("country_id, level")
-        .eq("infrastructure_code", "federal_medical_network")
-        .in("country_id", countryIds)
-        .gte("level", 3)
-        .returns<FederationMedicalNetworkInfrastructureRow[]>(),
-      admin
-        .from("national_federation_infrastructure_specializations")
-        .select("country_id, active_specialization_code")
-        .eq("infrastructure_code", "federal_medical_network")
-        .in("country_id", countryIds)
-        .returns<FederationMedicalNetworkSpecializationRow[]>(),
-      admin
-        .from("national_federation_infrastructures")
-        .select("country_id, level")
-        .eq("infrastructure_code", "national_technical_laboratory")
-        .in("country_id", countryIds)
-        .gte("level", 3)
-        .returns<FederationTechnicalLaboratoryInfrastructureRow[]>(),
-      admin
-        .from("national_federation_infrastructure_specializations")
-        .select("country_id, active_specialization_code")
-        .eq("infrastructure_code", "national_technical_laboratory")
-        .in("country_id", countryIds)
-        .returns<FederationTechnicalLaboratorySpecializationRow[]>(),
-    ]);
-  assertQuerySucceeded(
-    medicalNetworksResult.error,
-    "les Réseaux médicaux fédéraux",
-  );
-  assertQuerySucceeded(
-    federalMedicalSpecializationsResult.error,
-    "les orientations des Réseaux médicaux fédéraux",
-  );
-  assertQuerySucceeded(
-    technicalLaboratoriesResult.error,
-    "les Laboratoires techniques nationaux",
-  );
-  assertQuerySucceeded(
-    federalTechnicalSpecializationsResult.error,
-    "les orientations des Laboratoires techniques nationaux",
-  );
-  const medicalLevelByCountryId = new Map(
-    (medicalNetworksResult.data ?? []).map((row) => [
-      row.country_id,
-      Number(row.level),
-    ]),
-  );
-  const medicalSpecializationByCountryId = new Map(
-    (federalMedicalSpecializationsResult.data ?? []).map((row) => [
-      row.country_id,
-      row.active_specialization_code,
-    ]),
-  );
-  const technicalLaboratoryLevelByCountryId = new Map(
-    (technicalLaboratoriesResult.data ?? []).map((row) => [
-      row.country_id,
-      Number(row.level),
-    ]),
-  );
-  const technicalSpecializationByCountryId = new Map(
-    (federalTechnicalSpecializationsResult.data ?? []).map((row) => [
-      row.country_id,
-      row.active_specialization_code,
-    ]),
-  );
-  for (const teamSeason of teamSeasonsResult.data ?? []) {
-    const medicalLevel =
-      medicalLevelByCountryId.get(teamSeason.registration_country_id) ?? 0;
-    const medicalSpecializationCode = medicalSpecializationByCountryId.get(
-      teamSeason.registration_country_id,
-    );
-    if (
-      medicalLevel >= 3 &&
-      isFederalMedicalNetworkSpecializationCode(medicalSpecializationCode)
-    ) {
-      result.federalMedicalNetwork.set(
-        teamSeason.team_id,
-        getFederalMedicalNetworkEffects({
-          level: medicalLevel,
-          specializationCode: medicalSpecializationCode,
-        }),
-      );
-    }
-
-    const technicalLevel =
-      technicalLaboratoryLevelByCountryId.get(
-        teamSeason.registration_country_id,
-      ) ?? 0;
-    const technicalSpecializationCode =
-      technicalSpecializationByCountryId.get(
-        teamSeason.registration_country_id,
-      );
-    if (
-      technicalLevel >= 3 &&
-      isNationalTechnicalLaboratorySpecializationCode(
-        technicalSpecializationCode,
-      )
-    ) {
-      result.federalTechnicalLaboratory.set(teamSeason.team_id, {
-        code: technicalSpecializationCode,
-        infrastructureLevel: technicalLevel,
-      });
-    }
-  }
-
   return result;
 }
 
-async function loadTeamRegistrationCountryCodes(
+async function loadTeamRegistrationCountries(
   admin: SupabaseAdminClient,
   seasonId: string,
   teamIds: string[],
 ) {
-  if (!teamIds.length) return new Map<string, string>();
+  if (!teamIds.length) return [];
   const teamSeasonsResult = await collectChunkedPaginatedRows<
     TeamSeasonCountryRow,
     { message: string },
@@ -3232,40 +3099,7 @@ async function loadTeamRegistrationCountryCodes(
     teamSeasonsResult.error,
     "les nationalités d’inscription des équipes",
   );
-  const countryIds = unique(
-    (teamSeasonsResult.data ?? []).map((row) => row.registration_country_id),
-  );
-  if (!countryIds.length) return new Map<string, string>();
-  const countriesResult = await collectChunkedPaginatedRows<
-    { id: string; iso_alpha2: string },
-    { message: string },
-    string
-  >({
-    values: countryIds,
-    fetchPage: async (chunk, from, to) => {
-      const result = await admin
-        .from("countries")
-        .select("id, iso_alpha2")
-        .in("id", chunk)
-        .order("id", { ascending: true })
-        .range(from, to)
-        .returns<Array<{ id: string; iso_alpha2: string }>>();
-      return { data: result.data, error: result.error };
-    },
-  });
-  assertQuerySucceeded(countriesResult.error, "les codes pays des équipes");
-  const codeByCountryId = new Map(
-    (countriesResult.data ?? []).map((country) => [
-      country.id,
-      country.iso_alpha2,
-    ]),
-  );
-  return new Map(
-    (teamSeasonsResult.data ?? []).flatMap((row) => {
-      const code = codeByCountryId.get(row.registration_country_id);
-      return code ? [[row.team_id, code] as const] : [];
-    }),
-  );
+  return teamSeasonsResult.data;
 }
 
 type WelcomeCenterLocalRaceContext = {
@@ -3276,14 +3110,14 @@ type WelcomeCenterLocalRaceContext = {
 async function loadWelcomeCenterLocalRaceCountries(
   admin: SupabaseAdminClient,
   teamIds: string[],
-  riderIds: string[],
+  riderCountries: Promise<readonly { id: string; country_id: string }[]>,
 ): Promise<WelcomeCenterLocalRaceContext> {
   const result: WelcomeCenterLocalRaceContext = {
     eligibleTeamIds: new Set(),
     adjacentRaceCountryCodesByRiderId: new Map(),
   };
-  if (!teamIds.length || !riderIds.length) return result;
-  const [facilitiesResult, ridersResult] = await Promise.all([
+  if (!teamIds.length) return result;
+  const [facilitiesResult, riders] = await Promise.all([
     collectChunkedPaginatedRows<
       { team_id: string },
       { message: string },
@@ -3303,36 +3137,19 @@ async function loadWelcomeCenterLocalRaceCountries(
         return { data: query.data, error: query.error };
       },
     }),
-    collectChunkedPaginatedRows<
-      { id: string; country_id: string },
-      { message: string },
-      string
-    >({
-      values: riderIds,
-      fetchPage: async (chunk, from, to) => {
-        const query = await admin
-          .from("riders")
-          .select("id,country_id")
-          .in("id", chunk)
-          .order("id", { ascending: true })
-          .range(from, to)
-          .returns<Array<{ id: string; country_id: string }>>();
-        return { data: query.data, error: query.error };
-      },
-    }),
+    riderCountries,
   ]);
   assertQuerySucceeded(
     facilitiesResult.error,
     "les Centres d’accueil internationaux",
   );
-  assertQuerySucceeded(ridersResult.error, "les nationalités des coureurs");
   result.eligibleTeamIds = new Set(
     (facilitiesResult.data ?? []).map((row) => row.team_id),
   );
   if (!result.eligibleTeamIds.size) return result;
 
   const countryIds = unique(
-    (ridersResult.data ?? []).map((row) => row.country_id),
+    riders.map((row) => row.country_id),
   );
   if (!countryIds.length) return result;
   const adjacencyResult = await collectChunkedPaginatedRows<
@@ -3394,7 +3211,7 @@ async function loadWelcomeCenterLocalRaceCountries(
     if (!codes.includes(code)) codes.push(code);
     adjacentByCountryId.set(adjacency.country_id, codes);
   }
-  for (const rider of ridersResult.data ?? []) {
+  for (const rider of riders) {
     result.adjacentRaceCountryCodesByRiderId.set(
       rider.id,
       adjacentByCountryId.get(rider.country_id) ?? [],

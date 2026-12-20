@@ -7,6 +7,7 @@ import type { RiderPersonalityKey } from "@/lib/game/rider-personalities";
 import type { RiderRatingImportance } from "@/lib/game/rider-profile";
 import { getRiderRatingColorClasses } from "@/lib/game/rider-rating-colors";
 import {
+  changeRosterOrder,
   getNextRosterSortDirection,
   type RosterSortDirection,
   type RosterSortKey,
@@ -472,6 +473,7 @@ function SummarySortLink({
           direction: nextDirection,
         },
       }}
+      onClick={changeRosterOrder}
       scroll={false}
       aria-label={`Trier par ${fullLabel}`}
       aria-current={isActive ? "page" : undefined}

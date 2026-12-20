@@ -104,7 +104,9 @@ export default async function TrainingPage({
     preparationOverview,
     trainingTutorialProgress,
   ] = await Promise.all([
-    getCurrentTeamTrainingOverview(user.id),
+    activeTab === "training"
+      ? getCurrentTeamTrainingOverview(user.id)
+      : Promise.resolve(null),
     getGameHeaderData(supabase, user.id),
     activeTab === "reconnaissance"
       ? getCurrentTeamRaceReconnaissanceOverview(user.id)
@@ -123,29 +125,26 @@ export default async function TrainingPage({
     ),
   ]);
 
-  if (!overviewResult) redirect("/jeu");
-  const visibleRiderIds = activeTab === "training"
-    ? overviewResult.riders.map((rider) => rider.id)
-    : activeTab === "reconnaissance" ? reconnaissanceResult?.riders.map((rider) => rider.id) ?? [] : [];
-  const championshipJerseys = await getRiderChampionshipJerseyOverrides(visibleRiderIds)
-    .catch(() => ({} as Record<string, RiderJerseyAppearance>));
-  const overview = { ...overviewResult, riders: overviewResult.riders.map((rider) => ({ ...rider, championshipJersey: championshipJerseys[rider.id] })) };
+  if (!overviewResult && !reconnaissanceResult && !preparationOverview) redirect("/jeu");
+  const visibleRiderIds = (overviewResult?.riders ?? reconnaissanceResult?.riders ?? []).map((rider) => rider.id);
+  const sponsorIdentity = headerData.teamSponsorIdentity;
+  const [championshipJerseys, amateurIdentity] = await Promise.all([
+    visibleRiderIds.length
+      ? getRiderChampionshipJerseyOverrides(visibleRiderIds)
+          .catch(() => ({} as Record<string, RiderJerseyAppearance>))
+      : Promise.resolve({} as Record<string, RiderJerseyAppearance>),
+    visibleRiderIds.length && !sponsorIdentity && headerData.teamId
+      ? getTeamAmateurIdentity(headerData.teamId)
+      : Promise.resolve(null),
+  ]);
+  const overview = overviewResult ? {
+    ...overviewResult,
+    riders: overviewResult.riders.map((rider) => ({ ...rider, championshipJersey: championshipJerseys[rider.id] })),
+  } : null;
   const reconnaissanceOverview = reconnaissanceResult ? {
     ...reconnaissanceResult,
     riders: reconnaissanceResult.riders.map((rider) => ({ ...rider, championshipJersey: championshipJerseys[rider.id] })),
   } : null;
-  if (activeTab === "reconnaissance" && !reconnaissanceOverview) {
-    redirect("/jeu");
-  }
-  if (activeTab === "preparation" && !preparationOverview) {
-    redirect("/jeu");
-  }
-
-  const sponsorIdentity = headerData.teamSponsorIdentity;
-  const amateurIdentity =
-    !sponsorIdentity && headerData.teamId
-      ? await getTeamAmateurIdentity(headerData.teamId)
-      : null;
 
   const jersey: RiderJerseyAppearance = sponsorIdentity
     ? createSponsoredRiderJersey({
@@ -160,9 +159,9 @@ export default async function TrainingPage({
     activeTab === "reconnaissance"
       ? TRAINING_RECONNAISSANCE_TUTORIAL_ROUTE
       : TRAINING_TUTORIAL_ROUTE;
-  const lowFormRestGainLabel = new Intl.NumberFormat("fr-FR", {
+  const lowFormRestGainLabel = overview ? new Intl.NumberFormat("fr-FR", {
     maximumFractionDigits: 1,
-  }).format(overview.lowFormRestGain);
+  }).format(overview.lowFormRestGain) : null;
 
   return (
     <main className="min-h-screen bg-[#EAF5F3] text-[#082A2A]">
@@ -229,7 +228,7 @@ export default async function TrainingPage({
 
         <TrainingSectionTabs activeTab={activeTab} />
 
-        {activeTab === "training" ? (
+        {activeTab === "training" && overview ? (
           <>
             <header
               data-tutorial-id="training-overview"

@@ -11,7 +11,7 @@ vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: vi.fn() }));
 
 const authUserId = "00000000-0000-4000-8000-000000000001";
 
-function client(payload: unknown, federationEquipment = false, shopSummary: unknown = null) {
+function client(payload: unknown, federationEquipment = false, shopSummary: unknown = null, construction: unknown = null) {
   const result = { data: null, error: null };
   const rpc = vi.fn((name: string) => {
     const response = name === "get_current_dashboard_assistant_summary"
@@ -20,6 +20,8 @@ function client(payload: unknown, federationEquipment = false, shopSummary: unkn
         ? { data: { selection_required: true, country_code: "BE" }, error: null }
       : name === "get_current_fan_club_assistant_summary_v2"
         ? { data: shopSummary, error: null }
+      : name === "get_current_dashboard_construction_context"
+        ? { data: construction, error: null }
       : result;
     const query = Object.assign(Promise.resolve(response), { maybeSingle: vi.fn().mockResolvedValue(response), abortSignal: vi.fn() });
     query.abortSignal.mockReturnValue(query);
@@ -37,6 +39,25 @@ function client(payload: unknown, federationEquipment = false, shopSummary: unkn
   });
   return { rpc, from, supabase: { rpc, from } as unknown as Awaited<ReturnType<typeof createSupabaseServerClient>> };
 }
+
+describe("shared construction read", () => {
+  it("uses the same levels for the Fan Club, building opportunities and orientation alerts", async () => {
+    const mock = client({}, false, null, {
+      experiencePoints: 123, balance: 1500,
+      levels: { training_center: 3, club_shop: 2, fan_club_headquarters: 4 },
+      selectedInfrastructureCodes: ["fan_club_headquarters"],
+    });
+    const summaries = getCurrentDashboardAssistantSummaries(mock.supabase, authUserId);
+    expect(await summaries.initial).toMatchObject({ constructionContext: null, pendingInfrastructureOrientations: [] });
+    const context = await summaries.construction;
+    expect(context?.levels.fan_club_headquarters).toBe(4);
+    const complete = await summaries.complete;
+    expect(complete?.constructionContext).toBe(context);
+    expect(complete?.pendingInfrastructureOrientations).toMatchObject([{ infrastructureCode: "training_center", level: 3 }]);
+    expect(mock.rpc.mock.calls.filter(([name]) => name === "get_current_dashboard_construction_context")).toHaveLength(1);
+    expect(mock.from).not.toHaveBeenCalled();
+  });
+});
 
 describe("shop stock alerts", () => {
   it("transmet les ruptures par produit depuis le résumé de boutique", async () => {

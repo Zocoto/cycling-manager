@@ -808,7 +808,7 @@ function AcademyTab({
               }))}>
                 {visibleRiders.map((rider) => (
                   <AcademyRiderCard
-                    key={rider.id}
+                    key={`${rider.id}:${overview.gameYear}:${overview.currentDayNumber}:${rider.manualTraining.currentSlot}`}
                     rider={rider}
                     gameYear={overview.gameYear}
                     currency={overview.currency}

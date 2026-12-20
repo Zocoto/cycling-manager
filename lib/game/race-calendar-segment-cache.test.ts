@@ -17,7 +17,7 @@ describe("race calendar stage segment cache", () => {
       'const loadCachedStageSegmentBatch = compactDataCache(',
     );
     expect(raceCalendarService).toContain(
-      '["race-calendar-stage-segments-v3-olympic-road"]',
+      '["race-calendar-stage-segments-v4-prime-placements"]',
     );
     expect(raceCalendarService).toContain("revalidate: 900");
     expect(raceCalendarService).toContain(

@@ -42,7 +42,15 @@ function client(): Client {
     };
     return builder;
   }
-  return { from: query, rpc: query } as unknown as Client;
+  return {
+    from: query,
+    rpc: (table: string, args?: Record<string, unknown>) => {
+      if (table === "get_race_calendar_conditions") {
+        fixture.filters.push({ table, key: "rpc", values: [args] });
+      }
+      return query(table);
+    },
+  } as unknown as Client;
 }
 
 function addNationsCupHeat(
@@ -128,28 +136,28 @@ describe("preparation calendar without unused simulation data", () => {
       race_edition_id: "tour", rider_id: riderId, rider_first_name: riderId, rider_last_name: "Test",
       team_id: "team", team_name: "Test Team", form: 79,
     }));
-    fixture.rows.rider_condition_states = [
-      { rider_id: "rider", season_day_id: "day-5", morale: 70, form: 80, updated_at: "2026-10-13T10:00:00Z" },
-      { rider_id: "rider", season_day_id: "day-6", morale: 95, form: "98.21", updated_at: updatedAt },
-      { rider_id: "rider", season_day_id: "day-7", morale: 95, form: 99, updated_at: "2026-10-15T10:00:00Z" },
-      { rider_id: "invalid-form", season_day_id: "day-6", morale: 95, form: null, updated_at: updatedAt },
-      { rider_id: "invalid-date", season_day_id: "day-6", morale: 95, form: 80, updated_at: "invalid" },
-      { rider_id: "previous-only", season_day_id: "day-5", morale: 75, form: 84, updated_at: "2026-10-13T10:00:00Z" },
+    fixture.rows.get_race_calendar_conditions = [
+      { rider_id: "rider", morale: 70, form: "98.21", updated_at: updatedAt },
+      { rider_id: "invalid-form", morale: null, form: null, updated_at: updatedAt },
+      { rider_id: "invalid-date", morale: null, form: 80, updated_at: "invalid" },
+      { rider_id: "previous-only", morale: 75, form: null, updated_at: null },
     ];
     const options = { raceEditionIds: ["tour"], includeSimulationEnhancements: false };
     const baseline = await getActiveSeasonRaceCalendar(fixture.client as Client, now, options);
     expect(baseline?.currentRaceFormByRiderId).toBeUndefined();
-    expect(fixture.projections.filter(({ table }) => table === "rider_condition_states")).toEqual([
-      { table: "rider_condition_states", columns: "rider_id, season_day_id, morale" },
-    ]);
-    fixture.projections = [];
     const data = await getActiveSeasonRaceCalendar(fixture.client as Client, now, { ...options, includeCurrentRaceForm: true });
     expect(data?.currentDayNumber).toBe(6);
     expect(data?.currentRaceFormByRiderId).toEqual({ rider: { form: 98.21, updatedAt } });
     expect(data?.editions[0].engagedRiders.find(({ id }) => id === "rider")).toMatchObject({ form: 79, morale: 70 });
-    expect(fixture.projections.filter(({ table }) => table === "rider_condition_states")).toEqual([
-      { table: "rider_condition_states", columns: "rider_id, season_day_id, morale, form, updated_at" },
-    ]);
+    expect(fixture.reads).not.toContain("rider_condition_states");
+    expect(fixture.projections.filter(({ table }) => table === "get_race_calendar_conditions")
+      .map(({ columns }) => columns)).toEqual(["rider_id, morale", "rider_id, morale, form, updated_at"]);
+    expect(fixture.filters.filter(({ table }) => table === "get_race_calendar_conditions")
+      .flatMap(({ values }) => values)).toEqual([null, "day-6"].map((day) => ({
+        p_rider_ids: expect.arrayContaining(["rider", "invalid-form", "invalid-date", "previous-only"]),
+        p_morale_day_ids: ["day-5"],
+        p_form_day_id: day,
+      })));
   });
   it("preserves all data consumed by navigation, equipment and complete stage profiles", async () => {
     const baseline = await getActiveSeasonRaceCalendar(fixture.client as Client, now, { includeEngagedRiders: false });

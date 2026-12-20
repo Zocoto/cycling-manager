@@ -11,12 +11,8 @@ type ContractResponse = {
 };
 
 type ContractQuery = {
-  table: string;
-  columns?: string;
-  filters: Array<[string, unknown]>;
-  riderIds: string[];
-  range?: [number, number];
-  order?: [string, { ascending: boolean }];
+  name: string;
+  args: { p_team_id: string };
   signal?: AbortSignal;
 };
 
@@ -26,43 +22,21 @@ function mockSupabase(
   }),
 ) {
   const queries: ContractQuery[] = [];
-  let activeRequests = 0;
-  let maximumConcurrency = 0;
-  const from = vi.fn((table: string) => {
-    const query: ContractQuery = { table, filters: [], riderIds: [] };
+  const rpc = vi.fn((name: string, args: ContractQuery["args"]) => {
+    const query: ContractQuery = { name, args };
     queries.push(query);
     const builder = {
-      select(columns: string) { query.columns = columns; return builder; },
-      eq(column: string, value: unknown) { query.filters.push([column, value]); return builder; },
-      in(column: string, values: string[]) {
-        expect(column).toBe("rider_id");
-        query.riderIds = [...values];
-        return builder;
-      },
-      order(column: string, options: { ascending: boolean }) {
-        query.order = [column, options];
-        return builder;
-      },
-      range(start: number, end: number) { query.range = [start, end]; return builder; },
+      select: () => builder,
       abortSignal(signal: AbortSignal) { query.signal = signal; return builder; },
-      async returns() {
-        activeRequests += 1;
-        maximumConcurrency = Math.max(maximumConcurrency, activeRequests);
-        try {
-          return await respond(query);
-        } finally {
-          activeRequests -= 1;
-        }
-      },
+      async returns() { return respond(query); },
     };
     return builder;
   });
 
   return {
-    client: { from } as unknown as Parameters<typeof loadViewerNationalRaceRiderIds>[0],
-    from,
+    client: { rpc } as unknown as Parameters<typeof loadViewerNationalRaceRiderIds>[0],
+    rpc,
     queries,
-    get maximumConcurrency() { return maximumConcurrency; },
   };
 }
 
@@ -84,7 +58,7 @@ describe("loadViewerRaceRiderIdsByEdition", () => {
     expect(await loadViewerRaceRiderIdsByEdition(
       supabase.client, null, mixedRows, new Set(["nations-cup"]),
     )).toBeNull();
-    expect(supabase.from).not.toHaveBeenCalled();
+    expect(supabase.rpc).not.toHaveBeenCalled();
   });
 
   it("treats an unavailable optional viewer identity as a spectator", async () => {
@@ -94,7 +68,7 @@ describe("loadViewerRaceRiderIdsByEdition", () => {
       supabase.client, Promise.reject(new Error("Header unavailable")),
       mixedRows, new Set(["nations-cup"]),
     )).toBeNull();
-    expect(supabase.from).not.toHaveBeenCalled();
+    expect(supabase.rpc).not.toHaveBeenCalled();
   });
 
   it("uses raw club ownership without a query for club races and national championships", async () => {
@@ -115,7 +89,7 @@ describe("loadViewerRaceRiderIdsByEdition", () => {
       ["national-road", ["road-own"]],
       ["national-time-trial", ["tt-own"]],
     ]));
-    expect(supabase.from).not.toHaveBeenCalled();
+    expect(supabase.rpc).not.toHaveBeenCalled();
   });
 
   it("resolves federation ownership by active club contracts, never registration or country", async () => {
@@ -135,12 +109,8 @@ describe("loadViewerRaceRiderIdsByEdition", () => {
     expect(result?.get("nations-cup")).toEqual(["national-own"]);
     expect(supabase.queries).toHaveLength(1);
     expect(supabase.queries[0]).toMatchObject({
-      table: "rider_contracts",
-      columns: "rider_id",
-      filters: [["team_id", "viewer-club"], ["status", "active"]],
-      riderIds: ["false-match", "national-other", "national-own"],
-      order: ["rider_id", { ascending: true }],
-      range: [0, 999],
+      name: "get_my_active_race_rider_ids",
+      args: { p_team_id: "viewer-club" },
     });
     expect(supabase.queries[0].signal).toBeInstanceOf(AbortSignal);
   });
@@ -193,31 +163,25 @@ describe("loadViewerNationalRaceRiderIds", () => {
 
     expect(await loadViewerNationalRaceRiderIds(supabase.client, null, ["rider"])).toEqual(new Set());
     expect(await loadViewerNationalRaceRiderIds(supabase.client, "viewer-club", [])).toEqual(new Set());
-    expect(supabase.from).not.toHaveBeenCalled();
+    expect(supabase.rpc).not.toHaveBeenCalled();
   });
 
-  it("deduplicates and limits batches to 100 with concurrency one and a shared 1s signal", async () => {
-    const controller = new AbortController();
-    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
-    const ids = Array.from({ length: 205 }, (_, index) => `rider-${String(index).padStart(3, "0")}`);
-    const supabase = mockSupabase(async (query) => {
-      await Promise.resolve();
-      return { data: query.riderIds.map((rider_id) => ({ rider_id })), error: null };
-    });
-
+  it("intersects a single authorized club lookup with the entire field", async () => {
+    const ids = Array.from({ length: 205 }, (_, i) => `rider-${i}`);
+    const supabase = mockSupabase(() => ({
+      data: ["rider-204", "rider-1", "not-engaged"].map((rider_id) => ({ rider_id })),
+      error: null,
+    }));
     const result = await loadViewerNationalRaceRiderIds(
-      supabase.client, "viewer-club", [...ids].reverse().concat(ids[0], ids[10]),
+      supabase.client, "viewer-club", ids.concat(ids[1]),
     );
-
-    expect(result).toEqual(new Set(ids));
-    expect(supabase.queries.map((query) => query.riderIds.length)).toEqual([100, 100, 5]);
-    expect(supabase.queries.flatMap((query) => query.riderIds)).toEqual(ids);
-    expect(supabase.maximumConcurrency).toBe(1);
-    expect(timeout).toHaveBeenCalledExactlyOnceWith(1_000);
-    expect(supabase.queries.every((query) => query.signal === controller.signal)).toBe(true);
+    expect(result).toEqual(new Set(["rider-204", "rider-1"]));
+    expect(supabase.rpc).toHaveBeenCalledExactlyOnceWith(
+      "get_my_active_race_rider_ids", { p_team_id: "viewer-club" },
+    );
   });
 
-  it("does not start another batch after the shared deadline, even if the first query ignores abort", async () => {
+  it("discards late results even if the request ignores abort", async () => {
     vi.useFakeTimers();
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const controller = new AbortController();
@@ -225,9 +189,9 @@ describe("loadViewerNationalRaceRiderIds", () => {
       setTimeout(() => controller.abort(new DOMException("Timed out", "TimeoutError")), milliseconds);
       return controller.signal;
     });
-    const supabase = mockSupabase((query) => new Promise((resolve) => {
+    const supabase = mockSupabase(() => new Promise((resolve) => {
       setTimeout(() => resolve({
-        data: query.riderIds.map((rider_id) => ({ rider_id })), error: null,
+        data: [{ rider_id: "rider-1" }], error: null,
       }), 1_000);
     }));
 
@@ -238,8 +202,7 @@ describe("loadViewerNationalRaceRiderIds", () => {
     await vi.advanceTimersByTimeAsync(1_000);
 
     expect(await pending).toEqual(new Set());
-    expect(supabase.from).toHaveBeenCalledTimes(1);
-    expect(supabase.queries[0].riderIds).toHaveLength(100);
+    expect(supabase.rpc).toHaveBeenCalledTimes(1);
     expect(controller.signal.aborted).toBe(true);
   });
 });

@@ -45,7 +45,7 @@ describe("dashboard recruitment and form alerts migration", () => {
     expect(migration).toContain("'staffRecruitmentMatchCount'");
     const assistantCore = service
       .split("async function readAssistantCore(")[1]
-      .split("export function getCurrentDashboardAssistantSummaries(")[0];
+      .split(/\r?\n}/, 1)[0];
     expect(assistantCore).toContain(
       '.rpc("get_current_dashboard_assistant_summary")',
     );

@@ -7,9 +7,11 @@ import { SponsorProjectSlot } from "@/components/game/sponsor-project-slot";
 
 import { BackToOfficeLink } from "@/components/game/back-to-office-link";
 import { CollapsibleMobileRiderRatings } from "@/components/game/collapsible-mobile-rider-ratings";
-import { GameExportMenu } from "@/components/game/game-export-menu";
-import { MobileRosterSummary } from "@/components/game/mobile-roster-summary";
-import { MobileRosterViewSwitch } from "@/components/game/mobile-roster-view-switch";
+import {
+  MobileRosterSortMenu, RosterMobileSwitch, RosterSortProvider, RosterTableSection,
+  SortableHealthTableHeader, SortableTableHeader, SortedMobileRosterSummary,
+  SortedRosterExport, SortedRosterRows, type RosterSortRow,
+} from "@/components/game/roster-sort-controls";
 import { RiderGroupManager } from "@/components/game/rider-group-manager";
 import {
   GameSectionTabLink,
@@ -27,7 +29,6 @@ import {
 import { RiderSeasonPlanning } from "../../../components/game/rider-season-planning";
 import { RiderMoraleGauge } from "@/components/game/rider-morale-gauge";
 import { RiderPersonalityBadge } from "@/components/game/rider-personality";
-import type { RiderPersonalityKey } from "@/lib/game/rider-personalities";
 import { SeasonRaceDaysBadge } from "@/components/game/season-race-days-badge";
 import { SquadStatusEditor, SquadStatusesBulkEditor } from "@/components/game/squad-status-editor";
 import { TeamContractManagement } from "@/components/game/team-contract-management";
@@ -65,30 +66,25 @@ import {
   type SquadStatus,
 } from "@/lib/game/squad-status";
 import type { RiderComparisonOption } from "@/lib/game/rider-comparison";
-import type { RiderMoraleEvent } from "@/lib/game/rider-morale";
 import { RACE_LOAD_START_GAME_YEAR } from "@/lib/game/rider-race-load";
 import { createRosterExport } from "@/lib/game/roster-export";
 import { normalizePotentialSteps } from "@/lib/game/training";
 import { getRequestLocale } from "@/lib/i18n/server";
 import { getRiderRatingColorClasses } from "../../../lib/game/rider-rating-colors";
 import {
-  getNextRosterSortDirection,
+  ROSTER_SORT_KEYS,
   parseRosterSortDirection,
   parseRosterSortKey,
-  sortRosterItems,
-  type RosterSortDirection,
   type RosterSortKey,
   type RosterSortValue,
 } from "../../../lib/game/roster-sort";
 import {
   parseRosterMobileView,
   ROSTER_MOBILE_VIEW_COOKIE,
-  type RosterMobileView,
 } from "@/lib/game/roster-mobile-view";
 import {
-  getCurrentTeamHealthOverview,
-  type RiderFormCamp,
-  type RiderMedicalInjury,
+  getCurrentTeamRosterHealth,
+  type RosterHealthRider as RiderRosterHealth,
 } from "../../../services/team-health";
 import { getCurrentTeamRiderSeasonPlanning } from "../../../services/rider-season-planning";
 import { getTeamContractManagementOverview } from "@/services/team-contract-management";
@@ -131,17 +127,6 @@ type RiderRow = {
   prologue: number;
   squad_status: SquadStatus | null;
   squad_protected_leader_id: string | null;
-};
-
-type RiderRosterHealth = {
-  form: number;
-  morale: number;
-  personalityKey?: RiderPersonalityKey | null;
-  seasonRaceDays?: number;
-  hasEtapovore?: boolean;
-  moraleEvents: RiderMoraleEvent[];
-  injury: RiderMedicalInjury | null;
-  formCamp: RiderFormCamp | null;
 };
 
 type RatingKey =
@@ -346,7 +331,7 @@ export default async function TeamRosterPage({
           return null;
         })
       : Promise.resolve(null),
-    getCurrentTeamHealthOverview(user.id, { includeAllAbilities: true }).catch((error: unknown) => {
+    getCurrentTeamRosterHealth(supabase).catch((error: unknown) => {
       console.error(
         "Impossible de récupérer les indisponibilités médicales :",
         error,
@@ -489,32 +474,27 @@ export default async function TeamRosterPage({
   for (const [riderId, title] of activeChampionshipTitles.quadrennial) {
     nationalChampionJerseyByRiderId.set(riderId, createQuadrennialChampionRiderJersey({ championshipType: title.championshipType }));
   }
-  const sortedRiders = currentSortKey
-    ? sortRosterItems({
-        items: riders,
-        direction: currentSortDirection,
-        getValue: (rider) =>
-          getRosterSortValue(
-            rider,
-            currentSortKey,
-            healthByRiderId.get(rider.rider_id)?.form ?? 75,
-            healthByRiderId.get(rider.rider_id)?.morale ?? 60,
-          ),
-        getTieBreaker: getRiderSortName,
-      })
-    : riders;
+  const sortRows: RosterSortRow[] = riders.map((rider) => {
+    const health = healthByRiderId.get(rider.rider_id);
+    return {
+      id: rider.rider_id,
+      values: Object.fromEntries(ROSTER_SORT_KEYS.map((key) => [
+        key, getRosterSortValue(rider, key, health?.form ?? 75, health?.morale ?? 60),
+      ])) as RosterSortRow["values"],
+    };
+  });
 
   const commercialTeamName =
     teamSponsorIdentity?.teamName ??
     teamAmateurIdentity?.amateurName ??
     "Votre équipe";
-  const rosterExport = !rosterResult.error && sortedRiders.length
+  const rosterExport = !rosterResult.error && riders.length
     ? createRosterExport({
         locale,
         teamName: healthOverview?.teamName ?? commercialTeamName,
         gameYear: healthOverview?.gameYear ?? null,
         dayNumber: healthOverview?.currentDayNumber ?? null,
-        riders: sortedRiders.map((rider) => ({
+        riders: riders.map((rider) => ({
           id: rider.rider_id,
           firstName: rider.first_name,
           lastName: rider.last_name,
@@ -560,6 +540,7 @@ export default async function TeamRosterPage({
         maxWidth="wide"
       />
 
+      <RosterSortProvider rows={sortRows} mobileView={mobileRosterView}>
       <section className="relative overflow-hidden">
         <div className="relative mx-auto max-w-[1500px] px-4 py-4 sm:px-8 sm:py-6">
           <div className="flex flex-wrap items-center gap-3 sm:gap-4">
@@ -595,7 +576,7 @@ export default async function TeamRosterPage({
             </header>
             {rosterExport ? (
               <div className="ml-auto shrink-0">
-                <GameExportMenu data={rosterExport} />
+                <SortedRosterExport data={rosterExport} />
               </div>
             ) : null}
           </div>
@@ -654,15 +635,7 @@ export default async function TeamRosterPage({
               )}
             </div>
           ) : (
-            <section
-              className="mt-4 overflow-hidden rounded-2xl border border-[#315B3E]/20 bg-white/95 shadow-[0_22px_55px_rgba(19,60,46,0.12)]"
-              data-tutorial-id="roster-rating-table"
-              data-tutorial-route={
-                sortedRiders[0]
-                  ? `/jeu/coureurs/${sortedRiders[0].rider_id}`
-                  : undefined
-              }
-            >
+            <RosterTableSection>
               {teamSponsorIdentity ? (
                 <div
                   aria-hidden="true"
@@ -724,24 +697,14 @@ export default async function TeamRosterPage({
                     }))}
                   >
                   <div className="xl:hidden">
-                    <MobileRosterViewSwitch
-                      activeView={mobileRosterView}
-                      currentSortKey={currentSortKey}
-                      currentDirection={currentSortDirection}
-                    />
-                    <MobileRosterSortMenu
-                      mobileView={mobileRosterView}
-                      currentSortKey={currentSortKey}
-                      currentDirection={currentSortDirection}
-                    />
+                    <RosterMobileSwitch />
+                    <MobileRosterSortMenu ratingColumns={ratingColumns} />
                     {mobileRosterView === "synthese" ? (
-                      <MobileRosterSummary
+                      <SortedMobileRosterSummary
                         gameYear={gameYear}
-                        currentSortKey={currentSortKey}
-                        currentDirection={currentSortDirection}
                         availableRatings={ratingColumns}
                         warnOnOverload={warnOnOverload}
-                        riders={sortedRiders.map((rider) => {
+                        riders={riders.map((rider) => {
                           const health =
                             healthByRiderId.get(rider.rider_id) ?? null;
                           const equipmentBonuses =
@@ -783,28 +746,30 @@ export default async function TeamRosterPage({
                           data-tutorial-id="roster-mobile-list"
                           className="space-y-3 bg-[#F3F8F5] p-2 sm:p-3"
                         >
-                          {sortedRiders.map((rider) => (
-                            <RiderMobileCard
-                              key={rider.rider_id}
-                              gameYear={gameYear}
-                              rider={rider}
-                              jersey={
-                                nationalChampionJerseyByRiderId.get(
-                                  rider.rider_id,
-                                ) ?? riderJersey
-                              }
-                              health={
-                                healthByRiderId.get(rider.rider_id) ?? null
-                              }
-                              warnOnOverload={warnOnOverload}
-                              equipmentBonuses={
-                                equipmentRatingBonusesByRiderId.get(
-                                  rider.rider_id,
-                                ) ?? {}
-                              }
-                              returnTo={rosterReturnTo}
-                            />
-                          ))}
+                          <SortedRosterRows>
+                            {riders.map((rider) => (
+                              <RiderMobileCard
+                                key={rider.rider_id}
+                                gameYear={gameYear}
+                                rider={rider}
+                                jersey={
+                                  nationalChampionJerseyByRiderId.get(
+                                    rider.rider_id,
+                                  ) ?? riderJersey
+                                }
+                                health={
+                                  healthByRiderId.get(rider.rider_id) ?? null
+                                }
+                                warnOnOverload={warnOnOverload}
+                                equipmentBonuses={
+                                  equipmentRatingBonusesByRiderId.get(
+                                    rider.rider_id,
+                                  ) ?? {}
+                                }
+                                returnTo={rosterReturnTo}
+                              />
+                            ))}
+                          </SortedRosterRows>
                         </div>
                       </>
                     )}
@@ -821,16 +786,12 @@ export default async function TeamRosterPage({
                             align="left"
                             className="left-0 z-30 min-w-64 shadow-[8px_0_16px_-14px_rgba(8,42,42,0.45)]"
                             linkClassName="px-4"
-                            currentSortKey={currentSortKey}
-                            currentDirection={currentSortDirection}
                           />
 
                           <SortableTableHeader
                             sortKey="age"
                             label="Âge"
                             fullLabel="âge"
-                            currentSortKey={currentSortKey}
-                            currentDirection={currentSortDirection}
                           />
 
                           <SortableTableHeader
@@ -839,8 +800,6 @@ export default async function TeamRosterPage({
                             fullLabel="profil"
                             align="left"
                             className="min-w-28"
-                            currentSortKey={currentSortKey}
-                            currentDirection={currentSortDirection}
                           />
 
                           <SortableTableHeader
@@ -849,8 +808,6 @@ export default async function TeamRosterPage({
                             fullLabel="statut dans l’effectif"
                             align="left"
                             className="w-40 min-w-40"
-                            currentSortKey={currentSortKey}
-                            currentDirection={currentSortDirection}
                           />
 
                           <SortableTableHeader
@@ -859,14 +816,9 @@ export default async function TeamRosterPage({
                             fullLabel="potentiel"
                             className="min-w-24"
                             linkClassName="px-2"
-                            currentSortKey={currentSortKey}
-                            currentDirection={currentSortDirection}
                           />
 
-                          <SortableHealthTableHeader
-                            currentSortKey={currentSortKey}
-                            currentDirection={currentSortDirection}
-                          />
+                          <SortableHealthTableHeader />
 
                           {ratingColumns.map((column) => (
                             <SortableTableHeader
@@ -876,8 +828,6 @@ export default async function TeamRosterPage({
                               fullLabel={column.fullLabel}
                               importance={column.importance}
                               linkClassName="px-1"
-                              currentSortKey={currentSortKey}
-                              currentDirection={currentSortDirection}
                             />
                           ))}
 
@@ -887,34 +837,34 @@ export default async function TeamRosterPage({
                             fullLabel="moyenne"
                             className="min-w-20"
                             linkClassName="px-2"
-                            currentSortKey={currentSortKey}
-                            currentDirection={currentSortDirection}
                           />
 
                         </tr>
                       </thead>
 
                       <tbody>
-                        {sortedRiders.map((rider) => (
-                          <RiderTableRow
-                            key={rider.rider_id}
-                            gameYear={gameYear}
-                            rider={rider}
-                            jersey={
-                              nationalChampionJerseyByRiderId.get(
-                                rider.rider_id,
-                              ) ?? riderJersey
-                            }
-                            health={healthByRiderId.get(rider.rider_id) ?? null}
-                            warnOnOverload={warnOnOverload}
-                            equipmentBonuses={
-                              equipmentRatingBonusesByRiderId.get(
-                                rider.rider_id,
-                              ) ?? {}
-                            }
-                            returnTo={rosterReturnTo}
-                          />
-                        ))}
+                        <SortedRosterRows>
+                          {riders.map((rider) => (
+                            <RiderTableRow
+                              key={rider.rider_id}
+                              gameYear={gameYear}
+                              rider={rider}
+                              jersey={
+                                nationalChampionJerseyByRiderId.get(
+                                  rider.rider_id,
+                                ) ?? riderJersey
+                              }
+                              health={healthByRiderId.get(rider.rider_id) ?? null}
+                              warnOnOverload={warnOnOverload}
+                              equipmentBonuses={
+                                equipmentRatingBonusesByRiderId.get(
+                                  rider.rider_id,
+                                ) ?? {}
+                              }
+                              returnTo={rosterReturnTo}
+                            />
+                          ))}
+                        </SortedRosterRows>
                       </tbody>
                     </table>
                   </div>
@@ -923,11 +873,12 @@ export default async function TeamRosterPage({
               ) : (
                 <EmptyRoster />
               )}
-            </section>
+            </RosterTableSection>
           )}
 
         </div>
       </section>
+      </RosterSortProvider>
     </main>
   );
 }
@@ -1039,263 +990,6 @@ function MobileRatingCategoryGuide() {
         </section>
       ))}
     </div>
-  );
-}
-
-function SortableTableHeader({
-  sortKey,
-  label,
-  fullLabel,
-  currentSortKey,
-  currentDirection,
-  align = "center",
-  className,
-  linkClassName,
-  importance,
-}: {
-  sortKey: RosterSortKey;
-  label: string;
-  fullLabel: string;
-  currentSortKey: RosterSortKey | null;
-  currentDirection: RosterSortDirection;
-  align?: "left" | "center" | "right";
-  className?: string;
-  linkClassName?: string;
-  importance?: RiderRatingImportance;
-}) {
-  const isActive = currentSortKey === sortKey;
-  const nextDirection = getNextRosterSortDirection({
-    sortKey,
-    currentSortKey,
-    currentDirection,
-  });
-  const nextDirectionLabel =
-    nextDirection === "asc" ? "croissant" : "décroissant";
-  const alignmentClass =
-    align === "left"
-      ? "justify-start text-left"
-      : align === "right"
-        ? "justify-end text-right"
-        : "justify-center text-center";
-
-  return (
-    <th
-      scope="col"
-      aria-sort={
-        isActive
-          ? currentDirection === "asc"
-            ? "ascending"
-            : "descending"
-          : undefined
-      }
-      className={[
-        "sticky top-0 z-20 p-0 text-xs font-extrabold uppercase tracking-wider",
-        isActive
-          ? "bg-[#E1F0EA] text-[#176951]"
-          : importance === "primary"
-            ? "bg-[#EAF4EF] text-[#234E45]"
-            : importance === "secondary"
-              ? "bg-[#F7F9F8] text-[#82928F]"
-              : "bg-[#F3F8F6] text-[#48665F]",
-        className,
-      ]
-        .filter(Boolean)
-        .join(" ")}
-    >
-      <Link
-        href={{
-          pathname: "/jeu/effectif",
-          query: {
-            sort: sortKey,
-            direction: nextDirection,
-          },
-        }}
-        prefetchOnIntent
-        scroll={false}
-        title={`Trier par ${fullLabel} (${nextDirectionLabel})`}
-        aria-label={`Trier par ${fullLabel}, ordre ${nextDirectionLabel}`}
-        className={[
-          "flex w-full items-center gap-1.5 px-3 py-4 transition hover:bg-[#DCEBE5] hover:text-[#0F5944] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#278B70]",
-          alignmentClass,
-          linkClassName,
-        ]
-          .filter(Boolean)
-          .join(" ")}
-      >
-        <span>{label}</span>
-        <span
-          aria-hidden="true"
-          className={[
-            "text-[0.7rem] leading-none",
-            isActive ? "text-[#176951]" : "text-[#91A69F]",
-          ].join(" ")}
-        >
-          {isActive ? (currentDirection === "asc" ? "↑" : "↓") : "↕"}
-        </span>
-      </Link>
-    </th>
-  );
-}
-
-function SortableHealthTableHeader({
-  currentSortKey,
-  currentDirection,
-}: {
-  currentSortKey: RosterSortKey | null;
-  currentDirection: RosterSortDirection;
-}) {
-  const isHealthSort = currentSortKey === "form" || currentSortKey === "morale";
-
-  return (
-    <th
-      scope="col"
-      aria-sort={
-        isHealthSort
-          ? currentDirection === "asc" ? "ascending" : "descending"
-          : undefined
-      }
-      className={`sticky top-0 z-20 min-w-28 p-0 text-center text-xs font-extrabold uppercase tracking-wider ${
-        isHealthSort
-          ? "bg-[#E1F0EA] text-[#176951]"
-          : "bg-[#F3F8F6] text-[#48665F]"
-      }`}
-    >
-      <span className="block px-2 pt-2">Santé</span>
-      <div className="flex items-center justify-center">
-        {([
-          { key: "form", label: "Forme" },
-          { key: "morale", label: "Moral" },
-        ] as const).map(({ key, label }) => {
-          const isActive = currentSortKey === key;
-          const nextDirection = getNextRosterSortDirection({
-            sortKey: key,
-            currentSortKey,
-            currentDirection,
-          });
-
-          return (
-            <Link
-              key={key}
-              href={{
-                pathname: "/jeu/effectif",
-                query: { sort: key, direction: nextDirection },
-              }}
-              prefetchOnIntent
-              scroll={false}
-              aria-label={`Trier par ${label.toLocaleLowerCase("fr")}, ordre ${nextDirection === "asc" ? "croissant" : "décroissant"}`}
-              className={`flex items-center gap-1 px-1.5 py-2 text-[10px] tracking-normal transition hover:bg-[#DCEBE5] hover:text-[#0F5944] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#278B70] ${isActive ? "text-[#176951] underline underline-offset-2" : "text-[#48665F]"}`}
-            >
-              {label}
-              <span aria-hidden="true" className={isActive ? "text-[#176951]" : "text-[#91A69F]"}>
-                {isActive ? (currentDirection === "asc" ? "↑" : "↓") : "↕"}
-              </span>
-            </Link>
-          );
-        })}
-      </div>
-    </th>
-  );
-}
-
-function MobileRosterSortMenu({
-  mobileView,
-  currentSortKey,
-  currentDirection,
-}: {
-  mobileView: RosterMobileView;
-  currentSortKey: RosterSortKey | null;
-  currentDirection: RosterSortDirection;
-}) {
-  const sortOptions: Array<{
-    key: RosterSortKey;
-    label: string;
-    fullLabel: string;
-  }> = [
-    { key: "rider", label: "Nom", fullLabel: "nom du coureur" },
-    { key: "age", label: "\u00c2ge", fullLabel: "\u00e2ge" },
-    { key: "profile", label: "Profil", fullLabel: "profil" },
-    {
-      key: "squad_status",
-      label: "Statut effectif",
-      fullLabel: "statut dans l’effectif",
-    },
-    { key: "potential", label: "Potentiel", fullLabel: "potentiel" },
-    {
-      key: "form",
-      label: "Santé (forme)",
-      fullLabel: "santé du coureur, triée par forme physique",
-    },
-    { key: "morale", label: "Moral", fullLabel: "moral" },
-    ...ratingColumns.map((column) => ({
-      key: column.key,
-      label: column.label,
-      fullLabel: column.fullLabel,
-    })),
-    { key: "average", label: "Moyenne", fullLabel: "moyenne" },
-  ];
-  const activeOption = sortOptions.find(
-    (option) => option.key === currentSortKey,
-  );
-
-  return (
-    <details className="border-b border-[#315B3E]/12 bg-[#F3F8F6] px-4 py-3">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg text-sm font-black text-[#183F37] marker:hidden">
-        <span>Trier l&apos;effectif</span>
-        <span className="rounded-full bg-white px-3 py-1 text-[11px] text-[#176951] shadow-sm">
-          {activeOption?.label ?? "Par d\u00e9faut"}
-          {activeOption
-            ? currentDirection === "asc"
-              ? "  \u2191"
-              : "  \u2193"
-            : ""}
-        </span>
-      </summary>
-
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {sortOptions.map((option) => {
-          const isActive = option.key === currentSortKey;
-          const nextDirection = getNextRosterSortDirection({
-            sortKey: option.key,
-            currentSortKey,
-            currentDirection,
-          });
-
-          return (
-            <Link
-              key={option.key}
-              href={{
-                pathname: "/jeu/effectif",
-                query: {
-                  vue: "statistiques",
-                  mobile: mobileView,
-                  sort: option.key,
-                  direction: nextDirection,
-                },
-              }}
-              prefetchOnIntent
-              scroll={false}
-              aria-current={isActive ? "page" : undefined}
-              aria-label={`Trier par ${option.fullLabel}`}
-              className={[
-                "flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-extrabold transition",
-                isActive
-                  ? "border-[#278B70] bg-[#D7EEE8] text-[#0F5944]"
-                  : "border-[#315B3E]/12 bg-white text-[#48665F] hover:border-[#278B70]/40 hover:bg-[#EAF5F3]",
-              ].join(" ")}
-            >
-              <span>{option.label}</span>
-              <span aria-hidden="true">
-                {isActive
-                  ? currentDirection === "asc"
-                    ? "\u2191"
-                    : "\u2193"
-                  : "\u2195"}
-              </span>
-            </Link>
-          );
-        })}
-      </div>
-    </details>
   );
 }
 

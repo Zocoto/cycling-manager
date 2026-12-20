@@ -32,8 +32,11 @@ type RosterExportRider = {
 type RosterExportCondition = Pick<
   TeamHealthRider,
   | "form" | "fatigue" | "morale" | "heightCm" | "weightKg" | "baselineWeightKg"
-  | "personalityKey" | "abilityCodes" | "seasonRaceDays" | "injury" | "formCamp"
->;
+  | "personalityKey" | "abilityCodes" | "seasonRaceDays"
+> & {
+  injury: { label: string; expectedRecoveryAt: string } | null;
+  formCamp: { label: string } | null;
+};
 
 const axesByKey = new Map(RIDER_RATING_AXES.map((axis) => [axis.key, axis]));
 const ratingKeys = [...RIDER_PRIMARY_RATING_KEYS, ...RIDER_SECONDARY_RATING_KEYS];

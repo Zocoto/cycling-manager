@@ -64,6 +64,7 @@ export default async function RaceResultsPage({
     getGameHeaderData(supabase, user.id),
     getActiveSeasonRaceCalendar(supabase, now, {
       includeEngagedRiders: false,
+      includeSimulationEnhancements: false,
       includeIneligibleRegionalRaces: true,
       includeNationsCupHeats: true,
     })

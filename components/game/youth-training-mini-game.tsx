@@ -8,7 +8,6 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
 
 import {
   completeYouthManualTrainingAction,
@@ -81,7 +80,6 @@ export function YouthTrainingMiniGame({
   demoMode?: boolean;
   portalDialog?: boolean;
 }) {
-  const router = useRouter();
   const [phase, setPhase] = useState<GamePhase>("idle");
   const [attemptId, setAttemptId] = useState<string | null>(null);
   const [activeGameType, setActiveGameType] =
@@ -145,6 +143,7 @@ export function YouthTrainingMiniGame({
   const puncheurChargingRef = useRef(false);
   const puncheurAttemptActiveRef = useRef(false);
   const puncheurResetAtRef = useRef(0);
+  const startingRef = useRef(false);
   const finishingRef = useRef(false);
 
   const finishGame = useCallback(async () => {
@@ -205,15 +204,16 @@ export function YouthTrainingMiniGame({
         return;
       }
       setReport(result.report);
+      // The action already revalidates the school page and returns its updated
+      // tree. Keep the local lock even before the new slot status arrives.
       setPhase("completed");
-      router.refresh();
     } catch {
       setError("Le résultat ne peut pas être enregistré pour le moment.");
       setPhase("error");
     } finally {
       finishingRef.current = false;
     }
-  }, [activeGameType, attemptId, demoMode, router]);
+  }, [activeGameType, attemptId, demoMode]);
   useEffect(() => {
     if (phase !== "playing") return;
 
@@ -396,6 +396,7 @@ export function YouthTrainingMiniGame({
   }
 
   async function startGame() {
+    if (startingRef.current || phase !== "idle" || (!demoMode && currentSlotCompleted)) return;
     setPhase("starting");
     setError(null);
     setReport(null);
@@ -411,6 +412,7 @@ export function YouthTrainingMiniGame({
       return;
     }
 
+    startingRef.current = true;
     try {
       const result = await startYouthManualTrainingAction({
         academyRiderId,
@@ -418,7 +420,7 @@ export function YouthTrainingMiniGame({
       if (!result.ok) {
         setError(result.error);
         setShowGameStart(false);
-        setPhase("error");
+        setPhase("alreadyCompleted" in result && result.alreadyCompleted ? "completed" : "error");
         return;
       }
 
@@ -432,6 +434,8 @@ export function YouthTrainingMiniGame({
       setError("Le minijeu ne peut pas être lancé pour le moment.");
       setShowGameStart(false);
       setPhase("error");
+    } finally {
+      startingRef.current = false;
     }
   }
 
@@ -627,14 +631,17 @@ export function YouthTrainingMiniGame({
     );
   }
 
-  if (currentSlotCompleted && phase !== "completed") {
+  // The card is keyed by rider, season, day and slot. The next slot starts
+  // fresh. Only the tutorial can be replayed after a successful submission.
+  if (!demoMode && (currentSlotCompleted || phase === "completed")) {
+    if (report) return <TrainingResult report={report} demoMode={false} />;
     return (
       <div className="rounded-2xl border border-[#72D4B7]/35 bg-[#EAF5F3] p-4">
         <p className="text-[9px] font-black uppercase tracking-[0.14em] text-[#278B70]">
           Créneau manuel déjà effectué · {currentSlotLabel}
         </p>
         <p className="mt-2 text-xs font-bold leading-5 text-[#315B3E]">
-          {completedSlotCount}/2 créneaux réalisés aujourd’hui. Le résultat
+          {currentSlotCompleted && `${completedSlotCount}/2 créneaux réalisés aujourd’hui. `}Le résultat
           complet du dernier entraînement est affiché ci-dessous.
         </p>
       </div>

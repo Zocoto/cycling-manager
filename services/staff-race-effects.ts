@@ -5,8 +5,26 @@ import {
   isFederalStaffInstituteSpecializationCode,
 } from "@/lib/game/federation-infrastructure-effects";
 import type { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { collectChunkedPaginatedRows } from "@/lib/supabase/pagination";
 
 type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
+
+// Keep every PostgREST URL bounded, even with multiple international fields.
+// The stable order defined at each call site also covers the 1,000-row cap.
+function loadStaffRows<T>(
+  ids: string[],
+  page: (chunk: string[], from: number, to: number) => PromiseLike<{
+    data: T[] | null;
+    error: { message: string } | null;
+  }>,
+) {
+  return collectChunkedPaginatedRows<T, { message: string }, string>({
+    values: unique(ids),
+    chunkSize: 80,
+    maxConcurrency: 2,
+    fetchPage: async (chunk, from, to) => page(chunk, from, to),
+  });
+}
 
 type TeamSeasonRow = {
   team_id: string;
@@ -25,7 +43,7 @@ type FederalStaffSpecializationRow = {
 type ContractRow = {
   id: string;
   team_id: string;
-  staff_member_id: string;
+  staff_members: MemberRow;
 };
 
 type MemberRow = {
@@ -33,11 +51,7 @@ type MemberRow = {
   country_id: string;
   role: string;
   level: number;
-};
-
-type TalentRow = {
-  staff_member_id: string;
-  talent_code: string;
+  staff_member_talents: Array<{ talent_code: string }>;
 };
 
 type AssignmentRow = {
@@ -65,11 +79,11 @@ const EMPTY_TEAM_EFFECTS: TeamRaceStaffEffects = {
 export async function loadRaceStaffEffects(
   admin: AdminClient,
   {
-    seasonId,
+    teamRegistrationCountries,
     teamIds,
     riderIds,
   }: {
-    seasonId: string;
+    teamRegistrationCountries: Promise<readonly TeamSeasonRow[]>;
     teamIds: string[];
     riderIds: string[];
   },
@@ -81,131 +95,88 @@ export async function loadRaceStaffEffects(
     };
   }
 
-  const [teamSeasonsResult, contractsResult] = await Promise.all([
-    admin
-      .from("team_seasons")
-      .select("team_id, registration_country_id")
-      .eq("season_id", seasonId)
-      .in("team_id", teamIds)
-      .returns<TeamSeasonRow[]>(),
-    admin
+  const [teamSeasons, contractsResult] = await Promise.all([
+    teamRegistrationCountries,
+    loadStaffRows<ContractRow>(teamIds, (chunk, from, to) => admin
       .from("staff_contracts")
-      .select("id, team_id, staff_member_id")
+      .select("id, team_id, staff_members!inner(id, country_id, role, level, staff_member_talents(talent_code))")
       .eq("status", "active")
-      .in("team_id", teamIds)
-      .returns<ContractRow[]>(),
+      .in("staff_members.role", ["mechanic", "physiotherapist"])
+      .in("team_id", chunk)
+      .order("id", { ascending: true })
+      .range(from, to)
+      .returns<ContractRow[]>()),
   ]);
-
-  assertQuery(teamSeasonsResult.error, "les nationalités des équipes");
   assertQuery(contractsResult.error, "les contrats du staff de course");
 
-  const contracts = contractsResult.data ?? [];
-  const memberIds = unique(
-    contracts.map((contract) => contract.staff_member_id),
-  );
-  if (memberIds.length === 0) {
+  const contracts = contractsResult.data;
+  if (contracts.length === 0) {
     return {
       byTeamId: new Map(),
       injuryPreventionByRiderId: new Map(),
     };
   }
-
-  const [membersResult, talentsResult] = await Promise.all([
-    admin
-      .from("staff_members")
-      .select("id, country_id, role, level")
-      .in("id", memberIds)
-      .in("role", ["mechanic", "physiotherapist"])
-      .returns<MemberRow[]>(),
-    admin
-      .from("staff_member_talents")
-      .select("staff_member_id, talent_code")
-      .in("staff_member_id", memberIds)
-      .returns<TalentRow[]>(),
-  ]);
-
-  assertQuery(membersResult.error, "les membres du staff de course");
-  assertQuery(talentsResult.error, "les talents du staff de course");
-
-  const membersById = new Map(
-    (membersResult.data ?? []).map((member) => [member.id, member]),
-  );
-  const talentCodesByMemberId = groupToSet(
-    talentsResult.data ?? [],
-    (talent) => talent.staff_member_id,
-    (talent) => talent.talent_code,
-  );
+  const talentCodesByMemberId = new Map(contracts.map(({ staff_members: member }) => [
+    member.id, new Set(member.staff_member_talents.map((talent) => talent.talent_code)),
+  ]));
   const teamCountryById = new Map(
-    (teamSeasonsResult.data ?? []).map((team) => [
+    teamSeasons.map((team) => [
       team.team_id,
       team.registration_country_id,
     ]),
   );
-  const relevantContracts = contracts.filter((contract) =>
-    membersById.has(contract.staff_member_id),
-  );
+  const teamCountryIds = unique(teamSeasons.map((team) => team.registration_country_id));
   const relevantCountryIds = unique([
-    ...(membersResult.data ?? []).map((member) => member.country_id),
-    ...(teamSeasonsResult.data ?? []).map(
-      (team) => team.registration_country_id,
-    ),
+    ...contracts.map((contract) => contract.staff_members.country_id),
+    ...teamCountryIds,
   ]);
-  const teamCountryIds = unique(
-    (teamSeasonsResult.data ?? []).map(
-      (team) => team.registration_country_id,
-    ),
-  );
   const [
     welcomeCentersResult,
     countriesResult,
     adjacenciesResult,
     federalStaffInstitutesResult,
     federalStaffSpecializationsResult,
-  ] =
-    await Promise.all([
-      admin
-        .from("team_infrastructures")
-        .select("team_id, level")
-        .eq("infrastructure_code", "international_welcome_center")
-        .in("team_id", teamIds)
-        .returns<WelcomeCenterRow[]>(),
-      relevantCountryIds.length
-        ? admin
-            .from("countries")
-            .select("id, continent_code")
-            .in("id", relevantCountryIds)
-            .returns<CountryContinentRow[]>()
-        : Promise.resolve({ data: [] as CountryContinentRow[], error: null }),
-      relevantCountryIds.length
-        ? admin
-            .from("country_adjacencies")
-            .select("country_id, adjacent_country_id")
-            .in("country_id", relevantCountryIds)
-            .returns<CountryAdjacencyRow[]>()
-        : Promise.resolve({ data: [] as CountryAdjacencyRow[], error: null }),
-      teamCountryIds.length
-        ? admin
-            .from("national_federation_infrastructures")
-            .select("country_id, level")
-            .eq("infrastructure_code", "federal_staff_institute")
-            .in("country_id", teamCountryIds)
-            .returns<FederalStaffInstituteRow[]>()
-        : Promise.resolve({
-            data: [] as FederalStaffInstituteRow[],
-            error: null,
-          }),
-      teamCountryIds.length
-        ? admin
-            .from("national_federation_infrastructure_specializations")
-            .select("country_id, active_specialization_code")
-            .eq("infrastructure_code", "federal_staff_institute")
-            .in("country_id", teamCountryIds)
-            .returns<FederalStaffSpecializationRow[]>()
-        : Promise.resolve({
-            data: [] as FederalStaffSpecializationRow[],
-            error: null,
-          }),
-    ]);
+  ] = await Promise.all([
+    loadStaffRows<WelcomeCenterRow>(teamIds, (chunk, from, to) => admin
+      .from("team_infrastructures")
+      .select("team_id, level")
+      .eq("infrastructure_code", "international_welcome_center")
+      .in("team_id", chunk)
+      .order("team_id")
+      .range(from, to)
+      .returns<WelcomeCenterRow[]>()),
+    loadStaffRows<CountryContinentRow>(relevantCountryIds, (chunk, from, to) => admin
+      .from("countries")
+      .select("id, continent_code")
+      .in("id", chunk)
+      .order("id")
+      .range(from, to)
+      .returns<CountryContinentRow[]>()),
+    loadStaffRows<CountryAdjacencyRow>(relevantCountryIds, (chunk, from, to) => admin
+      .from("country_adjacencies")
+      .select("country_id, adjacent_country_id")
+      .in("country_id", chunk)
+      .order("country_id")
+      .order("adjacent_country_id")
+      .range(from, to)
+      .returns<CountryAdjacencyRow[]>()),
+    loadStaffRows<FederalStaffInstituteRow>(teamCountryIds, (chunk, from, to) => admin
+      .from("national_federation_infrastructures")
+      .select("country_id, level")
+      .eq("infrastructure_code", "federal_staff_institute")
+      .in("country_id", chunk)
+      .order("country_id")
+      .range(from, to)
+      .returns<FederalStaffInstituteRow[]>()),
+    loadStaffRows<FederalStaffSpecializationRow>(teamCountryIds, (chunk, from, to) => admin
+      .from("national_federation_infrastructure_specializations")
+      .select("country_id, active_specialization_code")
+      .eq("infrastructure_code", "federal_staff_institute")
+      .in("country_id", chunk)
+      .order("country_id")
+      .range(from, to)
+      .returns<FederalStaffSpecializationRow[]>()),
+  ]);
   assertQuery(
     welcomeCentersResult.error,
     "les Centres d’accueil internationaux",
@@ -273,8 +244,8 @@ export async function loadRaceStaffEffects(
     );
   };
   const affinityByContractId = new Map(
-    relevantContracts.map((contract) => {
-      const member = membersById.get(contract.staff_member_id)!;
+    contracts.map((contract) => {
+      const member = contract.staff_members;
       const teamCountryId = teamCountryById.get(contract.team_id);
       const welcomeLevel = welcomeLevelByTeamId.get(contract.team_id) ?? 0;
       const sameCountry = member.country_id === teamCountryId;
@@ -297,14 +268,14 @@ export async function loadRaceStaffEffects(
   const byTeamId = new Map<string, TeamRaceStaffEffects>();
 
   for (const contract of contracts) {
-    const member = membersById.get(contract.staff_member_id);
-    if (!member || member.role !== "mechanic") continue;
+    const member = contract.staff_members;
+    if (member.role !== "mechanic") continue;
     const affinity =
       affinityByContractId.get(contract.id) ??
       (member.country_id === teamCountryById.get(contract.team_id) ? 1.1 : 1);
     const federalStaffMultiplier = getFederalStaffMultiplier(contract, member);
     const talentCodes =
-      talentCodesByMemberId.get(contract.staff_member_id) ?? new Set();
+      talentCodesByMemberId.get(member.id) ?? new Set();
     const current = byTeamId.get(contract.team_id) ?? {
       ...EMPTY_TEAM_EFFECTS,
     };
@@ -347,23 +318,22 @@ export async function loadRaceStaffEffects(
   }
 
   const physiotherapistContracts = contracts.filter(
-    (contract) =>
-      membersById.get(contract.staff_member_id)?.role === "physiotherapist",
+    ({ staff_members: member }) => member.role === "physiotherapist"
+      && talentCodesByMemberId.get(member.id)?.has("physio_injury_prevention"),
   );
   const requestedRiderIds = new Set(riderIds);
-  const assignmentsResult =
-    physiotherapistContracts.length > 0 && riderIds.length > 0
-      ? await admin
-          .from("staff_rider_assignments")
-          .select("staff_contract_id, rider_id")
-          .eq("status", "active")
-          .in(
-            "staff_contract_id",
-            physiotherapistContracts.map((contract) => contract.id),
-          )
-          .returns<AssignmentRow[]>()
-      : { data: [] as AssignmentRow[], error: null };
-
+  const assignmentsResult = await loadStaffRows<AssignmentRow>(
+    riderIds.length ? physiotherapistContracts.map((contract) => contract.id) : [],
+    (chunk, from, to) => admin
+      .from("staff_rider_assignments")
+      .select("staff_contract_id, rider_id")
+      .eq("status", "active")
+      .in("staff_contract_id", chunk)
+      .order("staff_contract_id")
+      .order("rider_id")
+      .range(from, to)
+      .returns<AssignmentRow[]>(),
+  );
   assertQuery(assignmentsResult.error, "les affectations des kinés");
   const contractsById = new Map(
     physiotherapistContracts.map((contract) => [contract.id, contract]),
@@ -374,13 +344,8 @@ export async function loadRaceStaffEffects(
     if (!requestedRiderIds.has(assignment.rider_id)) continue;
 
     const contract = contractsById.get(assignment.staff_contract_id);
-    const member = contract
-      ? membersById.get(contract.staff_member_id)
-      : undefined;
-    if (!contract || !member) continue;
-    const talentCodes =
-      talentCodesByMemberId.get(member.id) ?? new Set<string>();
-    if (!talentCodes.has("physio_injury_prevention")) continue;
+    if (!contract) continue;
+    const member = contract.staff_members;
     const affinity =
       affinityByContractId.get(contract.id) ??
       (member.country_id === teamCountryById.get(contract.team_id) ? 1.1 : 1);
@@ -404,21 +369,6 @@ export async function loadRaceStaffEffects(
 
 function unique(values: string[]) {
   return [...new Set(values)];
-}
-
-function groupToSet<T>(
-  values: readonly T[],
-  groupKey: (value: T) => string,
-  itemValue: (value: T) => string,
-) {
-  const grouped = new Map<string, Set<string>>();
-  for (const value of values) {
-    const key = groupKey(value);
-    const entries = grouped.get(key) ?? new Set<string>();
-    entries.add(itemValue(value));
-    grouped.set(key, entries);
-  }
-  return grouped;
 }
 
 function clamp(value: number, minimum: number, maximum: number) {

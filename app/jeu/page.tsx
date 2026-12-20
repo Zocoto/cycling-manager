@@ -83,7 +83,7 @@ import {
   type DashboardFastSummary,
 } from "../../services/dashboard-fast-summary";
 import { getCurrentDashboardAssistantSummaries, type getCurrentDashboardAssistantSummary } from "../../services/dashboard-assistant";
-import { getDashboardOverweightRiders } from "@/services/dashboard-rider-weight";
+import { getDashboardOverweightRiders, getDashboardTeamRiders, type DashboardRider } from "@/services/dashboard-rider-weight";
 import {
   getDashboardDirectorProfile,
   type DashboardDirectorProfile as SportingDirector,
@@ -117,28 +117,6 @@ type CurrentTeamDashboardSummary = {
   season_id: string;
   season_name: string;
   season_day_number: number;
-};
-
-type DashboardRider = {
-  rider_id: string;
-  first_name: string;
-  last_name: string;
-  avatar_profile_key: string | null;
-  avatar_seed: number | string | null;
-  age: number;
-  mountain: number;
-  hills: number;
-  flat: number;
-  time_trial: number;
-  cobbles: number;
-  sprint: number;
-  acceleration: number;
-  downhill: number;
-  endurance: number;
-  resistance: number;
-  recovery: number;
-  breakaway: number;
-  prologue: number;
 };
 
 const dashboardRatingKeys = [
@@ -470,18 +448,19 @@ export default async function GamePage() {
     { totalCount: 0, readyCount: 0 },
     "Impossible de récupérer les compteurs d’objectifs :",
   );
-  const overweightRidersPromise = DASHBOARD_ASSISTANT_ENABLED
-    ? loadDashboardValue(
-        fastSummaryPromise.then((summary) => summary
-          ? getDashboardOverweightRiders({ teamId: summary.teamId, seasonId: summary.seasonId })
-          : []),
-        [],
-        "Impossible de récupérer les alertes de poids :",
-      )
-    : Promise.resolve([]);
+  const teamRidersPromise = fastSummaryPromise.then(summary =>
+    DASHBOARD_ASSISTANT_ENABLED && summary ? getDashboardTeamRiders(summary) : null,
+  );
+  const overweightRidersPromise = loadDashboardValue(
+    Promise.all([fastSummaryPromise, teamRidersPromise]).then(([summary, riders]) =>
+      riders?.overweightRiders ?? (DASHBOARD_ASSISTANT_ENABLED && summary
+        ? getDashboardOverweightRiders(summary) : [])),
+    [],
+    "Impossible de récupérer les alertes de poids :",
+  );
   const assistantSummaries = DASHBOARD_ASSISTANT_ENABLED
     ? getCurrentDashboardAssistantSummaries(supabase, user.id, fastSummaryPromise)
-    : { initial: Promise.resolve(null), complete: Promise.resolve(null) };
+    : { initial: Promise.resolve(null), complete: Promise.resolve(null), construction: Promise.resolve(null) };
   const initialDashboardAssistantPromise = loadDashboardValue(
     assistantSummaries.initial, null,
     "Impossible de récupérer les alertes principales de l’assistant du DS :",
@@ -523,7 +502,9 @@ export default async function GamePage() {
   );
 
   const rosterPromise = loadDashboardValue(
-    supabase
+    // Keep the existing roster available without an assistant, or when the
+    // optional weight query is unavailable. Never retry the weight query on timeout.
+    teamRidersPromise.catch(() => null).then<DashboardRider[]>((riders) => riders?.roster ?? supabase
       .rpc("get_current_team_roster")
       .select([
         "rider_id", "first_name", "last_name", "avatar_profile_key", "avatar_seed", "age", ...dashboardRatingKeys,
@@ -537,7 +518,7 @@ export default async function GamePage() {
         }
 
         return result.data ?? [];
-      }),
+      })),
     [] as DashboardRider[],
     "Impossible de récupérer l’effectif pour le bureau du Directeur Sportif :",
   );
@@ -579,9 +560,14 @@ export default async function GamePage() {
       "Impossible de r\u00e9cup\u00e9rer le d\u00e9tail de la r\u00e9putation :",
     );
   const fanClubBuildingsPromise = loadDashboardValue(
-      dashboardTeamId
-        ? getTeamFanClubBuildings(supabase, dashboardTeamId)
-        : Promise.resolve({ headquartersLevel: 0, shopLevel: 0 }),
+      assistantSummaries.construction.then((context) => {
+        if (!dashboardTeamId) return { headquartersLevel: 0, shopLevel: 0 };
+        if (!context) return getTeamFanClubBuildings(supabase, dashboardTeamId);
+        return {
+          headquartersLevel: Math.min(5, context.levels.fan_club_headquarters ?? 0),
+          shopLevel: Math.min(5, context.levels.club_shop ?? 0),
+        };
+      }),
       { headquartersLevel: 0, shopLevel: 0 } satisfies TeamFanClubBuildings,
       "Impossible de récupérer les bâtiments du Fan Club :",
     );

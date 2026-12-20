@@ -91,6 +91,46 @@ async function readAssistantCore(supabase: SupabaseServerClient, signal: AbortSi
     .abortSignal(signal).maybeSingle<DashboardAssistantSummaryRow>();
 }
 
+async function readAssistantConstruction(supabase: SupabaseServerClient, signal: AbortSignal) {
+  const { data, error } = await supabase.rpc("get_current_dashboard_construction_context").abortSignal(signal);
+  if (error) console.error("Impossible de charger les opportunités de construction :", error.message);
+  const context = error ? null : parseDashboardConstructionContext(data);
+  const selected: unknown = data?.selectedInfrastructureCodes;
+  if (context && data?.levels && Array.isArray(selected) && selected.every(code => typeof code === "string")) {
+    return {
+      context,
+      orientations: getPendingInfrastructureOrientations({
+        infrastructureLevels: Object.entries(context.levels).map(([infrastructureCode, level]) => ({
+          infrastructureCode, level,
+        })),
+        selectedInfrastructureCodes: selected,
+      }),
+    };
+  }
+
+  // Keep the independent orientation alerts during a rolling SQL upgrade.
+  const [levels, specializations] = await Promise.all([
+    supabase.from("team_infrastructures").select("infrastructure_code, level")
+      .gte("level", INFRASTRUCTURE_SPECIALIZATION_UNLOCK_LEVEL)
+      .abortSignal(signal).returns<DashboardInfrastructureLevelRow[]>(),
+    supabase.from("team_infrastructure_specializations").select("infrastructure_code")
+      .abortSignal(signal).returns<DashboardInfrastructureSpecializationRow[]>(),
+  ]);
+  if (levels.error || specializations.error) {
+    console.error("Impossible de charger les orientations d’infrastructure :", levels.error ?? specializations.error);
+    return { context, orientations: [] };
+  }
+  return {
+    context,
+    orientations: getPendingInfrastructureOrientations({
+      infrastructureLevels: (levels.data ?? []).map(row => ({
+        infrastructureCode: row.infrastructure_code, level: row.level,
+      })),
+      selectedInfrastructureCodes: (specializations.data ?? []).map(row => row.infrastructure_code),
+    }),
+  };
+}
+
 async function hasManagedInCompletedSeason(authUserId: string, signal: AbortSignal) {
   try {
     const result = await createSupabaseAdminClient()
@@ -118,6 +158,7 @@ export function getCurrentDashboardAssistantSummaries(
 ) {
   const signal = AbortSignal.timeout(3000);
   const core = readAssistantCore(supabase, signal);
+  const construction = readAssistantConstruction(supabase, signal);
   const federationConstruction = fastSummary?.then((summary) => summary
     ? getDashboardFederationConstructionOpportunity(summary, signal)
     : null);
@@ -128,7 +169,7 @@ export function getCurrentDashboardAssistantSummaries(
   let previousSeason: Promise<boolean> | undefined;
 
   async function loadSummary(enrich: boolean) {
-    const snapshot = await getCurrentDashboardAssistantSummary(supabase, { core, signal, enrich });
+    const snapshot = await getCurrentDashboardAssistantSummary(supabase, { core, signal, enrich, construction });
     if (!snapshot || !(
       snapshot.developmentTeamSetupRequired ||
       snapshot.developmentRaceRegistrationReminderCount > 0 ||
@@ -150,6 +191,7 @@ export function getCurrentDashboardAssistantSummaries(
 
   return {
     initial: loadSummary(false),
+    construction: construction.then(result => result.context, () => null),
     complete: Promise.all([loadSummary(true), federationConstruction, secondarySponsor])
       .then(([snapshot, opportunity, secondary]) => snapshot
         ? { ...snapshot,
@@ -163,8 +205,9 @@ export function getCurrentDashboardAssistantSummaries(
 
 export async function getCurrentDashboardAssistantSummary(
   supabase: SupabaseServerClient,
-  { core, signal = AbortSignal.timeout(3000), enrich = true }: {
+  { core, signal = AbortSignal.timeout(3000), enrich = true, construction }: {
     core?: ReturnType<typeof readAssistantCore>;
+    construction?: ReturnType<typeof readAssistantConstruction>;
     signal?: AbortSignal;
     enrich?: boolean;
   } = {},
@@ -177,8 +220,6 @@ export async function getCurrentDashboardAssistantSummary(
     constructionResult,
     welcomeJourneyResult,
     federationEquipmentAlertResult,
-    infrastructureLevelsResult,
-    infrastructureSpecializationsResult,
     rndOpportunityResult,
     halloweenEdition,
   ] = await Promise.all([
@@ -191,23 +232,12 @@ export async function getCurrentDashboardAssistantSummary(
       .rpc("get_current_fan_club_assistant_summary_v2")
       .abortSignal(signal)
       .maybeSingle<FanClubAssistantSummaryRow>() : empty,
-    enrich ? supabase.rpc("get_current_dashboard_construction_context").abortSignal(signal) : empty,
+    enrich ? construction ?? readAssistantConstruction(supabase, signal) : null,
     enrich ? supabase.rpc("get_current_newcomer_journey").abortSignal(signal) : empty,
     enrich ? supabase
       .rpc("get_current_federation_equipment_alert")
       .abortSignal(signal)
       .maybeSingle<FederationEquipmentAlertRow>() : empty,
-    enrich ? supabase
-      .from("team_infrastructures")
-      .select("infrastructure_code, level")
-      .gte("level", INFRASTRUCTURE_SPECIALIZATION_UNLOCK_LEVEL)
-      .abortSignal(signal)
-      .returns<DashboardInfrastructureLevelRow[]>() : empty,
-    enrich ? supabase
-      .from("team_infrastructure_specializations")
-      .select("infrastructure_code")
-      .abortSignal(signal)
-      .returns<DashboardInfrastructureSpecializationRow[]>() : empty,
     enrich ? supabase.rpc("get_current_equipment_rnd_opportunity").abortSignal(signal) : empty,
     enrich ? getDashboardHalloweenEdition() : null,
   ]);
@@ -229,13 +259,6 @@ export async function getCurrentDashboardAssistantSummary(
     );
   }
 
-  if (constructionResult.error) {
-    console.error(
-      "Impossible de charger les opportunités de construction :",
-      constructionResult.error.message,
-    );
-  }
-
   if (welcomeJourneyResult.error) {
     console.error(
       "Impossible de charger le parcours de bienvenue :",
@@ -247,20 +270,6 @@ export async function getCurrentDashboardAssistantSummary(
     console.error(
       "Impossible de charger l’alerte équipementier fédérale :",
       federationEquipmentAlertResult.error.message,
-    );
-  }
-
-  if (infrastructureLevelsResult.error) {
-    console.error(
-      "Impossible de charger les niveaux d’infrastructure pour l’assistant du DS :",
-      infrastructureLevelsResult.error.message,
-    );
-  }
-
-  if (infrastructureSpecializationsResult.error) {
-    console.error(
-      "Impossible de charger les orientations d’infrastructure pour l’assistant du DS :",
-      infrastructureSpecializationsResult.error.message,
     );
   }
 
@@ -359,24 +368,8 @@ export async function getCurrentDashboardAssistantSummary(
       assistantPayload.developmentRaceRegistrationReminderNextName,
     developmentRaceRegistrationReminderNextEditionId:
       assistantPayload.developmentRaceRegistrationReminderNextEditionId,
-    constructionContext: constructionResult.error
-      ? null
-      : parseDashboardConstructionContext(constructionResult.data),
-    pendingInfrastructureOrientations:
-      infrastructureLevelsResult.error ||
-      infrastructureSpecializationsResult.error
-        ? []
-        : getPendingInfrastructureOrientations({
-            infrastructureLevels: (infrastructureLevelsResult.data ?? []).map(
-              (infrastructure) => ({
-                infrastructureCode: infrastructure.infrastructure_code,
-                level: infrastructure.level,
-              }),
-            ),
-            selectedInfrastructureCodes: (
-              infrastructureSpecializationsResult.data ?? []
-            ).map((specialization) => specialization.infrastructure_code),
-          }),
+    constructionContext: constructionResult?.context ?? null,
+    pendingInfrastructureOrientations: constructionResult?.orientations ?? [],
     fanClubShopLevel: normalizeCount(fanClubSummary?.shop_level),
     fanClubStockCount: normalizeCount(fanClubSummary?.total_stock),
     fanClubOutOfStockProductCodes: fanClubSummary?.out_of_stock_products ?? undefined,

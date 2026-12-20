@@ -9,6 +9,15 @@ const source = readFileSync(
 ).replace(/\r\n/g, "\n");
 
 describe("youth training minigame surfaces", () => {
+  it("bloque les doubles départs et la relance d’un créneau validé sauf en démo", () => {
+    expect(source).toContain('if (!demoMode && (currentSlotCompleted || phase === "completed"))');
+    expect(source).toContain('if (startingRef.current || phase !== "idle"');
+    expect(source).toContain("if (report) return <TrainingResult");
+    expect(source).not.toContain("router.refresh()");
+    const page = readFileSync(resolve(process.cwd(), "app/jeu/centre-de-formation/page.tsx"), "utf8");
+    expect(page).toContain("${overview.gameYear}:${overview.currentDayNumber}:${rider.manualTraining.currentSlot}");
+  });
+
   it("rend une surface distincte pour chacun des six minijeux", () => {
     for (const gameType of [
       "rhythm",

@@ -111,6 +111,30 @@ describe("race preparation context season window", () => {
     fixture.client = createClient();
   });
 
+  it("reuses team registrations and rider countries for federal effects outside the race country", async () => {
+    fixture.rows.team_seasons = [{ team_id: "team", season_id: "season", registration_country_id: "be" }];
+    fixture.rows.countries.push({ id: "be", iso_alpha2: "BE", name: "Belgique", continent_code: "EU" });
+    fixture.rows.national_federation_infrastructures = [
+      { country_id: "be", infrastructure_code: "national_technical_laboratory", level: 4 },
+      { country_id: "be", infrastructure_code: "federal_medical_network", level: 4 },
+    ];
+    fixture.rows.national_federation_infrastructure_specializations = [
+      { country_id: "be", infrastructure_code: "national_technical_laboratory", active_specialization_code: "equipment_standards" },
+      { country_id: "be", infrastructure_code: "federal_medical_network", active_specialization_code: "prevention_network" },
+    ];
+    const calendar = await getActiveSeasonRaceCalendar(fixture.client as Client, new Date("2026-11-05T08:00:00Z"), {
+      includeEngagedRiders: true, includeSimulationEnhancements: true, includeIneligibleRegionalRaces: true,
+    });
+    const rider = calendar!.editions[0].engagedRiders[0];
+    expect(rider.teamRegistrationCountryCode).toBe("BE");
+    expect(rider.federalMedicalNetworkEffects?.injuryRiskReductionPercentage).toBeGreaterThan(0);
+    expect(rider.nationalTechnicalLaboratorySpecialization).toEqual({ code: "equipment_standards", infrastructureLevel: 4 });
+    for (const table of ["team_seasons", "national_federation_infrastructures", "national_federation_infrastructure_specializations"]) {
+      expect(fixture.calls.filter(({ source }) => source === table)).toHaveLength(1);
+    }
+    expect(fixture.calls.some(({ source }) => source === "riders")).toBe(false);
+  });
+
   it("sends full-season bounds in the existing RPC body with no extra database read", async () => {
     const calendar = await load();
     expect(fixture.calls.filter((call) => call.source === "get_race_calendar_rider_context")).toEqual([

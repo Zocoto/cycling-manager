@@ -160,16 +160,14 @@ export function RaceStageExperience({
     return identifiers ? buildRaceResultIdentityDirectory({ riders: identifiers }) : undefined;
   }, [entry.stage.id, lockedSimulations, resultIdentity, view]);
   const replayHref = getRaceResultsHref(entry.edition.slug, entry.stage.stageNumber, { replay: true });
-  const officialStandings = buildOfficialStandings(
-    entry,
-    officialResults,
-    entry.stage.stageNumber,
-  );
-  const officialStandingsBeforeStage = buildOfficialStandings(
-    entry,
-    officialResults,
-    entry.stage.stageNumber - 1,
-  );
+  // The results-only response deliberately omits previous stages. Replay
+  // requests carry the full history, which never changes on clock ticks.
+  const officialStandings = useMemo(() => replayRequested
+    ? buildOfficialStandings(entry, officialResults, entry.stage.stageNumber)
+    : null, [entry, officialResults, replayRequested]);
+  const officialStandingsBeforeStage = useMemo(() => replayRequested
+    ? buildOfficialStandings(entry, officialResults, entry.stage.stageNumber - 1)
+    : null, [entry, officialResults, replayRequested]);
 
   useEffect(() => {
     if (

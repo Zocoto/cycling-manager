@@ -6,10 +6,8 @@ import { describe, expect, it } from "vitest";
 const rootLayout = readFileSync(join(process.cwd(), "app/layout.tsx"), "utf8");
 
 describe("production performance telemetry", () => {
-  it("records real-user Core Web Vitals from the root layout", () => {
-    expect(rootLayout).toContain(
-      'import { SpeedInsights } from "@vercel/speed-insights/next"',
-    );
-    expect(rootLayout).toContain("<SpeedInsights />");
+  it("keeps a single sampled reporter without a second analytics script", () => {
+    expect(rootLayout.match(/<WebVitalsReporter \/>/g)).toHaveLength(1);
+    expect(rootLayout).not.toContain("@vercel/speed-insights");
   });
 });

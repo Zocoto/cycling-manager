@@ -7,19 +7,15 @@ import { normalizePerformanceRoute } from "@/lib/performance/samples";
 type ReportWebVitalsCallback = Parameters<typeof useReportWebVitals>[0];
 
 type BufferedMetric = {
-  id: string;
   name: string;
   value: number;
-  delta: number;
-  rating: string;
-  navigationType: string;
   pathname: string;
   viewportWidth: number;
-  recordedAt: string;
 };
 
-const SAMPLE_STORAGE_KEY = "cyclostratege:web-vitals:sampled";
-const SAMPLE_RATE = 0.25;
+const SAMPLE_STORAGE_KEY = "cyclostratege:web-vitals:sampled:v2";
+const SAMPLE_RATE = 0.1;
+const CORE_METRICS = new Set(["LCP", "INP", "CLS", "TTFB"]);
 const bufferedMetrics: BufferedMetric[] = [];
 let flushTimer: number | null = null;
 
@@ -54,18 +50,13 @@ function flushMetrics() {
 }
 
 const bufferWebVital: ReportWebVitalsCallback = (metric) => {
-  if (!isSampledSession()) return;
+  if (!CORE_METRICS.has(metric.name) || !isSampledSession()) return;
 
   bufferedMetrics.push({
-    id: metric.id,
     name: metric.name,
     value: metric.value,
-    delta: metric.delta,
-    rating: metric.rating,
-    navigationType: metric.navigationType,
     pathname: normalizePerformanceRoute(window.location.pathname),
     viewportWidth: window.innerWidth,
-    recordedAt: new Date().toISOString(),
   });
 
   if (bufferedMetrics.length >= 10) { flushMetrics(); return; }

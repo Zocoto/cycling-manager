@@ -1,3 +1,14 @@
+import type { MouseEvent } from "react";
+
+/** Native history keeps Next's search params and back/forward navigation in sync
+ * without fetching the same roster again. Let modified clicks open a deep link. */
+export function changeRosterOrder(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey ||
+      event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  window.history.pushState(null, "", event.currentTarget.href);
+}
+
 export const ROSTER_SORT_KEYS = [
   "rider",
   "age",
