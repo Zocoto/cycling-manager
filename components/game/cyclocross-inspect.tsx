@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type RefObject } from "react";
 import type { CxCourse, CxRider, CxStanding } from "@/lib/game/cyclocross-types";
-import { cxAbility, cxCoursePassages, cxTerrain, cxTerrainWeights } from "@/lib/game/cyclocross-terrain";
+import { cxCoursePassages, cxTerrain, cxTerrainWeights } from "@/lib/game/cyclocross-terrain";
+import { CxTerrainRating } from "./cyclocross-rating";
 import { actions } from "./cyclocross-model";
 import { cxSignal, CxSignalLabel, cxSignalTitle } from "./cyclocross-signals";
 import signalCSS from "./cyclocross-signals.module.css";
@@ -57,7 +58,7 @@ export function CxRaceSkills({ rider, course, tick }: { rider: CxRider; course: 
           setPicked(picked === part.label ? undefined : part.label);
         }}>
         <span>{part.label}</span>
-        <b>{decimal(cxAbility(rider, course, part).score)}</b>
+        <CxTerrainRating rider={rider} course={course} part={part} />
       </button>;
     })}
     {selected && <div className={tip.weights} id={panel} role="group" aria-label="Poids des notes">

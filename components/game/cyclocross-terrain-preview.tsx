@@ -1,8 +1,9 @@
 import { useId, useState } from "react";
 import {
-  cxAbility, cxCoursePassages, cxTerrain, cxTerrainWeights, type Terrain,
+  cxCoursePassages, cxTerrain, cxTerrainWeights, type Terrain,
 } from "@/lib/game/cyclocross-terrain";
 import { CX_TICKS, type CxCourse, type CxRider } from "@/lib/game/cyclocross-types";
+import { CxTerrainRating } from "./cyclocross-rating";
 import css from "./cyclocross-terrain-preview.module.css";
 
 const skillNames = {
@@ -34,7 +35,6 @@ export function TerrainPreview({ terrain, rider, course, own, onSelect }: Props)
   const passages = cxCoursePassages(course);
   const selected = passages.find(p => p.label === picked);
   const peek = hover !== picked && passages.find(p => p.label === hover);
-  const rating = (r: CxRider, p: Terrain) => decimal(cxAbility(r, course, p).score);
 
   function close() { setPicked(undefined); setHover(undefined); }
   return <div className={css.preview} onPointerLeave={() => setHover(undefined)}
@@ -54,27 +54,27 @@ export function TerrainPreview({ terrain, rider, course, own, onSelect }: Props)
               else { setHover(undefined); setPicked(part.label); }
             }}>
             <span>{title(part)}</span>
-            <b>{rating(rider, part)}<span>/100</span></b>
+            <CxTerrainRating rider={rider} course={course} part={part} scale />
             {current ? <em>En cours</em> : upcoming ? <em>À suivre</em> : null}
           </button>
         </div>;
       })}
     </div>
     {peek && <div id={panel + "-tip"} role="tooltip" className={css.peek}>
-      <b>{title(peek)} · {rating(rider, peek)}/100</b>
+      <strong>{title(peek)} · <CxTerrainRating rider={rider} course={course} part={peek} scale /></strong>
       {cxTerrainWeights(rider, course, peek).map(({ key, label, value, weight }) =>
         <span key={key}>{label} {Math.round(value)} × <strong>{decimal(weight * 100)} %</strong></span>)}
     </div>}
     {selected && <div id={panel} className={css.detail}>
       <div className={css.header}>
-        <strong>{title(selected)} · {rating(rider, selected)}/100</strong>
+        <strong>{title(selected)} · <CxTerrainRating rider={rider} course={course} part={selected} scale /></strong>
         <button type="button" onClick={close}>Fermer</button>
       </div>
       <div className={css.team} role="group" aria-label="Comparer mes coureurs">
         {own.map((r, i) => <button type="button" key={r.id} aria-pressed={r.id === rider.id}
           onClick={() => onSelect(r.id)} title={r.name}>
           <span>{i + 1} · {r.name}</span>
-          <b>{rating(r, selected)}</b>
+          <CxTerrainRating rider={r} course={course} part={selected} />
         </button>)}
       </div>
       <div className={css.header}><b>{rider.name}</b><span>Poids des notes</span></div>

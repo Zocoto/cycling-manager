@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { createCxState } from "@/lib/game/cyclocross-engine";
 import { cxAbility, cxCoursePassages, cxTerrain } from "@/lib/game/cyclocross-terrain";
 import { practiceField } from "@/lib/game/cyclocross-practice";
+import { getRiderRatingColorClasses } from "@/lib/game/rider-rating-colors";
+import { CxTerrainRating } from "./cyclocross-rating";
 import { cxHeadsToPanel, cxInspectAt, cxOrderLabel, CxInspector, CxRaceSkills } from "./cyclocross-inspect";
 import { cxFieldPositions } from "./cyclocross-scene";
 import { mergeCxFrame } from "./cyclocross-pilot";
@@ -71,12 +73,27 @@ describe("CX inspection", () => {
       const buttons = html.split("<button ").slice(1);
       parts.forEach((part, i) => {
         const score = cxAbility(rider, course, part).score.toFixed(1).replace(".", ",");
-        expect(buttons[i]).toContain(">" + part.label + "</span><b>" + score + "</b>");
+        expect(buttons[i]).toContain(">" + part.label + "</span><b ");
+        expect(buttons[i]).toContain(">" + score + "</b>");
+        expect(buttons[i]).toContain(getRiderRatingColorClasses(Number(score.replace(",", "."))));
         expect(buttons[i].includes('aria-current="true"')).toBe(part.label === current.label);
       });
       expect(html).not.toContain("TER");
     }
   });
+
+  it.each([[79.94, "79,9", "bg-[#2F7650]"], [79.96, "80,0", "bg-[#F2B94B]"],
+    [85, "85,0", "bg-[#E58A3F]"], [91, "91,0", "bg-[#C84E47]"]] as const)(
+    "uses the normal CS palette for the rounded terrain score %s", (value, label, colour) => {
+      const rider = { ...riders[0], ter: value, flat: value, rel: value, sprint: value };
+      for (const scale of [true, false]) {
+        const html = renderToStaticMarkup(<CxTerrainRating rider={rider} course="prairie"
+          part={cxTerrain("prairie", 0)} scale={scale} />);
+        expect(html).toContain(label);
+        expect(html).toContain(colour);
+        expect(html.includes("/100")).toBe(scale);
+      }
+    });
 
   it("centres a rival group independently of which rider started tracking it", () => {
     const field = initial.standings.map((row, i) => ({ ...row, time: i < 4 ? 0 : i < 8 ? 4 : 7 }));

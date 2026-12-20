@@ -1,0 +1,13 @@
+.value {
+  display: inline-flex;
+  justify-content: center;
+  align-items: baseline;
+  justify-self: center;
+  padding: 1px 5px;
+  min-width: 3em;
+  line-height: 1.1;
+  white-space: nowrap;
+  font-weight: 900;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px #0001, 0 0 0 1px #ffffff5c;
+}
