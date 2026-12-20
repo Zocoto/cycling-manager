@@ -21,33 +21,29 @@ begin
     execute replace(body,anchor,'on conflict on constraint director_inactivity_lifecycle_pkey do update');
   end if;
 
-  -- Sync also runs on list and member triggers. Ensure the calendar once per
-  -- automatic edition, not once for every rider. A function SET automatically
-  -- restores the previous setting on exit (including exceptions). No selector,
-  -- registration, validation, or trigger is skipped.
-  body := replace(pg_get_functiondef('public.ensure_automatic_federation_junior_lineups(uuid)'::regprocedure), chr(13), '');
-  anchor := '  for v_country in';
-  if position('cyclostratege.prepared_junior_season' in body) = 0 then
-    if length(body)-length(replace(body,anchor,'')) <> length(anchor)
-       or position('AS $function$' in body) = 0 then
-      raise exception 'Unexpected automatic lineup loop';
-    end if;
-    body := replace(body,'AS $function$', $header$ SET cyclostratege.prepared_junior_season TO ''
-AS $function$$header$);
-    execute replace(body,anchor,$prepare$  perform public.ensure_federation_junior_championship_calendar(v_season.id);
-  perform pg_catalog.set_config('cyclostratege.prepared_junior_season', v_season.id::text, true);
-  for v_country in$prepare$);
-  end if;
-
+  -- The scheduled batch ensures the whole calendar before enumerating editions.
+  -- List/member triggers only need the matching edition. If it is missing,
+  -- keep the legacy repair and retry exactly once, including for manual changes.
   body := replace(pg_get_functiondef('public.sync_national_federation_junior_lineup(uuid)'::regprocedure), chr(13), '');
   anchor := '  perform public.ensure_federation_junior_championship_calendar(v_season.id);';
-  if position('cyclostratege.prepared_junior_season' in body) = 0 then
-    if length(body)-length(replace(body,anchor,'')) <> length(anchor) then
+  if position('for calendar_attempt in 1..2 loop' in body) = 0 then
+    if length(body)-length(replace(body,anchor,'')) <> length(anchor)
+       or position('  select edition.id into v_edition_id' in body) = 0
+       or position('  if v_edition_id is null then return 0; end if;' in body) = 0
+       or position('  order by edition.start_day_number, edition.id' in body) = 0 then
       raise exception 'Unexpected junior calendar synchronization';
     end if;
-    execute replace(body,anchor,$guard$  if pg_catalog.current_setting('cyclostratege.prepared_junior_season',true) is distinct from v_season.id::text then
-    perform public.ensure_federation_junior_championship_calendar(v_season.id);
-  end if;$guard$);
+    body := replace(body,anchor,'');
+    body := replace(body,'  select edition.id into v_edition_id',
+      $lookup$  for calendar_attempt in 1..2 loop
+    if calendar_attempt = 2 then
+      perform public.ensure_federation_junior_championship_calendar(v_season.id);
+    end if;
+    select edition.id into v_edition_id$lookup$);
+    execute replace(body,'  if v_edition_id is null then return 0; end if;',
+      $retry$    exit when v_edition_id is not null;
+  end loop;
+  if v_edition_id is null then return 0; end if;$retry$);
   end if;
 
   -- Thirteen attributes share these multipliers and the same decline. Keep
