@@ -1,5 +1,5 @@
 import type { CxAction, CxOrders, CxRace, CxStanding, CxState } from "@/lib/game/cyclocross-types";
-import { CX_TICKS } from "@/lib/game/cyclocross-types";
+import { CX_SECTOR_TICKS, CX_TICKS } from "@/lib/game/cyclocross-types";
 import { cxMaxEffort, cxPoints } from "@/lib/game/cyclocross-engine";
 import { cxSameGroup } from "@/lib/game/cyclocross-groups";
 
@@ -9,19 +9,20 @@ export const courses = {
   hills: { name: "Talus escarpés", hint: "Les pentes courtes favorisent les puncheurs à l’aise sur terre.", sector: 2 },
 };
 
-export const continuous = ["manage", "pull", "protect", "follow"] as const;
+export const continuous = ["manage", "pull", "solo", "protect", "follow"] as const;
 export const instant = ["attack", "respond", "sprint"] as const;
-type Continuous = typeof continuous[number];
+export type Continuous = typeof continuous[number];
 type Instant = typeof instant[number];
 export type OrderAction = Continuous | Instant;
 
 export const actions = {
   manage: { label: "Garder position", hint: "À 80 % ou plus, remonte avant la difficulté.", effort: 70 },
-  pull: { label: "Rouler", hint: "Emmène ton groupe pour creuser ou réduire l’écart.", effort: 75 },
+  pull: { label: "Relayer", hint: "Emmène ton groupe pour creuser ou réduire l’écart.", effort: 75 },
+  solo: { label: "Effort solitaire", hint: "Impose ton rythme sans emmener le groupe ni partager les relais.", effort: 80 },
   protect: { label: "Protéger", hint: "À partir de 40 %, passe devant ton équipier pour l’abriter.", effort: 70 },
   follow: { label: "Suivre", hint: "Économise ton énergie dans sa roue et réagis à ses attaques.", effort: 80 },
-  attack: { label: "Attaquer", hint: "Tente de sortir du groupe. Une attaque par secteur.", effort: 90 },
-  respond: { label: "Suivre l’attaque", hint: "Réagis à la plus forte attaque du groupe. Sans attaque, tu gardes ta réserve.", effort: 85 },
+  attack: { label: "Attaquer", hint: "Prépare ton attaque. Elle sera visible au prochain tronçon et partira à sa fin.", effort: 90 },
+  respond: { label: "Contre-attaquer", hint: "Choisis une attaque en cours. La contrer coûte moins d’énergie que la lancer.", effort: 85 },
   sprint: { label: "Sprinter", hint: "Accélère au maximum, surtout sur le plat et à l’arrivée.", effort: 100 },
 };
 
@@ -34,77 +35,113 @@ interface Choice {
   efforts: Partial<Record<OrderAction, number>>;
   targetId?: string;
   lostWheel?: string;
-  once?: { action: Instant; tick: number };
+  once?: { action: Instant; tick: number; targetId?: string };
+  next?: { action: Continuous; tick: number; effort: number; targetId?: string };
 }
 export type Choices = Record<string, Choice>;
+
+const end = (tick: number) => tick + CX_SECTOR_TICKS - tick % CX_SECTOR_TICKS;
+const valid = (move: Choice["once"], tick: number) => !!move && move.tick <= tick &&
+  (move.action === "sprint" ? move.tick === tick : end(move.tick) > tick);
+
+export function canAttack(state: CxState, pos: CxStanding) {
+  return end(state.tick) < CX_TICKS && !pos.attacking;
+}
 
 export function preset(current: Choices, id: string, action: OrderAction, effort: number): Choices {
   const choice = current[id] ?? { action: null };
   return { ...current, [id]: { ...choice, efforts: { ...choice.efforts, [action]: effort } } };
 }
 
-// The one-shot command overlays the rider's regular order, including autopilot.
-// Adjusting a preset never queues a command. Pressing a queued button cancels it.
+// A next-sector instruction stays in the DS's tab. It never replaces a live
+// command early or discloses a plan in the current sector's public frame.
+export function schedule(current: Choices, id: string, tick: number, action: Continuous | null,
+  effort?: number, targetId?: string): Choices {
+  const previous = current[id] ?? { action: null, efforts: {} };
+  const existing = previous.next?.action === action ? previous.next : undefined;
+  const next = action && end(tick) < CX_TICKS ? {
+    tick: end(tick), action, effort: effort ?? existing?.effort ?? previous.efforts[action] ?? actions[action].effort,
+    targetId: action === "protect" || action === "follow" ? targetId ?? existing?.targetId : undefined,
+  } : undefined;
+  return { ...current, [id]: { ...previous, next } };
+}
+
 export function choose(current: Choices, id: string, tick: number, action: CxAction | null, effort?: number, targetId?: string): Choices {
   if (action === "place" || action === "launch") return current;
   const previous = current[id] ?? { action: null, efforts: {} };
-  const once = previous.once?.tick === tick ? previous.once : undefined;
+  const once = valid(previous.once, tick) ? previous.once : undefined;
   const efforts = action && effort !== undefined ? { ...previous.efforts, [action]: effort } : previous.efforts;
-  const choice: Choice = action && isInstant(action)
-    ? { ...previous, efforts, once: once?.action === action && effort === undefined ? undefined : { action, tick } }
-    : {
-      action, efforts, once: action ? once : undefined,
-      targetId: action === "protect" || action === "follow"
-        ? targetId ?? (previous.action === action ? previous.targetId : undefined) : undefined,
-    };
-  return { ...current, [id]: choice };
+  if (action && isInstant(action)) {
+    const cancel = once?.action === action && effort === undefined && targetId === undefined;
+    const target = action === "respond" ? targetId ?? (once?.action === action ? once.targetId : undefined) : undefined;
+    return { ...current, [id]: { ...previous, efforts, once: cancel ? undefined : { action, tick, targetId: target } } };
+  }
+  return { ...current, [id]: {
+    action, efforts, once: action ? once : undefined, next: action ? previous.next : undefined,
+    targetId: action === "protect" || action === "follow"
+      ? targetId ?? (previous.action === action ? previous.targetId : undefined) : undefined,
+  } };
 }
 
-// A stored game plan contains only team IDs, order types and effort presets.
-// The server receives one tick at a time and remains free to use AI while away.
+const validEffort = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 100;
+const targetIdOf = (id: unknown) => typeof id === "string" ? id : undefined;
+
 export function restoreChoices(state: CxState, teamId: string, orders?: CxOrders, saved?: string | null): Choices {
   let stored: Choices = {};
   if (saved) {
     try { stored = JSON.parse(saved) ?? {}; } catch { /* Fresh session. */ }
   }
   let choices: Choices = {};
-  for (const rider of state.riders) {
-    if (rider.teamId !== teamId) continue;
-    const { id } = rider;
+  for (const { id, teamId: owner } of state.riders) {
+    if (owner !== teamId) continue;
     const c = stored[id];
     const pending = orders?.[id];
     if (c && (c.action === null || continuous.includes(c.action))) {
-      choices = choose(choices, id, state.tick, c.action, undefined, typeof c.targetId === "string" ? c.targetId : undefined);
+      choices = choose(choices, id, state.tick, c.action, undefined, targetIdOf(c.targetId));
       for (const action of [...continuous, ...instant]) {
         const value = c.efforts?.[action];
-        if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 100) {
-          choices[id].efforts[action] = value;
-        }
+        if (validEffort(value)) choices[id].efforts[action] = value;
       }
-      if (c.once?.tick === state.tick && instant.includes(c.once.action)) choices[id].once = c.once;
+      const { once, next } = c;
+      if (once && instant.includes(once.action) && Number.isInteger(once.tick) && valid(once, state.tick)) {
+        choices[id].once = { tick: once.tick, action: once.action, targetId: targetIdOf(once.targetId) };
+      }
+      if (next && continuous.includes(next.action) && validEffort(next.effort) && next.tick > 0 &&
+          next.tick % CX_SECTOR_TICKS === 0 && next.tick <= end(state.tick) && next.tick < CX_TICKS) {
+        choices[id].next = { tick: next.tick, action: next.action, effort: next.effort, targetId: targetIdOf(next.targetId) };
+      }
     } else if (pending) {
+      const base = pending.base;
+      if (base) choices = choose(choices, id, state.tick, base.action, base.effort, base.targetId);
       choices = choose(choices, id, state.tick, pending.action, pending.effort, pending.targetId);
     }
   }
   return reconcileChoices(state, teamId, choices);
 }
 
-export function targetsFor(state: CxState, pos: CxStanding, teamId: string, action: "protect" | "follow") {
+export function targetsFor(state: CxState, pos: CxStanding, teamId: string, action: "protect" | "follow" | "respond") {
   return state.standings.filter(s => s.id !== pos.id && cxSameGroup(pos, s) &&
-    (action === "follow" || state.riders.some(r => r.id === s.id && r.teamId === teamId)));
+    (action === "respond" ? !!s.attacking : action === "follow" || state.riders.some(r => r.id === s.id && r.teamId === teamId)));
 }
 
-// A regrouping must not silently restart a lost wheel or a cancelled protection.
-// The same transition is used for individual ticks and for solo fast-forward.
+// Recheck group membership at the moment the planned action becomes active.
+// A lost wheel never restarts by itself if the two riders meet later.
 export function reconcileChoices(state: CxState, teamId: string, choices: Choices): Choices {
   let next = choices;
   for (const [id, choice] of Object.entries(choices)) {
     const pos = state.standings.find(s => s.id === id);
     if (!pos) continue;
-    const { action, targetId, once } = choice;
-    if (once && once.tick !== state.tick) {
+    const { once, next: queued } = choice;
+    if (once && (!valid(once, state.tick) || (once.action === "attack" && !canAttack(state, pos)) ||
+        (once.action === "respond" && (pos.attacking || !targetsFor(state, pos, teamId, "respond")
+          .some(s => !once.targetId || s.id === once.targetId))))) {
       next = { ...next, [id]: { ...choice, once: undefined } };
     }
+    if (queued && queued.tick <= state.tick) {
+      next = { ...next, [id]: { ...next[id], next: undefined } };
+      if (state.tick < end(queued.tick)) next = choose(next, id, state.tick, queued.action, queued.effort, queued.targetId);
+    }
+    const { action, targetId } = next[id];
     if (action !== "follow" && action !== "protect") continue;
     const targets = targetsFor(state, pos, teamId, action);
     if (targetId ? targets.some(s => s.id === targetId) : targets.length) continue;
@@ -116,31 +153,31 @@ export function reconcileChoices(state: CxState, teamId: string, choices: Choice
 
 export function canProtect(id: string, target: string, choices: Choices) {
   const mate = choices[target];
-  return !mate?.once && mate?.action !== "protect" &&
+  return mate?.once?.action !== "sprint" && mate?.action !== "protect" && mate?.action !== "solo" &&
     (mate?.action !== "follow" || !mate.targetId || mate.targetId === id);
 }
 
 export function teamOrders(state: CxState, teamId: string, choices: Choices): CxOrders {
-  const own = state.riders.filter(r => r.teamId === teamId);
   const current = reconcileChoices(state, teamId, choices);
   const orders: CxOrders = {};
-  for (const rider of own) {
-    const choice = current[rider.id];
-    if (!choice) continue;
-    const pos = state.standings.find(s => s.id === rider.id)!;
-    const once = choice.once?.action;
-    const available = once && !(once === "attack" && pos.burst)
-      && (once !== "respond" || targetsFor(state, pos, teamId, "follow").length)
-      && cxMaxEffort(once, pos.energy, rider, pos, state.tick) > 0;
-    const command = once && available ? once : choice.action;
-    if (!command) continue;
-    // Keep an even pace while choosing a target or waiting for a teammate.
-    const unavailable = command === "follow" && !choice.targetId ||
-      command === "protect" && (!choice.targetId || !canProtect(rider.id, choice.targetId, current));
-    const action = unavailable ? "manage" : command;
-    const preset = choice.efforts[action] ?? actions[action].effort;
-    orders[rider.id] = { action, effort: Math.min(preset, cxMaxEffort(action, pos.energy, rider, pos, state.tick)) };
-    if (action === "follow" || action === "protect") orders[rider.id].targetId = choice.targetId;
+  for (const rider of state.riders) {
+    const { id } = rider;
+    const choice = current[id];
+    if (rider.teamId !== teamId || !choice) continue;
+    const pos = state.standings.find(s => s.id === id)!;
+    const { action, targetId, once } = choice;
+    function effort(key: OrderAction) {
+      const preset = choice.efforts[key] ?? actions[key].effort;
+      return Math.min(preset, cxMaxEffort(key, pos.energy, rider, pos, state.tick));
+    }
+    const targeted = action === "protect" || action === "follow";
+    const waiting = targeted && (!targetId || (action === "protect" && !canProtect(id, targetId, current)));
+    const steady = waiting ? "manage" : action;
+    const base = steady ? { action: steady, effort: effort(steady), ...(targeted && !waiting && { targetId }) } : undefined;
+    if (once && effort(once.action) > 0 && (once.action !== "respond" || once.targetId)) {
+      orders[id] = { action: once.action, effort: effort(once.action),
+        ...(once.targetId && { targetId: once.targetId }), ...(base && once.action !== "sprint" && { base }) };
+    } else if (base) orders[id] = base;
   }
   return orders;
 }

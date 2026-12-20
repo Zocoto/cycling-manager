@@ -1,4 +1,5 @@
 import { CX_CONTACT, CX_SPLIT, cxGroups, cxSameGroup } from "./cyclocross-groups";
+import { announceMoves, manageContact, sectorOrders, type CxParticipant as Participant } from "./cyclocross-tactics";
 import { cxTerrain, cxTerrainScore } from "./cyclocross-terrain";
 import {
   CX_SECTOR_TICKS,
@@ -18,7 +19,7 @@ const SECTORS = ["prairie", "bourbier", "talus", "relances"] as const;
 export const CX_RELAY_MIN_EFFORT = 50;
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 const COST_AT_70: Record<CxAction, number> = {
-  manage: 0.55, place: 1.25, pull: 1.35, attack: 5.75, follow: 0.55, protect: 1.13, launch: 3.25,
+  manage: 0.55, place: 1.25, pull: 1.35, solo: 1.53, attack: 5.75, follow: 0.55, protect: 1.13, launch: 3.25,
   respond: 3.8, sprint: 6.25,
 };
 
@@ -32,7 +33,7 @@ function accelerates(action: CxAction) {
 
 function intensity(action: CxAction, effort: number) {
   if (accelerates(action)) return 1;
-  return Math.max(action === "pull" ? 0.5 : 0, Math.min(1, (effort - 70) / 25));
+  return Math.max(action === "pull" || action === "solo" ? 0.5 : 0, Math.min(1, (effort - 70) / 25));
 }
 
 function energyCost(action: CxAction, effort: number, rider?: CxRider, previous?: CxStanding, tick = 0) {
@@ -54,7 +55,7 @@ function kickCost(action: CxAction, effort: number) {
 function recoverKick(pos: CxStanding, action: CxAction, effort: number, energy: number, resistance: number) {
   const spent = kickCost(action, effort);
   const exertion = Math.max(0, effort - 80) * 0.13;
-  const recovery = action === "pull" ? -1.5 : action === "protect" ? -0.5 : action === "follow" ? 4 : 3;
+  const recovery = action === "pull" || action === "solo" ? -1.5 : action === "protect" ? -0.5 : action === "follow" ? 4 : 3;
   // RES helps repeat accelerations when resting. It cannot turn a relay
   // into recovery or reduce the immediate cost of using the reserve.
   const refill = recovery > 0 ? Math.max(-1.5, (resistance - 75) * 0.045) : 0;
@@ -105,10 +106,10 @@ export function cxCourseFit(course: CxCourse, rider: CxRider) {
   return total / CX_TICKS;
 }
 
-export function createCxState(course: CxCourse, riders: CxRider[]): CxState {
+export function createCxState(course: CxCourse, riders: CxRider[], rules: 2 | 3 = 3): CxState {
   const grid = [...riders].sort((a, b) => b.rel - a.rel || b.ter - a.ter || (a.id === b.id ? 0 : a.id < b.id ? -1 : 1));
   return {
-    course,
+    course, rules,
     tick: 0,
     riders: riders.map((r) => ({ ...r })),
     standings: grid.map(({ id }) => ({
@@ -117,16 +118,6 @@ export function createCxState(course: CxCourse, riders: CxRider[]): CxState {
     })),
     news: "Départ dans la prairie. Placez vos coureurs avant le bourbier.",
   };
-}
-
-interface Participant {
-  rider: CxRider;
-  previous: CxStanding;
-  rank: number;
-  score: number;
-  skill: number;
-  local: number;
-  seed: number;
 }
 
 function together(a: Participant, b: Participant) {
@@ -138,7 +129,7 @@ const calm = (effort: number): CxCommand => ({ action: "manage", effort: Math.mi
 
 // The AI only knows the previous positions. Chase in turns and avoid taking
 // rivals back to a teammate who has made the break.
-function chooseAi(p: Participant, field: Participant[], tick: number, sector: number): CxCommand {
+function legacyAi(p: Participant, field: Participant[], tick: number, sector: number): CxCommand {
   const remaining = CX_TICKS - tick;
   const { energy, burst } = p.previous;
   const budget = energy - 0.86 * remaining;
@@ -185,8 +176,8 @@ function affordable(p: Participant, command: CxCommand, tick: number): CxCommand
 // Give a single helper the job of sheltering a specific teammate. Explicit
 // choices take priority over automatic help. A conflicting pair cannot tow
 // each other and a rider cannot be shielded through their own breakaway.
-function planTick(field: Participant[], orders: CxOrders, tick: number, sector: number) {
-  const intent = field.map(p => orders[p.rider.id] ?? chooseAi(p, field, tick, sector));
+function planTick(field: Participant[], orders: CxOrders, tick: number, sector: number, resolved?: CxOrders) {
+  const intent = field.map(p => resolved?.[p.rider.id] ?? orders[p.rider.id] ?? legacyAi(p, field, tick, sector));
   const targets = field.map((p, i) => {
     const cmd = intent[i];
     if (!cmd.targetId) {
@@ -199,7 +190,7 @@ function planTick(field: Participant[], orders: CxOrders, tick: number, sector: 
   });
   const commands = field.map((p, i) => {
     const cmd = intent[i];
-    if (!orders[p.rider.id] && tick < CX_TICKS - CX_SPRINT_TICKS) {
+    if (!orders[p.rider.id] && tick < CX_TICKS - CX_SPRINT_TICKS && !(resolved && cmd.action === "attack")) {
       const assigned = field.some(q => targets[q.rank] === p && q.rider.teamId === p.rider.teamId
         && orders[q.rider.id]?.action === "protect" && intent[q.rank].effort >= 40);
       if (assigned) return affordable(p, calm(cmd.effort), tick);
@@ -209,14 +200,14 @@ function planTick(field: Participant[], orders: CxOrders, tick: number, sector: 
     return affordable(p, cmd, tick);
   });
 
-  // One-shot reaction to the strongest actual move in this group. A marked
-  // wheel instead reacts exclusively to the rider chosen by the DS.
+  // V2 responded to the strongest move. In V3 never swap the named attacker,
+  // even when a stronger rival goes or the chosen rider runs out of energy.
   const attacks = field.filter(p => commands[p.rank].action === "attack")
     .sort((a, b) => commands[b.rank].effort - commands[a.rank].effort || a.rank - b.rank);
   for (const p of field) {
     const i = p.rank;
     if (commands[i].action === "respond") {
-      targets[i] = attacks.find(q => together(p, q));
+      targets[i] = attacks.find(q => together(p, q) && (!resolved || q === targets[i]));
       if (!targets[i]) commands[i] = affordable(p, calm(commands[i].effort), tick);
     }
     const target = targets[i];
@@ -235,7 +226,7 @@ function planTick(field: Participant[], orders: CxOrders, tick: number, sector: 
     const i = p.rank;
     const mate = targets[i]!;
     const cmd = commands[i], other = original[mate.rank];
-    const leavesWheel = ["attack", "respond", "sprint"].includes(other.action)
+    const leavesWheel = ["attack", "respond", "sprint", "solo"].includes(other.action)
       || (other.action === "follow" && targets[mate.rank] !== p);
     if (helpers.has(mate.rank) || supports(other.action) ||
         (cmd.action === "protect" && (leavesWheel || cmd.effort < 40))) {
@@ -282,6 +273,7 @@ function ride(p: Participant, field: Participant[], plan: ReturnType<typeof plan
     manage: 0,
     place: 0.25,
     pull: narrow ? 0.24 : 0.46,
+    solo: narrow ? 0.41 : 0.63,
     attack: burst,
     sprint: tick >= CX_TICKS - CX_SPRINT_TICKS ? 2.25 : narrow ? 0.48 : 1.18,
     respond: 0.98 * burst,
@@ -297,11 +289,11 @@ function ride(p: Participant, field: Participant[], plan: ReturnType<typeof plan
   // never make the rider worse at attacking here.
   const timing = Math.max(-0.15, Math.min(0.15, (p.skill - 75) * 0.012));
   const speed = pace * (power / 70) ** 1.5 *
-    (1 + (action === "pull" || action === "attack" || response || action === "sprint" ? timing : 0));
-  const required = 50 + 21 * wheel + (narrow ? 4 : 0);
+    (1 + (action === "pull" || action === "solo" || action === "attack" || response || action === "sprint" ? timing : 0));
+  const required = 50 + 21 * (action === "solo" ? 0 : wheel) + (narrow ? 4 : 0);
   const slack = Math.max(0, required - power);
   const shelterFactor = 1 - 0.45 * shelter;
-  const draft = accelerating ? 0 : wheel * (narrow ? 0.1 : 0.38) * Math.min(1, effort / 65);
+  const draft = accelerating || action === "solo" ? 0 : wheel * (narrow ? 0.1 : 0.38) * Math.min(1, effort / 65);
   const positioning = action === "manage" && pack.length > 1
     ? positionGain(power) : (power - 70) * 0.009;
   const gain = speed + draft + positioning + 1.1 * launch;
@@ -336,7 +328,7 @@ function bunch(rows: CxStanding[], field: Participant[], plan: ReturnType<typeof
   for (const pack of cxGroups(field.map(p => p.previous))) {
     const regular = pack.members.map(s => idx.get(s.id)!).filter(i => {
       const row = rows[i], target = plan.targets[i];
-      return row.action !== "attack" && row.action !== "sprint" && row.action !== "respond" && !(row.action === "follow" && target && rows[target.rank].action === "attack");
+      return row.action !== "solo" && row.action !== "attack" && row.action !== "sprint" && row.action !== "respond" && !(row.action === "follow" && target && rows[target.rank].action === "attack");
     });
     // A hard hold buys places, not a relay. Reconstruct the group's pace
     // without the positioning bonuses so two high holds can't tow each other.
@@ -379,7 +371,7 @@ function bunch(rows: CxStanding[], field: Participant[], plan: ReturnType<typeof
   }
 }
 
-function takeWheels(rows: CxStanding[], plan: ReturnType<typeof planTick>) {
+function takeWheels(rows: CxStanding[], plan: ReturnType<typeof planTick>, sectorRules: boolean) {
   // Use one immutable snapshot for all targeted moves. Loops in wheel choices
   // cannot manufacture a tow or give the first submitted order priority.
   const times = rows.map(r => r.time);
@@ -389,7 +381,9 @@ function takeWheels(rows: CxStanding[], plan: ReturnType<typeof planTick>) {
     const j = target.rank;
     if (rows[j].action === "follow" && plan.targets[j]?.rank === i) continue;
     const gap = times[i] - times[j];
-    if (gap > 0.35 + rider.effort * 0.009 || gap < -CX_SPLIT) continue;
+    // A counter cannot catapult the follower ahead of a blocked attacker.
+    const counter = sectorRules && rows[j].action === "attack";
+    if (gap > 0.35 + rider.effort * 0.009 || (!counter && gap < -CX_SPLIT)) continue;
     rider.time = Math.max(times[j] + 0.08, times[i] - rider.effort * 0.005);
     rider.followingId = rows[j].id;
   }
@@ -409,7 +403,7 @@ function orderPairs(rows: CxStanding[], field: Participant[], plan: ReturnType<t
     // Move through the bunch, not off its front. At the head the pair
     // rides its own tempo: extra effort buys shelter, not a free attack.
     const pack = rows.filter((s, j) => s !== helper && s !== leader && together(field[i], field[j])
-      && !s.followingId && s.action !== "attack" && s.action !== "sprint" && s.action !== "launch" && s.action !== "protect");
+      && !s.followingId && s.action !== "solo" && s.action !== "attack" && s.action !== "sprint" && s.action !== "launch" && s.action !== "protect");
     const tempo = Math.min(...pack.map(s => s.time));
     const relay = pack.some(s => s.action === "pull" && s.time === tempo);
     const time = Math.max(helper.time - capacity * 1.35, leader.time - capacity * 0.85,
@@ -534,7 +528,7 @@ const mudBySector = [0.08, 1, 0.22, 0.16];
 const wetness = { prairie: 0.85, forest: 1.3, hills: 1 };
 function accumulateMud(before: CxStanding, row: CxStanding, course: CxCourse, sector: number) {
   const spent = Math.min(1.5, Math.max(0, before.energy - row.energy - 0.5));
-  const exposure = row.action === "pull" ? 0.35 * row.effort / 100 : 0;
+  const exposure = row.action === "pull" || row.action === "solo" ? 0.35 * row.effort / 100 : 0;
   const spray = row.followingId || row.protectedBy ? 0.22 : 0;
   const fatigue = (100 - row.energy) / 100;
   const dirt = mudBySector[sector] * wetness[course]
@@ -557,10 +551,14 @@ export function stepCx(state: CxState, orders: CxOrders): CxState {
     for (const char of rider.id) seed = (31 * seed + char.charCodeAt(0)) % 65521;
     return { previous, rider, rank, seed, ...ability(rider, course, terrain) };
   });
-  const plan = planTick(field, orders, tick, sector);
+  // The log is replayed on every cold start. Keep V2 decisions and physics
+  // intact for races which started before the rollout.
+  const strategy = state.rules === 3 ? sectorOrders(state, field, orders, boundary) : undefined;
+  const plan = planTick(field, orders, tick, sector, strategy?.resolved);
   const rows = field.map(p => ride(p, field, plan, tick, narrow, boundary));
   if (tick < CX_TICKS - CX_SPRINT_TICKS) bunch(rows, field, plan, narrow);
-  takeWheels(rows, plan);
+  takeWheels(rows, plan, !!strategy);
+  if (strategy) manageContact(state, field, rows, strategy.tactics, plan.targets, boundary);
   const standings = orderPairs(rows, field, plan);
   const old = new Map(state.standings.map(s => [s.id, s]));
   classify(standings, old, state.standings[0].time);
@@ -574,6 +572,17 @@ export function stepCx(state: CxState, orders: CxOrders): CxState {
     }
     row.mud = accumulateMud(p.previous, row, course, sector);
   }
-  const news = commentary(standings, riders, old, tick + 1);
-  return { ...state, tick: tick + 1, standings, news };
+  let news = commentary(standings, riders, old, tick + 1);
+  if (strategy) {
+    announceMoves(standings, strategy.tactics, tick + 1);
+    const move = standings.find(s => s.attacking && !old.get(s.id)?.attacking);
+    const danger = standings.find(s => s.dropping && !old.get(s.id)?.dropping);
+    const lost = standings.find(s => old.get(s.id)?.dropping && !s.dropping && s.group! > old.get(s.id)!.group!);
+    if (tick + 1 < CX_TICKS && !standings.some(s => s.action === "attack")) {
+      if (move) news = ridersById.get(move.id)!.name + " se prépare à attaquer !";
+      else if (lost) news = ridersById.get(lost.id)!.name + " perd le contact.";
+      else if (danger) news = ridersById.get(danger.id)!.name + " peine à tenir le rythme.";
+    }
+  }
+  return { ...state, tick: tick + 1, standings, news, ...(strategy && { tactics: strategy.tactics }) };
 }

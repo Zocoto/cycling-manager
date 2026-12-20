@@ -7,6 +7,7 @@ const db = new PGlite();
 const sql = readFileSync(new URL("../supabase/migrations/20261219133000_cyclocross_private_pilot.sql", import.meta.url), "utf8");
 const upgrade = readFileSync(new URL("../supabase/migrations/20261219134500_cyclocross_four_riders.sql", import.meta.url), "utf8");
 const compact = readFileSync(new URL("../supabase/migrations/20261219155000_cyclocross_compact_live.sql", import.meta.url), "utf8");
+const sectorOrders = readFileSync(new URL("../supabase/migrations/20261220120000_cyclocross_sector_orders.sql", import.meta.url), "utf8");
 const testClock = source => source.replace("v_clock := clock_timestamp();","v_clock := current_setting('cx.clock')::timestamptz;");
 const [member,other] = sql.match(/[a-f0-9-]{36}/g);
 const uid = (n) => "10000000-0000-4000-8000-" + String(n).padStart(12, "0");
@@ -191,6 +192,56 @@ assert.equal(incremental.fromTick,1);
 assert.deepEqual(incremental.races[0].log,[[1,{}],[1,order(23,1).orders]]);
 assert.deepEqual((await run(other,frame(0))).races[0].log,[...resolved.races[0].log,...incremental.races[0].log]);
 await at("20:08:00");
+// Upgrade after a real V2-style race log, including a targetless response.
+const v2 = await run(member);
+await db.exec("reset role");
+await db.exec(testClock(sectorOrders));
+assert.deepEqual((await past()).rows,before.rows);
+for (const role of ["anon","authenticated"]) {
+  await db.exec("reset role; set role "+role);
+  await assert.rejects(run(member),/permission denied/);
+}
+await db.exec("reset role; set role service_role");
+assert.deepEqual(await run(member),v2);
+assert.deepEqual(v2.races[0].log[0],[0,actions]);
+await assert.rejects(run(uid(99)),/CX_FORBIDDEN/);
+
+// Test both ACKs and full writes on a future race, with a different clock.
+const v3 = v2.races[1];
+await run(member,{...four,raceId:v3.id});
+await run(other,{...register([22,23]),raceId:v3.id});
+const setV3Time = (tick) => db.exec("set cx.clock = '"+new Date(v3.start + tick * 5000).toISOString()+"'");
+const submit = (orders,compact=true) => run(member,command("orders",v3.id,{tick:0,orders,compact}));
+const solo = {action:"solo",effort:80};
+const counter = {action:"respond",effort:85,targetId:uid(22),base:solo};
+const prepared = {
+  [uid(20)]:counter,
+  [uid(21)]:{action:"attack",effort:90,base:{action:"protect",effort:70,targetId:uid(40)}},
+  [uid(40)]:{...counter,targetId:"bot-demo-19",base:{action:"follow",effort:80,targetId:"bot-demo-4"}},
+  [uid(41)]:solo,
+};
+await assert.rejects(submit(prepared),/CX_LATE/);
+await setV3Time(0);
+assert.deepEqual(await submit(prepared),{teamId:v2.teamId,now:v3.start,accepted:true});
+for (const invalid of [
+  ...[undefined,null,uid(20),"bot-demo-3","bot-demo-20"].map(targetId=>({...counter,targetId})),
+  {...solo,base:solo},
+  ...[null,{},[],{...solo,base:solo},{action:"attack",effort:90},counter,{action:"sprint",effort:99},
+    {...solo,effort:"80"},{...solo,effort:75.5},{...solo,effort:101},{...solo,effort:-1},
+    {action:"protect",effort:80,targetId:uid(22)}, {action:"protect",effort:80,targetId:uid(42)},
+    {action:"follow",effort:80,targetId:uid(20)}, {action:"follow",effort:80},
+  ].map(base=>({...counter,base})),
+]) {
+  await assert.rejects(submit({[uid(20)]:invalid}),/CX_INVALID/);
+  await assert.rejects(submit({[uid(20)]:invalid},false),/CX_INVALID/);
+}
+assert.deepEqual((await run(member,frame(0,v3.id))).races[0].log,[[0,prepared]]);
+assert.deepEqual((await submit(prepared,false)).races[1].log,[[0,prepared]]);
+assert.deepEqual((await run(other,frame(0,v3.id))).races[0].log,[]);
+await setV3Time(1);
+await assert.rejects(submit(prepared),/CX_LATE/);
+assert.deepEqual((await run(other,frame(0,v3.id))).races[0].log,[[0,prepared]]);
+assert.deepEqual((await run(member)).races[0],v2.races[0]);
 await db.exec("reset role; update public.rider_contracts set status='ended'; set role service_role;");
 assert.equal((await run(member)).races[0].entries.length,2);
 assert.deepEqual((await run(member,frame(96))).races[0].log,[]);
@@ -211,4 +262,4 @@ await db.exec(`set cx.clock = '${new Date(emptyRace.start).toISOString()}'; set 
 await assert.rejects(run(other,frame(0,emptyRace.id)),/CX_INVALID/);
 assert.deepEqual((await run(other)).races[0],emptyRace);
 await db.close();
-console.log("CX private pilot — upgrades, 2–4 riders, permissions, deadlines, ACKs, incremental frames, privacy and rollover OK");
+console.log("CX private pilot — V2 replay, sector orders, 2–4 riders, permissions, deadlines, ACKs, incremental frames, privacy and rollover OK");

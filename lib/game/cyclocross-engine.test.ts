@@ -59,8 +59,9 @@ describe("private CX simulation", () => {
     expect([0, 1, 2, 3, 10, 11].map(cxPoints)).toEqual([0, 25, 18, 15, 1, 0]);
   });
 
+  // These replay fixtures predate the introduction of a visible response sector.
   it("resolves attacks simultaneously, with no advantage from order insertion sequence", () => {
-    const start = createCxState("prairie", field);
+    const start = createCxState("prairie", field, 2);
     const plans = { ...steady, "0": command("attack", 90), "1": command("follow"), "2": { ...command("follow"), targetId: "0" } };
     const next = stepCx(start, plans);
     expect(next).toEqual(stepCx(start, Object.fromEntries(Object.entries(plans).reverse())));
@@ -74,7 +75,7 @@ describe("private CX simulation", () => {
 
   it("limits each rider to one attack per sector and resets at the next sector", () => {
     const plans = { ...steady, "0": command("attack", 90) };
-    let state = createCxState("prairie", field);
+    let state = createCxState("prairie", field, 2);
     const actions = [];
     for (let t = 0; t <= CX_SECTOR_TICKS; t++) {
       state = stepCx(state, plans);
@@ -85,7 +86,7 @@ describe("private CX simulation", () => {
 
   it("limits counterattacks by the rival's effort and the follower's own traffic", () => {
     function response(attack: number, placed: boolean) {
-      const state = { ...createCxState("forest", field), tick: CX_SECTOR_TICKS };
+      const state = { ...createCxState("forest", field, 2), tick: CX_SECTOR_TICKS };
       rank(state, "9").placed = placed;
       return rank(stepCx(state, { ...steady, "0": command("attack", attack), "9": { ...command("follow", 80), targetId: "0" } }), "9");
     }
@@ -94,7 +95,7 @@ describe("private CX simulation", () => {
   });
 
   it.each(["respond", "follow"] as const)("reports the power actually spent by %s without changing wheel commitment", action => {
-    const start = createCxState("forest", field);
+    const start = createCxState("forest", field, 2);
     const ride = (attack: number, effort: number) => rank(stepCx(start, {
       ...steady, "0": command("attack", attack), "1": { ...command(action, effort), targetId: "0" },
     }), "1");
@@ -151,7 +152,10 @@ describe("private CX simulation", () => {
   it("links speed and cost to effort, bounds both ends, and respects the affordable limit", () => {
     const start = createCxState("prairie", field);
     const run = (effort: number) => rank(stepCx(start, { ...steady, "0": command("pull", effort) }));
-    expect(run(-12)).toMatchObject({ energy: 100, effort: 0 });
+    expect(run(-12)).toEqual(run(0));
+    expect(run(0).effort).toBe(0);
+    // The effort floor only pays for hanging onto a moving group.
+    expect(run(0).energy).toBeLessThan(100);
     expect(run(111)).toEqual(run(100));
     expect(run(85).time).toBeLessThan(run(60).time);
     expect(run(85).energy).toBeLessThan(run(60).energy);
@@ -185,7 +189,7 @@ describe("private CX simulation", () => {
       state = stepCx(state, {});
       actions.push(rank(state).action);
     }
-    expect(actions).toEqual(["manage", "manage", "pull", "pull", "pull", "sprint"]);
+    expect(actions).toEqual(["pull", "pull", "pull", "pull", "pull", "sprint"]);
     expect(rank(state).energy).toBeGreaterThan(0);
     expect(rank(state).kick).toBeGreaterThanOrEqual(0);
   });
@@ -230,6 +234,9 @@ describe("sharing the cost of turns at the front", () => {
     expect(rank(merged).energy).toBeCloseTo(98.65);
     expect(rank(stepCx(merged, relay(2))).energy).toBeCloseTo(98.65 - 1.1475);
     Object.assign(rank(state, "1"), { group: 0, time: 1.3 });
+    // A rider at the end of the warning period now actually loses contact.
+    state.tick = 11;
+    state.tactics = { "1": { warningUntil: 12 } };
     const split = stepCx(state, { ...relay(1, 100), "1": command("pull", 50) });
     expect(rank(split, "1").group).toBe(1);
     expect(rank(split).energy).toBe(rank(stepCx(state, relay(1, 100))).energy);
@@ -252,7 +259,7 @@ describe("sharing the cost of turns at the front", () => {
 describe("individual attributes with TER and REL held fixed", () => {
   function observe(patch: Partial<CxRider>, tick: number, action: CxAction = "manage", previous: CxAction = "manage",
     energy = 100, course: CxCourse = "prairie") {
-    const start = createCxState(course, [{ ...field[0], ...patch }, field[1]]);
+    const start = createCxState(course, [{ ...field[0], ...patch }, field[1]], 2);
     start.tick = tick;
     Object.assign(rank(start), { action: previous, effort: 70, energy });
     return rank(stepCx(start, { ...steady, "0": command(action, 70) }));
@@ -279,7 +286,7 @@ describe("individual attributes with TER and REL held fixed", () => {
 
   it("rewards resistance when recovering between attacks but never refills while pulling", () => {
     const reserve = (resistance: number, action: CxAction) => {
-      const start = createCxState("forest", [{ ...field[0], resistance }]);
+      const start = createCxState("forest", [{ ...field[0], resistance }], 2);
       rank(start).kick = 30;
       return rank(stepCx(start, { "0": command(action) })).kick!;
     };

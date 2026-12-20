@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createCxState } from "@/lib/game/cyclocross-engine";
 import { CX_TICKS, type CxRace } from "@/lib/game/cyclocross-types";
-import { choose, instant, practiceField, preset, reconcileChoices, restoreChoices, standingsFor, teamOrders } from "./cyclocross-model";
+import { canAttack, choose, instant, practiceField, preset, reconcileChoices, restoreChoices, schedule, standingsFor, targetsFor, teamOrders } from "./cyclocross-model";
 import { CyclocrossPilot } from "./cyclocross-pilot";
 import { RaceRoom } from "./cyclocross-room";
 
@@ -51,7 +51,7 @@ describe("Cyclocross privé", () => {
     let choices = choose({}, leader.id, 0, "pull", 75);
     choices = choose(choices, helper.id, 0, "pull", 66);
     choices = choose(choices, leader.id, 0, "attack", 95);
-    expect(teamOrders(state, teamId, choices)[leader.id]).toEqual({ action: "attack", effort: 95 });
+    expect(teamOrders(state, teamId, choices)[leader.id]).toEqual({ action: "attack", effort: 95, base: { action: "pull", effort: 75 } });
     choices = choose(choices, leader.id, 0, null);
     expect(teamOrders(state, teamId, choices)).toEqual({ [helper.id]: { action: "pull", effort: 66 } });
     choices = choose(choices, leader.id, 0, "pull");
@@ -59,19 +59,55 @@ describe("Cyclocross privé", () => {
     expect(teamOrders(state, teamId, choose(choices, helper.id, 0, "manage", 0))[helper.id].effort).toBe(0);
   });
 
-  it("annule une action ponctuelle ou rétablit la cible et l’effort au pas suivant", () => {
+  it("annule ou conserve les actions jusqu’à leur échéance sans perdre le soutien", () => {
     const duties = choose(choose({}, leader.id, 0, "pull", 79), helper.id, 0, "protect", 73, leader.id);
+    const base = { action: "protect", effort: 73, targetId: leader.id } as const;
+    const screen = { ...state, standings: state.standings.map(s => s.id === roster[4].id ? { ...s, attacking: true } : s) };
     for (const action of instant) {
       const prepared = preset(duties, helper.id, action, 89);
-      expect(teamOrders(state, teamId, prepared)).toEqual(teamOrders(state, teamId, duties));
-      const queued = choose(prepared, helper.id, 0, action);
-      expect(teamOrders(state, teamId, queued)[helper.id]).toEqual({ action, effort: 89 });
+      expect(teamOrders(screen, teamId, prepared)).toEqual(teamOrders(screen, teamId, duties));
+      const target = action === "respond" ? roster[4].id : undefined;
+      const queued = choose(prepared, helper.id, 0, action, undefined, target);
+      const command = { action, effort: 89, ...(action !== "sprint" && { base }), ...(target && { targetId: target }) };
+      expect(teamOrders(screen, teamId, queued)[helper.id]).toEqual(command);
       const cancelled = choose(queued, helper.id, 0, action);
-      expect(teamOrders(state, teamId, cancelled)[helper.id]).toEqual({ action: "protect", effort: 73, targetId: leader.id });
-      const next = { ...state, tick: 1 };
-      expect(teamOrders(next, teamId, queued)).toEqual(teamOrders(state, teamId, duties));
-      expect(teamOrders(next, teamId, choose({}, helper.id, 0, action))).toEqual({});
+      expect(teamOrders(screen, teamId, cancelled)[helper.id]).toEqual(base);
+      expect(teamOrders({ ...screen, tick: 5 }, teamId, queued)[helper.id]).toEqual(action === "sprint" ? base : command);
+      expect(teamOrders({ ...screen, tick: 6 }, teamId, queued)[helper.id]).toEqual(base);
+      expect(teamOrders(screen, teamId, restoreChoices(screen, teamId, { [helper.id]: command }))[helper.id]).toEqual(command);
     }
+  });
+
+  it("ne transmet que le contre ciblé dans le groupe et le retire si la cible disparaît", () => {
+    const screen = { ...state, standings: state.standings.map(s => ({ ...s, attacking: true,
+      group: s.id === roster[5].id ? 1 : 0 })) };
+    const pos = screen.standings.find(s => s.id === leader.id)!;
+    pos.attacking = false;
+    const ids = targetsFor(screen, pos, teamId, "respond").map(s => s.id);
+    expect(ids).toContain(roster[4].id);
+    expect(ids).not.toContain(roster[5].id);
+    expect(ids).not.toContain(leader.id);
+    const unsure = choose({}, leader.id, 0, "respond");
+    expect(teamOrders(screen, teamId, unsure)).toEqual({});
+    const counter = choose(unsure, leader.id, 2, "respond", undefined, roster[4].id);
+    expect(teamOrders({ ...screen, tick: 4 }, teamId, counter)[leader.id]).toMatchObject({ action: "respond", targetId: roster[4].id });
+    expect(reconcileChoices({ ...state, tick: 4 }, teamId, counter)[leader.id].once).toBeUndefined();
+    expect(canAttack({ ...state, tick: 90 }, pos)).toBe(false);
+  });
+
+  it("programme, ajuste ou annule un effort au prochain tronçon sans modifier le rythme actuel", () => {
+    const current = choose({}, leader.id, 2, "pull", 64);
+    const planned = schedule(schedule(current, leader.id, 2, "solo"), leader.id, 3, "solo", 83);
+    expect(teamOrders({ ...state, tick: 5 }, teamId, planned)).toEqual(teamOrders(state, teamId, current));
+    const next = { ...state, tick: 6 };
+    const expected = { [leader.id]: { action: "solo", effort: 83 } };
+    expect(teamOrders(next, teamId, planned)).toEqual(expected);
+    expect(teamOrders(next, teamId, restoreChoices(next, teamId, {}, JSON.stringify(planned)))).toEqual(expected);
+    expect(teamOrders(next, teamId, schedule(planned, leader.id, 5, null))).toEqual(teamOrders(state, teamId, current));
+    const pair = schedule(current, leader.id, 1, "follow", 90, helper.id);
+    const split = { ...next, standings: state.standings.map(s => s.id === helper.id ? { ...s, group: 2 } : s) };
+    expect(teamOrders(split, teamId, pair)[leader.id].action).toBe("manage");
+    expect(reconcileChoices(split, teamId, pair)[leader.id].lostWheel).toBe(helper.id);
   });
 
   it("restaure le plan d’équipe à la reprise sans répéter une attaque ancienne", () => {
@@ -81,7 +117,7 @@ describe("Cyclocross privé", () => {
     const orders = teamOrders(state, teamId, plan);
     const saved = JSON.stringify(plan);
     expect(teamOrders(state, teamId, restoreChoices(state, teamId, orders, saved))).toEqual(orders);
-    const next = { ...state, tick: 1 };
+    const next = { ...state, tick: 6 };
     const restored = restoreChoices(next, teamId, {}, saved);
     expect(restored[leader.id].efforts.attack).toBe(97);
     expect(teamOrders(next, teamId, restored)).toEqual({
@@ -127,7 +163,7 @@ describe("Cyclocross privé", () => {
     }
   });
 
-  it("la protection est compatible avec la roue du protecteur, pas une attaque ou une autre roue", () => {
+  it("la protection reste active pendant la préparation de l’attaque et cesse pour le solo ou une autre roue", () => {
     const picker = choose({}, helper.id, 0, "protect");
     expect(teamOrders(state, teamId, picker)[helper.id].action).toBe("manage");
     const invalid = choose(picker, helper.id, 0, "protect", 82, roster[4].id);
@@ -138,7 +174,9 @@ describe("Cyclocross privé", () => {
     const other = choose(protect, leader.id, 0, "follow", 80, roster[2].id);
     expect(teamOrders(state, teamId, other)[helper.id].action).toBe("manage");
     const attack = choose(protect, leader.id, 0, "attack");
-    expect(teamOrders(state, teamId, attack)[helper.id].action).toBe("manage");
+    expect(teamOrders(state, teamId, attack)[helper.id].action).toBe("protect");
+    const solo = choose(protect, leader.id, 0, "solo");
+    expect(teamOrders(state, teamId, solo)[helper.id].action).toBe("manage");
     expect(teamOrders({ ...state, tick: 1 }, teamId, attack)[helper.id]).toEqual({ action: "protect", effort: 82, targetId: leader.id });
   });
 
@@ -175,7 +213,7 @@ describe("Cyclocross privé", () => {
     expect(markup).not.toContain("Vue d’ensemble");
     expect(squad.match(/role="meter"/g)).toHaveLength(8);
     expect(markup.match(/role="meter"/g)).toHaveLength(10);
-    expect(markup).toContain("Suivre l’attaque");
+    expect(markup).toContain("Contre-attaquer");
     expect(markup).toContain("Sprinter");
     expect(markup).not.toContain(">Lancer<");
     expect(markup).not.toContain(">Placer<");

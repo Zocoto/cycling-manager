@@ -72,6 +72,52 @@ describe("CX route isolation", () => {
     expect(rpc).toHaveBeenLastCalledWith("cx_pilot_session", { p_account: pilot, p_request: null });
   });
 
+  it("resumes a V3 move across a sector on different accounts without disclosing pending commands", async () => {
+    const riders = practiceField().slice(0, 8).map(r => ({ ...r, downhill: r.downhill ?? 70, cobbles: 77, prologue: 72 }));
+    const entries = [riders.slice(0, 4), riders.slice(4)];
+    const id = raceId.replace("-hills", "-forest");
+    const start = Date.UTC(2026, 11, 22, 15);
+    const race = { id, start, name: "Test", course: "forest", entries } as const;
+    const attacker = riders[0], laggard = riders[1], rival = riders[4];
+    const attack = {
+      [attacker.id]: { action: "attack", effort: 85, base: { action: "manage", effort: 75 } },
+      [laggard.id]: { action: "manage", effort: 5 },
+    } as const;
+    const counter = { [rival.id]: { action: "respond", targetId: attacker.id, effort: 88,
+      base: { action: "manage", effort: 82 } } } as const;
+    const log: Parameters<typeof projectCxSession>[0]["races"][number]["log"] =
+      Array.from({ length: 12 }, (_, tick) => [tick, tick < 6 ? attack : counter]);
+    const view = async (teamId: string, tick: number, fromTick: number) => {
+      const session = { teamId, now: start + tick * 5000, roster: [] };
+      rpc.mockResolvedValueOnce({ data: { ...session, fromTick, races: [{ ...race, log: log.slice(fromTick, tick + 1) }] } });
+      const frame = await (await GET(new Request("https://cyclostratege.fr/api/cyclocross", {
+        headers: { "X-CX-Race": id },
+      }))).json();
+      expect(rpc).toHaveBeenLastCalledWith("cx_pilot_session", {
+        p_account: pilot, p_request: { kind: "frame", raceId: id, fromTick },
+      });
+      const reference = projectCxSession({ ...session, races: [{ ...race, log }] }).races[0];
+      expect(frame.frame.standings).toEqual(reference.state!.standings);
+      expect(frame.frame).not.toHaveProperty("tactics");
+      return frame;
+    };
+    const before = await view(rival.teamId, 5, 0);
+    expect(before.myOrders).toEqual({});
+    expect(before.frame.standings.find((s: { id: string }) => s.id === attacker.id)).not.toHaveProperty("attacking");
+    const active = await view(rival.teamId, 6, 5);
+    expect(active.myOrders).toEqual(counter);
+    expect(active.frame.standings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: attacker.id, attacking: true, action: "manage", effort: 75 }),
+      expect.objectContaining({ id: laggard.id, dropping: true }),
+    ]));
+    expect((await view(attacker.teamId, 6, 6)).myOrders).toEqual({});
+    const resolved = await view(attacker.teamId, 12, 6);
+    expect(resolved.frame.standings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: attacker.id, action: "attack", effort: 85 }),
+      expect.objectContaining({ id: rival.id, action: "respond" }),
+    ]));
+  });
+
   it.each([null, { id: "sixth", displayName: "Gouille", role: "admin" }])("hides reads and changes from non-members", async user => {
     auth.mockResolvedValue({ data: { user }, error: null });
     expect((await poll()).status).toBe(404);
@@ -112,14 +158,14 @@ describe("CX route isolation", () => {
     expect((await poll()).status).toBe(404);
   });
 
-  it.each(["follow", "protect"])("requires an explicit target before logging a manual %s command", async action => {
+  it.each(["follow", "protect", "respond"])("requires an explicit target before logging a manual %s command", async action => {
     const rider = "10000000-0000-4000-8000-000000000002";
     const command = { action, effort: 85 };
     const intent = { kind: "orders", raceId, tick: 3 };
     const missing = { ...intent, orders: { [rider]: command } };
     expect((await POST(request(undefined, missing))).status).toBe(400);
     expect(rpc).not.toHaveBeenCalled();
-    const targetId = action === "follow" ? "bot-demo-4" : "10000000-0000-4000-8000-000000000003";
+    const targetId = action === "protect" ? "10000000-0000-4000-8000-000000000003" : "bot-demo-4";
     const valid = { ...intent, orders: { [rider]: { ...command, targetId } } };
     expect((await POST(request(undefined, valid))).status).toBe(200);
     expect(rpc).toHaveBeenCalledWith("cx_pilot_session", { p_account: pilot, p_request: valid });

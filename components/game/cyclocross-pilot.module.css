@@ -414,6 +414,7 @@
 .summary b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summary strong { font-size: 11px; white-space: nowrap; }
 .summary > span + span { font-size: 11px; line-height: 1.2; color: var(--quiet); font-weight: 650; }
+.summary [data-signal] { vertical-align: middle; margin-right: 4px; }
 .gauges { display: grid; gap: 3px; }
 .legend {
   display: flex;
@@ -425,7 +426,7 @@
   color: var(--action);
 }
 .legend span + span { color: var(--clay); }
-.tactics > strong:not(.groupName) { display: none; margin-left: auto; color: var(--action); }
+.summary em { color: var(--action); font-style: normal; font-weight: 800; }
 .gauge {
   display: grid;
   grid-template-columns: 13px minmax(0, 1fr) 32px;
@@ -474,7 +475,7 @@
 .detailGauge[data-low=true] b::before { content: "! "; }
 [data-low=true] .track { background: #f7d8d1; }
 [data-low=true] .track i:first-child { background: #bb3024; }
-.rider { min-width: 0; border: 0; border-left: 1px solid var(--edge); padding: 12px 14px; }
+.rider { container-type: inline-size; min-width: 0; border: 0; border-left: 1px solid var(--edge); padding: 12px 14px; }
 .identity { flex-wrap: wrap; }
 .riderBadge { display: flex; align-items: center; grid-row: 1 / 3; }
 .riderBadge[style] {
@@ -528,34 +529,127 @@
 .terrain strong { font-weight: 850; }
 .terrain div:only-child { grid-column: 1 / -1; }
 .terrain > b { font-size: 16px; }
-.caption {
+.sectorClock {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sectorClock span { font-size: 11px; }
+.sectorClock[data-soon=true] { color: #ffda7c; }
+.warning {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 5px;
+  font-size: 12px;
+  font-weight: 750;
+}
+.commands {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.regular, .bursts { min-width: 0; }
+.bursts {
+  border-top: 1px solid var(--edge);
+  padding-top: 5px;
+  color: var(--clay);
+}
+.timing, .caption, .effort, .queued {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
-  color: var(--action);
-  font-size: 12px;
-  font-weight: 700;
-  min-height: 35px;
-  margin: 4px 0;
+  gap: 5px;
 }
+.timing, .caption { min-height: 32px; margin-bottom: 5px; }
+.timing { color: var(--action); }
+.timing button, .queued button, .caption button {
+  min-height: 32px;
+  padding: 3px 8px;
+  font-size: 12px;
+  line-height: 1.15;
+}
+.timing .sectorClock { margin-left: auto; }
+.timing .sectorClock[data-soon=true] { color: var(--clay); }
 .caption strong { white-space: nowrap; }
-.caption span { font-size: 11px; font-weight: 600; color: var(--quiet); }
-.caption:has(+ .instant) { color: var(--clay); border-top: 1px solid var(--edge); padding-top: 4px; }
-.caption button { min-height: 26px; padding-block: 2px; color: var(--clay); }
+.caption span { font-size: 11px; color: var(--clay); }
+.queued {
+  background: var(--mint);
+  color: var(--action);
+  border-radius: 6px;
+  padding: 4px 6px;
+  margin-top: 5px;
+}
+.queued small { display: block; font-size: 11px; font-weight: 550; }
+.caption button, .queued button { color: var(--clay); padding-inline: 5px; background: var(--paper); }
+.effort { color: var(--action); gap: 10px; }
+.effort > strong { flex-shrink: 0; }
 .power { flex: 1; min-width: 0; gap: 5px; }
 .power input { accent-color: var(--action); min-width: 0; flex: 1; height: 30px; cursor: pointer; margin: 0; }
 .power b { min-width: 36px; text-align: right; white-space: nowrap; font-size: 12px; }
-.orders, .instant { display: grid; gap: 5px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.orders button, .instant button { font-size: 12px; padding: 4px 2px; line-height: 1.1; width: 100%; }
+.orders, .instant { display: grid; gap: 5px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.orders button, .instant button {
+  --mark: #148057;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 62px;
+  padding: 3px;
+  font-size: 12px;
+  line-height: 1.15;
+  letter-spacing: -.01em;
+  overflow-wrap: normal;
+}
+.commands button svg { display: block; max-width: 100%; }
 .instant { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.instant button { color: var(--clay); background: var(--sand); border-color: #e6c499; }
-.instant button[aria-pressed=true] { color: white; background: var(--clay); border-color: var(--clay); }
-.instant .power { color: var(--clay); margin-top: 2px; }
+.instant button { --mark: #ba4512; color: #742d14; background: var(--sand); border-color: #e6c499; }
+.instant button b {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  background: #a33117;
+  color: white;
+  padding: 2px 6px;
+  border-radius: 12px;
+  font-size: 11px;
+}
+.commands .instant button[aria-pressed=true] { color: white; background: var(--clay); border-color: var(--clay); }
+.commands .instant button[aria-pressed=true] b { background: #ffe678; color: #742d14; }
+.commands :is(.orders, .instant) button[aria-pressed=true] {
+  --mark: #ffde8c;
+  box-shadow: inset 0 -3px var(--mark);
+}
 .instant input { accent-color: var(--clay); }
-.rider p { margin-top: 4px; line-height: 1.35; }
+.commands p { margin-top: 3px; line-height: 1.35; font-weight: 550; }
+@container (min-width: 620px) {
+  .commands { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; }
+  .bursts { border-top: 0; border-left: 1px solid var(--edge); padding: 0 0 0 12px; }
+}
+@container (min-width: 405px) and (max-width: 619px) {
+  .instant button { flex-direction: row; gap: 6px; min-height: 47px; }
+  .instant button svg { width: 48px; }
+}
+@container (max-width: 313px) {
+  .timing .sectorClock span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container (max-width: 355px) {
+  .timing button { font-size: 11px; padding-inline: 5px; }
+  .orders button { font-size: clamp(10px, 3.2cqw, 11px); padding-inline: 1px; min-height: 56px; }
+}
+@container (max-width: 265px) {
+  .orders button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .orders button { min-height: 45px; }
+}
 @container (max-width: 760px) {
-  .tactics > strong:not(.groupName) { display: block; }
   .controls { grid-template-columns: minmax(0, 1fr); }
   .squad { padding: 8px; }
   .squadGroup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -576,7 +670,6 @@
   .detailGauge b { font-size: 14px; }
   .terrain { font-size: 11px; gap: 3px; margin-top: 4px; }
   .terrain div { flex-direction: column; padding: 3px; }
-  .rider .caption { margin: 1px 0; min-height: 26px; }
   .target { font-size: 11px; gap: 4px; }
   .target select { padding-inline: 5px; }
   .squad { gap: 4px; }
@@ -597,7 +690,7 @@
   .identity button { padding: 5px; font-size: 11px; }
   .power b { min-width: 30px; font-size: 10px; }
   .instant .power { gap: 3px; }
-  .orders button, .instant button { font-size: 11px; letter-spacing: -.1px; }
+  .instant button { font-size: 11px; }
   .footer button { flex: 1; padding-inline: 6px; font-size: 12px; }
   .footer small { margin: 0; }
 }

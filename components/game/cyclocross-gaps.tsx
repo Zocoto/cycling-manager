@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { CxGroup } from "@/lib/game/cyclocross-groups";
 import type { CxRider } from "@/lib/game/cyclocross-types";
 import { cxTags } from "./cyclocross-scene";
+import { cxSignal, CxSignalLabel } from "./cyclocross-signals";
 import css from "./cyclocross-gaps.module.css";
 
 type Props = {
@@ -17,21 +18,25 @@ function interval(seconds: number) {
   return " +" + (Math.round(seconds * 10) / 10).toFixed(1).replace(".", ",") + "″";
 }
 
-// Use the last applied efforts, never the DS's pending orders. An attack or
-// a sprint at the front only sets the displayed pace when nobody is pulling.
-export function cxGroupEffort(group: CxGroup) {
+// A solo effort cannot pace the bunch, even at the front. Show that rider's
+// own effort only while isolated or when everyone is riding independently.
+export function cxGroupEffort(group: CxGroup): { effort: number; relay: boolean; source?: "solo" | "group" } {
   const pull = group.members.reduce((best, row) =>
-    row.action === "pull" ? Math.max(best, row.effort) : best, 0);
-  const head = group.members[0];
-  return { effort: pull || (head?.appliedEffort ?? head?.effort ?? 0), relay: pull > 0 };
+    row.action === "pull" ? Math.max(best, row.appliedEffort ?? row.effort) : best, 0);
+  const head = group.members.find(row => row.action !== "solo") ?? group.members[0];
+  const effort = head?.appliedEffort ?? head?.effort ?? 0;
+  if (pull && (pull >= 50 || pull >= effort)) return { effort: pull, relay: true };
+  if (group.members[0]?.action === "solo") return { effort, relay: false, source: head.action === "solo" ? "solo" : "group" };
+  return { effort, relay: false };
 }
 
 function GroupPace({ group }: { group: CxGroup }) {
-  const { effort, relay } = cxGroupEffort(group);
+  const { effort, relay, source } = cxGroupEffort(group);
   if (!effort) return <>—</>;
   return <span className={css.pace} data-relay={relay}
     data-intensity={effort >= 90 ? "high" : effort >= 80 ? "medium" : "low"}>
-    <small>{relay ? "Relais" : <><span>Rythme du 1er</span><abbr title="Rythme du 1er">1er</abbr></>}</small>
+    <small>{relay ? "Relais" : source === "solo" ? "Solo" : source === "group" ? "Groupe"
+      : <><span>Rythme du 1er</span><abbr title="Rythme du 1er">1er</abbr></>}</small>
     <b>{relay && <svg viewBox="0 0 14 10" width="13" height="10" aria-hidden="true">
       <path d="M1 1 5 5 1 9M7 1 11 5 7 9" stroke="currentColor" strokeWidth="2.5" fill="none" />
     </svg>}{effort} %</b>
@@ -88,7 +93,16 @@ export function GroupGaps({ groups, own, focusedId, onFocusGroup }: Props) {
   // All intervals still refer to the full field, including hidden groups.
   const start = Math.max(1, Math.min(focused - 1, groups.length - 3));
   const maxGap = groups.at(-1)!.gap || 1;
+  const signals = { attack: 0, drop: 0 };
+  for (const group of groups) for (const rider of group.members) {
+    const signal = cxSignal(rider);
+    if (signal) signals[signal]++;
+  }
   return <div className={css.board} role="group" aria-label="Groupes en course">
+    <div role="status" className={css.signals}>
+      {signals.attack > 0 && <CxSignalLabel signal="attack" count={signals.attack} />}
+      {signals.drop > 0 && <CxSignalLabel signal="drop" count={signals.drop} />}
+    </div>
     <table className={css.table} data-interactive={!!onFocusGroup}>
       <colgroup><col /><col className={css.rhythm} /><col className={css.interval} /><col className={css.total} /></colgroup>
       {!single && <thead><tr>

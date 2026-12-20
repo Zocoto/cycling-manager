@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createCxState } from "@/lib/game/cyclocross-engine";
 import { practiceField } from "@/lib/game/cyclocross-practice";
-import { cxInspectAt, cxOrderLabel, CxRaceSkills } from "./cyclocross-inspect";
+import { cxInspectAt, cxOrderLabel, CxInspector, CxRaceSkills } from "./cyclocross-inspect";
 import { cxFieldPositions } from "./cyclocross-scene";
 import { mergeCxFrame } from "./cyclocross-pilot";
 
@@ -16,8 +16,32 @@ describe("CX inspection", () => {
     expect(cxInspectAt(spots, 123, 76)).toBe("rival");
     expect(cxInspectAt(spots, 123, 76, "rival")).toBe("team");
     expect(cxInspectAt(spots, 123, 76, "team")).toBeUndefined();
-    expect(cxOrderLabel({ ...initial.standings[0], action: "pull" }, 1)).toBe("Rouler");
+    expect(cxOrderLabel({ ...initial.standings[0], action: "pull" }, 1)).toBe("Relayer");
+    expect(cxOrderLabel({ ...initial.standings[0], action: "solo" }, 1)).toBe("Effort solitaire");
+    expect(cxOrderLabel({ ...initial.standings[0], action: "respond" }, 1)).toBe("Contre-attaquer");
     expect(cxOrderLabel(initial.standings[0], 0)).toBe("Au départ");
+  });
+
+  it("targets the marked rider directly on a nameplate and dismisses a pinned tip on a second tap", () => {
+    const tags = [{ id: "attacker", x: 65, y: 51, width: 70 }, { id: "other", x: 140, y: 51, width: 70 }];
+    const spots = [{ id: "other", x: 94, y: 68, scale: 1 }];
+    expect(cxInspectAt(spots, 92, 54, undefined, tags)).toBe("attacker");
+    expect(cxInspectAt(spots, 92, 54, "attacker", tags)).toBeUndefined();
+    expect(cxInspectAt(spots, 110, 54, "attacker", tags)).toBe("other");
+  });
+
+  it("announces both response windows and the current effort to keyboard users", () => {
+    const standings = [
+      { ...initial.standings[0], attacking: true, effort: 85, appliedEffort: 72 },
+      { ...initial.standings[1], dropping: true, effort: 5 },
+      { ...initial.standings[2], action: "attack" as const, effort: 90 },
+    ];
+    const html = renderToStaticMarkup(<CxInspector inspection={{ current: { spots: [] } }}
+      standings={standings} riders={riders} tick={7} course="forest" highlight={() => {}} />);
+    expect(html).toContain("72 % · Attaque en cours");
+    expect(html).toContain("5 % · En difficulté");
+    expect(html.match(/Attaque en cours/g)).toHaveLength(1);
+    expect(html).not.toContain("85 %");
   });
 
   it("highlights the two relevant ratings among ten for any participant", () => {

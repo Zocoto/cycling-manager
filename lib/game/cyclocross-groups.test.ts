@@ -10,13 +10,14 @@ const field = practiceField().map(({ teamId }, i) => ({
 const order = (action: CxAction, effort = 70, targetId?: string): CxCommand => ({ action, effort, targetId });
 const steady = Object.fromEntries(field.map(r => [r.id, order("manage")]));
 const start = () => createCxState("prairie", field.slice(0, 8));
+const legacy = () => createCxState("prairie", field.slice(0, 8), 2);
 const ride = (s: CxState, overrides: CxOrders) => stepCx(s, { ...steady, ...overrides });
 const find = (s: CxState, id: number) => s.standings.find(r => r.id === String(id))!;
 const place = (s: CxState, id: number) => s.standings.indexOf(find(s, id));
 
 describe("CX packs and tactics", () => {
   it("uses the wheel chosen by the DS and never swaps to another attacker", () => {
-    const s = ride(start(), {
+    const s = ride(legacy(), {
       0: order("attack", 90), 2: order("follow", 90, "0"), 5: order("follow", 90, "0"),
       4: order("follow", 90, "3"), 6: order("respond", 90),
     });
@@ -35,7 +36,7 @@ describe("CX packs and tactics", () => {
   });
 
   it("exposes a changing gap and a junction when the chase catches a lone attacker", () => {
-    const s = ride(start(), { 0: order("attack", 90) });
+    const s = ride(legacy(), { 0: order("attack", 90) });
     expect(cxGroups(s.standings)[0].members).toHaveLength(1);
     const chase = { 4: order("pull", 90) };
     let next = ride(s, chase);
@@ -56,7 +57,7 @@ describe("CX packs and tactics", () => {
     expect(find(next, 6).energy).toBeGreaterThan(find(plain, 6).energy);
     expect(find(next, 4).energy).toBe(find(plain, 4).energy);
     expect(find(ride(s, { 7: order("protect", 80, "2") }), 2).protectedBy).toBeUndefined();
-    const attack = ride(s, { 7: order("protect", 80, "6"), 6: order("attack", 90) });
+    const attack = ride(legacy(), { 7: order("protect", 80, "6"), 6: order("attack", 90) });
     expect(find(attack, 6).protectedBy).toBeUndefined();
     const split = ride(attack, { 7: order("protect", 80, "6") });
     expect(find(split, 7).action).toBe("manage");
@@ -78,7 +79,7 @@ describe("CX packs and tactics", () => {
 
   it("moves a strong hold forward while a weak hold loses contact at high pace", () => {
     let s = start();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 12; i++) {
       s = ride(s, { 7: order("manage", 85), 6: order("manage", 40), 4: order("pull", 90) });
     }
     expect(place(s, 4)).toBeLessThan(place(s, 7));
@@ -103,7 +104,7 @@ describe("CX packs and tactics", () => {
   });
 
   it("depletes and recovers a separate reserve without exceeding remaining energy", () => {
-    const s = ride(start(), { 0: order("attack", 100), 1: order("respond", 95), 4: order("sprint", 95) });
+    const s = ride(legacy(), { 0: order("attack", 100), 1: order("respond", 95), 4: order("sprint", 95) });
     for (const id of [0, 1, 4]) {
       const row = find(s, id);
       expect(row.kick).toBeLessThan(row.energy);

@@ -2,7 +2,40 @@ import { describe, expect, it } from "vitest";
 import type { CxStanding } from "@/lib/game/cyclocross-types";
 import { practiceField } from "@/lib/game/cyclocross-practice";
 import { cxApproach, cxFinishScenery } from "./cyclocross-finish-scenery";
-import { cxFieldPositions, cxTags, cxTalusProfile } from "./cyclocross-scene";
+import { cxFieldPositions, cxSceneTags, cxTags, cxTalusProfile } from "./cyclocross-scene";
+
+describe("CX tactical signals", () => {
+  const field = practiceField().map(({ id, name }, index) => ({
+    id, name, n: index < 4 ? index : -1, focused: index === 1,
+    hx: 8 + index * 2, hy: 105,
+    signal: index === 1 || index > 6 ? "drop" as const : index === 6 ? "attack" as const : undefined,
+  }));
+  const measure = (text: string) => text.length * 6;
+
+  it.each([264, 302, 370, 960])("keeps all four bibs and separates warnings in dense groups at %i px", width => {
+    for (const x of [0, width / 2, width - 18]) {
+      const points = field.map(p => ({ ...p, hx: p.hx + x }));
+      const tags = cxSceneTags(points, width, measure, field.at(-1)!.id);
+      expect(tags.filter(t => t.n >= 0).map(t => t.color)).toEqual(cxTags);
+      expect(tags.map(t => t.id)).toContain(field.at(-1)!.id);
+      expect(tags.map(t => t.id)).not.toContain(field[4].id);
+      expect(tags.some(t => t.signal === "attack")).toBe(true);
+      for (const [i, tag] of tags.entries()) {
+        expect(tag.tx - tag.w / 2).toBeGreaterThanOrEqual(2.99);
+        expect(tag.tx + tag.w / 2).toBeLessThanOrEqual(width - 2.99);
+        if (i) expect(tag.tx - tags[i - 1].tx).toBeGreaterThan((tag.w + tags[i - 1].w) / 2 + 4);
+      }
+    }
+  });
+
+  it("uses a rival's surname and preserves the DS's bib with the status", () => {
+    const tags = cxSceneTags(field.slice(0, 7), 640, measure);
+    expect(tags).toHaveLength(5);
+    expect(tags[1]).toMatchObject({ label: "2 Axel", signal: "drop", focused: true });
+    expect(tags[4]).toMatchObject({ label: "Claes", signal: "attack" });
+    expect(cxSceneTags([], 320, measure)).toEqual([]);
+  });
+});
 
 describe("CX finish approach", () => {
   it("uses the synchronized clock and preserves progress across a practice pause", () => {

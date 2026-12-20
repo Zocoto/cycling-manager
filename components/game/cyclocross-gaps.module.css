@@ -5,6 +5,14 @@
   border-bottom: 1px solid var(--edge);
   font-variant-numeric: tabular-nums;
 }
+.signals:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 8px;
+  padding: 4px;
+  background: #103c32;
+}
 .table {
   width: 100%;
   table-layout: fixed;

@@ -7,6 +7,7 @@ import { cxFallbackKit, cxKitImages, makeCxKit, type CxKitArt } from "./cyclocro
 import { cxFinishFrame, cxFinishPlan, type CxFinishPlayback } from "./cyclocross-finish";
 import { cxApproach, cxFinishScenery, drawCxFinish, type CxApproach } from "./cyclocross-finish-scenery";
 import { CxInspector, type CxInspection } from "./cyclocross-inspect";
+import { cxSignal, type CxSignal } from "./cyclocross-signals";
 
 export const CxTeamKits = createContext<Record<string, CxKit> | undefined>(undefined);
 export const CxRiderSkins = createContext<Record<string, CxSkin> | undefined>(undefined);
@@ -113,6 +114,60 @@ export function cxFieldPositions(standings: CxStanding[], width: number, height:
   return positions;
 }
 
+type Marker = { signal?: CxSignal; relay: boolean; solo: boolean };
+type TagPoint = {
+  id: string; name: string; n: number; hx: number; hy: number;
+  signal?: CxSignal; focused: boolean;
+};
+
+// Keep the DS's bibs readable and identify rivals during a response window.
+// In a very dense field, prioritise the inspected rider, then attackers.
+// Riders without space for a label still have their signal on the bike.
+export function cxSceneTags(points: TagPoint[], width: number, measure: (text: string) => number, active?: string) {
+  const priority = (p: TagPoint) => p.n >= 0 ? 0 : p.id === active ? 1 : p.signal === "attack" ? 2 : 3;
+  const spacing = 5;
+  const maxTags = Math.max(4, Math.floor((width - 1) / 36));
+  const shown = points.filter(p => p.n >= 0 || p.signal)
+    .sort((a, b) => priority(a) - priority(b)).slice(0, maxTags);
+  const maxWidth = Math.min(width * .46, (width - 6 - spacing * (shown.length - 1)) / Math.max(1, shown.length));
+  const tags = shown.map(point => {
+    const { n, name, signal } = point;
+    const parts = name.trim().split(/\s+/);
+    const own = n >= 0;
+    const full = own ? (n + 1) + " " + parts[0] : parts.at(-1)!;
+    const padding = signal ? 27 : 12;
+    const fullWidth = measure(full) + padding;
+    const short = fullWidth > maxWidth * 1.28;
+    // On small displays a bib still identifies our own rider. Give an
+    // opponent as many initials as will fit, even in a very tight pack.
+    const label = !short ? full : own ? String(n + 1) : Array.from(full)
+      .slice(0, Math.max(1, Math.floor((maxWidth - 21) / 7))).join("");
+    const w = Math.min(maxWidth, Math.max(30, short ? measure(label) + padding : fullWidth));
+    const color = own ? cxTags[n] : "#172f3a";
+    return { ...point, label, w, color, tx: 0 };
+  }).sort((a, b) => a.hx - b.hx);
+  // Only pack tags that would collide. Centre each pack over its riders.
+  const packs: { left: number; count: number }[] = [];
+  let span = 0;
+  for (const tag of tags) {
+    const pack = { left: tag.hx - tag.w / 2 - span, count: 1 };
+    while (packs.length && packs.at(-1)!.left > pack.left) {
+      const prev = packs.pop()!;
+      pack.left = (pack.left * pack.count + prev.left * prev.count) / (prev.count + pack.count);
+      pack.count += prev.count;
+    }
+    packs.push(pack);
+    tag.tx = span + tag.w / 2;
+    span += tag.w + spacing;
+  }
+  let index = 0;
+  for (const pack of packs) {
+    const offset = limit(pack.left, 3, width - 3 - span + spacing);
+    for (let n = 0; n < pack.count; n++) tags[index++].tx += offset;
+  }
+  return tags;
+}
+
 // One track renderer for the calendar, the practice ride and the live race.
 export function CyclocrossScene({ riders, standings, teamId, sector, running, focusedId, grade = 8,
   tick = 0, next = 0, now: clock = Date.now, finish, groupFocus, course = "prairie" }: SceneProps) {
@@ -154,8 +209,12 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
         skinShadow: ["#cf8a54", "#82442b", "#b66c3e", "#d79d63"][index],
       };
     });
-    const relays = new Set(standings?.filter(row => row.action === "pull" && row.effort > 0).map(row => row.id));
     const done = tick >= CX_TICKS;
+    const markers = new Map(standings?.map((row): [string, Marker] => {
+      const active = (row.appliedEffort ?? row.effort) > 0;
+      return [row.id, { signal: done ? undefined : cxSignal(row),
+        relay: active && row.action === "pull", solo: active && row.action === "solo" }];
+    }));
     const replay = done ? finish : undefined;
     const preview = tick === CX_TICKS - 1 ? cxFinishPlan(standings ?? []) : undefined;
     const mud = new Map(standings?.map(r => [r.id, limit((r.mud ?? 0) / 100, 0, 1)]));
@@ -222,7 +281,7 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
         }
         positions.set(riders[i].id, motion[i]);
       });
-      if (visible) render(context, width, height, riders, teamId, motion, sector, dark.matches, elapsed.current, selected, mud, incline.current, artwork, inspector, relays, palette, final);
+      if (visible) render(context, width, height, riders, teamId, motion, sector, dark.matches, elapsed.current, selected, mud, incline.current, artwork, inspector, markers, palette, final);
       if ((animating || moving) && !reduced.matches) frame = requestAnimationFrame(update);
     };
     const refresh = () => {
@@ -312,7 +371,7 @@ function render(
   grade: number,
   artwork: ReadonlyMap<string, ArtEntry>,
   inspection: CxInspection,
-  relays: ReadonlySet<string>,
+  markers: ReadonlyMap<string, Marker>,
   palette: CxSkin[],
   final?: ReturnType<typeof cxFinishScenery>,
 ) {
@@ -326,6 +385,23 @@ function path(c:string,width:number,...points:number[]){
   for(let n=2;n<points.length;n+=2)ctx.lineTo(points[n],points[n+1]);
   if(width){ctx.lineWidth=width;ctx.strokeStyle=c;ctx.stroke()}
   else{ctx.closePath();ctx.fillStyle=c;ctx.fill()}
+}
+function signalIcon(signal: CxSignal, x: number, y: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  ctx.roundRect(-8, -8, 16, 16, 4);
+  ctx.fillStyle = signal === "attack" ? "#a33117" : "#503c8f";
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "#fff9";
+  ctx.stroke();
+  if (signal === "attack") {
+    path("#ffe678", 0, -1, -6, 5, -6, 1, -2, 6, -2, -4, 7, -2, 1, -6, 1);
+  } else {
+    for (const offset of [-4, 1]) path("#fff", 2, -4, offset, 0, offset + 3, 4, offset);
+  }
+  ctx.restore();
 }
 function terrain(color:string,base:number,height:number,shift:number){
   ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(-2,H);
@@ -563,6 +639,20 @@ function draw(t:number){
     .sort((a,b)=>Number(a.i===selected)-Number(b.i===selected)||a.y-b.y)
     .forEach(({i,x,y,s,slope})=>cyclist(i,x,y,s,t,slope,leg));
 
+  // Keep the original bib colours and align warning markers with the helmet
+  // rather than the pedal sway. Never leave a target behind the finish camera.
+  ctx.font='bold 11px system-ui, sans-serif';
+  const tags = cxSceneTags(
+    points.filter(({ i, n }) => motion[i].x >= 0 && motion[i].x <= W && (n >= 0 || markers.get(list[i].id)?.signal))
+      .map(({ i, x, y, s, slope, n }) => ({
+      id: list[i].id, name: list[i].name, n, focused: i === selected,
+      signal: final?.fixed ? undefined : markers.get(list[i].id)?.signal,
+      hx: x + s * (8 * cos(slope) + 35 * sin(slope)),
+      hy: y + s * (8 * sin(slope) - 35 * cos(slope)),
+    })), W, text => ctx.measureText(text).width, inspection.active
+  );
+  const ty = Math.max(51, H * .29);
+  inspection.tags = final?.fixed ? [] : tags.map(tag => ({ id: tag.id, x: tag.tx, y: ty, width: tag.w }));
   inspection.spots = [];
   if (!final?.fixed) for (const { i, x, y, s, slope } of visible) {
     const id = list[i].id;
@@ -578,64 +668,45 @@ function draw(t:number){
       ctx.strokeStyle = "#fff";
       ctx.stroke();
     }
-    if (relays.has(id)) {
-      // Two gold chevrons beside the front wheel, independent of bib colour.
+    const marker = markers.get(id);
+    if (marker?.signal && !tags.some(tag => tag.id === id)) {
+      signalIcon(marker.signal, cx, cy + 19 * s);
+    } else if (marker?.relay || marker?.solo) {
+      // The single cyan arrow is independent riding. Only the two gold
+      // chevrons signify that a rider is taking a turn for the group.
       ctx.save();
       ctx.translate(x + 16 * s, y + (8 + 14 * sin(slope)) * s);
       const factor = limit(s, .72, 1.12);
       ctx.scale(factor, factor);
       ctx.beginPath(); ctx.roundRect(-9, -6.5, 18, 13, 5);
       ctx.fillStyle = "#12352d"; ctx.fill();
-      ctx.strokeStyle = "#ffe889"; ctx.lineWidth = 1; ctx.stroke();
-      for (const a of [-5, 1]) path("#ffda58", 2.4, a,-3,a+3,0,a,3);
+      ctx.strokeStyle = marker.solo ? "#89f4ff" : "#ffe889"; ctx.lineWidth = 1; ctx.stroke();
+      if (marker.solo) {
+        path("#89f4ff", 2.3, -5, 0, 5, 0);
+        path("#89f4ff", 2.3, 2, -3, 5, 0, 2, 3);
+      } else {
+        for (const a of [-5, 1]) path("#ffda58", 2.4, a,-3,a+3,0,a,3);
+      }
       ctx.restore();
     }
   }
 
-  // Use the bike centre before the pedal sway to avoid a flickering label at
-  // either edge. A teammate leaving the shot must never renumber the others.
-  ctx.font='bold 11px system-ui, sans-serif';
-  const own=points.filter(({n,i})=>n>=0&&motion[i].x>=0&&motion[i].x<=W);
-  const spacing=5;
-  const maxWidth=Math.min(W*.46,(W-6-spacing*(own.length-1))/Math.max(1,own.length));
-  const tags=own.map(({i,x,y,s,slope,n})=>{
-    const label=(n+1)+' '+list[i].name.split(' ')[0];
-    const w=Math.min(maxWidth,ctx.measureText(label).width+12);
-    const hx=x+s*(8*cos(slope)+35*sin(slope));
-    const hy=y+s*(8*sin(slope)-35*cos(slope));
-    return {label,c:cxTags[n],w,hx,hy,tx:limit(hx,w/2+3,W-w/2-3),focused:i===selected};
-  }).sort((a,b)=>a.hx-b.hx);
-  // Only pack tags that would collide. Centre each pack over its riders.
-  const packs: {left:number;count:number}[]=[];
-  let span=0;
-  for(const tag of tags){
-    const pack={left:tag.hx-tag.w/2-span,count:1};
-    while(packs.length && packs.at(-1)!.left>pack.left){
-      const prev=packs.pop()!;
-      pack.left=(prev.left*prev.count+pack.left*pack.count)/(prev.count+pack.count);
-      pack.count+=prev.count;
-    }
-    packs.push(pack);
-    tag.tx=span+tag.w/2;
-    span+=tag.w+spacing;
-  }
-  let index=0;
-  for(const pack of packs){
-    const offset=limit(pack.left,3,W-3-span+spacing);
-    for(let n=0;n<pack.count;n++)tags[index++].tx+=offset;
-  }
-  const ty=Math.max(51,H*.29);
   const elbow=Math.max(ty+12,Math.min(...tags.map(tag=>tag.hy))-2);
-  for(const {tx,w,c,hx,hy,label,focused} of tags){
+  for(const {tx,color:c,hx,hy,focused} of tags){
     path(focused?'#ffde6e':'#fff4da',focused?5:3,tx,ty+8,hx,elbow,hx,hy);
     path(c,focused?2.5:1.5,tx,ty+8,hx,elbow,hx,hy);
     oval(hx,hy,2.4,2.4,c);
+  }
+  for (const { id, tx, w, color: c, label, focused, signal } of tags) {
     ctx.beginPath();ctx.roundRect(tx-w/2,ty-9,w,18,5);ctx.fillStyle=c;ctx.fill();
-    if(focused){
-      ctx.strokeStyle='#ffde6e';ctx.lineWidth=2.5;ctx.stroke();
+    if(focused || signal || id === inspection.active){
+      ctx.strokeStyle=focused?'#ffde6e':'#fff';
+      ctx.lineWidth=focused || id === inspection.active ? 2.5 : 1;
+      ctx.stroke();
     }
+    if (signal) signalIcon(signal, tx-w/2+9, ty);
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fffcf5';
-    ctx.fillText(label,tx,ty+.25,w-8);
+    ctx.fillText(label,tx+(signal?8:0),ty+.25,Math.max(1,w-(signal?22:8)));
   }
   if(!corridor){
     ground('#687d37',H*.45);

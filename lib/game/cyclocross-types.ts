@@ -20,7 +20,7 @@ export type CxKit = {
 };
 
 export type CxCourse = "prairie" | "forest" | "hills";
-export type CxAction = "manage" | "place" | "pull" | "attack" | "follow" | "protect" | "launch" | "respond" | "sprint";
+export type CxAction = "manage" | "place" | "pull" | "solo" | "attack" | "follow" | "protect" | "launch" | "respond" | "sprint";
 export interface CxRider {
   id: string;
   name: string;
@@ -39,7 +39,8 @@ export interface CxRider {
   endurance: number;
 }
 
-export type CxCommand = { action: CxAction; effort: number; targetId?: string };
+export type CxBaseCommand = { action: "manage" | "pull" | "solo" | "protect" | "follow"; effort: number; targetId?: string };
+export type CxCommand = { action: CxAction; effort: number; targetId?: string; base?: CxBaseCommand };
 export type CxOrders = Record<string, CxCommand>; // rider ID, missing means AI
 export interface CxStanding {
   id: string; // rider ID
@@ -57,8 +58,19 @@ export interface CxStanding {
   gapDelta?: number; // change in seconds to the front over the last tick
   protectedBy?: string;
   followingId?: string;
+  attacking?: boolean;
+  dropping?: boolean;
+}
+export interface CxTactic {
+  ai?: CxCommand;
+  attackPower?: number;
+  risk?: number;
+  warningUntil?: number;
 }
 export interface CxState {
+  rules?: 2 | 3;
+  /** Private simulation memory. Never part of a live response. */
+  tactics?: Record<string, CxTactic>;
   tick: number; // resolved ticks, 0..96
   course: CxCourse;
   riders: CxRider[]; // fixed roster

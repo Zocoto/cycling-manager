@@ -15,7 +15,8 @@ const rider: CxRider = {
 };
 
 function ride(patch: Partial<CxRider>, tick: number, course: CxCourse = "hills", action: CxAction = "manage") {
-  const state = createCxState(course, [{ ...rider, ...patch }]);
+  // Isolate the instantaneous physics of the V2 replay at arbitrary ticks.
+  const state = createCxState(course, [{ ...rider, ...patch }], 2);
   state.tick = tick;
   return stepCx(state, { "0": { action, effort: 75 } }).standings[0];
 }

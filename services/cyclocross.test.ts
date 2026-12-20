@@ -17,7 +17,8 @@ const snapshot = practiceField().map((r, i) => ({
 }));
 const own = snapshot.slice(0, 2);
 const rival = snapshot.slice(4, 6);
-const start = 1_800_000_000_000;
+const start = Date.UTC(2026, 11, 19, 19);
+const nextStart = Date.UTC(2026, 11, 22, 15);
 const orders = { [key(0)]: { action: "attack", effort: 93 } } as const;
 const away = { [key(4)]: { action: "manage", effort: 67 } } as const;
 type Input = Parameters<typeof projectCxSession>[0];
@@ -60,18 +61,44 @@ describe("Cyclocross private server", () => {
       expect(() => parseCxRequest({ ...body, riderIds: ids.map(key) })).toThrow();
     }
     const four = {
-      [key(0)]: { action: "respond", effort: 87 },
+      [key(0)]: { action: "respond", effort: 87, targetId: key(4) },
       [key(1)]: { action: "sprint", effort: 100 },
       [key(2)]: { action: "protect", effort: 68, targetId: key(0) },
       [key(3)]: { action: "follow", effort: 70, targetId: key(4) },
     };
     const send = (orders: object) => parseCxRequest({ kind: "orders", raceId, tick: 1, orders });
-    expect(send({ ...four, [key(0)]: { ...four[key(0)], kick: 100, mud: 0, targetId: key(1) } }))
+    expect(send({ ...four, [key(0)]: { ...four[key(0)], kick: 100, mud: 0 } }))
       .toEqual({ kind: "orders", raceId, tick: 1, orders: four });
     expect(() => send({ ...four, ...away })).toThrow();
     for (const targetId of [undefined, key(2), "bot-demo-4", "invalid"]) {
       expect(() => send({ [key(2)]: { ...four[key(2)], targetId } })).toThrow();
     }
+  });
+
+  it("accepts a targeted counter and a single continuous order, filtering out simulation data", () => {
+    const body = { kind: "orders", raceId, tick: 6 };
+    const submit = (value: object) => parseCxRequest({ ...body, orders: { [key(0)]: value } });
+    const solo = { action: "solo", effort: 88 };
+    const counter = { action: "respond", effort: 92, targetId: "bot-demo-19" };
+    expect(submit({ ...solo, targetId: key(1) })).toEqual({ ...body, orders: { [key(0)]: solo } });
+    for (const move of [orders[key(0)], counter]) {
+      for (const base of [
+        solo, { action: "pull", effort: 70 }, { action: "manage", effort: 0 },
+        { action: "protect", effort: 90, targetId: key(1) },
+        { action: "follow", effort: 100, targetId: "bot-demo-4" },
+      ]) {
+        expect(submit({ ...move, attacking: true, base: { ...base, energy: 100, group: 0 } }))
+          .toEqual({ ...body, orders: { [key(0)]: { ...move, base } } });
+      }
+    }
+    for (const value of [
+      ...[undefined, null, "", key(0), "bot-demo-20"].map(targetId => ({ ...counter, targetId })),
+      { ...solo, base: solo }, { action: "sprint", effort: 100, base: solo },
+      ...[null, {}, 1, [], counter, orders[key(0)], { ...solo, base: solo }, { ...solo, effort: 101 },
+        { ...solo, effort: 50.5 }, { ...solo, effort: "89" }, { action: "follow", effort: 79 },
+        { action: "protect", targetId: "bot-demo-5", effort: 80 }, { action: "follow", targetId: key(0), effort: 61 },
+      ].map(base => ({ ...counter, base })),
+    ]) expect(() => submit(value)).toThrow();
   });
 
   it("only forwards explicit follow targets, whether teammate, rival or scheduled bot", () => {
@@ -206,5 +233,50 @@ describe("Cyclocross private server", () => {
     const empty = session(480_000);
     empty.races[0].entries = [];
     expect(projectCxSession(empty).races[0].state).toBeNull();
+  });
+
+  it("preserves the original V2 result, including legacy untargeted responses", () => {
+    const past = session(480_000);
+    past.races[0].log[1][1] = { [key(4)]: { action: "respond", effort: 87 } };
+    const race = projectCxSession(past).races[0];
+    expect(race.state?.rules).toBe(2);
+    // Frozen from the V2 engine in 72961082 with this same synthetic field.
+    expect(race.state?.standings.map(({ id, time }) => [id, time])).toEqual([
+      [key(0), 444.849], [key(1), 444.993], ["bot-demo-4", 445.27], ["bot-demo-12", 446.609],
+      [key(4), 447.355], ["bot-demo-14", 448.02], ["bot-demo-13", 448.421], ["bot-demo-8", 448.609],
+      ["bot-demo-11", 448.832], ["bot-demo-6", 448.856], ["bot-demo-5", 448.926], ["bot-demo-15", 448.927],
+      [key(5), 449.137], ["bot-demo-9", 449.799], ["bot-demo-10", 458.781], ["bot-demo-7", 465.64],
+    ]);
+  });
+
+  it("exposes the V3 alerts to all viewers without sending the checkpoint or an opponent’s plan", () => {
+    const input = session(0);
+    input.now = input.races[0].start = nextStart;
+    const create = engine.createCxState;
+    const spy = vi.spyOn(engine, "createCxState").mockImplementation((course, riders, rules) => {
+      const state = create(course, riders, rules);
+      state.tactics = { [key(0)]: { attackPower: 95 }, [key(4)]: { risk: 2 } };
+      for (const row of state.standings) {
+        row.attacking = row.id === key(0);
+        row.dropping = row.id === key(4);
+      }
+      return state;
+    });
+    try {
+      for (const [roster, pending] of [[own, orders], [rival, away]] as const) {
+        const view = projectCxSession({ ...input, teamId: roster[0].teamId, roster }).races[0];
+        expect(view.state?.rules).toBe(3);
+        expect(view.myOrders).toEqual(pending);
+        expect(view.state).not.toHaveProperty("tactics");
+        const rows = view.state!.standings;
+        expect(rows.filter(s => s.attacking).map(s => s.id)).toEqual([key(0)]);
+        expect(rows.filter(s => s.dropping).map(s => s.id)).toEqual([key(4)]);
+        const bot = rows.find(s => s.id === "bot-demo-4");
+        expect(bot).not.toHaveProperty("attacking");
+        expect(bot).not.toHaveProperty("dropping");
+      }
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

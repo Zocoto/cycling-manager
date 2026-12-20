@@ -19,6 +19,33 @@ function render(times: number[], focus?: number, interactive = false) {
 }
 
 describe("Écarts des groupes CX", () => {
+  it("écarte l'effort solitaire du rythme collectif, et affiche uniquement les efforts appliqués", () => {
+    const groups = cxGroups([
+      { ...grid[0], group: 0, effort: 99, action: "solo" },
+      { ...grid[1], group: 0, effort: 80, appliedEffort: 71, action: "pull" },
+      { ...grid[2], group: 1, time: 4, effort: 93, action: "solo" },
+      { ...grid[3], group: 1, time: 4, effort: 79, action: "manage" },
+      { ...grid[4], group: 2, time: 7, effort: 88, action: "solo" },
+    ]);
+    expect(groups.map(cxGroupEffort)).toEqual([
+      { effort: 71, relay: true }, { effort: 79, relay: false, source: "group" }, { effort: 88, relay: false, source: "solo" },
+    ]);
+    const html = renderToStaticMarkup(<GroupGaps groups={groups} own={own} />);
+    expect(html).toContain(">Solo<");
+    expect(html).toContain(">Groupe<");
+    expect(html).not.toContain("99 %");
+  });
+
+  it("compte les alertes actives de tous les groupes, y compris les groupes repliés", () => {
+    const groups = cxGroups(grid.slice(0, 7).map((row, i) => ({
+      ...row, group: i, time: 3 * i, attacking: i === 1 || i === 5, dropping: i === 4,
+    })));
+    const html = renderToStaticMarkup(<GroupGaps groups={groups} own={own} />);
+    expect(html).toContain("Attaque en cours<b>2</b>");
+    expect(html).toContain("En difficulté<b>1</b>");
+    expect(html).toContain('aria-expanded="false"');
+  });
+
   it("affiche le relais le plus appuyé du peloton, en ignorant les attaques et le sprint", () => {
     const groups = cxGroups([
       { ...grid[0], effort: 100, action: "attack" },
