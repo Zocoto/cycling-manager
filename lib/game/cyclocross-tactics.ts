@@ -1,3 +1,4 @@
+import { planChase } from "./cyclocross-chase";
 import { cxGroups, cxSameGroup, CX_SPLIT } from "./cyclocross-groups";
 import {
   CX_SECTOR_TICKS, CX_SPRINT_TICKS, CX_TICKS,
@@ -31,24 +32,23 @@ function sectorAi(p: CxParticipant, field: CxParticipant[], tick: number): CxCom
   const sector = Math.floor(tick / CX_SECTOR_TICKS);
   const reserve = previous.kick ?? previous.energy;
   if (previous.dropping && previous.energy > 5) return hold(86);
+  if (ahead) return rivals.length ? { action: "follow", effort, targetId: rivals[0].rider.id } : hold(effort);
   if (left <= CX_SECTOR_TICKS) return { action: "pull", effort: previous.energy > 14 ? 91 : 68 };
   if (previous.attacking) return hold(80);
   if (margin < -4) return hold(effort);
   const leader = team[0];
   const attack = rivals.find(q => q.previous.attacking);
-  if (attack && !ahead && !team.some(q => q.previous.attacking) && leader === p && reserve > 16 && margin > 0) {
+  if (attack && !team.some(q => q.previous.attacking) && leader === p && reserve > 16 && margin > 0) {
     return { action: "respond", targetId: attack.rider.id, effort: 88, base: { action: "manage", effort: 80 } };
   }
-  if (ahead && rivals.length) return { action: "follow", effort, targetId: rivals[0].rider.id };
-  if (sector > 0 && !ahead && rivals.length && leader === p && reserve > 22 && margin > 4 &&
+  if (sector > 0 && rivals.length && leader === p && reserve > 22 && margin > 4 &&
       p.local >= -2 && (sector + seed) % 4 === 0) {
     return { action: "attack", effort: 90, base: { action: "manage", effort: 82 } };
   }
   if (pack.length === 1) return margin > 4 ? { action: "solo", effort } : hold(effort);
-  const chase = !together(p, field[0]) && !ahead;
   const helper = team.length > 1 ? team[1 + sector % (team.length - 1)] : leader;
   if (p === helper && margin > 2 && !leader.previous.attacking) {
-    if (chase || (sector % 4 === 0 && (seed + sector) % 3 === 0)) return { action: "pull", effort };
+    if (together(p, field[0]) && sector % 4 === 0 && (seed + sector) % 3 === 0) return { action: "pull", effort };
     if (leader !== p) return { action: "protect", effort: 73, targetId: leader.rider.id };
   }
   if (rivals.length && p !== leader && (sector + seed) % 3 === 0) {
@@ -66,6 +66,7 @@ export function sectorOrders(state: CxState, field: CxParticipant[], orders: CxO
   const resolved: CxOrders = {};
   const tactics: CxTactics = {};
   const { tick } = state;
+  const chase = planChase(state, field, orders);
   for (const p of field) {
     const { id } = p.rider;
     const before = state.tactics?.[id];
@@ -73,9 +74,18 @@ export function sectorOrders(state: CxState, field: CxParticipant[], orders: CxO
     tactics[id] = memory;
     let cmd = orders[id];
     if (!cmd) {
-      const job = before?.ai ?? sectorAi(p, field, tick);
+      const effort = chase.get(id);
+      const screened = before?.ai?.action === "pull" && field.some(q => q.rank < p.rank && q.rider.teamId === p.rider.teamId && !together(p, q));
+      const stop = (before?.chase && together(p, field[0])) || screened;
+      const job: CxCommand = stop ? hold(74) : effort ? { action: "pull", effort } :
+        before?.ai ?? sectorAi(p, field, tick);
+      if (!boundary && !stop && (effort || before?.chase)) memory.chase = true;
       const valid = !job.targetId || field.some(q => q.rider.id === job.targetId && together(p, q));
-      cmd = !valid ? hold(74) : job;
+      // The first team-mate on the road can be the designated worker.
+      // Don't spend the finisher's energy sheltering that worker.
+      const protectingWorker = job.action === "protect" && job.targetId &&
+        (chase.has(job.targetId) || orders[job.targetId]?.action === "pull");
+      cmd = !valid || protectingWorker ? hold(74) : job;
       if (tick === CX_TICKS - 1 && p.previous.energy > 6) cmd = { action: "sprint", effort: 100 };
       if (!boundary) memory.ai = cmd;
     }

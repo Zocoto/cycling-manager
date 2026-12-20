@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createCxState } from "@/lib/game/cyclocross-engine";
+import { cxAbility, cxCoursePassages, cxTerrain } from "@/lib/game/cyclocross-terrain";
 import { practiceField } from "@/lib/game/cyclocross-practice";
 import { cxInspectAt, cxOrderLabel, CxInspector, CxRaceSkills } from "./cyclocross-inspect";
 import { cxFieldPositions } from "./cyclocross-scene";
@@ -44,12 +45,21 @@ describe("CX inspection", () => {
     expect(html).not.toContain("85 %");
   });
 
-  it("highlights the two relevant ratings among ten for any participant", () => {
-    for (const [tick, a, b] of [[6,"TER","RES"], [12,"VAL","MON"], [15,"DES","VAL"], [93,"SPR","ACC"]] as const) {
-      const html = renderToStaticMarkup(<CxRaceSkills course="hills" tick={tick} rider={riders[5]} />);
-      expect(html.match(/data-terrain=/g)).toHaveLength(10);
-      expect(html.match(/data-terrain="true"/g)).toHaveLength(2);
-      for (const skill of [a,b]) expect(html).toContain('data-terrain="true">' + skill);
+  it.each(["forest", "prairie", "hills"] as const)("shows six weighted scores and highlights the current profile on %s", course => {
+    const parts = cxCoursePassages(course);
+    expect(parts).toHaveLength(6);
+    for (const rider of [riders[0], riders[5]]) for (const tick of [0, 6, 12, 15, 18, 93]) {
+      const current = cxTerrain(course, tick);
+      const html = renderToStaticMarkup(<CxRaceSkills course={course} tick={tick} rider={rider} />);
+      expect(html.match(/aria-expanded="false"/g)).toHaveLength(6);
+      expect(html.match(/aria-current="true"/g)).toHaveLength(1);
+      const buttons = html.split("<button ").slice(1);
+      parts.forEach((part, i) => {
+        const score = cxAbility(rider, course, part).score.toFixed(1).replace(".", ",");
+        expect(buttons[i]).toContain(">" + part.label + "</span><b>" + score + "</b>");
+        expect(buttons[i].includes('aria-current="true"')).toBe(part.label === current.label);
+      });
+      expect(html).not.toContain("TER");
     }
   });
 

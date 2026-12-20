@@ -104,6 +104,65 @@ describe.each([[302, 175], [950, 260]])("CX formations on a %d × %d track", (wi
     return field.map(r => positions.get(r.id)!);
   };
 
+  it.each([0, 2])("lines up active relays in front and riders losing contact behind on sector %i", sector => {
+    const field = peloton();
+    field[0].dropping = true;
+    field[2].action = "pull";
+    field[2].dropping = true;
+    field[4].action = "pull";
+    field[4].appliedEffort = 0;
+    for (const i of [5, 7, 9]) field[i].action = "pull";
+    const before = structuredClone(field);
+    const placed = layout(field, sector);
+    expect(field).toEqual(before);
+    const line = (indices: number[]) => {
+      const points = indices.map(i => placed[i]).sort((a, b) => b.x - a.x);
+      for (let i = 1; i < points.length; i++) {
+        expect(points[i].lane).toBe(points[0].lane);
+        expect(points[i - 1].x - points[i].x).toBeGreaterThanOrEqual(48 * points[i].scale - 1e-6);
+      }
+      return points;
+    };
+    const front = line([5, 7, 9]);
+    const back = line([0, 2]);
+    for (const i of [1, 3, 4, 6, 8]) {
+      expect(placed[i].x).toBeLessThan(front.at(-1)!.x);
+      expect(placed[i].x).toBeGreaterThan(back[0].x);
+    }
+  });
+
+  it("keeps formations separate and frames the visual ends of a dense chase after reordering", () => {
+    const field = Array.from({ length: 3 }, (_, group) =>
+      peloton().map((r, i) => ({
+        ...r, id: group + "-" + i, group, time: group * 4 + r.time,
+        dropping: i < 2, action: i >= 7 ? "pull" as const : r.action,
+      }))).flat();
+    const before = structuredClone(field);
+    const all = layout(field, 1);
+    for (const [i, point] of all.entries()) {
+      expect(point.x - 24 * point.scale).toBeGreaterThan(0);
+      expect(point.x + 24 * point.scale).toBeLessThan(width);
+      if (i >= 10) {
+        const prev = (field[i].group - 1) * 10;
+        expect(point.x).toBeLessThan(Math.min(...all.slice(prev, prev + 10).map(p => p.x)));
+      }
+    }
+    const chase = field.slice(10, 20);
+    for (const { id } of [chase[0], chase[4], chase[9]]) {
+      for (const groupFocus of [false, true]) {
+        const view = cxFieldPositions(field, width, height, 1, id, groupFocus);
+        const xs = chase.map(r => view.get(r.id)!.x);
+        const left = Math.min(...xs), right = Math.max(...xs);
+        const { scale, x } = view.get(id)!;
+        expect(left - 24 * scale).toBeGreaterThan(0);
+        expect(right + 24 * scale).toBeLessThan(width);
+        if (groupFocus) expect((left + right) / 2).toBeCloseTo(width / 2);
+        else expect(Math.abs(x - width / 2)).toBeLessThan(Math.abs(x - (left + right) / 2));
+      }
+    }
+    expect(field).toEqual(before);
+  });
+
   it("uses compact staggered lanes, then opens and closes a gap independently of rank", () => {
     const field = peloton();
     const bunch = layout(field);

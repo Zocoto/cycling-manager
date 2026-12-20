@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { cxMaxEffort, CX_RELAY_MIN_EFFORT } from "@/lib/game/cyclocross-engine";
-import { CX_SECTOR_TICKS, CX_TICKS, type CxRider, type CxStanding, type CxState } from "@/lib/game/cyclocross-types";
+import { cxMaxEffort, CX_RELAY_MIN_EFFORT, energyCost } from "@/lib/game/cyclocross-engine";
+import { CX_SECTOR_TICKS, CX_TICK_MS, CX_TICKS, type CxRider, type CxStanding, type CxState } from "@/lib/game/cyclocross-types";
 import { CxActionIcon } from "./cyclocross-action-icon";
 import {
   actions, canAttack, canProtect, choose, continuous, instant, preset, schedule, targetsFor,
@@ -102,6 +102,11 @@ export function CxCommands({ state, pos, rider, choices, clock, onChange }: Prop
   const picking = action === "protect" || action === "follow";
   const reserve = pos.kick ?? pos.energy;
   const counterTarget = once === "respond" && riders.find(r => r.id === choice.once?.targetId);
+  // Quote the selected solo pace at current fatigue. The duration is an
+  // estimate only: bursts and repeated efforts can change the next cost.
+  const soloCost = action === "solo" && !planning ? energyCost("solo", power("solo"), rider, pos, tick) : 0;
+  const turns = soloCost > 0 ? Math.floor(pos.energy / soloCost) : 0;
+  const seconds = CX_TICK_MS / 1000;
 
   return <div className={css.commands}>
     <div className={css.regular}>
@@ -129,7 +134,13 @@ export function CxCommands({ state, pos, rider, choices, clock, onChange }: Prop
           : waiting ? "Protection en attente pendant la manœuvre de ton équipier."
           : action === "follow" && power(action) < 30 ? <b>Effort insuffisant pour tenir la roue · 30 % minimum.</b>
           : action === "protect" && power(action) < 40 ? <b>Protection inactive · Effort minimum de 40 %.</b>
-          : action === "pull" ? <>À plusieurs, les relais économisent de l’énergie dès {CX_RELAY_MIN_EFFORT} % d’effort chacun.</>
+          : action === "pull" && power(action) < CX_RELAY_MIN_EFFORT ? <b>Relais non partagé · {CX_RELAY_MIN_EFFORT} % d’effort minimum.</b>
+          : action === "pull" ? <>Dès {CX_RELAY_MIN_EFFORT} % d’effort chacun, les relayeurs économisent de l’énergie, même entre équipes.</>
+          : soloCost > 0 ? <>
+            {soloCost < 0.1 ? "< 0,1" : "−" + soloCost.toFixed(1).replace(".", ",")} d’énergie / {seconds} s.
+            {tick + turns < (next?.tick ?? CX_TICKS) && <b> Encore ≈ {turns * seconds} s à ce rythme.
+              {turns <= CX_SECTOR_TICKS && " Réduis l’effort pour tenir."}</b>}
+          </>
           : actions[action].hint}
         {action && limit(action) < 100 && <b> Effort limité à {limit(action)} %.</b>}
         {pos.prepared && !planning && <b> Bien placé pour la suite.</b>}

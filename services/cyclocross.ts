@@ -133,6 +133,7 @@ function buildRace(race: RaceLog, now: number, teamId: string, checkpoint?: Chec
     id: row.id, time: row.time, group: row.group, gapDelta: row.gapDelta,
     ...(row.attacking && { attacking: true }),
     ...(row.dropping && { dropping: true }),
+    ...(row.relayCount && { relayCount: row.relayCount, relayTeams: row.relayTeams }),
     mud: Math.round((row.mud ?? 0) / 10) * 10,
     energy: 0, effort: row.appliedEffort ?? row.effort, action: row.action, burst: false, placed: false, prepared: false,
   });

@@ -193,7 +193,7 @@ describe("Cyclocross privé", () => {
     }} />);
     expect(markup).toContain("Groupes en course");
     expect(markup).toContain("Se rapproche de la tête");
-    expect(markup).toContain(" +2,8″");
+    expect(markup).toContain(" +2,8 s");
     expect(markup).toContain("Dans la roue de " + helper.name);
     // Rider 3 breaks away. The management panel follows road order, while
     // bib numbers and the initially controlled rider remain unchanged.
@@ -208,7 +208,7 @@ describe("Cyclocross privé", () => {
     expect(pack).toContain(helper.name);
     expect(pack).toContain(roster[3].name);
     expect(pack).not.toContain(roster[2].name);
-    expect(pack).toContain(" +2,8″");
+    expect(pack).toContain(" +2,8 s");
     expect(pack).toContain('aria-pressed="true"');
     expect(markup).not.toContain("Vue d’ensemble");
     expect(squad.match(/role="meter"/g)).toHaveLength(8);
@@ -265,14 +265,15 @@ describe("Cyclocross privé", () => {
     expect(options).not.toContain(roster[4].name);
   });
 
-  it("présente les indices expérimentaux de l’équipe sans afficher ceux d’un adversaire", () => {
+  it("résume les profils en course et réserve les indices bruts à la gestion et au détail", () => {
     const field = roster.map(r => r.teamId === teamId ? r : { ...r, ter: 99, rel: 98 });
     const markup = renderToStaticMarkup(<CyclocrossPilot initial={{
       teamId, roster: roster.slice(0, 4), now: 1,
       races: [{ id: "one", name: "Essai", start: 0, riders: field, course: "forest", state: createCxState("forest", field) }],
     }} />);
     expect(markup).toContain("Test privé");
-    expect(markup).toContain("TER 85 · REL 72");
+    expect(markup).not.toContain("TER 85 · REL 72");
+    expect(markup).toContain('aria-label="Aptitudes par terrain"');
     expect(markup).not.toContain("TER 99");
     expect(markup).not.toContain("REL 98");
     expect(markup).not.toContain("Jouer ce secteur");
@@ -289,9 +290,9 @@ describe("Cyclocross privé", () => {
     const uphill = screen(12);
     const [active, next] = uphill.split('aria-label="Passage actuel"')[1].split('aria-label="Prochain passage"');
     expect(active).toContain("Montée +11 %");
-    expect(active).toContain("VAL 82 · MON 73");
+    expect(active).toContain("/100");
     expect(next).toContain("Descente −11 %");
-    expect(next).toContain("DES 86 · VAL 82");
+    expect(next).toContain("/100");
     const downhill = screen(15);
     expect(downhill).toContain('aria-current="true">▸ Descente');
     expect(downhill.split('aria-label="Prochain passage"')[1]).toContain("Relances");

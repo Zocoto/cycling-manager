@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createCxState, cxCourseFit, stepCx } from "./cyclocross-engine";
-import { cxTerrain, cxTerrainStats } from "./cyclocross-terrain";
+import { cxAbility, cxCoursePassages, cxTerrain, cxTerrainStats, cxTerrainWeights } from "./cyclocross-terrain";
 import { CX_TICKS, CX_TICK_MS, CX_LAP_TICKS, CX_SECTOR_TICKS, CX_SPRINT_TICKS, type CxAction, type CxCourse, type CxRider } from "./cyclocross-types";
 
 const mud = CX_SECTOR_TICKS;
@@ -22,6 +22,23 @@ function ride(patch: Partial<CxRider>, tick: number, course: CxCourse = "hills",
 }
 
 describe("CX terrain", () => {
+  it.each(["forest", "prairie", "hills"] as const)("reconstructs the actual %s rating from each visible stat exactly once", course => {
+    const passages = cxCoursePassages(course);
+    const specialist = { ...rider, ter: 93, flat: 63, resistance: 81, sprint: 71, acceleration: 90, downhill: 85, mountain: 67 };
+    expect(passages.map(p => p.label)).toEqual(["Prairie", "Bourbier", "Montée", "Descente", "Relances", "Sprint"]);
+    for (const passage of passages) {
+      const weights = cxTerrainWeights(specialist, course, passage);
+      expect(new Set(weights.map(p => p.key)).size).toBe(weights.length);
+      expect(weights.reduce((sum, p) => sum + p.weight, 0)).toBeCloseTo(1, 10);
+      expect(weights.reduce((sum, p) => sum + p.weight * p.value, 0)).toBeCloseTo(cxAbility(specialist, course, passage).score, 10);
+    }
+    if (course === "forest") {
+      const [dominant] = cxTerrainWeights(specialist, course, passages[1]);
+      expect(dominant.label).toBe("TER");
+      expect(dominant.weight).toBeCloseTo(0.7184, 8);
+    }
+  });
+
   it("runs four complete laps of four 30 s sectors, splitting the bank and the last straight evenly", () => {
     expect(CX_SECTOR_TICKS * CX_TICK_MS).toBe(30_000);
     expect(CX_TICKS / CX_LAP_TICKS).toBe(4);

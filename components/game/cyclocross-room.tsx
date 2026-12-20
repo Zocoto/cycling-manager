@@ -3,10 +3,11 @@
 import { Fragment, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { cxPoints, stepCx } from "@/lib/game/cyclocross-engine";
 import { cxGroups, type CxGroup } from "@/lib/game/cyclocross-groups";
-import { cxTerrain, cxTerrainStats } from "@/lib/game/cyclocross-terrain";
+import { TerrainPreview } from "./cyclocross-terrain-preview";
+import { cxTerrain } from "@/lib/game/cyclocross-terrain";
 import {
   CX_TICKS, CX_TICK_MS, CX_LAP_TICKS, CX_SECTOR_TICKS, CX_SPRINT_TICKS,
-  type CxOrders, type CxRace, type CxRequest, type CxRider, type CxState,
+  type CxOrders, type CxRace, type CxRequest, type CxRider, type CxStanding, type CxState,
 } from "@/lib/game/cyclocross-types";
 import {
   actions, choose, reconcileChoices, restoreChoices, teamOrders, type Choices,
@@ -14,7 +15,8 @@ import {
 import { CxCommands, sectors } from "./cyclocross-commands";
 import { cxSignal, CxSignalLabel } from "./cyclocross-signals";
 import { cxFinishPlan, type CxFinishPlayback } from "./cyclocross-finish";
-import { cxGroupEffort, GroupGaps } from "./cyclocross-gaps";
+import { CxTrend, cxRemember } from "./cyclocross-trend";
+import { cxGap, cxGroupEffort, GroupGaps } from "./cyclocross-gaps";
 import { cxKitSource } from "./cyclocross-kit";
 import { CyclocrossScene, CxTeamKits, cxTags } from "./cyclocross-scene";
 import css from "./cyclocross-pilot.module.css";
@@ -32,7 +34,7 @@ type RoomProps = {
 };
 
 const laps = CX_TICKS / CX_LAP_TICKS;
-const gap = (seconds: number) => seconds < 0.05 ? "" : " +" + seconds.toFixed(1).replace(".", ",") + "″";
+const gap = (seconds: number) => seconds < 0.05 ? "" : cxGap(seconds);
 const placing = (index: number) => index ? (index + 1) + "e" : "1er";
 
 function groupTime(group: CxGroup) {
@@ -44,6 +46,28 @@ function GroupName({ group }: { group: CxGroup }) {
   return <strong className={css.groupName}><b>G{number}</b>
     {group.label !== "Groupe " + number && group.label}
   </strong>;
+}
+
+function SharedTurn({ group, pos }: { group: CxGroup; pos: CxStanding }) {
+  // Two groups can have just merged. Only the engine knows which riders
+  // worked together. Prefer the selected rider's own turn when available.
+  const shared = (s: CxStanding) => s.action === "pull" && (s.relayCount ?? 0) > 1;
+  const turn = shared(pos) ? pos : group.members.find(shared);
+  if (!turn) return null;
+  const teams = turn.relayTeams ?? 0;
+  const saving = turn === pos ? Math.round(pos.relaySaving ?? 0) : 0;
+  return <span className={css.sharedTurn}>
+    <span data-mixed={teams > 1}>
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none"
+        stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75">
+        <path d="M2 5h12l-3-3m3 3-3 3m3 3H2l3-3m-3 3 3 3" />
+      </svg>
+      {turn.relayCount} relayeurs{teams > 0 && <> · {teams} {teams === 1 ? "équipe" : "équipes"}</>}
+    </span>
+    {saving > 0 && <strong title="Énergie économisée au dernier relais de ce coureur.">
+      Coût du relais −{saving} %
+    </strong>}
+  </span>;
 }
 
 // Only animate the transition out of a running race. A returning DS gets
@@ -128,13 +152,14 @@ function RaceProgress({ tick, next, now }: { tick: number; next: number; now: ()
         <span key={i} style={{ left: (i + 1) * 100 / laps + "%" }} />)}
     </div>
     <time role="timer" aria-label="Temps avant l’arrivée" dateTime={"PT" + seconds + "S"}>
-      {remaining && !seconds ? "Calcul…" : timer}
+      {!!remaining && <span>Reste</span>}{remaining && !seconds ? "Calcul…" : timer}
     </time>
   </div>;
 }
 
 type ControlProps = {
   state: CxState;
+  history: ReturnType<typeof cxRemember>;
   terrain: ReturnType<typeof cxTerrain>;
   own: CxRider[];
   groups: CxGroup[];
@@ -164,29 +189,7 @@ function Gauge({ value, kick, detailed }: { value: number; kick?: boolean; detai
   </span>;
 }
 
-function TerrainPreview({ terrain, rider, course }: {
-  terrain: ReturnType<typeof cxTerrain>;
-  rider: CxRider;
-  course: CxState["course"];
-}) {
-  const next = terrain.nextTick < CX_TICKS ? cxTerrain(course, terrain.nextTick) : null;
-  function passage(part: typeof terrain) {
-    const grade = part.grade ? " " + (part.grade > 0 ? "+" : "−") + Math.abs(part.grade) + " %" : "";
-    return <>
-      <strong>{part.label}{grade}</strong>
-      <span>{cxTerrainStats(rider, part)}</span>
-    </>;
-  }
-  return <div className={css.terrain}>
-    <div role="group" aria-label="Passage actuel">{passage(terrain)}</div>
-    {next && <>
-      <b aria-hidden="true">→</b>
-      <div role="group" aria-label="Prochain passage">{passage(next)}</div>
-    </>}
-  </div>;
-}
-
-function Tactics({ state, terrain, own, groups, selectedId, onSelect, choices, orders, clock, onChange }: ControlProps) {
+function Tactics({ state, history, terrain, own, groups, selectedId, onSelect, choices, orders, clock, onChange }: ControlProps) {
   const { riders, standings, tick } = state;
   const squad = own.map((rider, bib) => {
     const index = standings.findIndex(s => s.id === rider.id);
@@ -258,7 +261,6 @@ function Tactics({ state, terrain, own, groups, selectedId, onSelect, choices, o
           <span className={css.bib} style={{ background: cxTags[bib] }}>{bib + 1}</span>
         </span>
         <b>{rider.name}{sponsors && <small title={sponsors}>{sponsors}</small>}</b>
-        <span className={css.ratings}>TER {rider.ter} · REL {rider.rel}</span>
         <button aria-pressed={!action && !once} onClick={() => onChange(choose(choices, id, tick, action || once ? null : "manage"))}>Pilotage IA</button>
       </div>
       <div className={css.tactics}>
@@ -267,6 +269,7 @@ function Tactics({ state, terrain, own, groups, selectedId, onSelect, choices, o
         {pace.effort > 0 && <span className={css.tempo} data-hot={pace.effort >= 90}>
           {pace.relay ? "» Relais" : pace.source === "solo" ? "Solo" : pace.source === "group" ? "Groupe" : "1er"} {pace.effort} %
         </span>}
+        <SharedTurn group={group} pos={pos} />
         {following && <span>Dans la roue de {following.name}{pos.protectedBy && " · À l’abri"}</span>}
         {sheltered && <span>Protège {riders.find(r => r.id === sheltered.id)?.name}</span>}
         {lost && <b>Roue perdue · {lost.name}</b>}
@@ -275,7 +278,8 @@ function Tactics({ state, terrain, own, groups, selectedId, onSelect, choices, o
         <Gauge value={pos.energy} detailed />
         <Gauge value={reserve} kick detailed />
       </div>
-      <TerrainPreview terrain={terrain} rider={rider} course={state.course} />
+      <CxTrend history={history} id={id} course={state.course} />
+      <TerrainPreview own={own} onSelect={onSelect} terrain={terrain} rider={rider} course={state.course} />
       {pos.dropping && <div className={css.warning} role="status">
         <CxSignalLabel signal="drop" />
         {pos.energy < 1 ? "Énergie épuisée." : "Augmente l’effort avant la fin du tronçon."}
@@ -310,6 +314,8 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
   const loaded = !storageKey || saved !== undefined;
   const state = live ? initial : practice;
   const { tick, riders, standings } = state;
+  const [history, setHistory] = useState(() => cxRemember([], state));
+  if (history.at(-1)?.tick !== tick) setHistory(cxRemember(history, state));
   const done = tick >= CX_TICKS;
   const stage = useRef<HTMLDivElement>(null);
   const arrival = useFinish(done, standings, stage);
@@ -393,10 +399,13 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
   function finishSector() {
     let result = state;
     let activeChoices = choices;
+    let frames = history;
     for (let i = CX_SECTOR_TICKS - tick % CX_SECTOR_TICKS; i > 0; i--) {
       result = stepCx(result, teamOrders(result, teamId, activeChoices));
+      frames = cxRemember(frames, result);
       activeChoices = reconcileChoices(result, teamId, activeChoices);
     }
+    setHistory(frames);
     setChoices(activeChoices);
     setPractice(result);
     setNext(running ? Date.now() + CX_TICK_MS : 0);
@@ -446,7 +455,7 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
           <span>{arrival.count === 1 ? "Victoire" : gap(last.time - standings[0].time) || "m.t."}</span>
         </> : <b>Sur la ligne…</b>}
       </div> : <div role="status" className={css.comment}>{state.news}</div>}
-      {!done && !!own.length && <Tactics state={state} terrain={terrain} own={own} groups={groups} choices={choices}
+      {!done && !!own.length && <Tactics history={history} state={state} terrain={terrain} own={own} groups={groups} choices={choices}
         selectedId={selectedId} onSelect={selectRider} orders={orders} clock={clock} onChange={setChoices} />}
       <details className={css.details} open={done || !own.length}
         aria-label={done ? "Classement à l’arrivée" : undefined}>

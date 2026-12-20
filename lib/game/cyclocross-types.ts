@@ -60,9 +60,13 @@ export interface CxStanding {
   followingId?: string;
   attacking?: boolean;
   dropping?: boolean;
+  relayCount?: number; // riders who shared this turn, at both ends of the step
+  relayTeams?: number;
+  relaySaving?: number; // actual percentage of the rider's cost saved, private
 }
 export interface CxTactic {
   ai?: CxCommand;
+  chase?: boolean;
   attackPower?: number;
   risk?: number;
   warningUntil?: number;

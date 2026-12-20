@@ -47,6 +47,24 @@ interface ScenePosition {
   scale: number;
 }
 
+function takingTurn(row: CxStanding) {
+  return !row.dropping && row.action === "pull" && (row.appliedEffort ?? row.effort) > 0;
+}
+
+// Arrange each bunch independently. The official time order still determines
+// the gaps and the finishing sequence. Never infer fatigue from a hidden gauge.
+function formation(members: CxStanding[]) {
+  const front: CxStanding[] = [];
+  const bunch: CxStanding[] = [];
+  const rear: CxStanding[] = [];
+  for (const row of members) {
+    if (row.dropping) rear.push(row);
+    else if (takingTurn(row)) front.push(row);
+    else bunch.push(row);
+  }
+  return { line: [...front, ...bunch, ...rear], turns: front.length };
+}
+
 // A bicycle occupies 48 drawing units. Fit the whole field into the camera,
 // then spend spare width on the real breaks between groups, not on rank.
 export function cxFieldPositions(standings: CxStanding[], width: number, height: number, sector: number, focusedId?: string, groupFocus = false) {
@@ -67,11 +85,19 @@ export function cxFieldPositions(standings: CxStanding[], width: number, height:
     const spacing = members.length <= 2 ? 40 : members.length <= 5 ? 29 : members.length <= 10 ? 21 : 17;
     let laneIndex = 0;
     let lane = 0;
-    const slots = members.map(({ id, protectedBy, followingId }, index) => {
-      const ahead = members[index - 1]?.id;
+    const { line, turns } = formation(members);
+    const slots = line.map(({ id, protectedBy, followingId, dropping }, index) => {
+      const ahead = line[index - 1]?.id;
       const onWheel = ahead && (ahead === protectedBy || ahead === followingId);
-      const distance = !index ? 0 : onWheel ? 49 : spacing + (narrow ? 4 : 0);
-      if (!onWheel) {
+      const inLine = index < turns || dropping;
+      const pitch = inLine || index === turns ? 51 + (narrow ? 2 : 0) : spacing + (narrow ? 4 : 0);
+      const distance = !index ? 0 : onWheel ? 49 : pitch;
+      if (inLine) {
+        lane = 0;
+      } else if (onWheel && !laneIndex) {
+        // The last relay rider is already in the centre lane.
+        laneIndex = 1;
+      } else if (!onWheel) {
         lane = members.length === 2 ? (index ? 0.62 : -0.3) : [0, -1, 1][laneIndex % 3];
         laneIndex++;
       }
@@ -98,8 +124,9 @@ export function cxFieldPositions(standings: CxStanding[], width: number, height:
   const rider = focusedId && positions.get(focusedId);
   const group = rider && groups.find(g => g.members.some(r => r.id === focusedId));
   if (rider && group) {
-    const front = positions.get(group.members[0].id)!.x;
-    const back = positions.get(group.members.at(-1)!.id)!.x;
+    const slots = rows[group.index].slots;
+    const front = positions.get(slots[0].id)!.x;
+    const back = positions.get(slots.at(-1)!.id)!.x;
     const span = (front - back) / scale + 2 * side;
     const closeUp = Math.max(scale, Math.min(height / 180, (width - 12) * 0.88 / span));
     const zoom = closeUp / scale;
@@ -213,7 +240,7 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
     const markers = new Map(standings?.map((row): [string, Marker] => {
       const active = (row.appliedEffort ?? row.effort) > 0;
       return [row.id, { signal: done ? undefined : cxSignal(row),
-        relay: active && row.action === "pull", solo: active && row.action === "solo" }];
+        relay: takingTurn(row), solo: active && row.action === "solo" }];
     }));
     const replay = done ? finish : undefined;
     const preview = tick === CX_TICKS - 1 ? cxFinishPlan(standings ?? []) : undefined;

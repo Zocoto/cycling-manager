@@ -153,7 +153,6 @@
   inset: 0 0 var(--progress-height);
   touch-action: manipulation;
 }
-.inspect:focus-visible { outline: 3px solid #ffc658; outline-offset: -3px; }
 .inspectOption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .riderTip {
   display: grid;
@@ -185,15 +184,6 @@
 .riderTip strong { display: flex; align-items: center; gap: 7px; }
 .riderTip strong[data-relay=true]::before { content: "»"; color: #ffda58; font-size: 22px; }
 .riderTip em { font-size: 15px; color: #ffda58; font-style: normal; font-weight: 900; }
-.raceSkills {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 2px;
-  font-size: 10px;
-}
-.raceSkills span { text-align: center; padding: 1px 0; background: #ffffff19; border-radius: 3px; }
-.raceSkills span[data-terrain=true] { color: #12352d; background: #ffda58; font-weight: 800; }
 .tempo { color: var(--action); font-weight: 850; }
 .tempo[data-hot=true] { color: var(--clay); }
 .art:has(.riderTip) > span, .art:has(.riderTip) .overview { visibility: hidden; }
@@ -342,6 +332,18 @@
   border-radius: 5px;
 }
 .tactics > b { color: var(--clay); }
+.sharedTurn { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; color: var(--action); }
+.sharedTurn > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  color: var(--quiet);
+  background: var(--base);
+}
+.sharedTurn > span[data-mixed=true] { color: var(--action); background: var(--mint); font-weight: 800; }
+.sharedTurn strong { white-space: nowrap; }
 .tactics .groupName b, .groupHeading .groupName b { background: var(--ink); color: var(--paper); }
 .target {
   display: flex;
@@ -499,36 +501,6 @@
 .identity .ratings { font-size: 10px; padding: 2px 4px; }
 .identity button, .caption button { font-size: 12px; padding: 4px 8px; min-height: 32px; white-space: nowrap; }
 .identity button[aria-pressed=true]::before { content: "✓ "; }
-.terrain {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 5px;
-  align-items: center;
-  margin-top: 6px;
-  color: var(--quiet);
-  font-size: 12px;
-  line-height: 1.35;
-  font-weight: 650;
-}
-.terrain div {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0 10px;
-  min-height: 100%;
-  padding: 5px 6px;
-  border-radius: 6px;
-  background: var(--base);
-}
-.terrain div:first-child {
-  color: var(--ink);
-  background: var(--mint);
-  box-shadow: inset 3px 0 var(--action);
-}
-.terrain strong { font-weight: 850; }
-.terrain div:only-child { grid-column: 1 / -1; }
-.terrain > b { font-size: 16px; }
 .sectorClock {
   display: inline-flex;
   align-items: center;
@@ -668,8 +640,6 @@
   .condition { grid-template-columns: 1fr 1.2fr; gap: 10px; margin: 5px 0 7px; }
   .detailGauge { gap: 3px; font-size: 11px; }
   .detailGauge b { font-size: 14px; }
-  .terrain { font-size: 11px; gap: 3px; margin-top: 4px; }
-  .terrain div { flex-direction: column; padding: 3px; }
   .target { font-size: 11px; gap: 4px; }
   .target select { padding-inline: 5px; }
   .squad { gap: 4px; }

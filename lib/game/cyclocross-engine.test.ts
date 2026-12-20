@@ -199,9 +199,15 @@ describe("sharing the cost of turns at the front", () => {
   const relay = (count: number, effort = 70): CxOrders =>
     Object.fromEntries(field.map(({ id }, i) => [id, i < count ? command("pull", effort) : command("manage")]));
 
-  it("saves 15% for two, 20% for three and at most 25% without changing kick or adding pace", () => {
+  it("preserves V2 costs for past results", () => {
+    const old = createCxState("prairie", field, 2);
+    expect(rank(stepCx(old, relay(2))).energy).toBeCloseTo(100 - 1.1475);
+    expect(rank(stepCx(old, relay(6))).energy).toBeCloseTo(100 - 1.0125);
+  });
+
+  it("shares only the extra work of a turn, with a cap at five equal workers", () => {
     const start = createCxState("prairie", field);
-    for (const [count, cost] of [[1, 1.35], [2, 1.1475], [3, 1.08], [6, 1.0125], [10, 1.0125]]) {
+    for (const [count, cost] of [[1, 1.35], [2, 0.95], [3, 0.55 + 0.8 / 3], [4, 0.75], [5, 0.71], [10, 0.71]]) {
       const state = stepCx(start, relay(count));
       for (let i = 0; i < count; i++) {
         const row = rank(state, String(i));
@@ -220,8 +226,9 @@ describe("sharing the cost of turns at the front", () => {
       { ...relay(1, 100), "2": command(action, effort) })).energy;
     const solo = cost("manage", 70);
     for (const effort of [0, 5, CX_RELAY_MIN_EFFORT - 1]) expect(cost("pull", effort)).toBe(solo);
-    expect(cost("pull", 50)).toBeCloseTo(solo * 0.94);
-    expect(cost("pull", 100)).toBeCloseTo(solo * 0.85);
+    const work = solo * 0.8 / 1.35;
+    expect(cost("pull", 50)).toBeCloseTo(solo - work * 0.2);
+    expect(cost("pull", 100)).toBeCloseTo(solo - work * 0.5);
     rank(start, "2").energy = 0.1;
     expect(cost("pull", 100)).toBe(solo);
   });
@@ -232,7 +239,7 @@ describe("sharing the cost of turns at the front", () => {
     const merged = stepCx(state, relay(2));
     expect(rank(merged, "1").group).toBe(0);
     expect(rank(merged).energy).toBeCloseTo(98.65);
-    expect(rank(stepCx(merged, relay(2))).energy).toBeCloseTo(98.65 - 1.1475);
+    expect(rank(stepCx(merged, relay(2))).energy).toBeCloseTo(98.65 - 0.95);
     Object.assign(rank(state, "1"), { group: 0, time: 1.3 });
     // A rider at the end of the warning period now actually loses contact.
     state.tick = 11;

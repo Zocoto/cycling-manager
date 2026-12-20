@@ -1,6 +1,7 @@
+import { CX_RELAY_MIN_EFFORT } from "./cyclocross-chase";
 import { CX_CONTACT, CX_SPLIT, cxGroups, cxSameGroup } from "./cyclocross-groups";
 import { announceMoves, manageContact, sectorOrders, type CxParticipant as Participant } from "./cyclocross-tactics";
-import { cxTerrain, cxTerrainScore } from "./cyclocross-terrain";
+import { cxAbility, cxTerrain } from "./cyclocross-terrain";
 import {
   CX_SECTOR_TICKS,
   CX_SPRINT_TICKS,
@@ -16,7 +17,7 @@ import {
 } from "./cyclocross-types";
 
 const SECTORS = ["prairie", "bourbier", "talus", "relances"] as const;
-export const CX_RELAY_MIN_EFFORT = 50;
+export { CX_RELAY_MIN_EFFORT };
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 const COST_AT_70: Record<CxAction, number> = {
   manage: 0.55, place: 1.25, pull: 1.35, solo: 1.53, attack: 5.75, follow: 0.55, protect: 1.13, launch: 3.25,
@@ -36,7 +37,7 @@ function intensity(action: CxAction, effort: number) {
   return Math.max(action === "pull" || action === "solo" ? 0.5 : 0, Math.min(1, (effort - 70) / 25));
 }
 
-function energyCost(action: CxAction, effort: number, rider?: CxRider, previous?: CxStanding, tick = 0) {
+export function energyCost(action: CxAction, effort: number, rider?: CxRider, previous?: CxStanding, tick = 0) {
   const duration = tick / (CX_TICKS - 1);
   const repeat = previous ? intensity(previous.action, previous.effort) : 0;
   const endurance = 1 + (75 - (rider?.endurance ?? 75)) * (0.003 + 0.0045 * duration);
@@ -80,19 +81,7 @@ export function cxMaxEffort(action: CxAction, energy: number, rider?: CxRider, p
   return low;
 }
 
-export function cxAffinity(course: CxCourse, r: CxRider): number {
-  switch (course) {
-    case "prairie": return 0.15 * r.ter + 0.4 * r.rel + 0.25 * r.flat + 0.2 * r.sprint;
-    case "forest": return 0.5 * r.ter + 0.15 * r.rel + 0.2 * r.resistance + 0.15 * r.endurance;
-    case "hills": return 0.2 * r.ter + 0.2 * r.rel + 0.3 * r.hills + 0.15 * r.mountain + 0.15 * r.resistance;
-  }
-}
-
-function ability(r: CxRider, course: CxCourse, terrain: ReturnType<typeof cxTerrain>) {
-  const base = cxAffinity(course, r);
-  const skill = cxTerrainScore(r, terrain);
-  return { score: base + terrain.weight * (skill - base), skill, local: skill - base };
-}
+export { cxAffinity } from "./cyclocross-terrain";
 
 // Average the same passages the simulation uses, including both sides
 // of the hill. Registration and the solo mode use this to sort the roster.
@@ -100,7 +89,7 @@ export function cxCourseFit(course: CxCourse, rider: CxRider) {
   let total = 0;
   for (let tick = 0; tick < CX_TICKS;) {
     const terrain = cxTerrain(course, tick);
-    total += ability(rider, course, terrain).score * (terrain.nextTick - tick);
+    total += cxAbility(rider, course, terrain).score * (terrain.nextTick - tick);
     tick = terrain.nextTick;
   }
   return total / CX_TICKS;
@@ -464,29 +453,41 @@ function classify(rows: CxStanding[], old: Map<string, CxStanding>, previousLead
 // Settle the turns at the front only after the group and the pace are known.
 // Riders who just caught up or lost contact didn't share a full turn. Use
 // actual effort after affordability checks, irrespective of team or AI control.
-function shareRelayCost(rows: CxStanding[], field: Participant[], tick: number) {
+function shareRelayCost(rows: CxStanding[], field: Participant[], tick: number, sectorRules: boolean, narrow: boolean) {
   const pulling = field.filter(({ rank }) =>
     rows[rank].action === "pull" && rows[rank].effort >= CX_RELAY_MIN_EFFORT);
   if (pulling.length < 2) return;
   for (const p of pulling) {
     const row = rows[p.rank];
     const own = row.effort ** 2;
+    let turns = 1;
+    const teams = new Set([p.rider.teamId]);
     let support = 0;
     for (const q of pulling) {
       if (p === q || !together(p, q) || !cxSameGroup(row, rows[q.rank])) continue;
       // Half the effort contributes a quarter turn, never more than one.
       support += Math.min(row.effort, rows[q.rank].effort) ** 2;
-      // 30% of a 5/6 share reaches the full 25% saving.
-      if (support >= 5 * own) break;
+      turns++;
+      teams.add(q.rider.teamId);
+      if (!sectorRules && support >= 5 * own) break;
     }
     if (!support) continue;
     const share = support / (own + support);
     const spent = p.previous.energy - row.energy;
-    const saving = spent * Math.min(0.25, 0.30 * share);
-    // Even combined with protection, a turn cannot become cheaper than a
-    // steady hold. Leave the separate acceleration reserve untouched.
     const hold = energyCost("manage", row.effort, p.rider, p.previous, tick);
-    row.energy += Math.min(saving, Math.max(0, spent - hold));
+    const extra = Math.max(0, spent - hold);
+    if (!sectorRules) {
+      // Closed V2 races used a discount on the full turn.
+      row.energy += Math.min(spent * Math.min(0.25, 0.30 * share), extra);
+      continue;
+    }
+    // Everyone still has to pedal. Only the extra work of riding into the
+    // wind rotates. Short turns are harder on banks and through mud.
+    const saving = extra * Math.min(0.8, share) * (narrow ? 0.6 : 1);
+    row.energy += saving;
+    row.relayCount = turns;
+    row.relayTeams = teams.size;
+    row.relaySaving = spent > 0 ? Math.round(100 * saving / spent) : 0;
   }
 }
 
@@ -549,7 +550,7 @@ export function stepCx(state: CxState, orders: CxOrders): CxState {
     const rider = ridersById.get(previous.id)!;
     let seed = 0;
     for (const char of rider.id) seed = (31 * seed + char.charCodeAt(0)) % 65521;
-    return { previous, rider, rank, seed, ...ability(rider, course, terrain) };
+    return { previous, rider, rank, seed, ...cxAbility(rider, course, terrain) };
   });
   // The log is replayed on every cold start. Keep V2 decisions and physics
   // intact for races which started before the rollout.
@@ -562,7 +563,7 @@ export function stepCx(state: CxState, orders: CxOrders): CxState {
   const standings = orderPairs(rows, field, plan);
   const old = new Map(state.standings.map(s => [s.id, s]));
   classify(standings, old, state.standings[0].time);
-  shareRelayCost(rows, field, tick);
+  shareRelayCost(rows, field, tick, !!strategy, narrow);
   for (const [i, p] of field.entries()) {
     const row = rows[i];
     const target = plan.targets[i];

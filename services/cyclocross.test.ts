@@ -259,6 +259,7 @@ describe("Cyclocross private server", () => {
       for (const row of state.standings) {
         row.attacking = row.id === key(0);
         row.dropping = row.id === key(4);
+        if (row.id === key(1)) Object.assign(row, { action: "pull", relayCount: 3, relayTeams: 2, relaySaving: 39 });
       }
       return state;
     });
@@ -271,6 +272,10 @@ describe("Cyclocross private server", () => {
         const rows = view.state!.standings;
         expect(rows.filter(s => s.attacking).map(s => s.id)).toEqual([key(0)]);
         expect(rows.filter(s => s.dropping).map(s => s.id)).toEqual([key(4)]);
+        const shared = rows.find(row => row.id === key(1));
+        expect(shared).toMatchObject({ relayCount: 3, relayTeams: 2 });
+        if (roster === own) expect(shared?.relaySaving).toBe(39);
+        else expect(shared).not.toHaveProperty("relaySaving");
         const bot = rows.find(s => s.id === "bot-demo-4");
         expect(bot).not.toHaveProperty("attacking");
         expect(bot).not.toHaveProperty("dropping");
