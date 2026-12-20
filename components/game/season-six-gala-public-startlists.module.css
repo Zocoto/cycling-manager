@@ -1,0 +1,37 @@
+.board { color: #142f28; margin-block: 26px; scroll-margin-top: 20px; }
+.heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.heading h2 { margin: 0; font-size: clamp(23px, 2.5vw, 30px); line-height: 1.15; font-weight: 850; letter-spacing: -.035em; }
+.heading span { padding: 4px 10px; border-radius: 20px; color: #694b0c; background: #fff1be; font-size: 12px; font-weight: 750; }
+.board > p, .retry, .empty { color: #49675c; font-size: 14px; margin: 8px 0 0; }
+.programs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
+.programs h3 { margin: 0 0 9px; color: #176951; font-size: 16px; font-weight: 850; }
+.course { border-radius: 12px; border: 1px solid #d5e0d9; background: white; }
+.course + .course { margin-top: 7px; }
+.course[open] { border-color: #b6cfc3; }
+.course summary { list-style: none; display: flex; align-items: center; min-height: 46px; gap: 12px; padding: 11px 15px; border-radius: 11px; cursor: pointer; font-size: 14px; }
+.course summary::-webkit-details-marker { display: none; }
+.course summary strong { font-weight: 750; }
+.course summary span { margin-left: auto; color: #49675c; font-size: 12px; white-space: nowrap; }
+.course summary::after { content: ""; height: 7px; width: 7px; flex: none; border: solid #176951; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.course[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.course summary:hover, .course[open] summary { background: #ecf5f0; }
+.board :is(summary, a, button):focus-visible { outline: 2px solid #176951; outline-offset: 2px; }
+.empty { padding: 0 14px 14px; }
+.teams, .riders { list-style: none; padding: 0; margin: 0; }
+.teams { max-height: min(60vh, 570px); overflow-y: auto; padding: 0 14px; }
+.teams > li { padding: 12px 0; overflow-wrap: anywhere; }
+.teams > li + li { border-top: 1px solid #dde7e0; }
+.team { display: inline-flex; gap: 10px; align-items: center; color: #154e3c; font-size: 14px; font-weight: 800; }
+.team small { display: block; font-size: 11px; font-weight: 550; color: #49675c; }
+.jersey { width: 36px; height: 45px; flex: none; object-fit: contain; }
+.riders { display: flex; flex-wrap: wrap; color: #274c40; font-size: 13px; line-height: 1.9; margin-top: 4px; }
+.riders li:not(:last-child)::after { content: "·"; margin-inline: 7px; color: #95702c; }
+.teams a:hover { color: #0c5841; text-decoration: underline; text-underline-offset: 3px; }
+.retry button { margin-top: 8px; padding: 10px 14px; background: #0d362c; color: #fff7db; border: 0; border-radius: 9px; cursor: pointer; font-weight: 750; }
+.retry button:disabled { opacity: .65; }
+@media (max-width: 760px) {
+  .programs { grid-template-columns: minmax(0, 1fr); }
+  .course summary { padding-inline: 11px; gap: 8px; font-size: 13px; }
+  .riders li { width: 100%; }
+  .riders li:not(:last-child)::after { display: none; }
+}

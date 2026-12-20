@@ -50,13 +50,11 @@
   letter-spacing: -.042em;
   color: #fffdf4;
 }
-.heading h2 span { white-space: nowrap; }
 .heading em { color: #f2c94c; font-style: normal; }
 .schedule, .actions, .twitch, .cta { display: flex; align-items: center; }
 .schedule { flex-wrap: wrap; margin-top: 9px; gap: 8px 15px; }
 .schedule time { font-weight: 800; font-size: 15px; line-height: 1.4; white-space: nowrap; }
 .schedule time svg { display: inline-block; vertical-align: -.16em; margin-right: 7px; color: #f2c94c; }
-.schedule sup { font-size: .67em; vertical-align: super; position: static; line-height: 0; }
 .twitch {
   min-height: 22px;
   padding-left: 15px;
@@ -81,7 +79,7 @@
 .twitch:hover { text-decoration: underline; text-underline-offset: 3px; }
 .sub { margin: 3px 0 0; font-size: 13px; line-height: 1.5; font-weight: 550; color: #c1d9cf; }
 .sub b { margin: 0 4px; color: #85d8af; }
-.actions { margin-top: 19px; gap: 19px; }
+.actions { margin-top: 19px; gap: 19px; flex-wrap: wrap; }
 .cta {
   border-radius: 10px;
   color: #102620;
@@ -113,8 +111,7 @@
 @container (max-width: 770px) {
   .art { width: 60%; height: auto; max-width: none; mask-image: linear-gradient(to right, transparent, #000 25%), linear-gradient(to top, transparent, #000 22%); mask-composite: intersect; }
   .inside { padding: 17px 19px 18px; }
-  .heading h2 { font-size: clamp(23px, 4.7cqw, 32px); line-height: 1.04; }
-  .heading h2 span { display: block; }
+  .heading h2 { max-width: 46%; text-wrap: balance; font-size: clamp(23px, 4.7cqw, 32px); line-height: 1.04; }
   .kicker { font-size: 10px; }
   .schedule { margin-top: 15px; }
   .actions { margin-top: 13px; }
@@ -140,7 +137,7 @@
   .twitch { font-size: 12px; border-left: 0; padding-left: 0; }
   .actions { gap: 10px; }
   .actions p { font-size: 10px; }
-  .cta { padding: 0 12px; gap: 8px; font-size: 12px; }
+  .cta { padding: 0 11px; gap: 6px; font-size: 12px; }
 }
 @container (max-width: 319px) {
   .inside { padding-inline: 11px; }

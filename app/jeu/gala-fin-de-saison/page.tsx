@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { SEASON_FIVE_GALA } from "@/lib/game/season-five-gala";
+import { SEASON_SIX_GALA } from "@/lib/game/season-six-gala";
 
 export default function CurrentGalaRedirect() {
-  redirect(SEASON_FIVE_GALA.route);
+  redirect(SEASON_SIX_GALA.route);
 }

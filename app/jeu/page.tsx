@@ -15,6 +15,7 @@ import { CycloStickersShortcut } from "../../components/game/cyclo-stickers-shor
 import { DashboardHalloweenShortcut } from "@/components/game/dashboard-halloween-shortcut";
 import { DashboardDraftShortcut } from "@/components/game/dashboard-draft-shortcut";
 import { DashboardChristmasShortcut } from "@/components/game/dashboard-christmas-shortcut";
+import { GalaDashboardShortcut } from "@/components/game/dashboard-season-six-gala";
 import { DashboardReferralInvite } from "../../components/game/dashboard-referral-invite";
 import { DashboardNewsTickerLoader } from "@/components/game/dashboard-news-ticker-loader";
 import { DashboardNewsTicker } from "@/components/game/dashboard-news-ticker";
@@ -702,6 +703,7 @@ export default async function GamePage() {
           <div className="mt-4"><Suspense fallback={<DashboardNewsTicker items={[]} />}><DashboardNewsTickerLoader /></Suspense></div>
 
           <Suspense fallback={null}><DashboardDraftShortcut summaryPromise={fastSummaryPromise} /></Suspense>
+          <GalaDashboardShortcut now={new Date().getTime()} />
           <DashboardChristmasShortcut />
           <Suspense fallback={null}><DashboardHalloweenShortcut /></Suspense>
           <DashboardReferralInvite inviteUrl={referralInviteUrl} showBoosters={showReferralBoosters} />

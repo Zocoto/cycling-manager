@@ -1,4 +1,4 @@
-import profiles from "./season-six-gala-profiles.json";
+import type profiles from "./season-six-gala-profiles.json";
 import type { GALA_S6 } from "./season-six-gala";
 
 export const GALA_S6_PROGRAM = {
@@ -29,5 +29,3 @@ export const GALA_S6_PRIZES = [
   ["4e et 5e", "1 booster et une ration énergétique (+5 de forme, jusqu’à 100)"],
   ["6e à 10e", "1 booster Cyclo-Stickers"],
 ] as const;
-
-export { profiles as GALA_S6_PROFILES };

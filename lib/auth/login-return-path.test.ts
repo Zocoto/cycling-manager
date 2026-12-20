@@ -8,6 +8,7 @@ describe("getLoginReturnPath", () => {
     "/apercus/noel/index.html#tournee",
     "/apercus/gala-saison-5",
     "/jeu/gala-saison-5",
+    "/jeu/gala-saison-6",
   ])("preserves the explicitly allowed destination %s", (path) => {
     expect(getLoginReturnPath(path)).toBe(path);
   });
@@ -31,6 +32,7 @@ describe("getLoginReturnPath", () => {
     "https://example.test/jeu/gala-saison-5",
     "/jeu/gala-saison-5?returnTo=https://example.test",
     "/jeu/gala-saison-5/../export-pcm",
+    "/jeu/gala-saison-6?returnTo=https://example.test",
   ])("defaults invalid destinations to the game (%j)", (value) => {
     expect(getLoginReturnPath(value)).toBe("/jeu");
   });

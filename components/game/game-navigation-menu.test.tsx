@@ -77,6 +77,7 @@ describe("GameNavigationMenu", () => {
   });
   it("keeps the current gala separate from permanent management",()=>{
     const markup=renderToStaticMarkup(<GameNavigationMenu/>);
+    expect(markup).toContain('href="/jeu/gala-saison-6"');
     expect(markup).toContain('href="/jeu/gala-saison-5"');
     expect(markup).toContain("Événements");
     expect(markup).not.toContain('href="/jeu/album"');

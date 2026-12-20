@@ -1,4 +1,7 @@
 .preview { color: #142f28; max-width: 1220px; margin: auto; line-height: 1.55; }
+.nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.nav a { font-size: 13px; font-weight: 800; color: #125942; text-decoration: none; }
+.nav a:hover { text-decoration: underline; }
 .preview :where(h1,h2,h3,p,dd,dl) { margin: 0; }
 .preview :where(h1,h2,h3) { font-weight: 850; letter-spacing: -.035em; line-height: 1.13; }
 .preview :where(h1) { font-size: clamp(27px, 3.2vw, 40px); }
@@ -31,6 +34,10 @@
 .prizes dl { margin-top: 18px; }
 .prizes dl div { display: grid; grid-template-columns: 90px 1fr; gap: 14px; padding: 11px 0; border-top: 1px solid #ffffff26; font-size: 14px; }
 .prizes dt { font-weight: 800; color: #f6db87; }
+.prizes dl div:first-child dt { color: #ffd05e; }
+.prizes dl div:nth-child(2) dt { color: #e3ebf2; }
+.prizes dl div:nth-child(3) dt { color: #f1b288; }
+.preview section + .prizes { margin-top: 20px; }
 @media (max-width: 760px) {
   .grid, .gifts, .rules { display: grid; grid-template-columns: 1fr; }
   .rules span { padding-left: 0; border-left: 0; }

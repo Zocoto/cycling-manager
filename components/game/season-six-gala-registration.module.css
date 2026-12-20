@@ -1,0 +1,43 @@
+.panel {
+  margin: 0 0 22px;
+  min-width: 0;
+  background: #0c2b23;
+  border-radius: 20px;
+  color: #fffaf0;
+  border-color: #37644d;
+}
+.panel h2 { font-family: inherit; font-weight: 850; font-size: clamp(22px, 2.4vw, 29px); color: #fffaf0; }
+.panel > header > div > p, .panel summary { color: #f2c94c; }
+.panel details > summary { min-height: 46px; font-size: 14px; }
+.programs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+.programs button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 12px 16px;
+  gap: 3px 12px;
+  border: 1px solid #618071;
+  border-radius: 12px;
+  background: #0a201b;
+  color: #f1f8f3;
+  cursor: pointer;
+  text-align: left;
+}
+.programs button[aria-pressed="true"], .panel details button[aria-pressed="true"] {
+  border-color: #f2c94c;
+  background: #214036;
+  color: #ffe189;
+}
+.programs strong { font-size: 15px; font-weight: 850; }
+.programs span { font-size: 12px; font-weight: 650; color: #d3e6db; font-variant-numeric: tabular-nums; }
+.panel button[type="submit"] { background: #f2c94c; color: #102620; font-weight: 850; border-color: #f2c94c; }
+.panel button[type="submit"]:enabled:hover { background: #ffdb66; }
+@media (max-width: 600px) {
+  .programs button { padding: 10px; }
+  .programs span { font-size: 11px; }
+  .panel table th:first-child { position: sticky; left: 0; min-width: 140px; width: 140px; background: #112e25; }
+  .panel table thead th:first-child { z-index: 2; background: #233124; }
+  .panel table tbody label { padding: 7px; gap: 8px; overflow-wrap: anywhere; }
+  .panel table tbody th { max-width: 140px; }
+}

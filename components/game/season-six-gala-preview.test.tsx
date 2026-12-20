@@ -1,11 +1,28 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DashboardSeasonSixGala } from "./dashboard-season-six-gala";
+import { DashboardSeasonSixGala, GalaDashboardShortcut } from "./dashboard-season-six-gala";
 import { SeasonSixGalaPreview } from "./season-six-gala-preview";
-import { GALA_S6 } from "@/lib/game/season-six-gala";
-import { GALA_S6_PROGRAM, GALA_S6_PROFILES } from "@/lib/game/season-six-gala-program";
+import { GALA_S6, GALA_S6_COURSES } from "@/lib/game/season-six-gala";
+import { GALA_S6_PROGRAM } from "@/lib/game/season-six-gala-program";
+import GALA_S6_PROFILES from "@/lib/game/season-six-gala-profiles.json";
 
 describe("Gala du Nouvel An", () => {
+  it("affiche les inscriptions puis le programme et retire la tuile après le direct", () => {
+    const render = (now: string) => renderToStaticMarkup(<GalaDashboardShortcut now={Date.parse(now)} />);
+    const active = render("2026-12-31T16:59:59Z");
+    expect(active).toContain('href="/jeu/gala-saison-6"');
+    expect(active).toContain("Inscrire mon équipe");
+    expect(render(GALA_S6.closesAt)).toContain("Inscriptions closes");
+    expect(render(GALA_S6.liveAt)).toContain("Voir les courses");
+    expect(render("2027-01-01T23:00:00Z")).toBe("");
+  });
+
+  it("identifie les mêmes variantes PCM dans le programme, l’éditeur et les listes de départ", () => {
+    for (const course of GALA_S6_COURSES) {
+      const { file, pcmRaceId, pcmStageId, startlistFilename, pcmEditionYear, pcmStageNumber } = GALA_S6_PROFILES[course.key];
+      expect(course).toMatchObject({ stageFile: file, pcmRaceId, pcmStageId, startlistFilename, pcmEditionYear, pcmStageNumber });
+    }
+  });
   it("affiche les deux horaires de Paris de part et d’autre du Nouvel An", () => {
     const parts = new Intl.DateTimeFormat("fr-FR", {
       timeZone: GALA_S6.timeZone, dateStyle: "full", timeStyle: "short",
@@ -41,6 +58,10 @@ describe("Gala du Nouvel An", () => {
     expect(page.match(/Profil PCM 26 · /g)).toHaveLength(6);
     expect(page).toContain('id="programme"');
     expect(page).toContain('id="lots"');
+    expect(page.match(/<dt>/g)).toHaveLength(5);
+    expect(page).toContain("Minuit d’or");
+    expect(page).toContain("6e à 10e");
+    expect(page).toContain("Les trois coureurs du podium conservent leurs médailles.");
     expect(page).toContain("Maximum 75");
     expect(page).not.toContain("<form");
   });
