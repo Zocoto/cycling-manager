@@ -4,7 +4,7 @@ import { Fragment, useCallback, useContext, useEffect, useEffectEvent, useMemo, 
 import { cxPoints, stepCx } from "@/lib/game/cyclocross-engine";
 import { cxGroups, type CxGroup } from "@/lib/game/cyclocross-groups";
 import { TerrainPreview } from "./cyclocross-terrain-preview";
-import { cxTerrain } from "@/lib/game/cyclocross-terrain";
+import { CX_SECTORS, cxSectorIndex, cxTerrain } from "@/lib/game/cyclocross-terrain";
 import {
   CX_TICKS, CX_TICK_MS, CX_LAP_TICKS, CX_SECTOR_TICKS, CX_SPRINT_TICKS,
   type CxOrders, type CxRace, type CxRequest, type CxRider, type CxStanding, type CxState,
@@ -12,7 +12,8 @@ import {
 import {
   actions, choose, reconcileChoices, restoreChoices, teamOrders, type Choices,
 } from "./cyclocross-model";
-import { CxCommands, sectors } from "./cyclocross-commands";
+import { CxBatchCommands } from "./cyclocross-batch-commands";
+import { CxCommands } from "./cyclocross-commands";
 import { cxSignal, CxSignalLabel } from "./cyclocross-signals";
 import { cxFinishPlan, type CxFinishPlayback } from "./cyclocross-finish";
 import { CxTrend, cxRemember } from "./cyclocross-trend";
@@ -160,7 +161,6 @@ function RaceProgress({ tick, next, now }: { tick: number; next: number; now: ()
 type ControlProps = {
   state: CxState;
   history: ReturnType<typeof cxRemember>;
-  terrain: ReturnType<typeof cxTerrain>;
   own: CxRider[];
   groups: CxGroup[];
   selectedId?: string;
@@ -189,8 +189,19 @@ function Gauge({ value, kick, detailed }: { value: number; kick?: boolean; detai
   </span>;
 }
 
-function Tactics({ state, history, terrain, own, groups, selectedId, onSelect, choices, orders, clock, onChange }: ControlProps) {
+function Tactics({ state, history, own, groups, selectedId, onSelect, choices, orders, clock, onChange }: ControlProps) {
   const { riders, standings, tick } = state;
+  const [checked, setChecked] = useState<string[]>([]);
+  const selected = own.filter(r => checked.includes(r.id));
+  const multi = selected.length > 1;
+  function select(ids: string[]) {
+    setChecked(ids);
+    if (ids.length === 1 || (ids.length && !ids.includes(selectedId ?? own[0].id))) onSelect(ids[0]);
+  }
+  function focus(id: string) {
+    setChecked([]);
+    onSelect(id);
+  }
   const squad = own.map((rider, bib) => {
     const index = standings.findIndex(s => s.id === rider.id);
     const pos = standings[index];
@@ -218,7 +229,13 @@ function Tactics({ state, history, terrain, own, groups, selectedId, onSelect, c
     const intent = order?.action ?? pos.action;
     const key = intent === "place" || intent === "launch" ? "manage" : intent;
     const effort = order?.effort ?? (tick ? pos.effort : actions.manage.effort);
-    return <button key={rider.id} aria-pressed={id === rider.id} onClick={() => onSelect(rider.id)}
+    const marked = checked.includes(rider.id);
+    return <div key={rider.id} className={css.squadRow} data-marked={marked}>
+      {own.length > 1 && <label className={css.checkRider}>
+        <input type="checkbox" checked={marked} aria-label={"Sélectionner " + rider.name}
+          onChange={() => select(marked ? checked.filter(key => key !== rider.id) : [...checked, rider.id])} />
+      </label>}
+      <button aria-pressed={!multi && id === rider.id} onClick={() => focus(rider.id)}
       title={"Centrer la caméra sur " + rider.name}>
       <span className={css.bib} style={{ background: cxTags[bib] }}>{bib + 1}</span>
       <span className={css.summary}>
@@ -234,10 +251,18 @@ function Tactics({ state, history, terrain, own, groups, selectedId, onSelect, c
         <Gauge value={pos.energy} />
         <Gauge value={pos.kick ?? pos.energy} kick />
       </span>
-    </button>;
+      </button>
+    </div>;
   }
   return <div className={css.controls}>
     <div className={css.squad} role="group" aria-label="Mes coureurs">
+      {own.length > 1 && <label className={css.selectTeam}>
+        <input type="checkbox" checked={selected.length === own.length}
+          ref={node => { if (node) node.indeterminate = !!selected.length && selected.length < own.length; }}
+          onChange={event => select(event.target.checked ? own.map(r => r.id) : [])} />
+        <span>Toute l’équipe</span>
+        <b>Consignes groupées · {selected.length}/{own.length}</b>
+      </label>}
       {groups.map(g => {
         // Keep bib order within the group even as the riders swap places.
         const members = squad.filter(entry => entry.group === g);
@@ -255,7 +280,9 @@ function Tactics({ state, history, terrain, own, groups, selectedId, onSelect, c
         <span>↗ Réserve d’attaque</span>
       </div>
     </div>
-    <section className={css.rider} aria-label={rider.name}>
+    {multi ? <CxBatchCommands key={selected.map(r => r.id).join(":")} state={state} teamId={teamId}
+      ids={selected.map(r => r.id)} choices={choices} onChange={onChange} clock={clock}
+      onClear={() => setChecked([])} /> : <section className={css.rider} aria-label={rider.name}>
       <div className={css.identity}>
         <span className={css.riderBadge} style={shirt ? { backgroundImage: "url(" + shirt + ")" } : undefined}>
           <span className={css.bib} style={{ background: cxTags[bib] }}>{bib + 1}</span>
@@ -279,7 +306,7 @@ function Tactics({ state, history, terrain, own, groups, selectedId, onSelect, c
         <Gauge value={reserve} kick detailed />
       </div>
       <CxTrend history={history} id={id} course={state.course} />
-      <TerrainPreview own={own} onSelect={onSelect} terrain={terrain} rider={rider} course={state.course} />
+      <TerrainPreview own={own} onSelect={focus} tick={tick} rider={rider} course={state.course} />
       {pos.dropping && <div className={css.warning} role="status">
         <CxSignalLabel signal="drop" />
         {pos.energy < 1 ? "Énergie épuisée." : "Augmente l’effort avant la fin du tronçon."}
@@ -289,7 +316,7 @@ function Tactics({ state, history, terrain, own, groups, selectedId, onSelect, c
         Les autres DS peuvent encore contrer.
       </div>}
       <CxCommands key={id} state={state} rider={rider} pos={pos} choices={choices} onChange={onChange} clock={clock} />
-    </section>
+    </section>}
   </div>;
 }
 
@@ -344,7 +371,7 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
     : restoreChoices(state, teamId, live?.race.myOrders, saved);
   if (loaded && choices !== picked) setChoices(choices);
   const running = !done && (!!live || !!next);
-  const sector = Math.floor(Math.min(CX_TICKS - 1, tick) / CX_SECTOR_TICKS) % sectors.length;
+  const sector = cxSectorIndex(tick);
   const terrain = cxTerrain(state.course, Math.min(tick, CX_TICKS - 1));
   const leader = riders.find(r => r.id === standings[0].id);
   const orders = teamOrders(state, teamId, choices);
@@ -443,9 +470,10 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
       </div>
       {!done && <GroupGaps groups={groups} own={own} focusedId={target ?? selectedId ?? own[0]?.id}
         onFocusGroup={focusGroup} />}
-      {!done && <div className={css.sectors}>{sectors.map((label, i) =>
+      {!done && <div className={css.sectors}>{CX_SECTORS.map((label, i) =>
         <span key={label} aria-current={sector === i}>
-          {i < sector ? "✓ " : sector === i ? "▸ " : ""}{sector === i ? terrain.label : label}
+          {i < sector ? "✓ " : sector === i ? "▸ " : ""}{label}
+          {sector === i && terrain.label !== label && <small>{terrain.label}{terrain.grade ? " " + (terrain.grade > 0 ? "+" : "−") + Math.abs(terrain.grade) + " %" : ""}</small>}
         </span>)}
       </div>}
       {arrival.playing ? <div className={css.passages}>
@@ -455,7 +483,7 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
           <span>{arrival.count === 1 ? "Victoire" : gap(last.time - standings[0].time) || "m.t."}</span>
         </> : <b>Sur la ligne…</b>}
       </div> : <div role="status" className={css.comment}>{state.news}</div>}
-      {!done && !!own.length && <Tactics history={history} state={state} terrain={terrain} own={own} groups={groups} choices={choices}
+      {!done && !!own.length && <Tactics history={history} state={state} own={own} groups={groups} choices={choices}
         selectedId={selectedId} onSelect={selectRider} orders={orders} clock={clock} onChange={setChoices} />}
       <details className={css.details} open={done || !own.length}
         aria-label={done ? "Classement à l’arrivée" : undefined}>

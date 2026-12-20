@@ -1,5 +1,12 @@
 import { CX_LAP_TICKS, CX_SECTOR_TICKS, CX_SPRINT_TICKS, CX_TICKS, type CxCourse, type CxRider } from "./cyclocross-types";
 
+export const CX_SECTORS = ["Prairie", "Bourbier", "Talus", "Relances"] as const;
+
+export function cxSectorIndex(tick: number) {
+  const t = Math.max(0, Math.min(tick, CX_TICKS - 1));
+  return Math.floor((t % CX_LAP_TICKS) / CX_SECTOR_TICKS);
+}
+
 const statLabels = {
   endurance: "END", flat: "PLA", sprint: "SPR", ter: "TER", resistance: "RES", hills: "VAL",
   mountain: "MON", downhill: "DES", acceleration: "ACC", rel: "REL",
@@ -101,12 +108,43 @@ export function cxTerrainWeights(rider: CxRider, course: CxCourse, terrain: Terr
   })).sort((x, y) => y.weight - x.weight);
 }
 
-export function cxCoursePassages(course: CxCourse) {
-  const seen = new Map<string, Terrain>();
-  for (let tick = 0; tick < CX_TICKS;) {
-    const passage = cxTerrain(course, tick);
-    seen.set(passage.label, passage);
-    tick = passage.nextTick;
+export type CxSectorProfile = {
+  label: typeof CX_SECTORS[number];
+  parts: { terrain: Terrain; share: number }[];
+  finish?: Terrain;
+};
+
+// The four permanent ratings describe a normal lap. On the final lap, the
+// sprint replaces the end of Relances. Show that specific rating separately.
+export function cxSectorProfiles(course: CxCourse): CxSectorProfile[] {
+  return CX_SECTORS.map((label, index) => {
+    const parts: CxSectorProfile["parts"] = [];
+    const start = index * CX_SECTOR_TICKS;
+    const end = start + CX_SECTOR_TICKS;
+    for (let tick = start; tick < end;) {
+      const terrain = cxTerrain(course, tick);
+      const until = Math.min(end, terrain.nextTick);
+      parts.push({ terrain, share: (until - tick) / CX_SECTOR_TICKS });
+      tick = until;
+    }
+    const finish = end === CX_LAP_TICKS ? cxTerrain(course, CX_TICKS - CX_SPRINT_TICKS) : undefined;
+    return { label, parts, finish };
+  });
+}
+
+export function cxSectorScore(rider: CxRider, course: CxCourse, profile: CxSectorProfile) {
+  return profile.parts.reduce((sum, { terrain, share }) =>
+    sum + share * cxAbility(rider, course, terrain).score, 0);
+}
+
+export function cxSectorWeights(rider: CxRider, course: CxCourse, profile: CxSectorProfile) {
+  const combined = new Map<Skill, number>();
+  for (const { terrain, share } of profile.parts) {
+    for (const { key, weight } of cxTerrainWeights(rider, course, terrain)) {
+      combined.set(key, (combined.get(key) ?? 0) + share * weight);
+    }
   }
-  return [...seen.values()];
+  return Array.from(combined, ([key, weight]) => ({
+    key, label: statLabels[key], value: value(rider, key), weight,
+  })).sort((x, y) => y.weight - x.weight);
 }

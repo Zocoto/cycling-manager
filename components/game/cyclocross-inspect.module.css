@@ -29,7 +29,7 @@
 .skills {
   display: grid;
   grid-column: 1 / -1;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 2px;
 }
 .panel .score {
@@ -57,6 +57,7 @@
 }
 .weights b { color: #fff; }
 @container (max-width: 320px) {
+  .weights { font-size: 10px; gap: 2px; }
   .panel strong { gap: 4px; font-size: 11px; }
   .panel em { font-size: 13px; }
   .score b { font-size: 12px; }

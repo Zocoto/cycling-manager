@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { cxMaxEffort, CX_RELAY_MIN_EFFORT, energyCost } from "@/lib/game/cyclocross-engine";
 import { CX_SECTOR_TICKS, CX_TICK_MS, CX_TICKS, type CxRider, type CxStanding, type CxState } from "@/lib/game/cyclocross-types";
+import { CX_SECTORS, cxSectorIndex } from "@/lib/game/cyclocross-terrain";
 import { CxActionIcon } from "./cyclocross-action-icon";
 import {
   actions, canAttack, canProtect, choose, continuous, instant, preset, schedule, targetsFor,
@@ -21,13 +22,11 @@ type Props = {
   onChange: (next: Choices) => void;
 };
 
-export const sectors = ["Prairie", "Bourbier", "Talus", "Relances"];
-
 export function CxCommands({ state, pos, rider, choices, clock, onChange }: Props) {
   const { tick, riders } = state;
   const { id, teamId } = rider;
   const nextTick = tick + CX_SECTOR_TICKS - tick % CX_SECTOR_TICKS;
-  const nextSector = nextTick < CX_TICKS ? sectors[(nextTick / CX_SECTOR_TICKS) % sectors.length] : null;
+  const nextSector = nextTick < CX_TICKS ? CX_SECTORS[cxSectorIndex(nextTick)] : null;
   const [editing, setEditing] = useState<number>();
   // Editing the next sector never interrupts a live order. The editor returns
   // to the current sector on the same tick the scheduled order takes effect.

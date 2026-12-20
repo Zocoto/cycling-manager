@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createCxState } from "@/lib/game/cyclocross-engine";
-import { cxAbility, cxCoursePassages, cxTerrain } from "@/lib/game/cyclocross-terrain";
+import { cxSectorIndex, cxSectorProfiles, cxSectorScore } from "@/lib/game/cyclocross-terrain";
 import { practiceField } from "@/lib/game/cyclocross-practice";
 import { getRiderRatingColorClasses } from "@/lib/game/rider-rating-colors";
-import { CxTerrainRating } from "./cyclocross-rating";
+import { CxSectorDetails, CxTerrainRating } from "./cyclocross-rating";
+import { TerrainPreview } from "./cyclocross-terrain-preview";
 import { cxHeadsToPanel, cxInspectAt, cxOrderLabel, CxInspector, CxRaceSkills } from "./cyclocross-inspect";
 import { cxFieldPositions } from "./cyclocross-scene";
 import { mergeCxFrame } from "./cyclocross-pilot";
@@ -62,24 +63,42 @@ describe("CX inspection", () => {
     expect(html).not.toContain("85 %");
   });
 
-  it.each(["forest", "prairie", "hills"] as const)("shows six weighted scores and highlights the current profile on %s", course => {
-    const parts = cxCoursePassages(course);
-    expect(parts).toHaveLength(6);
-    for (const rider of [riders[0], riders[5]]) for (const tick of [0, 6, 12, 15, 18, 93]) {
-      const current = cxTerrain(course, tick);
+  it.each(["forest", "prairie", "hills"] as const)("shows the same four weighted scores on the rider and inspector for %s", course => {
+    const parts = cxSectorProfiles(course);
+    expect(parts.map(p => p.label)).toEqual(["Prairie", "Bourbier", "Talus", "Relances"]);
+    for (const rider of [riders[0], riders[5]]) for (const tick of [0, 6, 12, 15, 18, 23, 24, 89, 90, 93, 95]) {
+      const current = cxSectorIndex(tick);
       const html = renderToStaticMarkup(<CxRaceSkills course={course} tick={tick} rider={rider} />);
-      expect(html.match(/aria-expanded="false"/g)).toHaveLength(6);
+      const controls = renderToStaticMarkup(<TerrainPreview rider={rider} course={course} tick={tick}
+        own={[rider]} onSelect={() => {}} />);
+      expect(html.match(/aria-expanded="false"/g)).toHaveLength(4);
+      expect(controls.match(/aria-expanded="false"/g)).toHaveLength(4);
       expect(html.match(/aria-current="true"/g)).toHaveLength(1);
       const buttons = html.split("<button ").slice(1);
+      const cards = controls.split('data-current="').slice(1);
       parts.forEach((part, i) => {
-        const score = cxAbility(rider, course, part).score.toFixed(1).replace(".", ",");
+        const score = cxSectorScore(rider, course, part).toFixed(1).replace(".", ",");
         expect(buttons[i]).toContain(">" + part.label + "</span><b ");
         expect(buttons[i]).toContain(">" + score + "</b>");
         expect(buttons[i]).toContain(getRiderRatingColorClasses(Number(score.replace(",", "."))));
-        expect(buttons[i].includes('aria-current="true"')).toBe(part.label === current.label);
+        expect(buttons[i].includes('aria-current="true"')).toBe(i === current);
+        expect(cards[i]).toContain(">" + part.label + "</span><b ");
+        expect(cards[i]).toContain(">" + score + "<span>/100</span></b>");
+        expect(cards[i].includes("Passage actuel")).toBe(i === current);
+        expect(cards[i].includes("Prochain passage")).toBe(tick < 90 && i === (current + 1) % 4);
       });
       expect(html).not.toContain("TER");
     }
+  });
+
+  it("preserves the two slopes and the final sprint inside the corresponding details", () => {
+    const parts = cxSectorProfiles("hills");
+    const details = parts.map(part => renderToStaticMarkup(<CxSectorDetails rider={riders[0]} course="hills" part={part} />));
+    expect(details[0]).toBe("");
+    expect(details[1]).toBe("");
+    expect(details[2]).toContain("Montée +11 % · 15 s");
+    expect(details[2]).toContain("Descente −11 % · 15 s");
+    expect(details[3]).toContain("Sprint final");
   });
 
   it.each([[79.94, "79,9", "bg-[#2F7650]"], [79.96, "80,0", "bg-[#F2B94B]"],
@@ -88,7 +107,7 @@ describe("CX inspection", () => {
       const rider = { ...riders[0], ter: value, flat: value, rel: value, sprint: value };
       for (const scale of [true, false]) {
         const html = renderToStaticMarkup(<CxTerrainRating rider={rider} course="prairie"
-          part={cxTerrain("prairie", 0)} scale={scale} />);
+          part={cxSectorProfiles("prairie")[0]} scale={scale} />);
         expect(html).toContain(label);
         expect(html).toContain(colour);
         expect(html.includes("/100")).toBe(scale);

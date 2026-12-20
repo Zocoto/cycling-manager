@@ -386,8 +386,44 @@
   color: var(--action);
   border-bottom-color: var(--action);
 }
+.sectors small { display: block; font-size: 10px; line-height: 1.2; }
 .controls { grid-template-columns: minmax(320px, 36%) minmax(0, 1fr); align-items: start; border-bottom: 1px solid var(--edge); }
 .squad { display: grid; gap: 7px; padding: 10px 12px; min-width: 0; }
+.squadRow { display: flex; min-width: 0; }
+.squadRow button { flex: 1; }
+.squadRow[data-marked=true] button { background: var(--mint); border-color: var(--action); }
+.checkRider, .selectTeam { display: flex; align-items: center; cursor: pointer; color: var(--action); }
+.checkRider { flex: 0 0 36px; justify-content: center; }
+.selectTeam { gap: 8px; padding: 0 5px 0 9px; font-size: 12px; font-weight: 750; min-height: 34px; }
+.selectTeam b { margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; }
+.squad input[type=checkbox] {
+  accent-color: var(--action);
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  flex: none;
+  cursor: pointer;
+}
+.batchTitle, .batchFoot, .batchNames { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.batchTitle, .batchFoot { justify-content: space-between; }
+.batchTitle strong { font-size: 15px; }
+.batchTitle button, .batchFoot button { font-size: 12px; min-height: 32px; padding: 4px 8px; }
+.batchFoot { border-top: 1px solid var(--edge); padding-top: 8px; margin-top: 10px; font-size: 12px; color: var(--quiet); }
+.batchNames { margin-top: 6px; }
+.batchNames span {
+  background: var(--mint);
+  color: var(--action);
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 3px 7px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.batchNames b { color: var(--ink); margin-right: 3px; }
+.orders.batchOrders { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .squadGroup { display: grid; gap: 4px; min-width: 0; }
 .groupHeading {
   padding: 2px 6px 2px 3px;
@@ -611,6 +647,8 @@
   .instant button svg { width: 48px; }
 }
 @container (max-width: 313px) {
+  .batchTitle strong { font-size: 13px; }
+  .batchTitle button { font-size: 11px; padding-inline: 5px; }
   .timing .sectorClock span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @container (max-width: 355px) {
@@ -625,7 +663,7 @@
   .controls { grid-template-columns: minmax(0, 1fr); }
   .squad { padding: 8px; }
   .squadGroup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .groupHeading, .squadGroup button:only-of-type { grid-column: 1 / -1; }
+  .groupHeading, .squadRow:nth-child(2):last-child { grid-column: 1 / -1; }
   .squad button { padding: 7px; grid-template-columns: auto minmax(0, 1fr) 74px; gap: 6px; }
   .rider { border-left: 0; border-top: 1px solid var(--edge); }
 }
@@ -665,6 +703,7 @@
   .footer small { margin: 0; }
 }
 @media (pointer: coarse) {
+  .selectTeam { min-height: 42px; }
   .pilot button, .pilot summary, .pilot input, .pilot select { min-height: 44px; }
   .pilot select { font-size: 16px; }
 }

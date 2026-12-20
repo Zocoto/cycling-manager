@@ -1,5 +1,5 @@
 import { cxGroups } from "@/lib/game/cyclocross-groups";
-import { cxTerrain } from "@/lib/game/cyclocross-terrain";
+import { CX_SECTORS, cxSectorIndex, cxTerrain } from "@/lib/game/cyclocross-terrain";
 import { CX_SECTOR_TICKS, CX_TICK_MS, type CxCourse, type CxState } from "@/lib/game/cyclocross-types";
 import { cxGroupEffort } from "./cyclocross-gaps";
 import { actions } from "./cyclocross-model";
@@ -56,6 +56,13 @@ function distance(s: Sample) {
   return seconds(s.gap) + (s.group.index ? " de retard sur G1" : " d’avance sur G2");
 }
 
+function section(course: CxCourse, tick: number) {
+  const name = CX_SECTORS[cxSectorIndex(tick)];
+  const terrain = cxTerrain(course, tick);
+  if (terrain.grade) return name + (terrain.grade > 0 ? " ↗" : " ↘");
+  return terrain.label === name ? name : name + " · " + terrain.label;
+}
+
 export function CxTrend({ history, id, course }: { history: Frame[]; id: string; course: CxCourse }) {
   const frames = history.map(f => sample(f, id)).filter((s): s is Sample => !!s);
   const last = frames.at(-1), before = frames.at(-2);
@@ -69,7 +76,7 @@ export function CxTrend({ history, id, course }: { history: Frame[]; id: string;
     <div className={css.title}>Évolution des écarts · 30 s</div>
     {rows.map(f => <div key={f.tick} className={css.step}>
       <span>{last.tick === f.tick ? "Actuel" : "−" + (last.tick - f.tick) * CX_TICK_MS / 1000 + " s"}</span>
-      <span>{cxTerrain(course, f.tick - 1).label}<b>{f.action} {f.effort} %</b></span>
+      <span>{section(course, f.tick - 1)}<b>{f.action} {f.effort} %</b></span>
       <span>G{f.group.index + 1}<b>{!f.other ? "Groupés" : f.group.index ? "Retard " + seconds(f.gap) : "Avance " + seconds(f.gap)}</b></span>
       <span>{f.other && <>G{f.other.index + 1}<b>{f.pace.relay ? "Relais" : f.pace.source === "solo" ? "Solo" : "Rythme"} {f.pace.effort} %</b></>}</span>
     </div>)}

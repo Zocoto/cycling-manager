@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type RefObject } from "react";
 import type { CxCourse, CxRider, CxStanding } from "@/lib/game/cyclocross-types";
-import { cxCoursePassages, cxTerrain, cxTerrainWeights } from "@/lib/game/cyclocross-terrain";
-import { CxTerrainRating } from "./cyclocross-rating";
+import { cxSectorIndex, cxSectorProfiles, cxSectorWeights } from "@/lib/game/cyclocross-terrain";
+import { CxSectorDetails, CxTerrainRating } from "./cyclocross-rating";
 import { actions } from "./cyclocross-model";
 import { cxSignal, CxSignalLabel, cxSignalTitle } from "./cyclocross-signals";
 import signalCSS from "./cyclocross-signals.module.css";
@@ -42,14 +42,14 @@ export function CxRaceSkills({ rider, course, tick }: { rider: CxRider; course: 
   const panel = useId();
   const [picked, setPicked] = useState<string>();
   const [peek, setPeek] = useState<string>();
-  const current = cxTerrain(course, tick);
-  const passages = cxCoursePassages(course);
-  const selected = passages.find(p => p.label === (peek ?? picked));
+  const current = cxSectorIndex(tick);
+  const sectors = cxSectorProfiles(course);
+  const selected = sectors.find(p => p.label === (peek ?? picked));
   return <div className={tip.skills} role="group" aria-label="Tous les terrains">
-    {passages.map(part => {
+    {sectors.map((part, index) => {
       const open = selected?.label === part.label;
       return <button key={part.label} className={tip.score} type="button"
-        aria-current={current.label === part.label ? "true" : undefined}
+        aria-current={current === index ? "true" : undefined}
         aria-expanded={open} aria-controls={open ? panel : undefined}
         onPointerEnter={e => { if (e.pointerType === "mouse") setPeek(part.label); }}
         onPointerLeave={() => setPeek(undefined)}
@@ -62,7 +62,8 @@ export function CxRaceSkills({ rider, course, tick }: { rider: CxRider; course: 
       </button>;
     })}
     {selected && <div className={tip.weights} id={panel} role="group" aria-label="Poids des notes">
-      {cxTerrainWeights(rider, course, selected).map(({ key, label, value, weight }) =>
+      <CxSectorDetails rider={rider} course={course} part={selected} compact />
+      {cxSectorWeights(rider, course, selected).map(({ key, label, value, weight }) =>
         <span key={key}><b>{label} {Math.round(value)}</b> × {decimal(weight * 100)} %</span>)}
     </div>}
   </div>;

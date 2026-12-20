@@ -4,6 +4,8 @@ import { createCxState } from "@/lib/game/cyclocross-engine";
 import { CX_TICKS, type CxRace } from "@/lib/game/cyclocross-types";
 import { canAttack, choose, instant, practiceField, preset, reconcileChoices, restoreChoices, schedule, standingsFor, targetsFor, teamOrders } from "./cyclocross-model";
 import { CyclocrossPilot } from "./cyclocross-pilot";
+import { CxBatchCommands } from "./cyclocross-batch-commands";
+import { applyCxBatch } from "./cyclocross-batch";
 import { RaceRoom } from "./cyclocross-room";
 
 const roster = practiceField();
@@ -280,6 +282,33 @@ describe("Cyclocross privé", () => {
     expect(markup).not.toContain("Pause");
   });
 
+  it("réserve la sélection groupée à mes coureurs et conserve le pilotage individuel au départ", () => {
+    const markup = renderToStaticMarkup(<RaceRoom initial={state} name="Forêt" teamId={teamId} />);
+    expect(markup).toContain("Toute l’équipe");
+    expect(markup).toContain("Consignes groupées · 0/4");
+    expect(markup.match(/type="checkbox"/g)).toHaveLength(5);
+    for (const rider of roster) {
+      expect(markup.includes('aria-label="Sélectionner ' + rider.name + '"')).toBe(rider.teamId === teamId);
+    }
+    expect(markup).toContain('aria-label="Aptitudes par terrain"');
+  });
+
+  it("affiche une jauge pour deux relayeurs et distingue leur consigne prévue de leur effort actuel", () => {
+    const ids = [leader.id, helper.id];
+    const relay = applyCxBatch(state, teamId, {}, ids, { action: "pull", effort: 80 });
+    const choices = applyCxBatch(state, teamId, relay, ids, { action: "manage", effort: 70, planned: true });
+    const render = (split: boolean) => renderToStaticMarkup(<CxBatchCommands
+      state={split ? { ...state, standings: state.standings.map(s => s.id === helper.id ? { ...s, group: 1 } : s) } : state}
+      teamId={teamId} ids={ids} choices={choices} onChange={() => {}} onClear={() => {}} clock={null} />);
+    const markup = render(false);
+    expect(markup).toContain("2 coureurs sélectionnés");
+    expect(markup.match(/type="range"/g)).toHaveLength(1);
+    expect(markup).toMatch(/aria-label="Effort groupé · Relayer"[^>]+value="80"/);
+    expect(markup).toContain("→ Bourbier · Garder position 70 %");
+    expect(markup).not.toContain('aria-label="Protéger"');
+    expect(render(true)).toContain("Chacun relaie dans son groupe.");
+  });
+
   it("annonce les notes du prochain passage et distingue les deux versants du talus", () => {
     const field = roster.map(r => r === leader ? { ...r, hills: 82, mountain: 73, downhill: 86 } : r);
     const cross = createCxState("hills", field);
@@ -289,16 +318,18 @@ describe("Cyclocross privé", () => {
     }} />);
     const uphill = screen(12);
     const [active, next] = uphill.split('aria-label="Passage actuel"')[1].split('aria-label="Prochain passage"');
-    expect(active).toContain("Montée +11 %");
+    expect(uphill).toContain('aria-current="true">▸ Talus<small>Montée +11 %');
+    expect(active).toContain("Talus");
     expect(active).toContain("/100");
-    expect(next).toContain("Descente −11 %");
+    expect(next).toContain("Relances");
     expect(next).toContain("/100");
     const downhill = screen(15);
-    expect(downhill).toContain('aria-current="true">▸ Descente');
+    expect(downhill).toContain('aria-current="true">▸ Talus<small>Descente −11 %');
     expect(downhill.split('aria-label="Prochain passage"')[1]).toContain("Relances");
-    expect(screen(CX_TICKS - 4).split('aria-label="Prochain passage"')[1]).toContain("Sprint");
+    expect(screen(18).split('aria-label="Prochain passage"')[1]).toContain("Prairie");
+    expect(screen(CX_TICKS - 4)).not.toContain('aria-label="Prochain passage"');
     const sprint = screen(CX_TICKS - 3);
-    expect(sprint).toContain('aria-current="true">▸ Sprint');
+    expect(sprint).toContain('aria-current="true">▸ Relances<small>Sprint');
     expect(sprint).not.toContain('aria-label="Prochain passage"');
   });
 

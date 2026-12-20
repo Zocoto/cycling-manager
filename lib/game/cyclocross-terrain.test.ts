@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createCxState, cxCourseFit, stepCx } from "./cyclocross-engine";
-import { cxAbility, cxCoursePassages, cxTerrain, cxTerrainStats, cxTerrainWeights } from "./cyclocross-terrain";
+import {
+  CX_SECTORS, cxAbility, cxSectorIndex, cxSectorProfiles, cxSectorScore, cxSectorWeights,
+  cxTerrain, cxTerrainStats, cxTerrainWeights,
+} from "./cyclocross-terrain";
 import { CX_TICKS, CX_TICK_MS, CX_LAP_TICKS, CX_SECTOR_TICKS, CX_SPRINT_TICKS, type CxAction, type CxCourse, type CxRider } from "./cyclocross-types";
 
 const mud = CX_SECTOR_TICKS;
@@ -23,7 +26,7 @@ function ride(patch: Partial<CxRider>, tick: number, course: CxCourse = "hills",
 
 describe("CX terrain", () => {
   it.each(["forest", "prairie", "hills"] as const)("reconstructs the actual %s rating from each visible stat exactly once", course => {
-    const passages = cxCoursePassages(course);
+    const passages = [0, mud, climb, descent, 3 * CX_SECTOR_TICKS, sprint].map(t => cxTerrain(course, t));
     const specialist = { ...rider, ter: 93, flat: 63, resistance: 81, sprint: 71, acceleration: 90, downhill: 85, mountain: 67 };
     expect(passages.map(p => p.label)).toEqual(["Prairie", "Bourbier", "Montée", "Descente", "Relances", "Sprint"]);
     for (const passage of passages) {
@@ -37,6 +40,26 @@ describe("CX terrain", () => {
       expect(dominant.label).toBe("TER");
       expect(dominant.weight).toBeCloseTo(0.7184, 8);
     }
+  });
+
+  it.each(["forest", "prairie", "hills"] as const)("uses four stable sector scores and accounts for both halves of the %s bank", course => {
+    const sectors = cxSectorProfiles(course);
+    const specialist = { ...rider, ter: 93, flat: 63, resistance: 81, sprint: 71, acceleration: 90, downhill: 85, mountain: 67 };
+    expect(sectors.map(s => s.label)).toEqual(["Prairie", "Bourbier", "Talus", "Relances"]);
+    for (const [index, sector] of sectors.entries()) {
+      const start = index * CX_SECTOR_TICKS;
+      const average = Array.from({ length: CX_SECTOR_TICKS }, (_, i) =>
+        cxAbility(specialist, course, cxTerrain(course, start + i)).score
+      ).reduce((sum, score) => sum + score, 0) / CX_SECTOR_TICKS;
+      expect(cxSectorScore(specialist, course, sector)).toBeCloseTo(average, 10);
+      const weights = cxSectorWeights(specialist, course, sector);
+      expect(new Set(weights.map(p => p.key)).size).toBe(weights.length);
+      expect(weights.reduce((sum, p) => sum + p.weight, 0)).toBeCloseTo(1, 10);
+      expect(weights.reduce((sum, p) => sum + p.weight * p.value, 0)).toBeCloseTo(average, 10);
+    }
+    expect(sectors[2].parts.map(p => [p.terrain.label, p.share])).toEqual([["Montée", 0.5], ["Descente", 0.5]]);
+    expect(sectors[3].finish).toEqual(cxTerrain(course, sprint));
+    expect(cxSectorScore(specialist, course, sectors[3])).toBe(cxAbility(specialist, course, cxTerrain(course, sprint - 1)).score);
   });
 
   it("runs four complete laps of four 30 s sectors, splitting the bank and the last straight evenly", () => {
@@ -53,6 +76,8 @@ describe("CX terrain", () => {
       for (const [from, to, label] of passages) {
         for (let i = from; i < to; i++) {
           expect(cxTerrain("forest", first + i)).toMatchObject({ label, nextTick: first + to });
+          expect(CX_SECTORS[cxSectorIndex(first + i)]).toBe(i < mud ? "Prairie" :
+            i < climb ? "Bourbier" : i < 3 * CX_SECTOR_TICKS ? "Talus" : "Relances");
         }
       }
     }
