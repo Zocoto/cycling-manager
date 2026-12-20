@@ -33,6 +33,33 @@ describe("race job packs", () => {
     ).toEqual(runs[1]);
   });
 
+  it.each([[7, 3, 1], [1, 3, 7], [1, 9, 1], [0, 0, 11], [11, 0, 0]])(
+    "fills spare precompute slots for a %i/%i/%i distribution without exceeding three editions",
+    (...counts) => {
+      const ids = Array.from({ length: 100 }, (_, i) => `stage-${i}`);
+      const getId = (id: string) => id;
+      const buckets = counts.map((count, packIndex) =>
+        selectRaceJobPack({ items: ids, getId, packIndex, packCount: 3, limit: 100 }).items.slice(0, count),
+      );
+      const done = new Set<string>();
+      for (let packIndex = 0; packIndex < 3; packIndex++) {
+        const remaining = buckets.flat().filter(id => !done.has(id));
+        const batch = selectRaceJobPack({
+          items: remaining, getId, packIndex, packCount: 3, limit: 3, fillSpareCapacity: true,
+        });
+        expect(batch.items).toHaveLength(3);
+        expect(batch.items.slice(0, Math.min(3, counts[packIndex]))).toEqual(buckets[packIndex].slice(0, 3));
+        batch.items.forEach(id => done.add(id));
+      }
+      expect(done.size).toBe(9);
+      const recovery = selectRaceJobPack({
+        items: buckets.flat().filter(id => !done.has(id)), getId, packIndex: 0, packCount: 1, limit: 3,
+      });
+      expect(recovery.items).toHaveLength(2);
+      expect(recovery.deferredItems).toBe(0);
+    },
+  );
+
   it("keeps a bounded remainder for the next retry", () => {
     const selection = selectRaceJobPack({
       items: ["a", "b", "c", "d", "e"],

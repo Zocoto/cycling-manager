@@ -43,12 +43,15 @@ export function selectRaceJobPack<T>({
   packIndex,
   packCount,
   limit,
+  fillSpareCapacity = false,
 }: {
   items: readonly T[];
   getId: (item: T) => string;
   packIndex: number;
   packCount: number;
   limit: number;
+  /** Sequential precomputations only, after removing already locked stages. */
+  fillSpareCapacity?: boolean;
 }): RaceJobPackSelection<T> {
   if (!Number.isInteger(packCount) || packCount < 1) {
     throw new RangeError("Race job pack count must be a positive integer.");
@@ -60,9 +63,28 @@ export function selectRaceJobPack<T>({
     throw new RangeError("Race job pack limit must be a positive integer.");
   }
 
-  const eligible = items.filter(
-    (item) => stableRaceJobHash(getId(item)) % packCount === packIndex,
-  );
+  const eligible: T[] = [];
+  const backlog: T[] = [];
+  const overflow: T[] = [];
+  const reserved = new Map<number, number>();
+  for (const item of items) {
+    const owner = stableRaceJobHash(getId(item)) % packCount;
+    if (owner === packIndex) {
+      eligible.push(item);
+    } else if (fillSpareCapacity && owner < packIndex) {
+      // Previous slots have already run. Pick up any unfinished work first.
+      backlog.push(item);
+    } else if (fillSpareCapacity) {
+      // Keep later slots' first batch intact. Only borrow their overflow.
+      const count = (reserved.get(owner) ?? 0) + 1;
+      reserved.set(owner, count);
+      if (count > limit) overflow.push(item);
+    }
+  }
+  if (eligible.length < limit) {
+    eligible.push(...backlog.slice(0, limit - eligible.length));
+    eligible.push(...overflow.slice(0, limit - eligible.length));
+  }
 
   return {
     packIndex,

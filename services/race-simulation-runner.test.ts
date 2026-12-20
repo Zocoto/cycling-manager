@@ -108,6 +108,29 @@ describe("filling the startlist before its first official snapshot", () => {
     }
   });
 
+  it("uses free places in the last slot for pending editions without resimulating locked stages", async () => {
+    const pool = Array.from({ length: 60 }, (_, i) => ({
+      ...createEdition(`edition-${String(i).padStart(2, "0")}`, "national"),
+      engagedRiderCount: 30,
+      detectionTeamsFinalizedAt: finalizedAt,
+    }));
+    const pack = (packIndex: number, limit: number) => selectRaceJobPack({
+      items: pool, getId: edition => edition.id, packIndex, packCount: 3, limit,
+    }).items;
+    const earlier = pack(0, 7);
+    const last = pack(2, 1);
+    const editions = [...earlier, ...last];
+    mocks.due.mockResolvedValue(editions.map(e => e.id));
+    mocks.existing.mockResolvedValue({ data: earlier.slice(0, 3).map(e => ({ stage_id: e.stages[0].id })), error: null });
+    mocks.calendar.mockResolvedValueOnce({ editions })
+      .mockResolvedValueOnce({ editions: [...last, ...earlier.slice(3, 5)] });
+    await precomputeDueOfficialRaceSimulations(now, { packIndex: 2, packCount: 3 });
+    expect(mocks.calendar).toHaveBeenNthCalledWith(2, expect.anything(), expect.any(Date), expect.objectContaining({
+      raceEditionIds: [...last, ...earlier.slice(3, 5)].map(e => e.id),
+    }));
+    expect(mocks.fill).not.toHaveBeenCalled();
+  });
+
   it("runs in its assigned precompute pack and leaves zero-participant editions untouched", async () => {
     const editions = Array.from({ length: 6 }, (_, index) => createEdition(`race-${index}`));
     const packItems = selectRaceJobPack({ items: editions, getId: (edition) => edition.id, packIndex: 1, packCount: 3, limit: 3 }).items;

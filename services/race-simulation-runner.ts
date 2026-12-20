@@ -191,6 +191,7 @@ export async function precomputeDueOfficialRaceSimulations(
     });
   const jobPack = selectRaceJobPack({
     items: missingEditions,
+    fillSpareCapacity: packCount > 1 && scopedEditionIds === undefined,
     getId: (edition) => edition.id,
     packIndex,
     packCount,
