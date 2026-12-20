@@ -1,0 +1,152 @@
+.banner {
+  container-type: inline-size;
+  background: #071a17;
+  border: 1px solid #cfa346;
+  border-radius: 20px;
+  overflow: hidden;
+  color: #fffdf4;
+  box-shadow: 0 8px 26px #0b272019;
+  isolation: isolate;
+}
+.inside {
+  position: relative;
+  padding: 23px 30px 24px;
+  background: radial-gradient(80% 180% at 8% 95%, #123d30 0%, #071a17 65%);
+  isolation: isolate;
+}
+.art {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: auto;
+  height: 100%;
+  max-width: 62%;
+  object-fit: fill;
+  z-index: -1;
+  mask-image: linear-gradient(to right, transparent, black 23%);
+}
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #85d8af;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: .16em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+.kicker i {
+  background: #f2c94c;
+  width: 11px;
+  height: 11px;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+.heading h2 {
+  margin: 7px 0 0;
+  font-weight: 900;
+  font-size: clamp(30px, 3.4cqw, 44px);
+  line-height: 1.09;
+  letter-spacing: -.042em;
+  color: #fffdf4;
+}
+.heading h2 span { white-space: nowrap; }
+.heading em { color: #f2c94c; font-style: normal; }
+.schedule, .actions, .twitch, .cta { display: flex; align-items: center; }
+.schedule { flex-wrap: wrap; margin-top: 9px; gap: 8px 15px; }
+.schedule time { font-weight: 800; font-size: 15px; line-height: 1.4; white-space: nowrap; }
+.schedule time svg { display: inline-block; vertical-align: -.16em; margin-right: 7px; color: #f2c94c; }
+.schedule sup { font-size: .67em; vertical-align: super; position: static; line-height: 0; }
+.twitch {
+  min-height: 22px;
+  padding-left: 15px;
+  border-left: 1px solid #fff3;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fffdf4;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.twitch span { margin-inline: .25em; }
+.hostLogo {
+  display: block;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  margin-right: 8px;
+  background: #051310;
+  border: 1px solid #e8c15588;
+  border-radius: 50%;
+}
+.twitch:hover { text-decoration: underline; text-underline-offset: 3px; }
+.sub { margin: 3px 0 0; font-size: 13px; line-height: 1.5; font-weight: 550; color: #c1d9cf; }
+.sub b { margin: 0 4px; color: #85d8af; }
+.actions { margin-top: 19px; gap: 19px; }
+.cta {
+  border-radius: 10px;
+  color: #102620;
+  background: #f2c94c;
+  text-decoration: none;
+  font-weight: 850;
+  font-size: 13px;
+  gap: 18px;
+  min-height: 44px;
+  padding: 0 17px;
+  line-height: 1.2;
+}
+.cta span { font-size: 20px; font-weight: 650; }
+.cta:hover { background: #ffdb66; }
+.banner a:focus-visible { outline: 3px solid #fff8df; outline-offset: 4px; }
+.actions p { font-size: 11px; line-height: 1.45; color: #b6d2c8; margin: 0; font-weight: 550; }
+.actions time { display: block; font-size: 13px; color: #fff5d5; font-weight: 800; }
+@container (max-width: 965px) {
+  .inside { padding: 20px 22px; }
+  .art { max-width: 58%; object-fit: cover; object-position: 79% center; }
+  .twitch span { display: none; }
+  .heading h2 { font-size: 3.6cqw; }
+  .schedule { gap: 7px 10px; }
+  .twitch { padding-left: 10px; }
+  .hostLogo { width: 30px; height: 30px; margin-right: 6px; }
+  .schedule time { font-size: 14px; }
+  .actions { gap: 14px; }
+}
+@container (max-width: 770px) {
+  .art { width: 60%; height: auto; max-width: none; mask-image: linear-gradient(to right, transparent, #000 25%), linear-gradient(to top, transparent, #000 22%); mask-composite: intersect; }
+  .inside { padding: 17px 19px 18px; }
+  .heading h2 { font-size: clamp(23px, 4.7cqw, 32px); line-height: 1.04; }
+  .heading h2 span { display: block; }
+  .kicker { font-size: 10px; }
+  .schedule { margin-top: 15px; }
+  .actions { margin-top: 13px; }
+}
+@container (min-width: 540px) and (max-width: 770px) {
+  .art { top: 50%; transform: translateY(-50%); mask-image: linear-gradient(to right, transparent 4%, #000 31%), linear-gradient(to top, transparent, #000 12% 88%, transparent); }
+  .schedule { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .twitch { padding-left: 0; border: 0; }
+  .sub { font-size: 12px; }
+}
+@container (max-width: 539px) {
+  .inside { padding: 15px 15px 16px; }
+  .art { width: 57%; }
+  .heading { min-height: 21cqw; }
+  .heading h2 { font-size: clamp(19px, 5.4cqw, 27px); }
+  .heading em { display: block; }
+  .schedule { margin-top: 10px; justify-content: space-between; gap: 3px 6px; }
+  .schedule time, .actions time { font-size: 12px; }
+  .schedule time svg { margin-right: 4px; width: 13px; }
+  .hostLogo { width: 27px; height: 27px; margin-right: 4px; }
+  .kicker { font-size: 9px; gap: 5px; letter-spacing: .1em; }
+  .sub { font-size: 11px; }
+  .twitch { font-size: 12px; border-left: 0; padding-left: 0; }
+  .actions { gap: 10px; }
+  .actions p { font-size: 10px; }
+  .cta { padding: 0 12px; gap: 8px; font-size: 12px; }
+}
+@container (max-width: 319px) {
+  .inside { padding-inline: 11px; }
+  .actions { gap: 8px; flex-wrap: wrap; }
+  .actions time { font-size: 11px; }
+  .cta { padding: 0 10px; gap: 4px; }
+  .kicker i { display: none; }
+  .heading h2 { font-size: 18px; }
+}
