@@ -402,6 +402,28 @@ function mergeNearbyDroppedVisualGroups(
   return mergedGroups;
 }
 
+// The live broadcast advances by distance. Frames and segments may have
+// very different lengths, especially in the last kilometres. Use the same
+// segment boundary for the camera, the intermediate primes and the counter.
+export function getLiveRoadPosition(
+  timeline: readonly Pick<RaceTimelineSnapshot, "completedDistanceKm">[],
+  progress: number,
+) {
+  const totalKm = timeline.at(-1)?.completedDistanceKm;
+  if (!totalKm || !Number.isFinite(totalKm) || totalKm <= 0) return null;
+  const distanceKm = Math.max(0, Math.min(1, progress)) * totalKm;
+  // Snap a boundary to the next segment despite floating-point roundoff.
+  const next = timeline.findIndex((point) => point.completedDistanceKm > distanceKm + 1e-8);
+  const sourceTimelineIndex = next < 0 ? timeline.length - 1 : next;
+  const segmentStartDistanceKm = timeline[sourceTimelineIndex - 1]?.completedDistanceKm ?? 0;
+  const length = timeline[sourceTimelineIndex].completedDistanceKm - segmentStartDistanceKm;
+  return {
+    sourceTimelineIndex,
+    segmentStartDistanceKm,
+    progress: length > 0 ? Math.max(0, Math.min(1, (distanceKm - segmentStartDistanceKm) / length)) : 1,
+  };
+}
+
 export function getRaceVisualFrameAtProgress(
   timeline: RaceVisualFrame[],
   progress: number,

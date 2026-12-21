@@ -17,7 +17,7 @@ import {
   RaceGroupFormation,
   RaceSupportConvoy,
 } from "@/components/game/race-group-formation";
-import { useRaceCamera } from "./use-race-camera";
+import { panRaceViewport, useRaceCamera } from "./use-race-camera";
 import { RaceResultTeamJersey } from "./race-result-identity";
 import { RaceFavoritesPanel } from "@/components/game/race-favorites-panel";
 import { RaceMediaConvoy } from "@/components/game/race-media-convoy";
@@ -91,6 +91,7 @@ import {
 } from "@/lib/game/race-live";
 import {
   applyRaceVisualFrame,
+  getLiveRoadPosition,
   getRaceVisualFrameAtProgress,
   getRaceVisualFrameForSegment,
   getRaceVisualTimeline,
@@ -307,11 +308,14 @@ export function RaceLiveLab({
     () => getRaceVisualTimeline(simulation),
     [simulation]
   );
-  const liveVisualFrame =
-    mode === "live" && liveState.status === "live"
-      ? getRaceVisualFrameAtProgress(visualTimeline, liveState.progress)
-      : visualTimeline.at(-1) ?? null;
-  const liveIndex =
+  const isRoad = input.stageType === "road";
+  const roadPosition = mode === "live" && isRoad
+    ? getLiveRoadPosition(simulation.timeline, liveState.progress)
+    : null;
+  const liveVisualFrame = mode !== "live" ? null : roadPosition
+    ? getRaceVisualFrameForSegment({ timeline: visualTimeline, ...roadPosition })
+    : getRaceVisualFrameAtProgress(visualTimeline, liveState.progress);
+  const liveIndex = roadPosition?.sourceTimelineIndex ??
     liveVisualFrame?.sourceTimelineIndex ?? simulation.timeline.length - 1;
   const displayedIndex = mode === "live" ? liveIndex : activeIndex;
   const snapshot = simulation.timeline[displayedIndex];
@@ -389,7 +393,6 @@ export function RaceLiveLab({
     0
   );
   const isFinal = displayedIndex === simulation.timeline.length - 1;
-  const isRoad = input.stageType === "road";
   const activeSegment = input.segments[displayedIndex];
   const finalSegment = input.segments.at(-1)!;
   const winnerResult = simulation.results.find(
@@ -422,17 +425,13 @@ export function RaceLiveLab({
     return getFinishPassageDurationMs(maximumFinalVisualGapSeconds);
   }, [simulation, finalBattleScenario, isMassSprint]);
   const finalSegmentMeters = Math.round(finalSegment.distanceKm * 1_000);
-  const liveFinalProgress = Math.max(
+  const liveSegmentProgress = roadPosition?.progress ?? Math.max(
     0,
-    Math.min(
-      1,
-      liveState.progress * simulation.timeline.length -
-        (simulation.timeline.length - 1)
-    )
+    Math.min(1, liveState.progress * simulation.timeline.length - displayedIndex)
   );
   const displayedFinalMeters =
     mode === "live"
-      ? Math.round(finalSegmentMeters * (1 - liveFinalProgress))
+      ? Math.round(finalSegmentMeters * (isFinal ? 1 - liveSegmentProgress : 1))
       : finalMetersRemaining;
   const liveFinishPassageProgress =
     mode === "live" && liveState.status === "finished" && liveState.endsAt
@@ -449,13 +448,6 @@ export function RaceLiveLab({
     mode === "live"
       ? liveFinishPassageProgress
       : finishPassageProgress;
-  const liveSegmentProgress = Math.max(
-    0,
-    Math.min(
-      1,
-      liveState.progress * simulation.timeline.length - displayedIndex
-    )
-  );
   const displayedSegmentProgress =
     mode === "live" ? liveSegmentProgress : replaySegmentProgress;
   const timeTrialProgress = (displayedIndex + displayedSegmentProgress) /
@@ -1022,10 +1014,7 @@ function RoadScene({
     if (!label || !viewport || viewport.scrollWidth <= viewport.clientWidth) return;
     const box = label.getBoundingClientRect();
     const frame = viewport.getBoundingClientRect();
-    viewport.scrollBy({
-      left: box.left + box.width / 2 - frame.left - frame.width / 2,
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-    });
+    panRaceViewport(viewport, viewport.scrollLeft + box.left + box.width / 2 - frame.left - frame.width / 2, true);
   }, [camera]);
   const mediaGroupPositions = groups.map((group) =>
     getGroupScreenPosition(group, groups),

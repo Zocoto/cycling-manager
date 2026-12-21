@@ -6,6 +6,7 @@ import type {
 } from "@/lib/game/race-simulation";
 import {
   applyRaceVisualFrame,
+  getLiveRoadPosition,
   getRaceVisualFrameAtProgress,
   getRaceVisualFrameForSegment,
   getRaceVisualTimeline,
@@ -47,6 +48,37 @@ function buildSimulation(
 }
 
 describe("race live visual timeline", () => {
+  it("uses the full 4 km sprint in a 144 km live stage, independently of the frame count", () => {
+    const timeline = Array.from({ length: 15 }, (_, index) => ({
+      completedDistanceKm: Math.min(144, (index + 1) * 10),
+    }));
+    const frames = Array.from({ length: 72 }, (_, index) => ({
+      completedDistanceKm: (index + 1) * 2, groups: [],
+      sourceTimelineIndex: Math.floor(index / 5), segmentNumber: Math.floor(index / 5) + 1,
+    }));
+    for (const [seconds, segment, km, fraction] of [
+      [0, 1, 0, 0], [500, 6, 50, 0], [590, 6, 59, 0.9], [600, 7, 60, 0],
+      [1399, 14, 139.9, 0.99], [1400, 15, 140, 0], [1410, 15, 141, 0.25],
+      [1439, 15, 143.9, 0.975], [1440, 15, 144, 1],
+    ]) {
+      const position = getLiveRoadPosition(timeline, seconds / 1440)!;
+      expect(position.sourceTimelineIndex).toBe(segment - 1);
+      expect(position.progress).toBeCloseTo(fraction, 8);
+      const frame = getRaceVisualFrameForSegment({ timeline: frames, ...position })!;
+      expect(frame.segmentNumber).toBe(segment);
+      expect(frame.completedDistanceKm).toBeCloseTo(km, 8);
+    }
+  });
+
+  it("bounds single-sector stages and falls back for missing distances", () => {
+    expect(getLiveRoadPosition([], 0)).toBeNull();
+    expect(getLiveRoadPosition([{ completedDistanceKm: 0 }], 1)).toBeNull();
+    const timeline = [{ completedDistanceKm: 12 }];
+    expect(getLiveRoadPosition(timeline, -1)?.progress).toBe(0);
+    expect(getLiveRoadPosition(timeline, 0.25)?.progress).toBe(0.25);
+    expect(getLiveRoadPosition(timeline, 1.1)?.progress).toBe(1);
+  });
+
   it("starts a real-time replay at the sector entrance instead of jumping to its first recorded tick", () => {
     const frames = officialTimeline.map((snapshot, sourceTimelineIndex) => ({...snapshot,sourceTimelineIndex}));
     expect(getRaceVisualFrameForSegment({timeline:frames,sourceTimelineIndex:0,progress:0,segmentStartDistanceKm:0})?.completedDistanceKm).toBe(0);

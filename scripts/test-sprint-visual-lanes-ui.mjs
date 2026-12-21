@@ -88,6 +88,17 @@ try {
     await page.setContent("<meta name='viewport' content='width=device-width, initial-scale=1'><div id='root'></div>");
     await page.addStyleTag({ content: css.css });
     await page.addStyleTag({ content: bundle.outputFiles.find(file => file.path.endsWith('.css')).text });
+    // Older mobile engines can reject ScrollToOptions at the first overhead shot.
+    // The full race must stay mounted and the camera must still follow the trains.
+    if (width < 768) await page.evaluate(() => {
+      const originalScroll = Element.prototype.scrollTo;
+      Element.prototype.scrollTo = function (...args) {
+        if (this.getAttribute("role") === "region" && typeof args[0] === "object") {
+          throw new TypeError("Unsupported scroll options");
+        }
+        return originalScroll.apply(this, args);
+      };
+    });
     await page.addScriptTag({ content: bundle.outputFiles.find(file => file.path.endsWith('.js')).text });
     check(errors.length === 0, `${width}: bundle initializes (${errors})`);
     const mount = async props => {
@@ -106,6 +117,9 @@ try {
       }));
     };
     const initial = await mount({ seed: 'sprint-ui-0', metersRemaining: 3000 });
+    check(errors.length === 0, `${width}: sprint mounts without a camera error (${errors})`);
+    if (width < 768) check(await page.locator('[role="region"]').first().evaluate(el => el.scrollLeft < 0),
+      "Mobile camera has framed the trains even without ScrollToOptions");
     check(initial.lanes.length === 6, `${width}: six distinct team lanes`);
     check(new Set(initial.lanes).size === 6, `${width}: no duplicate lanes`);
     check(initial.riders.length === 12 && initial.riders.every(rider=>rider.hasSvg), `${width}: real cyclist sprites preserved`);

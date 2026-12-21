@@ -143,17 +143,18 @@ export function RaceStageExperience({
   const selectedSimulationAvailable = lockedSimulations.some(
     (simulation) => simulation.stageId === entry.stage.id,
   );
+  // A refresh preserves the live tab, but the results-only response deliberately
+  // omits the scenario. Only an explicit replay can keep the player after finish.
+  const [replayView, setView] = useState<"live" | "results">("live");
+  const view = state.status === "finished" && resultAvailable
+    ? replayRequested ? replayView : "results"
+    : "live";
   const waitingForResults =
     state.status === "finished" && !resultAvailable;
   const waitingForSimulation =
-    (state.status === "live" ||
-      (state.status === "finished" && replayRequested)) &&
+    view === "live" &&
+    (state.status === "live" || (state.status === "finished" && replayRequested)) &&
     !selectedSimulationAvailable;
-  const [view, setView] = useState<"live" | "results">(
-    state.status === "finished" && resultAvailable && !replayRequested
-      ? "results"
-      : "live"
-  );
   const resolvedResultIdentity = useMemo(() => {
     if (resultIdentity || view !== "results") return resultIdentity;
     const identifiers = lockedSimulations.find(({ stageId }) => stageId === entry.stage.id)?.simulation.resolvedRiders;
