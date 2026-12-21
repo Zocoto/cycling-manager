@@ -85,7 +85,7 @@
 }
 
 .step legend { padding-inline: .35rem; }
-.step legend span, .mailbox h3 span {
+.step legend span, .mailbox h3 span, .summary dt span, .receipt dt span {
   display: inline-block;
   margin-left: .24rem;
   padding: .14rem .36rem;
@@ -129,6 +129,19 @@
 .sticker[data-rarity="gold"] { --rarity: #a57c24; }
 .sticker[data-rarity="silver"] { --rarity: #687b83; }
 .sticker[data-rarity="holographic"] { --rarity: #71518f; }
+.rarity {
+  display: inline-block;
+  padding: .12rem .38rem;
+  border-radius: .24rem;
+  background: #f5dfce;
+  color: #733717;
+  font-size: .73rem;
+  font-weight: 850;
+  line-height: 1.35;
+}
+.rarity[data-rarity="gold"] { background: #ffdf79; color: #5d3c00; }
+.rarity[data-rarity="silver"] { background: #dee6ed; color: #344853; }
+.rarity[data-rarity="holographic"] { background: #eadffc; color: #5e3184; }
 .sticker[data-selected="true"], .match[aria-pressed="true"] { border-color: #2b6b52; background: #e9f3ed; }
 .sticker:has(.cardButton:hover:not(:disabled)), .match:hover:not(:disabled) { border-color: #50836f; background: #f0f7f2; }
 
@@ -178,7 +191,7 @@
   text-align: center;
 }
 
-.add span { font-size: 1rem; line-height: 1; }
+.add [aria-hidden] { font-size: 1rem; line-height: 1; }
 .cardButton:hover:not(:disabled) .add { background: #7d2c20; }
 .sticker[data-selected="true"] .add { background: #2a634c; }
 
@@ -254,13 +267,13 @@
 .match, .receipt { min-width: 0; padding: .65rem; border: 1px solid var(--line); border-radius: .3rem; background: #f7fbf8; }
 .match { display: grid; align-content: start; gap: .27rem; text-align: left; }
 .match strong, .receipt h4 { overflow-wrap: anywhere; font: 700 1.05rem/1.35 Georgia, serif; }
-.match span { color: var(--muted); font-size: .78rem; }
+.match span { overflow-wrap: anywhere; color: var(--muted); font-size: .78rem; }
 
 .requested { grid-column: 1/-1; }
 .requested .picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .summary { margin-top: .8rem; padding: .7rem; border: 1px solid #a9beae; border-radius: .3rem; background: #eef6ef; }
-.summary dl, .receipt dl { display: grid; gap: .4rem; margin: .35rem 0 .65rem; }
-.summary dt, .receipt dt { color: #913b2b; font-size: .74rem; font-weight: 800; }
+.summary dl, .receipt dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .8rem; margin: .35rem 0 .65rem; }
+.summary dt, .receipt dt { color: #913b2b; font-size: .8rem; font-weight: 800; }
 .summary dd, .receipt dd { margin: .1rem 0 0; overflow-wrap: anywhere; font-size: .85rem; }
 .summary p { margin-bottom: 0; }
 .actionError, .step .actionError { margin-top: .6rem; color: #923323; font-size: .82rem; font-weight: 800; }
@@ -269,8 +282,10 @@
 .mailbox section:only-child { grid-column: 1/-1; }
 .mailbox .incomingSection { border-color: #d3a28c; background: #fff8ef; }
 .receipt { margin-top: .5rem; }
-.receivedCards { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
-.receivedCards li { display: grid; justify-items: start; gap: .18rem; }
+.tradeCards { max-height: 26rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.tradeCards li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .4rem; padding-block: .35rem; }
+.tradeCards li + li { border-top: 1px solid var(--line); }
+.tradeCards li > span { flex: 1 1 10rem; }
 .collectionStatus { padding: .14rem .35rem; border-radius: .2rem; background: #e6f2e9; color: #245740; font-size: .71rem; font-weight: 800; }
 .collectionStatus[data-owned="true"] { background: #fff0cf; color: #795018; }
 .duplicateWarning { display: flex; align-items: start; gap: .5rem; margin: .65rem 0; padding: .65rem; border: 1px solid #d6ad68; border-radius: .3rem; background: #fff4da; color: #714715; font-size: .8rem; line-height: 1.45; }
@@ -280,7 +295,7 @@
 .history li span { overflow-wrap: anywhere; }
 
 @media (max-width: 830px) {
-  .workbench, .requested .picker { grid-template-columns: minmax(0, 1fr); }
+  .workbench, .requested .picker, .mailbox { grid-template-columns: minmax(0, 1fr); }
   .results { scroll-margin-top: 7rem; }
 }
 
@@ -289,10 +304,10 @@
   .switcher { width: 100%; }
   .switcher button { flex: 1; }
   .step, .results { padding: .64rem; }
-  .mailbox { grid-template-columns: minmax(0, 1fr); }
   .cardButton { gap: .32rem; }
-  .add { max-width: 88px; }
+  .add { min-width: 34px; max-width: 88px; }
+  .addText { display: none; }
   .quantity { padding-right: .25rem; gap: .15rem; }
-  .quantity button { width: 27px; }
+  .quantity button { width: 34px; }
   .summary button { width: 100%; }
 }

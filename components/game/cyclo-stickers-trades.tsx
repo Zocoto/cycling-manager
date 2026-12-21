@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocale } from "@/components/i18n/locale-provider";
 import Link from "@/components/ui/app-link";
 import { getCollectorCardRarity, type CollectorAlbumSnapshot } from "@/lib/game/collector-album";
-import { countStickerReferences, getCrossSeasonReceivedCards, isCycloStickersTradeWorkspace,
+import { getCrossSeasonReceivedCards, groupStickerReferences, isCycloStickersTradeWorkspace,
   legacyTradeWorkspace, sortStickerReferences, stickerReference, stickerReferenceKey } from "@/lib/game/cyclo-stickers-cross-trades";
 import { cycloStickersEditionHref } from "@/lib/game/cyclo-stickers-library";
 import { createCycloStickersTradeRequestIds } from "@/lib/game/cyclo-stickers-persistent-view";
@@ -17,12 +17,19 @@ import { RiderAvatar } from "./rider-avatar";
 import { COPY } from "./cyclo-stickers-trade-copy";
 import styles from "./cyclo-stickers-trades.module.css";
 
-const LIMIT = 3;
+// Only the condensed collector previews are shortened. The picker shows all available spares.
+const MATCH_PREVIEW_SIZE = 3;
 type Stock = CycloStickersSeasonCard & { quantity: number };
+type GroupedSelection = ReadonlyMap<string, Ref & { quantity: number }>;
+type ReceivedSticker = ReturnType<typeof getCrossSeasonReceivedCards>[number];
 type SearchResult = { key: string; collectors: CycloStickersCrossCollector[]; failed?: true };
-function fitsStock(items: readonly Ref[], stock: readonly Stock[]) {
-  return items.length > 0 && items.length <= LIMIT && items.every(item =>
-    countStickerReferences(items, item) <= (stock.find(row => stickerReferenceKey(row) === stickerReferenceKey(item))?.quantity ?? 0));
+function fitsStock(items: GroupedSelection, stock: readonly Stock[]) {
+  if (!items.size) return false;
+  const available = new Map(stock.map(row => [stickerReferenceKey(row), row.quantity]));
+  for (const [key, { quantity }] of items) {
+    if (quantity > (available.get(key) ?? 0)) return false;
+  }
+  return true;
 }
 
 function getPasteableKeys(owned: CycloStickersTradeWorkspace["owned"]) {
@@ -115,7 +122,9 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
     [editionId, new Map(catalogue.cards.map(card => [card.number, card]))])), [catalogues]);
   const cardFor = (ref: Ref) => cardsByEdition.get(ref.editionId)?.get(ref.cardNumber);
   const stock: Stock[] = availableDuplicates.filter(cardFor);
-  const validGive = fitsStock(give, stock);
+  const groupedGive = useMemo(() => groupStickerReferences(give), [give]);
+  const groupedReceive = useMemo(() => groupStickerReferences(receive), [receive]);
+  const validGive = fitsStock(groupedGive, stock);
   const wantedScope = useMemo(() => {
     if (scope === "selected") return initialTarget ? [{ editionId: state.edition.id, cardNumber: initialTarget }] : null;
     if (scope === "saved") return wanted.length ? wanted.map(cardNumber => ({ editionId: state.edition.id, cardNumber })) : null;
@@ -127,12 +136,12 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
   const searching = view === "compose" && Boolean(searchKey && !currentResult);
   const selected = currentResult?.collectors.find(collector => collector.directorId === recipient);
   const receiveStock = selected?.availableCards.filter(card => card.quantity > 0 &&
-    !give.some(item => stickerReferenceKey(item) === stickerReferenceKey(card)) && cardFor(card)) ?? [];
-  const canSend = workspaceReady && validGive && selected && fitsStock(receive, receiveStock);
+    !groupedGive.has(stickerReferenceKey(card)) && cardFor(card)) ?? [];
+  const canSend = workspaceReady && validGive && selected && fitsStock(groupedReceive, receiveStock);
   const neededEditions = useMemo(() => {
     const refs = view === "compose"
       ? [...availableDuplicates, ...(currentResult?.collectors.flatMap(collector => collector.directorId === recipient
-        ? collector.availableCards : collector.availableCards.slice(0, 3)) ?? [])]
+        ? collector.availableCards : collector.availableCards.slice(0, MATCH_PREVIEW_SIZE)) ?? [])]
       : [...workspace.incomingOffers, ...workspace.outgoingOffers, ...(historyOpen ? workspace.history : [])]
         .flatMap(offer => [...offer.giveItems, ...offer.receiveItems]);
     return [...new Set(refs.map(ref => ref.editionId))];
@@ -172,8 +181,13 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
     const label = [`S${seasonFor(ref) ?? "?"}`, `#${String(ref.cardNumber).padStart(2, "0")}`, card?.name, card?.stickerTitle].filter(Boolean).join(" · ");
     return quantity > 1 ? `${quantity} × ${label}` : label;
   };
-  const describe = (items: readonly Ref[]) => [...new Map(items.map(item => [stickerReferenceKey(item), item])).values()]
-    .map(item => cardLabel(item, countStickerReferences(items, item))).join(" + ");
+  const cardWithRarity = (ref: Ref, quantity = 1) => {
+    const card = cardFor(ref);
+    const label = cardLabel(ref, quantity);
+    return card ? `${label} · ${t[getCollectorCardRarity(card)]}` : label;
+  };
+  const describe = (items: readonly Ref[]) => [...groupStickerReferences(items).values()]
+    .map(item => cardWithRarity(item, item.quantity)).join(" + ");
 
   useEffect(() => {
     if (view !== "compose" || !searchKey || !wantedScope || currentResult || busy || submitting) return;
@@ -200,8 +214,7 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
   function changeOffer(next: Ref[]) { setGive(next); setManualQuery(""); clearSelection(); }
   function chooseCollector(collector: CycloStickersCrossCollector) {
     if (recipient === collector.directorId) return;
-    const first = collector.availableCards.find(card => card.quantity > 0 &&
-      !give.some(item => stickerReferenceKey(item) === stickerReferenceKey(card)));
+    const first = collector.availableCards.find(card => card.quantity > 0 && !groupedGive.has(stickerReferenceKey(card)));
     setRecipient(collector.directorId);
     setReceive(first ? [stickerReference(first)] : []);
     setOfferError("");
@@ -252,42 +265,59 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
     } finally { operation.current = false; if (mounted.current) setSubmitting(false); }
   }
 
+  function rarityBadge(rarity: ReturnType<typeof getCollectorCardRarity>) {
+    return <b className={styles.rarity} data-rarity={rarity}>{t[rarity]}</b>;
+  }
   function picker(entries: readonly Stock[], values: readonly Ref[], change: (next: Ref[]) => void, offering = false) {
+    const selection = offering ? groupedGive : groupedReceive;
     return <ul className={styles.picker}>{entries.map(row => {
       const card = cardFor(row);
       if (!card) return null;
-      const count = countStickerReferences(values, row), rarity = getCollectorCardRarity(card);
+      const count = selection.get(stickerReferenceKey(row))?.quantity ?? 0, rarity = getCollectorCardRarity(card);
       return <li key={stickerReferenceKey(row)} className={styles.sticker} data-rarity={rarity} data-selected={count > 0}>
         <button type="button" className={styles.cardButton} data-trade-start-target={offering || undefined}
-          aria-label={locale === "en" ? `Add ${cardLabel(row)}` : `Ajouter ${cardLabel(row)}`}
-          disabled={blocked || values.length >= LIMIT || count >= row.quantity} onClick={() => change([...values, stickerReference(row)])}>
+          aria-label={locale === "en" ? `Add ${cardWithRarity(row)}` : `Ajouter ${cardWithRarity(row)}`}
+          disabled={blocked || count >= row.quantity} onClick={() => change([...values, stickerReference(row)])}>
           <span className={styles.portrait} aria-hidden="true">{card.kind ? <span className={`fi fi-${card.countryCode.toLowerCase()}`} />
             : <RiderAvatar profileKey={card.avatarProfileKey} seed={card.avatarSeed} riderId={card.id} age={card.age} jersey={card.jersey} renderMode="compact" className={styles.avatar} />}</span>
-          <span className={styles.identity}><strong>{card.name}</strong><small><b className={styles.season}>S{seasonFor(row)}</b> #{String(row.cardNumber).padStart(2, "0")} · {t[rarity]} · ×{row.quantity}</small>
+          <span className={styles.identity}><strong>{card.name}</strong><small><b className={styles.season}>S{seasonFor(row)}</b> #{String(row.cardNumber).padStart(2, "0")} {rarityBadge(rarity)} ×{row.quantity}</small>
             {card.stickerTitle ? <small>{card.stickerTitle}</small> : null}</span>
-          <span className={styles.add}>{offering && !values.length ? t.find : t.add} <span aria-hidden="true">+</span></span>
+          <span className={styles.add}>{offering && !values.length ? t.find : <span className={styles.addText}>{t.add}</span>} <span aria-hidden="true">+</span></span>
         </button>
         {count > 0 ? <div className={styles.quantity}><button type="button" disabled={blocked}
-          aria-label={locale === "en" ? `Remove ${cardLabel(row)}` : `Retirer ${cardLabel(row)}`} onClick={() => {
+          aria-label={locale === "en" ? `Remove ${cardWithRarity(row)}` : `Retirer ${cardWithRarity(row)}`} onClick={() => {
             const index = values.findLastIndex(item => stickerReferenceKey(item) === stickerReferenceKey(row));
             change(values.filter((_, position) => position !== index));
           }}>−</button><output>{count}</output></div> : null}
       </li>;
     })}</ul>;
   }
+  function tradeSide(title: string, count: number, rows: Iterable<(Ref & { quantity: number }) | ReceivedSticker>) {
+    return <div><dt>{title} <span>{count}</span></dt><dd>
+      <ul className={styles.tradeCards}>{Array.from(rows, row => {
+        const card = cardFor(row);
+        return <li key={stickerReferenceKey(row)}>
+          {card ? rarityBadge(getCollectorCardRarity(card)) : null}
+          <span>{cardLabel(row, row.quantity)}</span>
+          {"newForCollection" in row ? <small className={styles.collectionStatus} data-owned={!row.newForCollection}>
+            {row.newForCollection ? t.newForYou : t.alreadyOwned}
+            {row.newForCollection && row.duplicateQuantity > 0 ? locale === "en" ? ` · ${row.duplicateQuantity} spare${row.duplicateQuantity > 1 ? "s" : ""}` : ` · ${row.duplicateQuantity} double${row.duplicateQuantity > 1 ? "s" : ""}` : null}
+          </small> : null}
+        </li>;
+      })}</ul>
+    </dd></div>;
+  }
   function receipt(offer: CycloStickersCrossTrade, outgoing: boolean) {
-    const received = getCrossSeasonReceivedCards(outgoing ? offer.receiveItems : offer.giveItems, workspace.owned);
+    const givenItems = outgoing ? offer.giveItems : offer.receiveItems;
+    const receivedItems = outgoing ? offer.receiveItems : offer.giveItems;
+    const received = getCrossSeasonReceivedCards(receivedItems, workspace.owned);
     const duplicates = received.reduce((sum, card) => sum + card.duplicateQuantity, 0);
     const warningId = `${id}-${offer.id}-duplicates`;
     const fullyDescribed = [...offer.giveItems, ...offer.receiveItems].every(item => cardFor(item));
     return <article className={styles.receipt} key={offer.id}>
       <h4>{outgoing ? offer.toName : offer.fromName}</h4><dl>
-        <div><dt>{locale === "en" ? "You give" : "Tu donnes"}</dt><dd>{describe(outgoing ? offer.giveItems : offer.receiveItems)}</dd></div>
-        <div><dt>{locale === "en" ? "You receive" : "Tu reçois"}</dt><dd><ul className={styles.receivedCards}>{received.map(card => <li key={stickerReferenceKey(card)}>
-          <span>{cardLabel(card, card.quantity)}</span><small className={styles.collectionStatus} data-owned={!card.newForCollection}>
-            {card.newForCollection ? t.newForYou : t.alreadyOwned}
-            {card.newForCollection && card.duplicateQuantity > 0 ? locale === "en" ? ` · ${card.duplicateQuantity} spare${card.duplicateQuantity > 1 ? "s" : ""}` : ` · ${card.duplicateQuantity} double${card.duplicateQuantity > 1 ? "s" : ""}` : null}
-          </small></li>)}</ul></dd></div>
+        {tradeSide(t.youGive, givenItems.length, groupStickerReferences(givenItems).values())}
+        {tradeSide(t.youReceive, receivedItems.length, received)}
       </dl>
       {!fullyDescribed ? <p role="status">{t.loadingCatalogue}</p> : null}
       {duplicates > 0 ? <aside className={styles.duplicateWarning} id={warningId} role="note"><span aria-hidden="true">!</span>
@@ -320,7 +350,7 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
         setRefreshAttempt(value => value + 1);
       }}>{t.retryStock}</button></div> : null}
     {view === "compose" ? <div ref={composePanel} id={`${id}-compose`} className={styles.workbench} tabIndex={-1}>
-      <fieldset className={styles.step} disabled={blocked}><legend>{t.offered} <span>{give.length}/{LIMIT}</span></legend>
+      <fieldset className={styles.step} disabled={blocked}><legend>{t.offered} <span>{t.givenTo} · {give.length}</span></legend>
         {availableDuplicates.some(catalogueLoading) ? <p role="status">{t.loadingCatalogue}</p> : null}
         {stock.length ? <><p>{give.length ? t.chooseOffer : t.intro}</p>{picker(stock, give, changeOffer, true)}</>
           : workspaceReady && !availableDuplicates.length ? <div className={styles.emptyStock}><p><strong>{t.emptyStock}</strong></p><p>{t.emptyStockHelp}</p>
@@ -329,7 +359,7 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
         {stock.length && (initialTarget || wanted.length || wantedScope === null) ? <div className={styles.searchTools}>
           <label>{t.searchOptions}<select value={scope} onChange={event => { setScope(event.target.value as typeof scope); setManualQuery(""); clearSelection(); }}>
             <option value="missing">{t.missing}</option>{wanted.length ? <option value="saved">{t.saved} ({wanted.length})</option> : null}
-            {initialTarget ? <option value="selected">{t.selected} · {cardLabel({ editionId: state.edition.id, cardNumber: initialTarget })}</option> : null}
+            {initialTarget ? <option value="selected">{t.selected} · {cardWithRarity({ editionId: state.edition.id, cardNumber: initialTarget })}</option> : null}
             {wantedScope === null ? <option value={scope} disabled>{scope === "saved" ? t.saved : t.selected}</option> : null}
           </select></label></div> : null}
         {validGive ? <details className={styles.manual}><summary>{t.manualTitle}</summary><form className={styles.searchTools} onSubmit={event => {
@@ -344,15 +374,18 @@ export function CycloStickersTrades({ snapshot, state, busy, mutate, initialTarg
         {currentResult && !currentResult.failed ? currentResult.collectors.length ? <div className={styles.matches}>
           {currentResult.collectors.map(collector => <button type="button" key={collector.directorId} className={styles.match} disabled={blocked} aria-pressed={recipient === collector.directorId}
             onClick={() => chooseCollector(collector)}><strong>{collector.displayName}</strong>{collector.wantedOfferCards.length ? <span>{t.wants} <b>{describe(collector.wantedOfferCards)}</b></span> : null}
-            <span>{t.duplicates} <b>{describe(collector.availableCards.slice(0, 3))}</b>{collector.availableCards.length > 3 ? ` +${collector.availableCards.length - 3}` : null}</span></button>)}
+            <span>{t.duplicates} <b>{describe(collector.availableCards.slice(0, MATCH_PREVIEW_SIZE))}</b>{collector.availableCards.length > MATCH_PREVIEW_SIZE ? ` +${collector.availableCards.length - MATCH_PREVIEW_SIZE}` : null}</span></button>)}
           {!selected ? <p className={styles.empty}>{t.selectRecipient}</p> : null}</div>
           : <p className={styles.empty} role="status">{t.noMatches}</p> : null}
       </div> : null}
-      {selected ? <fieldset className={`${styles.step} ${styles.requested}`} disabled={blocked || searching}><legend>{t.requested} <span>{receive.length}/{LIMIT}</span></legend>
+      {selected ? <fieldset className={`${styles.step} ${styles.requested}`} disabled={blocked || searching}><legend>{t.requested} <span>{receive.length}</span></legend>
         {selected.availableCards.some(catalogueLoading) ? <p role="status">{t.loadingCatalogue}</p> : null}
         {receiveStock.length ? picker(receiveStock, receive, next => { setReceive(next); setOfferError(""); })
           : selected.availableCards.every(card => catalogues[card.editionId]) ? <p className={styles.empty}>{t.emptyReceive}</p> : null}
-        <div className={styles.summary}><dl><div><dt>{t.givenTo}</dt><dd>{describe(give)}</dd></div>{receive.length ? <div><dt>{t.askingFor}</dt><dd>{describe(receive)}</dd></div> : null}</dl>
+        <div className={styles.summary}><dl>
+          {tradeSide(t.givenTo, give.length, groupedGive.values())}
+          {receive.length ? tradeSide(t.askingFor, receive.length, groupedReceive.values()) : null}
+        </dl>
           <button type="button" className={styles.primary} disabled={!canSend || blocked} onClick={() => void sendOffer()}>{t.offer}</button>
           {offerError ? <p className={styles.actionError} role="alert">{offerError}</p> : null}<p>{canSend ? t.reserved : !receive.length ? t.missingRequest : t.updateOffer}</p></div>
       </fieldset> : null}

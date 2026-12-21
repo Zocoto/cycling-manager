@@ -10,14 +10,20 @@ export function countStickerReferences(refs: readonly CycloStickersCardReference
   const key = stickerReferenceKey(ref);
   return refs.filter(item => stickerReferenceKey(item) === key).length;
 }
-export function getCrossSeasonReceivedCards(items: readonly CycloStickersSeasonCard[], owned: CycloStickersTradeWorkspace["owned"]) {
-  const stock = new Map(owned.map(row => [stickerReferenceKey(row), Math.max(row.quantity, row.pasted ? 1 : 0)]));
-  const grouped = new Map<string, CycloStickersSeasonCard & { quantity: number }>();
+export function groupStickerReferences<T extends CycloStickersCardReference>(items: readonly T[]) {
+  const grouped = new Map<string, T & { quantity: number }>();
   for (const item of items) {
     const key = stickerReferenceKey(item);
     const previous = grouped.get(key);
-    grouped.set(key, { ...item, quantity: (previous?.quantity ?? 0) + 1 });
+    if (previous) previous.quantity += 1;
+    else grouped.set(key, { ...item, quantity: 1 });
   }
+  return grouped;
+}
+
+export function getCrossSeasonReceivedCards(items: readonly CycloStickersSeasonCard[], owned: CycloStickersTradeWorkspace["owned"]) {
+  const stock = new Map(owned.map(row => [stickerReferenceKey(row), Math.max(row.quantity, row.pasted ? 1 : 0)]));
+  const grouped = groupStickerReferences(items);
   return [...grouped.values()].map(item => {
     const ownedQuantity = stock.get(stickerReferenceKey(item)) ?? 0;
     return { ...item, ownedQuantity, newForCollection: ownedQuantity === 0,
@@ -58,6 +64,6 @@ export function isCycloStickersTradeWorkspace(value: unknown, directorId: string
     !Number.isInteger(row.reserved) || row.reserved < 0 || row.reserved > row.quantity || typeof row.pasted !== "boolean")) return false;
   return [...state.incomingOffers, ...state.outgoingOffers, ...state.history].every(offer => offer && typeof offer.id === "string" &&
     (offer.fromDirectorId === directorId || offer.toDirectorId === directorId) && Array.isArray(offer.giveItems) &&
-    offer.giveItems.length >= 1 && offer.giveItems.length <= 3 && offer.giveItems.every(validRef) &&
-    Array.isArray(offer.receiveItems) && offer.receiveItems.length >= 1 && offer.receiveItems.length <= 3 && offer.receiveItems.every(validRef));
+    offer.giveItems.length >= 1 && offer.giveItems.every(validRef) &&
+    Array.isArray(offer.receiveItems) && offer.receiveItems.length >= 1 && offer.receiveItems.every(validRef));
 }

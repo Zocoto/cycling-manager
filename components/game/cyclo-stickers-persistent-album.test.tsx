@@ -94,14 +94,14 @@ it("starts from available duplicate copies and keeps the book's requested sticke
   const first = snapshot.cards.find(card => card.number === 1)!;
   const second = snapshot.cards.find(card => card.number === 2)!;
   expect(html).toContain("Tes doubles disponibles");
-  expect(html).toContain(`aria-label="Ajouter S4 · #01 · ${first.name}"`);
+  expect(html).toContain(`aria-label="Ajouter S4 · #01 · ${first.name} · Or"`);
   expect(html).toContain("×2");
-  expect(html).not.toContain(`aria-label="Ajouter S4 · #02 · ${second.name}"`);
-  expect(html).not.toContain(`aria-label="Ajouter S4 · #06 · ${snapshot.cards.find(card => card.number === 6)?.name}"`);
+  expect(html).not.toContain(`aria-label="Ajouter S4 · #02 · ${second.name}`);
+  expect(html).not.toContain(`aria-label="Ajouter S4 · #06 · ${snapshot.cards.find(card => card.number === 6)?.name}`);
   expect(html).toContain('value="selected" selected=""');
   expect(html).toContain(`#03 · ${snapshot.cards.find(card => card.number === 3)?.name}`);
   expect(html).toContain("Ma liste de recherche (2)");
-  expect(html).toMatch(new RegExp(`<button[^>]*aria-label="Ajouter S4 · #01 · ${first.name}"[^>]*>.*?Trouver un échange`));
+  expect(html).toMatch(new RegExp(`<button[^>]*aria-label="Ajouter S4 · #01 · ${first.name} · Or"[^>]*>.*?Trouver un échange`));
 });
 
 it("preselects an available duplicate opened from the doubles inventory", () => {
@@ -145,7 +145,10 @@ it("renders each requested copy on a multi-sticker incoming offer in English", (
   expect(html).toContain("Sticker trades");
   expect(html).toContain("Start a trade");
   expect(html).toContain("Collector One");
-  expect(html).toContain(`2 × S4 · #02 · ${snapshot.cards.find(card => card.number === 2)?.name} + S4 · #03 · ${snapshot.cards.find(card => card.number === 3)?.name}`);
+  const given = html.split("You give")[1].split("You receive")[0];
+  expect(given).toContain(`2 × S4 · #02 · ${snapshot.cards.find(card => card.number === 2)?.name}`);
+  expect(given).toContain(`S4 · #03 · ${snapshot.cards.find(card => card.number === 3)?.name}`);
+  expect(given.match(/data-rarity="gold"[^>]*>Gold</g)).toHaveLength(2);
   expect(html).toContain("Accept this trade");
   expect(html).not.toContain("Your available spares");
 });

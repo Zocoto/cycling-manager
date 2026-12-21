@@ -22,6 +22,25 @@ function render(state: CycloStickersPersistentState, locale: "fr" | "en" = "fr",
 }
 
 describe("Cyclo-Stickers trade ownership notices", () => {
+  it.each(["fr", "en"] as const)("labels every card on both sides by its official rarity in %s", locale => {
+    const state = createCycloStickersPersistentStateFixture();
+    const album = {
+      ...snapshot,
+      cards: snapshot.cards.map(card => ({
+        ...card,
+        rank: 20 + card.number,
+        rarityOverride: card.number === 1 ? "holographic" as const : card.number === 7 ? "gold" as const : undefined,
+      })),
+    };
+    state.incomingOffers = [{ ...offer, give: [7], receiveCards: [2, 3, 4, 5, 6] }];
+    state.outgoingOffers = [{ ...offer, id: "outgoing", give: [1], receiveCards: [7] }];
+    const html = render(state, locale, album);
+    const [incoming, outgoing] = html.split(locale === "fr" ? "Propositions envoyées" : "Sent offers");
+    expect(incoming.match(/data-rarity="bronze"[^>]*>Bronze</g)).toHaveLength(5);
+    expect(incoming).toContain(locale === "fr" ? ">Or<" : ">Gold<");
+    expect(outgoing).toContain(locale === "fr" ? ">Édition spéciale<" : ">Special edition<");
+    expect(outgoing).toContain(locale === "fr" ? ">Or<" : ">Gold<");
+  });
   it("finds newly pasteable received stickers by exact edition and card number", () => {
     const old = { editionId: "collection-s4", sourceSeason: 4, cardNumber: 1 };
     const otherEdition = { editionId: "collection-s5", sourceSeason: 5, cardNumber: 1 };

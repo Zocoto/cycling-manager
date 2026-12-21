@@ -31,6 +31,7 @@ const exercise = String.raw`
   await db.exec(await read('20261127150000_cross_season_cyclo_stickers_trades'));
   await db.exec(await read('20261201120000_add_cyclo_stickers_library_actions'));
   await db.exec(await read('20261209141500_match_missing_stickers_across_all_albums'));
+  await db.exec(await read('20261221153000_allow_flexible_cross_season_sticker_trade_sizes'));
   eq({editions:await scalar('select count(*)::int from cyclo_stickers_editions'),inventory:await scalar('select sum(quantity)::int from cyclo_stickers_card_inventory'),rewards:await scalar('select count(*)::int from reward_events')},beforeMigration,'migration changes no catalogue, sticker stock or rewards');
   eq(await scalar('select count(*)::int from cyclo_stickers_cross_trade_offers'),0,'migration creates no demonstration offers');
   eq(await scalar("select pg_get_functiondef('public.respond_current_cyclo_stickers_trade(text,uuid,text,integer[])'::regprocedure)"),legacyResponseBefore,'original legacy response function is preserved byte for byte');
@@ -129,13 +130,54 @@ const exercise = String.raw`
     eq((await answer(offered.offerId,'cancel',null,null,edition,'a')).receivedItems,[],'an already accepted receipt does not re-expose a subsequently withdrawn collection');
   });
 
+  await scenario('one gold for five bronze across albums, full consent and settlement',async()=>{
+    const gold = [ref(edition,1)];
+    const bronze = [21,22,23,24,25].map(n=>ref(next,n));
+    await nextSeed('a',edition,1,2,true);
+    for (const card of bronze) await nextSeed('b',next,card.cardNumber,2,true);
+    await as('a');
+    const candidate = (await search(gold,bronze)).find(c=>c.directorId===id('b'));
+    eq(candidate.availableCards.length,5,'finder returns all five spares');
+    const offered = await give('gold-for-five','b',gold,bronze);
+    await as('b');
+    const incoming = (await desk()).incomingOffers.find(o=>o.id===offered.offerId);
+    eq(incoming.receiveItems.length,5,'all requested stickers are visible before consent');
+    await rejects(()=>answer(offered.offerId,'accept',gold,bronze.slice(0,3)),/Actualisez/,'a truncated review cannot be accepted');
+    const receipt = await answer(offered.offerId,'accept',gold,bronze,next);
+    eq(receipt.status,'accepted','an asymmetric trade settles');
+    eq(receipt.tradeState.history.find(o=>o.id===offered.offerId).receiveItems.length,5,'history retains the entire trade');
+    await admin();
+    eq(await stock(edition,'a',1),{quantity:1,reserved:0,pasted:true},'original gold retained');
+    eq((await stock(edition,'b',1)).quantity,1,'recipient gets the gold');
+    for (const card of bronze) {
+      eq(await stock(next,'b',card.cardNumber),{quantity:1,reserved:0,pasted:true},'original bronze retained');
+      eq((await stock(next,'a',card.cardNumber)).quantity,1,'proposer gets each bronze');
+    }
+  });
+
+  await scenario('large outgoing selection with repeated copies, reservation and release',async()=>{
+    const copies=Array(8).fill(ref(edition,21)), gold=[ref(next,1)];
+    await nextSeed('a',edition,21,9,true);
+    await nextSeed('b',next,1,2,true);
+    await as('a');
+    eq((await search(copies,gold))[0].directorId,id('b'),'search accepts more than five copies');
+    await rejects(()=>give('overspend','b',[...copies,copies[0]],gold),/indisponibles/,'the first copy cannot be offered');
+    const offered=await give('eight-for-one','b',copies,gold);
+    await admin();
+    eq((await stock(edition,'a',21)).reserved,8,'all eight copies are reserved');
+    await as('b');
+    await answer(offered.offerId,'decline',copies,gold);
+    await admin();
+    eq(await stock(edition,'a',21),{quantity:9,reserved:0,pasted:true},'declining releases every spare');
+  });
+
   await scenario('strict consent, actor identity and publication gates',async()=>{
     await base();await as('a');
     await rejects(()=>give('wrong-actor','b',[ref(edition,1)],[ref(next,1)],edition,'c'),/session a changé/,'switched account cannot spend a different page-owner stock');
     await rejects(()=>give('future','b',[ref(edition,1)],[ref(future,1)]),/pas encore disponible/,'future unpublished card is rejected');
     await rejects(()=>give('self','a',[ref(edition,1)],[ref(next,1)]),/invalide/,'self trade is rejected');
     await rejects(()=>give('wash','b',[ref(edition,1)],[ref(edition,1)]),/invalide/,'same full identity cannot be exchanged for itself');
-    for(const malformed of [[],Array(4).fill(ref(edition,1)),[{editionId:edition,cardNumber:'1'}],[ref(edition,-1)],[null]]) await rejects(()=>give('bad-'+JSON.stringify(malformed),'b',malformed,[ref(next,1)]),/invalides/,'malformed refs fail before mutation');
+    for(const malformed of [[],[{editionId:edition,cardNumber:'1'}],[ref(edition,-1)],[null]]) await rejects(()=>give('bad-'+JSON.stringify(malformed),'b',malformed,[ref(next,1)]),/invalides/,'malformed refs fail before mutation');
     const offered=await give('consent','b',[ref(edition,1)],[ref(next,1)]);
     await as('d');await rejects(()=>answer(offered.offerId,'accept',[ref(edition,1)],[ref(next,1)],edition,'d'),/autorisée/,'unrelated director cannot accept');
     await as('b');

@@ -35,7 +35,7 @@ for (const [name, value] of Object.entries({
 const stubs = {
   "@/lib/supabase/client": `export function createSupabaseBrowserClient(){return globalThis.${runtimeKey}.client;}`,
   "@/components/i18n/locale-provider": `export function useLocale(){return {locale:"fr"};}`,
-  "@/components/ui/app-link": `import React from "react";export default function Link({children,prefetch,...props}){return <a {...props}>{children}</a>;}`,
+  "@/components/ui/app-link": `import React from "react";export default function Link({children,prefetch,scroll,...props}){return <a {...props}>{children}</a>;}`,
   "@/components/game/rider-avatar": `import React from "react";export function RiderAvatar(){return <span data-test-avatar=""/>;}`,
 };
 let mountedRoot;
@@ -231,6 +231,47 @@ try {
   await until(() => textOf().includes("Propositions envoyées"), "Confirmed proposal must reach the mailbox");
   check(textOf().includes("Vignette S4 numéro 1") && textOf().includes("Vignette S5 numéro 1"), "Receipt must describe each edition's own card");
   console.log("PASS all-season spares with no local stock, equal card numbers, proposed draft, idempotent retry and pending receipt");
+
+  // Verify a complete asymmetric offer from both perspectives, including the
+  // actual number of cards sent to the proposal and acceptance RPCs.
+  const five = [21, 22, 23, 24, 25].map(n => item(4, n));
+  const one = [item(5, 1)];
+  const goldForFive = { ...baseWorkspace(), owned: [{ ...one[0], quantity: 2, pasted: true, reserved: 0 }] };
+  await mount(goldForFive);
+  runtime.enqueue("search_cyclo_stickers_cross_season_matches", { data: [{
+    directorId: recipient, displayName: "Collectionneur B",
+    availableCards: five.map(card => ({ ...card, quantity: 1 })), wantedOfferCards: one,
+  }], error: null });
+  await until(() => addStickerButton("Vignette S5 numéro 1"), "Gold spare must be available");
+  await click(addStickerButton("Vignette S5 numéro 1"));
+  await until(() => namedButton("Collectionneur B"), "Compatible collector must appear");
+  await click(namedButton("Collectionneur B"));
+  for (const card of five.slice(1)) await click(addStickerButton("Vignette S4 numéro " + card.cardNumber));
+  check(addStickerButton("Vignette S4 numéro 25").disabled, "Last copy cannot be requested twice");
+  const lots = () => [...container.querySelectorAll("dl dd")].map(side =>
+    [...side.querySelectorAll("[data-rarity]")].map(badge => badge.textContent));
+  const labels = [["Or"], Array(5).fill("Bronze")];
+  assert.deepEqual(lots(), labels, "The composer labels all six stickers");
+  const largeSent = { ...outgoing, giveItems: one, receiveItems: five };
+  const afterSend = { ...goldForFive, outgoingOffers: [largeSent] };
+  runtime.mutationQueue.push({ status: "pending", state: makeView(afterSend), tradeState: afterSend });
+  await click(namedButton("Envoyer la proposition"));
+  assert.deepEqual(runtime.mutations[0].args.p_give, refsOnly(one));
+  assert.deepEqual(runtime.mutations[0].args.p_receive, refsOnly(five));
+  assert.deepEqual(lots(), labels, "The outgoing receipt includes all rarities");
+  const largeReceived = offer({ giveItems: one, receiveItems: five });
+  const recipientWorkspace = { ...baseWorkspace(), owned: five.map(card => ({
+    ...card, quantity: 2, reserved: 0, pasted: true,
+  })), incomingOffers: [largeReceived] };
+  await mount(recipientWorkspace, "inbox");
+  await until(() => namedButton("Accepter cet échange")?.disabled === false, "Both catalogues must load before acceptance");
+  assert.deepEqual(lots(), [labels[1], labels[0]], "The recipient gives five Bronze and gets one Gold");
+  const afterAccept = { ...recipientWorkspace, incomingOffers: [], history: [{ ...largeReceived, status: "accepted" }] };
+  runtime.mutationQueue.push({ status: "accepted", state: makeView(afterAccept), tradeState: afterAccept });
+  await click(namedButton("Accepter cet échange"));
+  assert.deepEqual(runtime.mutations[0].args.p_expected_give, refsOnly(one));
+  assert.deepEqual(runtime.mutations[0].args.p_expected_receive, refsOnly(five));
+  console.log("PASS 1 Gold for 5 Bronze: selection, preview, offer, inbox, consent");
 
   await mount({ ...baseWorkspace(), owned: [{ ...item(5), quantity: 2, pasted: false, reserved: 1 }] });
   await until(() => textOf().includes("Tu n’as pas encore de double disponible"), "Confirmed inventory containing only reserved spares must render the empty state");
