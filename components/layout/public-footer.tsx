@@ -139,7 +139,7 @@ export function PublicFooter({ activeVersion = appConfig.version }: { activeVers
               <SocialLink
                 href={appConfig.instagramUrl}
                 label="Instagram"
-                description="@cyclostratege"
+                description={appConfig.instagramHandle}
                 iconSrc="/images/social/instagram-glyph.svg"
                 iconAlt=""
                 iconClassName="h-7 w-7"
