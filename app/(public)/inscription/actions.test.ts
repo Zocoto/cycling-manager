@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   signUp: vi.fn(),
+  signOut: vi.fn(),
   from: vi.fn(),
   upsert: vi.fn(),
   deleteUser: vi.fn(),
@@ -13,7 +14,7 @@ vi.mock("../../../lib/auth/public-site-url", () => ({
   getPublicSiteUrl: () => "https://cyclostratege.fr",
 }));
 vi.mock("../../../lib/supabase/server", () => ({
-  createSupabaseServerClient: async () => ({ auth: { signUp: mocks.signUp } }),
+  createSupabaseServerClient: async () => ({ auth: { signUp: mocks.signUp, signOut: mocks.signOut } }),
 }));
 vi.mock("../../../lib/supabase/admin", () => ({
   createSupabaseAdminClient: () => ({
@@ -126,5 +127,23 @@ describe("registration legal acceptance", () => {
       "finalize_registration_referral",
       { p_auth_user_id: pendingUserId },
     );
+  });
+
+  it("logs only the codes and statuses of referral and temporary sign-out errors", async () => {
+    const logs = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const form = registrationForm();
+    form.set("referralCode", "DS-123456789ABC");
+    mocks.referralInvitation.mockResolvedValue({ code: "DS-123456789ABC" });
+    mocks.signUp.mockResolvedValue({
+      data: { user: { id: pendingUserId, identities: [{ provider: "email" }] }, session: {} },
+      error: null,
+    });
+    mocks.rpc.mockResolvedValue({ error: { code: "57014", details: signupEmail } });
+    mocks.signOut.mockResolvedValue({ error: { code: "unexpected_failure", status: 500, message: signupEmail } });
+    await expect(registerAccount(initialRegistrationState, form)).resolves.toMatchObject({ status: "success" });
+    expect(logs.mock.calls).toEqual([
+      [expect.any(String), { code: "57014", status: null }],
+      [expect.any(String), { code: "unexpected_failure", status: 500 }],
+    ]);
   });
 });

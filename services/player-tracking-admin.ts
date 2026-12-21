@@ -1,8 +1,8 @@
 import "server-only";
 
 import type { User } from "@supabase/supabase-js";
+import { authLogFields } from "@/lib/auth/log-fields";
 
-import { canAccessPlayerTracking } from "@/lib/game/player-tracking-access";
 import {
   buildAcquisitionOverview,
   type AcquisitionAccount,
@@ -10,6 +10,9 @@ import {
   type AcquisitionPeriod,
 } from "@/lib/marketing/acquisition-funnel";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getAuthenticatedUser } from "@/lib/supabase/authenticated-user";
+import type { createSupabaseServerClient } from "@/lib/supabase/server";
+import { hasPrivateOwnerAccess } from "@/services/game-staff-access";
 
 type DirectorRow = {
   id: string;
@@ -54,14 +57,23 @@ export type PlayerTrackingOverview = {
 
 const AUTH_USERS_PAGE_SIZE = 200;
 
-export async function getPlayerTrackingOverview(
-  requesterEmail: string | null | undefined,
+// Authorize once per request, before the page records attendance or reads player data.
+// The privileged loader stays private and is never exposed by the menu's email check.
+export async function getPlayerTrackingSession(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+) {
+  const auth = await getAuthenticatedUser(supabase).catch(() => null);
+  if (!auth || auth.error || !auth.data.user) return { status: "anonymous" } as const;
+  const { user } = auth.data;
+
+  const allowed = await hasPrivateOwnerAccess(supabase, user.email).catch(() => false);
+  if (!allowed) return { status: "forbidden" } as const;
+  return { status: "authorized", user, getOverview: getPlayerTrackingOverview } as const;
+}
+
+async function getPlayerTrackingOverview(
   acquisitionPeriod: AcquisitionPeriod = 30,
 ): Promise<PlayerTrackingOverview> {
-  if (!canAccessPlayerTracking(requesterEmail)) {
-    throw new Error("Acces refuse a la console de suivi des joueurs.");
-  }
-
   const admin = createSupabaseAdminClient();
   const users = await listAllAuthUsers(admin);
 
@@ -204,9 +216,7 @@ async function listAllAuthUsers(
       perPage: AUTH_USERS_PAGE_SIZE,
     });
     if (error) {
-      throw new Error(
-        `Impossible de charger les comptes joueurs : ${error.message}`,
-      );
+      throw new Error(`Impossible de charger les comptes joueurs (${authLogFields(error).code}).`);
     }
 
     users.push(...data.users);
@@ -286,6 +296,6 @@ function assertAdminQuery(
   label: string,
 ): asserts error is null {
   if (error) {
-    throw new Error(`Impossible de charger ${label} : ${error.message}`);
+    throw new Error(`Impossible de charger ${label} (${authLogFields(error).code}).`);
   }
 }

@@ -4,7 +4,7 @@ import Link from "@/components/ui/app-link";
 
 import { BackToOfficeLink } from "@/components/game/back-to-office-link";
 import { GameHeader } from "@/components/game/game-header";
-import { canAccessPlayerTracking } from "@/lib/game/player-tracking-access";
+import { authLogFields } from "@/lib/auth/log-fields";
 import {
   ACQUISITION_PERIOD_VALUES,
   parseAcquisitionPeriod,
@@ -12,11 +12,10 @@ import {
   type AcquisitionOverview,
   type AcquisitionPeriod,
 } from "@/lib/marketing/acquisition-funnel";
-import { getAuthenticatedUser } from "@/lib/supabase/authenticated-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getGameHeaderData } from "@/services/game-header-data";
 import {
-  getPlayerTrackingOverview,
+  getPlayerTrackingSession,
   type PlayerTrackingRow,
 } from "@/services/player-tracking-admin";
 
@@ -39,13 +38,10 @@ export default async function PlayerTrackingPage({
 }) {
   const period = parseAcquisitionPeriod((await searchParams).periode);
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-    error: authenticationError,
-  } = await getAuthenticatedUser(supabase);
-
-  if (authenticationError || !user) redirect("/connexion");
-  if (!canAccessPlayerTracking(user.email)) notFound();
+  const session = await getPlayerTrackingSession(supabase);
+  if (session.status === "anonymous") redirect("/connexion");
+  if (session.status !== "authorized") notFound();
+  const { user, getOverview } = session;
 
   const { error: attendanceError } = await supabase.rpc(
     "record_current_sporting_director_attendance",
@@ -53,13 +49,13 @@ export default async function PlayerTrackingPage({
   if (attendanceError) {
     console.error(
       "Impossible d'enregistrer la présence quotidienne du joueur administrateur.",
-      attendanceError,
+      authLogFields(attendanceError),
     );
   }
 
   const [headerData, overview] = await Promise.all([
     getGameHeaderData(supabase, user.id),
-    getPlayerTrackingOverview(user.email, period),
+    getOverview(period),
   ]);
 
   const activePlayers = overview.players.filter(

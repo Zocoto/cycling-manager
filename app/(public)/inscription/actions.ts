@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { authLogFields } from "@/lib/auth/log-fields";
 
 import { getPublicSiteUrl } from "../../../lib/auth/public-site-url";
 import { legalConfig } from "../../../lib/legal-config";
@@ -97,7 +98,7 @@ export async function registerAccount(
 
   if (!validationResult.success) {
     const fieldErrors = validationResult.error.flatten().fieldErrors;
-    console.info("[signup] Invalid fields", Object.keys(fieldErrors));
+    console.info("[signup] Invalid fields");
     return {
       status: "error",
       message: "Certains champs doivent être corrigés.",
@@ -170,10 +171,7 @@ export async function registerAccount(
   });
 
   if (error) {
-    console.warn("[signup] Auth request rejected", {
-      code: error.code,
-      status: error.status,
-    });
+    console.warn("[signup] Auth request rejected", authLogFields(error));
 
     if (error.code === "user_already_exists" || error.code === "email_exists") {
       return confirmationState(validationResult.data.email);
@@ -271,7 +269,7 @@ export async function registerAccount(
   if (legalAcceptanceError) {
     console.error(
       "Échec de l’enregistrement de l’acceptation légale :",
-      { code: legalAcceptanceError.code },
+      authLogFields(legalAcceptanceError),
     );
 
     return {
@@ -291,7 +289,7 @@ export async function registerAccount(
     if (referralFinalizationError) {
       console.error(
         "Le compte a été créé, mais la seconde tentative de parrainage a échoué :",
-        referralFinalizationError,
+        authLogFields(referralFinalizationError),
       );
     }
   }
@@ -304,7 +302,7 @@ export async function registerAccount(
     if (signOutError) {
       console.error(
         "Le compte a été créé, mais la session locale n’a pas pu être fermée :",
-        signOutError
+        authLogFields(signOutError)
       );
     }
   }

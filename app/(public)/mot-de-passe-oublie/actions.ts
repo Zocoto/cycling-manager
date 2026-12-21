@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { authLogFields } from "@/lib/auth/log-fields";
 
 import { createSupabaseServerClient } from "../../../lib/supabase/server";
 import type { ResetRequestState } from "./reset-request-state";
@@ -81,11 +82,7 @@ export async function requestPasswordReset(
 
     console.error(
       "Échec de la demande de réinitialisation Supabase :",
-      {
-        code: error.code,
-        status: error.status,
-        message: error.message,
-      }
+      authLogFields(error)
     );
 
     return {

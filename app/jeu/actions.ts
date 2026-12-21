@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { authLogFields } from "@/lib/auth/log-fields";
 
 import { buildDashboardEventFeed } from "@/lib/game/dashboard-events";
 import type { DashboardMonitoringActionResult } from "@/lib/game/dashboard-monitoring";
@@ -298,11 +299,7 @@ export async function logoutAccount(): Promise<void> {
   });
 
   if (error) {
-    console.error("Échec de la déconnexion Supabase :", {
-      code: error.code,
-      status: error.status,
-      message: error.message,
-    });
+    console.error("[auth] sign-out failed", authLogFields(error));
   }
 
   redirect("/connexion");

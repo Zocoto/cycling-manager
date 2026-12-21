@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { authLogFields } from "@/lib/auth/log-fields";
 
 import { createSupabaseServerClient } from "../../../lib/supabase/server";
 import type { PasswordUpdateState } from "./password-update-state";
@@ -111,11 +112,7 @@ export async function updatePassword(
 
     console.error(
       "Échec de la modification du mot de passe Supabase :",
-      {
-        code: updateError.code,
-        status: updateError.status,
-        message: updateError.message,
-      }
+      authLogFields(updateError)
     );
 
     return {
@@ -126,19 +123,18 @@ export async function updatePassword(
     };
   }
 
-  const { error: signOutError } = await supabase.auth.signOut({
-    scope: "local",
-  });
-
-  if (signOutError) {
-    console.error(
-      "Le mot de passe a été modifié, mais la session de récupération n’a pas pu être fermée :",
-      {
-        code: signOutError.code,
-        status: signOutError.status,
-        message: signOutError.message,
-      }
-    );
+  // Revoke refresh tokens on all devices after recovery. If that request fails,
+  // still ask the SDK to clear this browser's temporary recovery session.
+  for (const scope of ["global", "local"] as const) {
+    let failure: unknown;
+    try {
+      const { error } = await supabase.auth.signOut({ scope });
+      if (!error) break;
+      failure = error;
+    } catch (error) {
+      failure = error;
+    }
+    console.error(`[password-reset] sign-out ${scope} failed`, authLogFields(failure));
   }
 
   redirect("/connexion?status=password-updated");

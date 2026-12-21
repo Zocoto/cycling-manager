@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { authLogFields } from "@/lib/auth/log-fields";
 
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -22,11 +23,7 @@ export async function confirmSignupEmailAction(
   if (error) {
     console.error(
       "Échec de la confirmation explicite de l’adresse e-mail :",
-      {
-        code: error.code,
-        status: error.status,
-        message: error.message,
-      },
+      authLogFields(error),
     );
     redirect("/inscription/confirmee?status=error");
   }
@@ -37,11 +34,7 @@ export async function confirmSignupEmailAction(
   if (signOutError) {
     console.error(
       "L’adresse e-mail est confirmée, mais la session temporaire n’a pas pu être fermée :",
-      {
-        code: signOutError.code,
-        status: signOutError.status,
-        message: signOutError.message,
-      },
+      authLogFields(signOutError),
     );
   }
 

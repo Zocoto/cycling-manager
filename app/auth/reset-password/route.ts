@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { authLogFields } from "@/lib/auth/log-fields";
 
 import { getEmailCallbackCredentials } from "../../../lib/auth/email-callback";
 import { createSupabaseServerClient } from "../../../lib/supabase/server";
@@ -39,9 +40,7 @@ export async function GET(request: NextRequest) {
   if (recoveryError) {
     console.error(
       "Échec de l’ouverture de la session de récupération :",
-      {
-        message: recoveryError.message,
-      }
+      authLogFields(recoveryError)
     );
 
     redirectUrl.searchParams.set("status", "error");

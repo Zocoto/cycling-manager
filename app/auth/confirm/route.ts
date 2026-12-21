@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { authLogFields } from "@/lib/auth/log-fields";
 
 import { getEmailCallbackCredentials } from "../../../lib/auth/email-callback";
 import { createSupabaseServerClient } from "../../../lib/supabase/server";
@@ -39,9 +40,7 @@ export async function GET(request: NextRequest) {
   if (confirmationError) {
     console.error(
       "Échec de la confirmation de l’adresse e-mail :",
-      {
-        message: confirmationError.message,
-      }
+      authLogFields(confirmationError)
     );
 
     redirectUrl.searchParams.set("status", "error");
@@ -59,11 +58,7 @@ export async function GET(request: NextRequest) {
   if (signOutError) {
     console.error(
       "L’adresse e-mail est confirmée, mais la session temporaire n’a pas pu être fermée :",
-      {
-        code: signOutError.code,
-        status: signOutError.status,
-        message: signOutError.message,
-      }
+      authLogFields(signOutError)
     );
   }
 

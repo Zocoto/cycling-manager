@@ -61,6 +61,7 @@ describe("PWA Cyclo Stratège", () => {
   });
 
   it("applique des protections HTTP sans cache applicatif", async () => {
+    expect(nextConfig.poweredByHeader).toBe(false);
     expect(nextConfig.headers).toBeTypeOf("function");
 
     const rules = await nextConfig.headers!();
@@ -71,6 +72,9 @@ describe("PWA Cyclo Stratège", () => {
 
     expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(headers.get("X-Frame-Options")).toBe("DENY");
+    expect(headers.get("Strict-Transport-Security")).toContain("max-age=31536000");
+    expect(headers.get("Content-Security-Policy")).toContain("form-action 'self'");
+    expect(headers.get("Content-Security-Policy")).toContain("script-src-attr 'none'");
     expect(headers.get("Referrer-Policy")).toBe(
       "strict-origin-when-cross-origin",
     );
@@ -79,4 +83,15 @@ describe("PWA Cyclo Stratège", () => {
     );
     expect(headers.has("Cache-Control")).toBe(false);
   });
+
+  it.each(["/auth/:path*", "/inscription/confirmer", "/reinitialiser-mot-de-passe"])(
+    "évite le cache et l’envoi de l’URL sensible de %s comme référent", async (source) => {
+      const rules = await nextConfig.headers!();
+      const index = rules.findIndex((rule) => rule.source === source);
+      expect(index).toBeGreaterThan(rules.findIndex((rule) => rule.source === "/:path*"));
+      const headers = new Map(rules[index].headers.map(({ key, value }) => [key, value]));
+      expect(headers.get("Referrer-Policy")).toBe("no-referrer");
+      expect(headers.get("Cache-Control")).toContain("no-store");
+    },
+  );
 });

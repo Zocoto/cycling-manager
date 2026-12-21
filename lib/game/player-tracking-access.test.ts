@@ -23,16 +23,10 @@ describe("player tracking access", () => {
     expect(canAccessPlayerTracking(undefined)).toBe(false);
   });
 
-  it("protege aussi la route et le service cote serveur", () => {
-    expect(pageSource).toContain(
-      "if (!canAccessPlayerTracking(user.email)) notFound()",
-    );
-    expect(serviceSource).toContain(
-      "if (!canAccessPlayerTracking(requesterEmail))",
-    );
-    expect(serviceSource.indexOf("canAccessPlayerTracking(requesterEmail)")).toBeLessThan(
-      serviceSource.indexOf("createSupabaseAdminClient()"),
-    );
+  it("réserve la lecture privilégiée au service qui valide la session", () => {
+    expect(pageSource).not.toContain("canAccessPlayerTracking");
+    expect(serviceSource).not.toContain("canAccessPlayerTracking");
+    expect(serviceSource).not.toContain("export async function getPlayerTrackingOverview");
   });
 
   it("ne charge que les informations demandees pour le suivi", () => {

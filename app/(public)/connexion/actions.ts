@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { authLogFields } from "@/lib/auth/log-fields";
 import { getLoginReturnPath } from "@/lib/auth/login-return-path";
 
 import { createSupabaseServerClient } from "../../../lib/supabase/server";
@@ -87,11 +88,7 @@ export async function loginAccount(
       };
     }
 
-    console.error("Échec de la connexion Supabase :", {
-      code: error.code,
-      status: error.status,
-      message: error.message,
-    });
+    console.error("[auth] sign-in failed", authLogFields(error));
 
     return {
       status: "error",

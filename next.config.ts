@@ -14,6 +14,7 @@ const siteCsp = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   outputFileTracingIncludes: {
     "/apercus/noel/*": ["./assets/christmas-preview/*"],
     "/jeu/noel/experience/*": ["./assets/christmas-preview/*", "./assets/christmas-production/*"],
@@ -73,6 +74,14 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // These email links can carry a one-time credential in the query string.
+      ...["/auth/:path*", "/inscription/confirmer", "/reinitialiser-mot-de-passe"].map((source) => ({
+        source,
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "private, no-store, max-age=0" },
+        ],
+      })),
       {
         source: "/images/sponsor-mini/:path*",
         headers: [
