@@ -10,7 +10,11 @@ describe("player-facing weight tables", () => {
     expect(html).toContain('id="poids-surpoids"');
     expect(html).toContain('scope="row"');
     expect(html).toContain("overflow-x-auto");
-    for (const profile of ["Grimpeur", "Coureur de tour", "Baroudeur", "Puncheur", "Rouleur", "Pavéman", "Sprinteur"]) expect(html).toContain(profile);
+    for (const profile of ["Grimpeur", "Coureur de tour", "Baroudeur", "Puncheur", "Rouleur", "Coureur de pavés", "Sprinteur", "Coureur équilibré"]) expect(html).toContain(profile);
+  });
+  it("explains how the profile on the rider page determines the range for dual specialties", () => {
+    for (const text of ["profil affiché sur la fiche du coureur", "notes de base", "Double profil",
+      "maximum le plus élevé", "le plus bas", "il n’y a pas de minimum", "changent d’ordre"]) expect(html).toContain(text);
   });
   it("explains profile-specific underweight and both optional programmes", () => {
     for (const text of ["Sous-poids des profils de puissance", "Poids minimal sans alerte", "71,1 kg", "68,4 kg", "73,0 kg",

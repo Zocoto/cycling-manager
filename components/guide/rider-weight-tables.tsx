@@ -7,7 +7,7 @@ import {
 } from "@/lib/game/rider-physiology";
 
 const profiles: RiderPhysiologyProfile[] = [
-  "climber", "stage_racer", "breakaway", "puncheur", "rouleur", "northern_classics", "sprinter",
+  "climber", "stage_racer", "breakaway", "puncheur", "rouleur", "northern_classics", "sprinter", "all_rounder",
 ];
 const heights = [170, 175, 180, 185];
 const examples = [
@@ -29,10 +29,15 @@ export function RiderWeightGuideTables() {
     <article id="poids-surpoids" className="mt-7 scroll-mt-24 rounded-[1.75rem] border border-[#315B3E]/15 bg-white p-6 shadow-[0_16px_42px_rgba(19,60,46,0.08)] sm:p-8">
       <h3 className="text-2xl font-black text-[#082A2A]">Poids et surpoids : seuils et barème</h3>
       <p className="mt-4 text-sm font-medium leading-7 text-[#60756E]">
-        Le seuil dépend du profil naturel et de la taille du coureur, pas de son
-        rôle en course ni de son équipement. Ce sont des seuils sportifs propres
-        au jeu, pas des classifications médicales. L’IMC correspond au poids
-        divisé par la taille en mètres au carré.
+        La plage de poids dépend de la taille et du profil affiché sur la fiche du coureur.
+        Seules ses notes de base déterminent ce profil. Son rôle en course et les bonus
+        d’équipement ne le modifient pas.
+      </p>
+      <p className="mt-3 rounded-xl bg-[#F3F8F6] px-4 py-3 text-sm font-medium leading-6 text-[#315B4F]">
+        <strong>Double profil</strong>{" "}
+        Le maximum le plus élevé des deux spécialités s’applique. Si les deux imposent un minimum,
+        on garde le plus bas. Sinon, il n’y a pas de minimum. Un rouleur / sprinteur garde donc
+        les mêmes seuils si ses spécialités changent d’ordre.
       </p>
       <p className="mt-3 text-sm font-medium leading-6 text-[#60756E]">
         Les seuils de ce barème s’appliquent en règle générale. Force du gabarit
@@ -64,8 +69,9 @@ export function RiderWeightGuideTables() {
         </table>
       </div>
       <p className="mt-3 text-xs font-semibold leading-5 text-[#60756E]">
-        Les poids indiquent le premier dixième déclenchant l’alerte. Les IMC
-        affichés sont arrondis ; le calcul utilise les seuils exacts.
+        Les poids indiquent le premier dixième déclenchant l’alerte. L’IMC correspond au poids
+        divisé par la taille en mètres au carré. Le calcul utilise les seuils exacts avant arrondi.
+        Ce sont des seuils sportifs propres au jeu, pas des classifications médicales.
       </p>
       <p className="mt-5 text-sm font-medium leading-7 text-[#60756E]">
         Sur pavés, plat/sprint et CLM, le bonus acquis au seuil diminue ensuite

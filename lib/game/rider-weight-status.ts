@@ -1,15 +1,11 @@
 import {
   getRiderBodyMassIndex,
-  getRiderWeightThreshold,
-  getRiderMinimumWeight,
-  getRiderMinimumPowerWeight,
-  getRiderWeightTalent,
+  getRiderPhysiologyProfiles,
+  getRiderWeightBand,
   HEAVY_TALENT_FULL_BONUS_EXCESS_BMI,
   HEAVY_TALENT_MAX_EXCESS_BMI,
-  inferRiderPhysiologyProfile,
   LIGHT_TALENT_PROTECTED_DEFICIT_BMI,
   RIDER_OVERWEIGHT_BONUS_FADE_BMI,
-  RIDER_POWER_UNDERWEIGHT_BMI_ALLOWANCE,
   type RiderPhysiologyProfile,
   type RiderWeightTalent,
 } from "./rider-physiology";
@@ -56,34 +52,38 @@ export function getRiderWeightStatus({
       heightCm < 145 || heightCm > 210 || weightKg < 40 || weightKg > 120 ||
       Object.values(ratings).some((rating) => !Number.isFinite(rating))) return null;
 
-  const profile = inferRiderPhysiologyProfile(ratings);
-  const talent = getRiderWeightTalent(profile, { specialAbilities: abilityCodes });
-  const nativeThreshold = getRiderWeightThreshold(profile, heightCm);
-  const { maximumBodyMassIndex, maximumWeightKg, profileLabel } = talent === "force_du_gabarit"
-    ? getRiderWeightThreshold(profile, heightCm, HEAVY_TALENT_FULL_BONUS_EXCESS_BMI)
-    : nativeThreshold;
-  const unroundedBmi = weightKg / (heightCm / 100) ** 2;
+  const { naturalProfile: profile, secondaryProfile, profileLabel } = getRiderPhysiologyProfiles(ratings);
+  const { maximumBmi, minimumBmi, talent } = getRiderWeightBand(
+    profile, secondaryProfile, { specialAbilities: abilityCodes },
+  );
+  const heightSquared = (heightCm / 100) ** 2;
+  const maximumBodyMassIndex = maximumBmi +
+    (talent === "force_du_gabarit" ? HEAVY_TALENT_FULL_BONUS_EXCESS_BMI : 0);
+  const maximumWeightKg = Math.floor(maximumBodyMassIndex * heightSquared * 10) / 10;
+  const unroundedBmi = weightKg / heightSquared;
   const isOverweight = talent === "force_du_gabarit"
     ? unroundedBmi > maximumBodyMassIndex + 1e-9
     : weightKg > maximumWeightKg + 1e-9;
-  const minimum = talent === "plume_du_peloton"
-    ? getRiderMinimumWeight(profile, heightCm, RIDER_POWER_UNDERWEIGHT_BMI_ALLOWANCE + LIGHT_TALENT_PROTECTED_DEFICIT_BMI)
-    : getRiderMinimumPowerWeight(profile, heightCm);
-  const isUnderweight = minimum !== null && (talent === "plume_du_peloton"
-    ? unroundedBmi < minimum.minimumBodyMassIndex - 1e-9
-    : weightKg < minimum.minimumWeightKg - 1e-9);
+  const minimumBodyMassIndex = minimumBmi !== null ? minimumBmi -
+    (talent === "plume_du_peloton" ? LIGHT_TALENT_PROTECTED_DEFICIT_BMI : 0) : null;
+  const minimumWeightKg = minimumBodyMassIndex === null ? null :
+    Math.ceil(minimumBodyMassIndex * heightSquared * 10 - 1e-9) / 10;
+  const isUnderweight = minimumBodyMassIndex !== null && minimumWeightKg !== null &&
+    (talent === "plume_du_peloton"
+      ? unroundedBmi < minimumBodyMassIndex - 1e-9
+      : weightKg < minimumWeightKg - 1e-9);
   const penaltyExcessBmi = talent === "force_du_gabarit"
     ? HEAVY_TALENT_MAX_EXCESS_BMI
     : RIDER_OVERWEIGHT_BONUS_FADE_BMI;
   const overweightPhase: RiderOverweightPhase = !isOverweight ? "none" :
-    unroundedBmi >= nativeThreshold.maximumBodyMassIndex + penaltyExcessBmi
+    unroundedBmi >= maximumBmi + penaltyExcessBmi
       ? "penalty" : talent === "force_du_gabarit" ? "talent_fade" : "reduced_bonus";
   let activeWeightTalent: RiderWeightTalent | null = null;
-  if (talent === "force_du_gabarit" && !isOverweight && unroundedBmi > nativeThreshold.maximumBodyMassIndex + 1e-9) {
+  if (talent === "force_du_gabarit" && !isOverweight && unroundedBmi > maximumBmi + 1e-9) {
     activeWeightTalent = talent;
   }
-  if (talent === "plume_du_peloton" && minimum && !isUnderweight &&
-      unroundedBmi < minimum.minimumBodyMassIndex + LIGHT_TALENT_PROTECTED_DEFICIT_BMI - 1e-9) {
+  if (talent === "plume_du_peloton" && minimumBmi !== null && !isUnderweight &&
+      unroundedBmi < minimumBmi - 1e-9) {
     activeWeightTalent = talent;
   }
   return {
@@ -95,8 +95,8 @@ export function getRiderWeightStatus({
     isOverweight,
     overweightPhase,
     isUnderweight,
-    minimumWeightKg: minimum?.minimumWeightKg ?? null,
-    minimumBodyMassIndex: minimum?.minimumBodyMassIndex ?? null,
+    minimumWeightKg,
+    minimumBodyMassIndex,
     activeWeightTalent,
   };
 }

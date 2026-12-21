@@ -152,6 +152,14 @@ export function serializeRadarPoints(points: readonly RadarPoint[]): string {
 export function getRiderSportingProfile(
   ratings: RiderRatings
 ): RiderSportingProfile {
+  return getRiderSportingSpecialties(ratings).label;
+}
+
+export function getRiderSportingSpecialties(ratings: RiderRatings): {
+  primary: RiderSpecialtyProfile | null;
+  secondary: RiderSpecialtyProfile | null;
+  label: RiderSportingProfile;
+} {
   const isTourRider =
     ratings.mountain >= RIDER_PROFILE_MINIMUM_RATING &&
     ratings.timeTrial >= RIDER_PROFILE_MINIMUM_RATING;
@@ -213,7 +221,7 @@ export function getRiderSportingProfile(
   const primaryProfile = qualifiedProfiles[0];
 
   if (!primaryProfile) {
-    return "Coureur équilibré";
+    return { primary: null, secondary: null, label: "Coureur équilibré" };
   }
 
   const secondaryProfile = qualifiedProfiles[1];
@@ -223,10 +231,14 @@ export function getRiderSportingProfile(
     primaryProfile.score - secondaryProfile.score >
       RIDER_PROFILE_HYBRID_MAX_GAP
   ) {
-    return primaryProfile.label;
+    return { primary: primaryProfile.label, secondary: null, label: primaryProfile.label };
   }
 
-  return `${primaryProfile.label} / ${secondaryProfile.label}`;
+  return {
+    primary: primaryProfile.label,
+    secondary: secondaryProfile.label,
+    label: `${primaryProfile.label} / ${secondaryProfile.label}`,
+  };
 }
 
 const RIDER_PROFILE_MINIMUM_RATING = 62;

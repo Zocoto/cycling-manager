@@ -40,6 +40,18 @@ function stage(source = input()): RaceCalendarStage {
 }
 
 describe("native elite ratings in the real simulation pipeline", () => {
+  it("keeps both native specialties before equipment for the replay and results", () => {
+    const source = input();
+    const entry = source.riders[0];
+    entry.ratings = { ...entry.ratings, mountain: 55, timeTrial: 81, sprint: 78 };
+    entry.equipmentEffects = { ...EMPTY_EQUIPMENT_EFFECTS, ratingBonuses: { sprint: 8 } };
+    entry.physiology = { heightCm: 183, weightKg: 73, baselineWeightKg: 73, physiologyVersion: 2 };
+    for (const simulate of [simulateRaceStage, simulateRaceStageResultsOnly]) {
+      const resolved = simulate(source).resolvedRiders[0];
+      expect(resolved.ratings.sprint).toBeGreaterThan(resolved.ratings.timeTrial);
+      expect(resolved.physiology).toMatchObject({ naturalProfile: "rouleur", secondaryProfile: "sprinter" });
+    }
+  });
   it.each<SimulationStageType>(["road", "individual_time_trial", "prologue", "team_time_trial"])(
     "preserves the premium after equipment caps in %s and its results-only path",
     (stageType) => {

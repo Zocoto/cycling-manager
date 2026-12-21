@@ -43,24 +43,31 @@ export function NutritionRiderWeightSummary({
           </span>
         ) : null}
       </p>
+      {hasHeight && hasWeight && weightStatus ? (
+        <p className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] font-bold leading-4 text-[#48665F]" data-nutrition-weight-range>
+          <span className="min-w-0 break-words">{weightStatus.profileLabel}</span>
+          <strong className="whitespace-nowrap rounded bg-[#EEF6F2] px-1.5 font-black tabular-nums text-[#1E604D]">
+            <span>Cible</span>{" "}
+            {weightStatus.minimumWeightKg === null ? "≤ " : `${formatWeight(weightStatus.minimumWeightKg)}–`}
+            {formatWeight(weightStatus.maximumWeightKg)} kg
+          </strong>
+          {hasTarget ? (
+            <span
+              className="whitespace-nowrap font-black text-[#B34036]"
+              title={weightStatus.isUnderweight ? "Poids minimal pour sortir du sous-poids" : "Poids maximal pour sortir du surpoids"}
+              data-nutrition-weight-target
+            >
+              {formatWeight(differenceKg)} kg <span>{weightStatus.isUnderweight ? "à prendre" : "à perdre"}</span>
+            </span>
+          ) : null}
+        </p>
+      ) : null}
       {hasWeight && Number.isFinite(balance) ? (
         <p className="mt-1 flex flex-wrap items-baseline gap-x-1 text-[10px] leading-4 text-[#718078]" data-nutrition-weight-balance>
           <span>Balance sur la saison :</span>
           <strong className={`whitespace-nowrap font-black ${balance > 0 ? "text-[#C5483D]" : balance < 0 ? "text-[#2F6FB5]" : "text-[#809189]"}`}>
             {balance > 0 ? "+" : balance < 0 ? "−" : "±"}{formatWeight(Math.abs(balance))} kg
           </strong>
-        </p>
-      ) : null}
-      {hasTarget ? (
-        <p
-          className="mt-0.5 text-[10px] leading-4 text-[#718078]"
-          title={weightStatus?.isUnderweight ? "Poids minimal pour sortir du sous-poids" : "Poids maximal pour sortir du surpoids"}
-          data-nutrition-weight-target
-        >
-          <span>Poids cible :</span>{" "}
-          <span className="whitespace-nowrap">{weightStatus?.isUnderweight ? "≥" : "≤"} {formatWeight(targetWeightKg)} kg</span>
-          {" · "}
-          <span className="whitespace-nowrap">{formatWeight(differenceKg)} kg <span>{weightStatus?.isUnderweight ? "à prendre" : "à perdre"}</span></span>
         </p>
       ) : null}
     </div>

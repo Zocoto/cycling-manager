@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { getRiderWeightStatus, getRiderWeightStatusLabel } from "./rider-weight-status";
-import { getRiderWeightThreshold, RIDER_PHYSIOLOGY_PROFILE_REFERENCE } from "./rider-physiology";
+import {
+  getRiderPhysiologyProfileModifier, getRiderPhysiologyTerrainModifier,
+  getRiderWeightThreshold, lockRiderPhysiology, RIDER_PHYSIOLOGY_PROFILE_REFERENCE,
+} from "./rider-physiology";
 import type { RiderRatings } from "./rider-profile";
 
 const ratings: RiderRatings = {
@@ -9,6 +12,65 @@ const ratings: RiderRatings = {
   resistance: 50, recovery: 50, breakaway: 50, prologue: 50,
 };
 const climber = { ...ratings, mountain: 95 };
+
+describe("sporting profile and weight across seasons", () => {
+  it.each([
+    [52, 53, 82, 77, 58, 65, 65, 70, 74, 70, 52],
+    [54, 55, 85, 78, 63, 73, 73, 71, 76, 71, 54],
+    [55, 56, 87, 81, 64, 73, 73, 73, 78, 73, 55],
+  ])("keeps a rouleur's limits despite improving sprint and acceleration (MON %i)",
+    (mountain, hills, flat, timeTrial, cobbles, sprint, acceleration, endurance, resistance, recovery, breakaway) => {
+      const original = { ...ratings, mountain, hills, flat, timeTrial, cobbles, sprint, acceleration, endurance, resistance, recovery, breakaway };
+      expect(getRiderWeightStatus({ heightCm: 183.5, weightKg: 75.9, ratings: original })).toMatchObject({
+        profileLabel: "Rouleur", minimumWeightKg: 71.1, maximumWeightKg: 77.7,
+        isOverweight: false, isUnderweight: false,
+      });
+    });
+
+  it("preserves genuine excess after supplements on a puncheur", () => {
+    const original = { ...ratings, mountain: 59, hills: 79, flat: 45, timeTrial: 70, cobbles: 70,
+      sprint: 62, acceleration: 66, endurance: 47, resistance: 65, recovery: 70, breakaway: 74 };
+    expect(getRiderWeightStatus({ heightCm: 180.6, weightKg: 73.3, ratings: original })).toMatchObject({
+      profileLabel: "Puncheur", maximumWeightKg: 72.5, isOverweight: true, overweightPhase: "reduced_bonus",
+    });
+  });
+
+  it("uses the balanced profile when no sporting specialty qualifies", () => {
+    expect(getRiderWeightStatus({ heightCm: 177, weightKg: 68, ratings: { ...ratings, flat: 89 } }))
+      .toMatchObject({ profileLabel: "Coureur équilibré", profile: "all_rounder", minimumWeightKg: null });
+  });
+
+  it("keeps both boundaries and race modifiers when the two specialties swap", () => {
+    const a = { ...ratings, timeTrial: 81, sprint: 77 };
+    const b = { ...ratings, timeTrial: 81, sprint: 82 };
+    const body = { heightCm: 183.5, weightKg: 72, baselineWeightKg: 72, physiologyVersion: 1 };
+    const boundaries = { minimumWeightKg: 71.1, maximumWeightKg: 82.5, isUnderweight: false, isOverweight: false };
+    expect(getRiderWeightStatus({ ...body, ratings: a })).toMatchObject({ ...boundaries, profileLabel: "Rouleur / Sprinteur" });
+    expect(getRiderWeightStatus({ ...body, ratings: b })).toMatchObject({ ...boundaries, profileLabel: "Sprinteur / Rouleur" });
+    const locked = lockRiderPhysiology(body, a);
+    expect(lockRiderPhysiology(locked, climber)).toBe(locked);
+    const segment = { terrain: "flat", surface: "cobbles", averageGradientPct: 0, distanceKm: 3 } as const;
+    for (const weightKg of [69, 72, 81, 85]) {
+      for (const profileType of ["flat", "mountain", "time_trial", "cobbles"] as const) {
+        expect(getRiderPhysiologyProfileModifier({ physiology: { ...locked, weightKg }, ratings: climber, profileType }))
+          .toBe(getRiderPhysiologyProfileModifier({ physiology: { ...body, weightKg }, ratings: b, profileType }));
+      }
+      expect(getRiderPhysiologyTerrainModifier({ physiology: { ...locked, weightKg }, ratings: climber, segment }))
+        .toBe(getRiderPhysiologyTerrainModifier({ physiology: { ...body, weightKg }, ratings: b, segment }));
+    }
+  });
+
+  it("requires two power specialties for a lower limit and keeps compatible talents in either order", () => {
+    for (const hills of [76, 81]) {
+      const rider = { heightCm: 180, weightKg: 67, ratings: { ...ratings, hills, sprint: 80 } };
+      expect(getRiderWeightStatus(rider)).toMatchObject({ minimumWeightKg: null, maximumWeightKg: 79.3 });
+      expect(getRiderWeightStatus({ ...rider, weightKg: 82, abilityCodes: ["force_du_gabarit"] }))
+        .toMatchObject({ activeWeightTalent: "force_du_gabarit", isOverweight: false });
+      expect(getRiderWeightStatus({ ...rider, weightKg: 64, abilityCodes: ["plume_du_peloton"] }))
+        .toMatchObject({ activeWeightTalent: "plume_du_peloton", isUnderweight: false });
+    }
+  });
+});
 
 describe("profile-specific sporting weight warning", () => {
   it.each([

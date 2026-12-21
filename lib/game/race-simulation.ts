@@ -153,7 +153,7 @@ import { applyFavoriteRaceRatingBonus } from "./rider-favorite-races";
 import {
   getRiderPhysiologyProfileModifier,
   getRiderPhysiologyTerrainModifier,
-  inferRiderPhysiologyProfile,
+  lockRiderPhysiology,
   type RiderPhysiology,
 } from "./rider-physiology";
 import {
@@ -1524,10 +1524,7 @@ function normalizeStageSimulationInput(
             { isTimeTrial: input.stageType !== "road" },
           ),
           ...(rider.physiology ? {
-            physiology: {
-              ...rider.physiology,
-              naturalProfile: rider.physiology.naturalProfile ?? inferRiderPhysiologyProfile(rider.ratings),
-            },
+            physiology: lockRiderPhysiology(rider.physiology, rider.ratings),
           } : {}),
           morale: normalizeRiderMorale(rider.morale),
           climateProfile,

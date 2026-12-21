@@ -39,7 +39,10 @@ describe("nutrition seasonal weight summary", () => {
     expect(markup).toContain("≤ 60,4 kg");
     expect(markup).toContain("0,6 kg");
     expect(markup).toContain("à perdre");
-    expect(render(170, 60.4, 0, profile)).not.toContain("data-nutrition-weight-target");
+    const healthy = render(170, 60.4, 0, profile);
+    expect(healthy).toContain(">Grimpeur<");
+    expect(healthy).toContain("≤ 60,4 kg");
+    expect(healthy).not.toContain("data-nutrition-weight-target");
   });
 
   it("uses the game's lower boundary for powerful profiles without inventing one for climbers", () => {
@@ -48,11 +51,34 @@ describe("nutrition seasonal weight summary", () => {
     expect(status.minimumWeightKg).toBe(73.8);
     const markup = render(181, 73, -1.2, profile);
     expect(markup).toContain("Sous-poids");
-    expect(markup).toContain("≥ 73,8 kg");
+    expect(markup).toContain("73,8–80,2 kg");
     expect(markup).toContain("0,8 kg");
     expect(markup).toContain("à prendre");
     expect(render(181, 73.8, 0, profile)).not.toContain("data-nutrition-weight-target");
     expect(render(170, 50, 0, { ...ratings, mountain: 95 })).not.toContain("data-nutrition-weight-target");
+  });
+
+  it("shows a single range even without an alert and preserves it when the two specialties swap", () => {
+    const first = render(181, 73, 0, { ...ratings, timeTrial: 82, sprint: 81 });
+    const second = render(181, 73, 0, { ...ratings, timeTrial: 81, sprint: 82 });
+    expect(first).toContain(">Rouleur / Sprinteur<");
+    expect(second).toContain(">Sprinteur / Rouleur<");
+    for (const markup of [first, second]) {
+      expect(markup.match(/69,2–80,2 kg/g)).toHaveLength(1);
+      expect(markup).toContain("data-nutrition-weight-range");
+      expect(markup).not.toContain("data-nutrition-weight-target");
+      expect(markup).not.toContain("Sous-poids");
+    }
+  });
+
+  it("shows only an upper limit if one specialty has no minimum, including balanced riders", () => {
+    const mixed = render(181, 63, 0, { ...ratings, hills: 82, sprint: 81 });
+    expect(mixed).toContain(">Puncheur / Sprinteur<");
+    expect(mixed).toContain("≤ 80,2 kg");
+    expect(mixed).not.toContain("Sous-poids");
+    const balanced = render(177, 68, 0);
+    expect(balanced).toContain(">Coureur équilibré<");
+    expect(balanced).toContain("≤ 70,5 kg");
   });
 
   it("does not show missing measurements or a fabricated target", () => {
@@ -61,9 +87,11 @@ describe("nutrition seasonal weight summary", () => {
     expect(heightOnly).toContain("Taille 180 cm");
     expect(heightOnly).not.toContain("data-nutrition-weight-balance");
     expect(heightOnly).not.toContain("data-nutrition-weight-target");
+    expect(heightOnly).not.toContain("data-nutrition-weight-range");
     const weightOnly = render(null, 70, 0);
     expect(weightOnly).toContain("Poids 70,0 kg");
     expect(weightOnly).not.toContain("data-nutrition-weight-target");
+    expect(weightOnly).not.toContain("data-nutrition-weight-range");
   });
 
   it.each([

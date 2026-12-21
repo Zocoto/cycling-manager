@@ -1,7 +1,9 @@
 // In-memory PostgreSQL only. No environment loading, credentials or live access.
+// node --import tsx scripts/test-local-initial-rider-weight.mjs <path to PGlite dist/index.js>
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import { getRiderSportingProfile } from "../lib/game/rider-profile.ts";
 import {
   getRiderWeightThreshold, inferRiderPhysiologyProfile,
   getRiderPhysiologyProfileModifier,
@@ -110,7 +112,7 @@ try {
     }
   }
   assert.equal((await db.query("select public.infer_rider_physiology_profile(0,0,0,0,0,0,0,0,0,0,0) as p")).rows[0].p,
-    inferRiderPhysiologyProfile(Object.fromEntries(Object.keys(ratings).map(k => [k,0]))),"stable score ties");
+    "climber", "historical weighted rule before the profile alignment migration");
   for (const role of ["anon","authenticated"]) {
     await db.exec(`set role ${role}`);
     await assert.rejects(() => db.query("select * from public.initial_rider_weight_corrections"),/permission denied/);
@@ -291,4 +293,81 @@ try {
   await db.exec(underMigration);
   assert.deepEqual((await db.query("select * from public.riders order by id")).rows,beforeUnderRetry);
   console.log("PASS: zero initial power underweight, native-profile correction to average, preserved real weight deltas/history/form/cash, SQL/UI boundaries, 32,000 births with retained 5% excess, promotion both orders, renewals and idempotent recovery audit.");
+
+  const alignment = await readFile("supabase/migrations/20261221085500_align_rider_weight_profile.sql", "utf8");
+  await db.exec(alignment);
+  await db.exec(alignment);
+  assert.deepEqual((await db.query("select * from public.riders order by id")).rows, beforeUnderRetry);
+  assert.deepEqual((await db.query("select * from public.rider_weight_events order by id")).rows, beforeUnderLedger);
+  assert.deepEqual((await db.query("select * from public.untouched_state")).rows, beforeUnderState);
+
+  const codeByLabel = {
+    "Coureur équilibré": "all_rounder", "Coureur de tour": "stage_racer", Grimpeur: "climber",
+    Rouleur: "rouleur", Puncheur: "puncheur", Sprinteur: "sprinter",
+    "Coureur de pavés": "northern_classics", Baroudeur: "breakaway",
+  };
+  const base = { ...ratings, mountain: 50 };
+  const rouleur = { ...base, mountain: 55, hills: 56, flat: 87, timeTrial: 81, sprint: 73, acceleration: 73,
+    endurance: 73, resistance: 78, recovery: 73, cobbles: 64, breakaway: 55 };
+  const cases = [
+    rouleur, { ...rouleur, sprint: 80, acceleration: 99 }, { ...base, hills: 79, timeTrial: 70, cobbles: 70, breakaway: 74 },
+    base, { ...base, flat: 95, acceleration: 95, sprint: 61.99 },
+    { ...base, mountain: 62, timeTrial: 62, hills: 62 }, { ...base, mountain: 70, timeTrial: 62, hills: 66 },
+    { ...base, mountain: 70.01, timeTrial: 62 }, { ...base, mountain: 62, timeTrial: 70.01 },
+    { ...base, mountain: 62.01, timeTrial: 70.01, breakaway: 70.01 },
+    { ...base, mountain: 90, timeTrial: 80, sprint: 90 }, { ...base, timeTrial: 80, hills: 80 },
+    { ...base, hills: 80, sprint: 80 }, { ...base, sprint: 80, cobbles: 80 },
+    { ...base, cobbles: 80, breakaway: 80 }, { ...base, breakaway: 62 },
+  ];
+  let seed = 1261;
+  const nextRating = () => ((seed = (seed * 48271) % 2147483647) % 6001) / 100 + 40;
+  for (let i = 0; i < 500; i++) {
+    cases.push(Object.fromEntries(Object.keys(base).map(key => [key, nextRating()])));
+  }
+  const args = r => [r.mountain, r.hills, r.flat, r.timeTrial, r.cobbles, r.sprint, r.acceleration,
+    r.endurance, r.resistance, r.recovery, r.breakaway];
+  const sqlProfiles = (await db.query(`
+    select public.infer_rider_physiology_profile(
+      (v->>0)::numeric, (v->>1)::numeric, (v->>2)::numeric, (v->>3)::numeric,
+      (v->>4)::numeric, (v->>5)::numeric, (v->>6)::numeric, (v->>7)::numeric,
+      (v->>8)::numeric, (v->>9)::numeric, (v->>10)::numeric
+    ) as profile
+    from jsonb_array_elements($1::jsonb) with ordinality as input(v, n) order by n
+  `, [JSON.stringify(cases.map(args))])).rows.map(row => row.profile);
+  const expected = cases.map(r => codeByLabel[getRiderSportingProfile(r).split(" / ")[0]]);
+  assert.equal(sqlProfiles.length, cases.length);
+  for (const [i, profile] of sqlProfiles.entries()) {
+    assert.equal(profile, expected[i], `SQL vs rider card, case ${i} (${args(cases[i])})`);
+  }
+  assert.deepEqual(new Set(sqlProfiles), new Set(profiles));
+
+  // A strong time trialist with secondary sprint skills must keep a healthy
+  // 72.4 kg at 183.5 cm, even if the academy promotion precedes the ratings.
+  for (const [n, ratingFirst] of [[41, true], [42, false]]) {
+    await db.query("insert into public.riders(id) values($1)", [id(n)]);
+    await db.query("insert into public.youth_academy_riders values($1,$2,null,'rouleur',183.5,72.4,'steady',1,null)", [id(400+n),id(330)]);
+    const addNative = () => db.query("insert into public.rider_season_ratings values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",
+      [id(330000+n), id(n), id(100), ...args(rouleur)]);
+    if (ratingFirst) {
+      await addNative();
+      const pro = await readRider(n);
+      const generated = (await db.query(`
+        select height, public.generate_rider_weight_kg('rouleur', height, $1) as weight
+        from (select public.generate_rider_height_cm('rouleur', null, $1) as height) birth
+      `, [id(n)])).rows[0];
+      assert.equal(Number(pro.height_cm), Number(generated.height));
+      assert.equal(Number(pro.weight_kg), Number(generated.weight));
+    }
+    await db.query("update public.youth_academy_riders set promoted_rider_id=$1 where id=$2", [id(n), id(400+n)]);
+    if (!ratingFirst) await addNative();
+    const rider = await readRider(n);
+    assert.equal(Number(rider.weight_kg), 72.4);
+    assert.equal(rider.weight_kg, rider.baseline_weight_kg);
+    await ratingInsert(340000+n, id(n), id(101), 50, 95);
+    assert.deepEqual(await readRider(n), rider, "new ratings never rewrite an established physique");
+  }
+  for (const [i, r] of cases.entries()) {
+    assert.equal(inferRiderPhysiologyProfile(r), expected[i], `Weight vs rider card, case ${i} (${args(r)})`);
+  }
+  console.log(`PASS: ${cases.length} primary profiles match SQL, weight and sporting rules. Both promotion orders, renewals and existing weights preserved.`);
 } finally { await db.close(); }
