@@ -1,5 +1,8 @@
 "use server";
 
+import { hasForbiddenGlobalChatLink, publicChatLinkError } from "@/lib/game/global-chat";
+import { canPostPublicChatLinks } from "@/services/public-chat-links";
+
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   mapRaceLiveMessage,
@@ -40,6 +43,11 @@ export async function postRaceLiveMessageAction(
 
   if (authenticationError || !user) {
     throw new Error("Vous devez être connecté pour commenter.");
+  }
+
+  const allowWebLinks = canPostPublicChatLinks(user.id);
+  if (hasForbiddenGlobalChatLink(message, allowWebLinks)) {
+    throw new Error(publicChatLinkError(allowWebLinks));
   }
 
   const { data, error } = await supabase

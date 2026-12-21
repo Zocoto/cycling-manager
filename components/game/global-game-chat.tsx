@@ -60,11 +60,13 @@ import {
   hasForbiddenGlobalChatLink,
   normalizeGlobalChatSearchQuery,
   normalizeGlobalChatMessage,
-  splitGlobalChatInternalLinks,
+  publicChatLinkError,
   splitGlobalChatMessageContent,
   stripGlobalChatCyclingReactionTokens,
   type GlobalChatCursor,
 } from "@/lib/game/global-chat";
+import { PublicChatLinks } from "@/components/game/public-chat-links";
+import { isPublicChatLinkAuthor } from "@/lib/game/chat-web-links";
 import { canEditChatMessage } from "@/lib/game/chat-message-text";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { SitePresenceChatPlayers } from "@/components/layout/site-presence";
@@ -1460,14 +1462,14 @@ export function GlobalGameChat({
     setRequestedDirectRecipientId(null);
   }, []);
 
+  const allowWebLinks = isPublicChatLinkAuthor(identity.sportingDirectorId);
+
   function submitMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const message = normalizeGlobalChatMessage(draft);
     if ((!message && !imageDraft.image && !gifDraft) || isPending || imageDraft.preparing || imageSendLock.current) return;
-    if (hasForbiddenGlobalChatLink(message)) {
-      setError(
-        "Seuls les liens Cyclo Stratège vers une fiche coureur, junior, équipe ou DS sont autorisés.",
-      );
+    if (hasForbiddenGlobalChatLink(message, allowWebLinks)) {
+      setError(publicChatLinkError(allowWebLinks));
       return;
     }
 
@@ -1537,10 +1539,8 @@ export function GlobalGameChat({
 
     const message = normalizeGlobalChatMessage(editingDraft);
     if (!message) return;
-    if (hasForbiddenGlobalChatLink(message)) {
-      setEditingError(
-        "Seuls les liens Cyclo Stratège vers une fiche coureur, junior, équipe ou DS sont autorisés.",
-      );
+    if (hasForbiddenGlobalChatLink(message, allowWebLinks)) {
+      setEditingError(publicChatLinkError(allowWebLinks));
       return;
     }
 
@@ -2518,7 +2518,7 @@ function ChatMessage({
           </form>
         ) : isChatGifOnlyMessage(message) ? null : (
           <div data-i18n-skip={isChatImageOnlyMessage(message) || isChatGifOnlyMessage(message) ? undefined : true} className="mt-1.5 whitespace-pre-wrap break-words text-sm font-semibold leading-6">
-            {renderMessageText(message.message, isCurrentDirector)}
+            {renderMessageText(message.message, isCurrentDirector, message.sportingDirectorId)}
           </div>
         )}
 
@@ -2542,6 +2542,8 @@ function ChatMessage({
               {renderMessageText(
                 translation.translatedText ?? message.message,
                 isCurrentDirector,
+                message.sportingDirectorId,
+                message.message,
               )}
             </div>
           </div>
@@ -3305,7 +3307,7 @@ function formatTranslationLabel(translation: ChatMessageTranslationState) {
   return `${baseLabel} · source ${sourceLanguage}`;
 }
 
-function renderMessageText(message: string, inverted: boolean) {
+function renderMessageText(message: string, inverted: boolean, authorDirectorId: string, original?: string) {
   return splitGlobalChatMessageContent(message).map((content, index) => {
     const reaction = extractGlobalChatCyclingReaction(content);
     if (reaction) {
@@ -3319,36 +3321,9 @@ function renderMessageText(message: string, inverted: boolean) {
 
     return (
       <span key={`${content}-${index}`}>
-        {renderLinkedMessageText(content, inverted, index)}
+        <PublicChatLinks text={content} inverted={inverted} authorDirectorId={authorDirectorId} original={original} />
       </span>
     );
-  });
-}
-
-function renderLinkedMessageText(
-  message: string,
-  inverted: boolean,
-  contentIndex: number,
-) {
-  return splitGlobalChatInternalLinks(message).map((part, index) => {
-    const key = `${contentIndex}-${part.text}-${index}`;
-    if (part.href) {
-      return (
-        <Link
-          key={key}
-          href={part.href}
-          className={`underline decoration-2 underline-offset-2 ${
-            inverted
-              ? "decoration-[#F2C94C]/60 hover:text-[#F2C94C]"
-              : "text-[#176951] decoration-[#42B99A]/55 hover:text-[#0B302B]"
-          }`}
-        >
-          {part.text}
-        </Link>
-      );
-    }
-
-    return part.text;
   });
 }
 

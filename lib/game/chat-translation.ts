@@ -1,3 +1,5 @@
+import { chatWebTokens } from "./chat-web-links";
+
 export const CHAT_TRANSLATION_LANGUAGES = {
   fr: "Français", en: "English", es: "Español", de: "Deutsch",
   it: "Italiano", pt: "Português", nl: "Nederlands", pl: "Polski",
@@ -72,6 +74,19 @@ export function splitChatMessageForTranslation(
 ): ChatTranslationSegment[] {
   const segments: ChatTranslationSegment[] = [];
   let cursor = 0;
+  // Protect the whole destination before splitting mentions or profile paths.
+  for (const token of chatWebTokens(message)) {
+    if (!token.href) continue;
+    appendChatText(segments, message.slice(cursor, token.start));
+    segments.push({ text: token.text, translate: false });
+    cursor = token.start + token.text.length;
+  }
+  appendChatText(segments, message.slice(cursor));
+  return segments;
+}
+
+function appendChatText(segments: ChatTranslationSegment[], message: string) {
+  let cursor = 0;
 
   for (const match of message.matchAll(PROTECTED_CHAT_TOKEN_PATTERN)) {
     const index = match.index ?? 0;
@@ -85,8 +100,6 @@ export function splitChatMessageForTranslation(
   if (cursor < message.length) {
     pushTranslatableSegment(segments, message.slice(cursor));
   }
-
-  return segments;
 }
 
 export function hasTranslatableChatText(

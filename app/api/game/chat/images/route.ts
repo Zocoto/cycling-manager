@@ -1,5 +1,6 @@
+import { canPostPublicChatLinks } from "@/services/public-chat-links";
 import { CHAT_IMAGE_BUCKET, CHAT_IMAGE_UPLOAD_MAX_BYTES, isChatImageUuid } from "@/lib/game/chat-images";
-import { extractGlobalChatPreviewReference, GLOBAL_CHAT_MESSAGE_MAX_LENGTH, GLOBAL_CHAT_MENTION_MAX_RECIPIENTS, hasForbiddenGlobalChatLink, normalizeGlobalChatMessage } from "@/lib/game/global-chat";
+import { extractPublicChatPreview, GLOBAL_CHAT_MESSAGE_MAX_LENGTH, GLOBAL_CHAT_MENTION_MAX_RECIPIENTS, hasForbiddenGlobalChatLink, normalizeGlobalChatMessage } from "@/lib/game/global-chat";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { processChatImage } from "@/services/chat-image-processing";
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
     const replyId = String(form.get("replyToMessageId") ?? "") || null;
     const mentions: unknown = JSON.parse(String(form.get("mentionedDirectorIds") ?? "[]"));
     if (!isChatImageUuid(requestId) || !(file instanceof File) || form.getAll("image").length !== 1) return failure("Image ou identifiant d’envoi invalide.");
-    if (message.length > GLOBAL_CHAT_MESSAGE_MAX_LENGTH || hasForbiddenGlobalChatLink(message)) return failure("Message trop long ou lien non autorisé.");
+    if (message.length > GLOBAL_CHAT_MESSAGE_MAX_LENGTH || hasForbiddenGlobalChatLink(message, canPostPublicChatLinks(user.id))) return failure("Message trop long ou lien non autorisé.");
     if (replyId && !isChatImageUuid(replyId)) return failure("La réponse est invalide.");
     if (!Array.isArray(mentions) || mentions.length > GLOBAL_CHAT_MENTION_MAX_RECIPIENTS || !mentions.every(isChatImageUuid)) return failure("Les mentions sont invalides.");
     const admin = createSupabaseAdminClient();
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
       const saved = await admin.from("global_chat_image_uploads").update({ width: processed.width, height: processed.height }).eq("id", requestId).eq("auth_user_id", user.id);
       if (saved.error) throw saved.error;
     }
-    const preview = extractGlobalChatPreviewReference(message);
+    const preview = extractPublicChatPreview(message);
     let palette: Awaited<ReturnType<typeof resolveGlobalChatPreviewPalette>> | null = null;
     if (preview) { try { palette = await resolveGlobalChatPreviewPalette(preview); } catch { /* Optional decoration must not prevent an image send. */ } }
     const posted = await supabase.rpc("post_global_chat_image_message", {

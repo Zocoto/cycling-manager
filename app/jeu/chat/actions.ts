@@ -1,10 +1,12 @@
 "use server";
 
+import { canPostPublicChatLinks } from "@/services/public-chat-links";
 import {
-  extractGlobalChatPreviewReference,
+  extractPublicChatPreview,
   GLOBAL_CHAT_MENTION_MAX_RECIPIENTS,
   GLOBAL_CHAT_MESSAGE_MAX_LENGTH,
   hasForbiddenGlobalChatLink,
+  publicChatLinkError,
   isGlobalChatMessageReactionEmoji,
   normalizeGlobalChatMessage,
   type GlobalChatMessageReactionEmoji,
@@ -25,12 +27,15 @@ export async function postGlobalChatGifMessageAction(
   const message = normalizeGlobalChatMessage(rawMessage);
   const gif = readChatGifAttachment(rawGif);
   const mentions = [...new Set(mentionedSportingDirectorIds)];
-  if (!gif || !isUuid(requestId) || message.length > GLOBAL_CHAT_MESSAGE_MAX_LENGTH || hasForbiddenGlobalChatLink(message) ||
+  if (!gif || !isUuid(requestId) || message.length > GLOBAL_CHAT_MESSAGE_MAX_LENGTH ||
     (replyToMessageId !== null && !isUuid(replyToMessageId)) || mentions.length > GLOBAL_CHAT_MENTION_MAX_RECIPIENTS || mentions.some(id => !isUuid(id))) {
     throw new Error("Le GIF ou son message est invalide.");
   }
   const supabase = await createSupabaseServerClient();
-  await requireAuthenticatedUser(supabase);
+  const user = await requireAuthenticatedUser(supabase);
+  if (hasForbiddenGlobalChatLink(message, canPostPublicChatLinks(user.id))) {
+    throw new Error("Le GIF ou son message est invalide.");
+  }
   const { data, error } = await supabase.rpc("post_global_chat_gif_message", {
     p_message: message, p_gif: gif, p_request_id: requestId,
     p_reply_to_message_id: replyToMessageId, p_mentioned_sporting_director_ids: mentions,
@@ -57,11 +62,6 @@ export async function postGlobalChatMessageAction(
   if (replyToMessageId !== null && !isUuid(replyToMessageId)) {
     throw new Error("Le message auquel vous répondez est invalide.");
   }
-  if (hasForbiddenGlobalChatLink(message)) {
-    throw new Error(
-      "Seuls les liens Cyclo Stratège vers une fiche coureur, junior, équipe ou DS sont autorisés.",
-    );
-  }
 
   const uniqueMentionIds = [...new Set(mentionedSportingDirectorIds)];
   if (
@@ -71,9 +71,9 @@ export async function postGlobalChatMessageAction(
     throw new Error("Les membres à notifier sont invalides.");
   }
 
-  const preview = extractGlobalChatPreviewReference(message);
   const supabase = await createSupabaseServerClient();
-  await requireAuthenticatedUser(supabase);
+  await requireAuthenticatedUser(supabase, message);
+  const preview = extractPublicChatPreview(message);
   const previewPalette = preview
     ? await resolvePreviewPaletteWithoutBlockingMessage(preview)
     : null;
@@ -124,15 +124,10 @@ export async function editGlobalChatMessageAction(
       `Le message doit contenir entre 1 et ${GLOBAL_CHAT_MESSAGE_MAX_LENGTH} caractères.`,
     );
   }
-  if (hasForbiddenGlobalChatLink(message)) {
-    throw new Error(
-      "Seuls les liens Cyclo Stratège vers une fiche coureur, junior, équipe ou DS sont autorisés.",
-    );
-  }
 
-  const preview = extractGlobalChatPreviewReference(message);
   const supabase = await createSupabaseServerClient();
-  await requireAuthenticatedUser(supabase);
+  await requireAuthenticatedUser(supabase, message);
+  const preview = extractPublicChatPreview(message);
   const { data, error } = await supabase.rpc(
     "edit_current_global_chat_message",
     {
@@ -154,7 +149,7 @@ export async function editGlobalChatMessageAction(
 }
 
 async function resolvePreviewPaletteWithoutBlockingMessage(
-  preview: NonNullable<ReturnType<typeof extractGlobalChatPreviewReference>>,
+  preview: NonNullable<ReturnType<typeof extractPublicChatPreview>>,
 ) {
   try {
     return await resolveGlobalChatPreviewPalette(preview);
@@ -196,6 +191,7 @@ export async function toggleGlobalChatMessageReactionAction(
 
 async function requireAuthenticatedUser(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  message?: string,
 ) {
   const {
     data: { user },
@@ -205,6 +201,11 @@ async function requireAuthenticatedUser(
   if (error || !user) {
     throw new Error("Vous devez être connecté pour utiliser le chat.");
   }
+  const allowWebLinks = canPostPublicChatLinks(user.id);
+  if (message && hasForbiddenGlobalChatLink(message, allowWebLinks)) {
+    throw new Error(publicChatLinkError(allowWebLinks));
+  }
+  return user;
 }
 
 function isUuid(value: string) {

@@ -1,3 +1,4 @@
+import { chatWebTokens, isPublicChatLinkAuthor } from "@/lib/game/chat-web-links";
 import { CHAT_EMOJIS, CHAT_REACTION_EMOJIS } from "@/lib/game/chat-emojis";
 import { normalizeChatMessageText } from "@/lib/game/chat-message-text";
 
@@ -58,6 +59,7 @@ export type GlobalChatInternalLinkReference = {
 export type GlobalChatMessageLinkPart = {
   text: string;
   href: string | null;
+  external?: boolean;
 };
 
 export type GlobalChatMentionQuery = {
@@ -131,7 +133,22 @@ export function normalizeGlobalChatMessage(value: string): string {
   return normalizeChatMessageText(expandGlobalChatEmoticons(value));
 }
 
-export function hasForbiddenGlobalChatLink(value: string): boolean {
+export function publicChatLinkError(allowWebLinks: boolean) {
+  return allowWebLinks
+    ? "Vérifiez votre lien. Utilisez une adresse HTTP ou HTTPS sans identifiants."
+    : "Seuls les liens Cyclo Stratège vers une fiche coureur, junior, équipe ou DS sont autorisés.";
+}
+
+export function hasForbiddenGlobalChatLink(value: string, allowWebLinks = false): boolean {
+  if (allowWebLinks) {
+    if (/(?:^|[\s<("'])(?:javascript|vbscript|file|data|blob|ftp):/i.test(value)) return true;
+    let cursor = 0;
+    for (const token of chatWebTokens(value)) {
+      if (!token.href || hasForbiddenGlobalChatLink(value.slice(cursor, token.start))) return true;
+      cursor = token.start + token.text.length;
+    }
+    return hasForbiddenGlobalChatLink(value.slice(cursor));
+  }
   for (const match of value.matchAll(GLOBAL_CHAT_URL_LIKE_PATTERN)) {
     const rawLink = (match[1] ?? match[0])
       .trim()
@@ -320,6 +337,39 @@ export function splitGlobalChatInternalLinks(
       const reference = extractGlobalChatInternalLinkReference(text);
       return [{ text, href: reference?.href ?? null }];
     });
+}
+
+// Match the entire URL before looking for /jeu/ paths. A third-party site
+// can use the same path as a profile without being a Cyclo Stratège link.
+export function splitPublicChatLinks(
+  value: string,
+  authorDirectorId: string,
+  original?: string,
+): GlobalChatMessageLinkPart[] {
+  if (!isPublicChatLinkAuthor(authorDirectorId)) return splitGlobalChatInternalLinks(value);
+  const originalLinks = original === undefined ? null
+    : new Set(Array.from(chatWebTokens(original), token => token.href));
+  const parts: GlobalChatMessageLinkPart[] = [];
+  let cursor = 0;
+  for (const { start, text, href } of chatWebTokens(value)) {
+    if (GLOBAL_CHAT_ALLOWED_LINK.test(text)) continue;
+    parts.push(...splitGlobalChatInternalLinks(value.slice(cursor, start)));
+    const allowed = href && (!originalLinks || originalLinks.has(href));
+    parts.push(allowed ? { text, href, external: true } : { text, href: null });
+    cursor = start + text.length;
+  }
+  return parts.concat(splitGlobalChatInternalLinks(value.slice(cursor)));
+}
+
+export function extractPublicChatPreview(message: string) {
+  let internal = "";
+  let cursor = 0;
+  for (const { start, text } of chatWebTokens(message)) {
+    if (GLOBAL_CHAT_ALLOWED_LINK.test(text)) continue;
+    internal += message.slice(cursor, start) + " ";
+    cursor = start + text.length;
+  }
+  return extractGlobalChatPreviewReference(internal + message.slice(cursor));
 }
 
 function safelyDecodePathSegment(value: string) {

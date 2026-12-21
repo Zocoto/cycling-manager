@@ -9,6 +9,8 @@ import {
   useTransition,
 } from "react";
 
+import { PublicChatLinks } from "@/components/game/public-chat-links";
+import { isPublicChatLinkAuthor } from "@/lib/game/chat-web-links";
 import { postRaceLiveMessageAction } from "@/app/jeu/resultats/chat-actions";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { RaceLiveMessage } from "@/services/race-live-chat";
@@ -248,7 +250,9 @@ export function RaceLiveChat({
                         </time>
                       </div>
                       <p data-i18n-skip className="mt-1 break-words text-xs font-semibold leading-5">
-                        {message.message}
+                        {isPublicChatLinkAuthor(message.sportingDirectorId) ? (
+                          <PublicChatLinks text={message.message} authorDirectorId={message.sportingDirectorId} inverted={isCurrentDirector} />
+                        ) : message.message}
                       </p>
                     </div>
                   </article>

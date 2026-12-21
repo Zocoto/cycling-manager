@@ -6,8 +6,10 @@ vi.mock("@/services/chat-image-processing", () => ({ processChatImage: mock.proc
 vi.mock("@/services/global-chat-preview", () => ({ resolveGlobalChatPreviewPalette: vi.fn() }));
 import { POST } from "./route";
 import { GET } from "./[messageId]/route";
+import { resolveGlobalChatPreviewPalette } from "@/services/global-chat-preview";
 
 const userId = "12345678-1234-4234-8234-123456789abc";
+const zocotoAuthId = "58140add-54c6-40af-9528-f823d0051d0f";
 const requestId = "22345678-1234-4234-8234-123456789abc";
 const messageId = "32345678-1234-4234-8234-123456789abc";
 const row = { id: messageId, message: "Image jointe", sporting_director_id: userId, team_id: userId, image_path: `${userId}/${requestId}.webp`, image_width: 600, image_height: 300, created_at: new Date().toISOString() };
@@ -49,6 +51,26 @@ describe("authenticated chat image send", () => {
   it("preserves caption link restrictions", async () => {
     expect((await POST(request("https://external.example"))).status).toBe(400);
     expect(mock.reserve).not.toHaveBeenCalled();
+  });
+  it("rejects forged Zocoto metadata before reserving or processing an image", async () => {
+    const user = { id: userId, user_metadata: { id: zocotoAuthId, display_name: "Zocoto" } };
+    mock.getUser.mockResolvedValue({ data: { user }, error: null });
+    expect((await POST(request("https://external.example"))).status).toBe(400);
+    expect(mock.reserve).not.toHaveBeenCalled();
+    expect(mock.process).not.toHaveBeenCalled();
+    expect(mock.rpc).not.toHaveBeenCalled();
+  });
+  it("allows Zocoto's external image caption without resolving an internal preview", async () => {
+    mock.getUser.mockResolvedValue({ data: { user: { id: zocotoAuthId } }, error: null });
+    const caption = `Voir https://external.example/jeu/coureurs/${messageId}`;
+    expect((await POST(request(caption))).status).toBe(200);
+    expect(mock.getUser).toHaveBeenCalledOnce();
+    expect(mock.reserve).toHaveBeenCalledWith("reserve_global_chat_image_upload", { p_user_id: zocotoAuthId, p_request_id: requestId });
+    expect(resolveGlobalChatPreviewPalette).not.toHaveBeenCalled();
+    expect(mock.rpc).toHaveBeenCalledOnce();
+    expect(mock.rpc).toHaveBeenCalledWith("post_global_chat_image_message", expect.objectContaining({
+      p_message: caption, p_preview_type: null, p_preview_entity_identifier: null,
+    }));
   });
   it("checks quotas before decoding and uploads only server-processed bytes", async () => {
     const response = await POST(request()); expect(response.status).toBe(200);
