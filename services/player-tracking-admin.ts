@@ -216,7 +216,7 @@ async function listAllAuthUsers(
       perPage: AUTH_USERS_PAGE_SIZE,
     });
     if (error) {
-      throw new Error(`Impossible de charger les comptes joueurs (${authLogFields(error).code}).`);
+      throw new Error(`[tracking] account list unavailable (${authLogFields(error).code})`);
     }
 
     users.push(...data.users);
@@ -296,6 +296,6 @@ function assertAdminQuery(
   label: string,
 ): asserts error is null {
   if (error) {
-    throw new Error(`Impossible de charger ${label} (${authLogFields(error).code}).`);
+    throw new Error(`[tracking] ${label} (${authLogFields(error).code})`);
   }
 }
