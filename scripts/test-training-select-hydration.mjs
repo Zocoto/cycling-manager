@@ -210,12 +210,17 @@ async function checkTrainingRosterSorting(browser) {
   const css = await postcss([tailwindcss()]).process(`
     @import "tailwindcss" source(none);
     @source "../components/game/training-controls.tsx";
+    @source "../app/jeu/entrainement/page.tsx";
     @source "../components/game/training-intensity-presets.tsx";
     @source "../components/game/training-domain-gain-breakdown.tsx";
     @source "../scripts/test-training-select-hydration.mjs";
     * { box-sizing:border-box; }
     body { margin:0; background:#edf5f1; color:#183f37; font-family:Arial,sans-serif; }
   `, { from: join(process.cwd(), "app/training-sort-harness.css") });
+  // Use the real target, including the scroll margin and offscreen rendering rules.
+  const pageSource = readFileSync("app/jeu/entrainement/page.tsx", "utf8");
+  const riderCard = pageSource.match(/<article\s+key=\{rider\.id\}[^>]*>/)?.[0];
+  assert(riderCard, "training rider card missing");
   const sortingBundle = await build({
     stdin: {
       resolveDir: process.cwd(), loader: "tsx", contents: `
@@ -257,9 +262,8 @@ async function checkTrainingRosterSorting(browser) {
           createRoot(document.getElementById('root')).render(<LocaleProvider initialLocale={locale}>
             <main className='mx-auto max-w-7xl p-3 sm:p-6'>
               <TrainingPlansEditor trainerIds={trainers.map(t=>t.contractId)} initialPlans={initialPlans}>
-                <TrainingRosterList riders={riders}>{riders.map(rider=><article
-                  className='rounded-2xl border border-[#315B3E]/15 bg-white p-4' key={rider.id} data-rider={rider.id}>
-                  <h2 className='mb-3 font-black'>{rider.firstName} {rider.lastName} · {rider.countryName}</h2>
+                <TrainingRosterList riders={riders}>{riders.map(rider=>${riderCard.replace(">", " data-rider={rider.id}>")}
+                  <h2 className='mb-3 min-h-40 font-black'>{rider.firstName} {rider.lastName} · {rider.countryName}</h2>
                   <RiderTrainingPlanFields riderId={rider.id} riderCountryCode={rider.countryCode} trainers={trainers}/>
                 </article>)}</TrainingRosterList>
               </TrainingPlansEditor>
@@ -295,6 +299,8 @@ async function checkTrainingRosterSorting(browser) {
       window.qaSave=(_previous,data)=>{window.qaCalls.push(JSON.parse(data.get("plans")));throw Error("Unexpected sorting save");};
     });
     await page.addScriptTag({content:sortingBundle.outputFiles[0].text});
+    // Enter with the fragment already set, before the list has mounted.
+    await page.evaluate(()=>{window.location.hash="training-rider-b";});
     await page.evaluate(value=>window.mountSorting(value),locale);
     await page.locator("article[data-rider]").first().waitFor();
     const sort=page.locator("select").first();
@@ -310,6 +316,18 @@ async function checkTrainingRosterSorting(browser) {
       check(JSON.stringify(await order())===JSON.stringify(expected),`${width}/${locale}/${key}: expected order ${expected}`);
     };
     if(locale==="en") await page.waitForFunction(()=>[...document.querySelectorAll('option')].some(option=>option.value==='nationality'&&option.textContent==='Nationality'));
+    const checkTarget = async id => {
+      const card = page.locator("#training-rider-" + id);
+      await page.waitForFunction(id => document.activeElement?.id === "training-rider-" + id, id, { timeout: 3000 });
+      const heading = await card.locator("h2").boundingBox();
+      const bounds = await card.boundingBox();
+      check(bounds.y >= 12 && heading.y < 90, `${width}/${locale}: rider name starts in view for ${id}`);
+      check(!await card.locator("details[open]").count(), "navigation leaves the plan closed");
+    };
+    await checkTarget("b");
+    await page.evaluate(()=>{window.location.hash="training-domain-a";});
+    await checkTarget("a");
+    check((await pending()).length===0, "jumping to a capped rider leaves plans intact");
     const offeredKeys=await sort.locator("option").evaluateAll(options=>options.map(option=>option.value).sort());
     const expectedKeys=["default","rider","squad_status","nationality","age","profile","potential","form","morale",
       "mountain","hills","flat","time_trial","cobbles","sprint","acceleration","downhill","endurance","resistance",
@@ -347,7 +365,9 @@ async function checkTrainingRosterSorting(browser) {
     check((await page.locator("#training-trainer-a-value").textContent())==="Luc Second",`${width}/${locale}: coach stays visibly assigned`);
     check((await page.locator("#training-domain-a-value").textContent()).startsWith("Rouleur"),`${width}/${locale}: domain stays visible`);
     await sector.selectOption("rouleur");
-    check(JSON.stringify(await order())===JSON.stringify(["a"]),`${width}/${locale}: sector uses unsaved current draft`);
+    check((await order()).length===0,`${width}/${locale}: an unsaved draft does not move the rider to a new sector`);
+    await sector.selectOption("stage_racer");
+    check(JSON.stringify(await order())===JSON.stringify(["a"]),`${width}/${locale}: the confirmed sector still contains the rider`);
     await choose("potential",["a"]);
     await sector.selectOption("");
     const unscheduled=page.locator('input[type="checkbox"]').first();

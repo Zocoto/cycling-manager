@@ -836,7 +836,7 @@ export function buildDashboardAssistantLines({
       metric: stat.shortLabel,
       title: target.riderName,
       detail: `Plafond d’entraînement atteint en ${stat.label} (${target.cap})`,
-      href: `/jeu/entrainement#training-domain-${target.riderId}`,
+      href: `/jeu/entrainement#training-rider-${target.riderId}`,
       keepVisible: index === 0,
     });
   }

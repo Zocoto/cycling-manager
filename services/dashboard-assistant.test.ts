@@ -138,7 +138,7 @@ describe("dashboard primary training cap alerts", () => {
         title: "Ahror Botiryeva",
         detail: "Plafond d’entraînement atteint en Vallon (70)",
         metric: "VAL",
-        href: `/jeu/entrainement#training-domain-${authUserId}`,
+        href: `/jeu/entrainement#training-rider-${authUserId}`,
         keepVisible: true,
       });
     }

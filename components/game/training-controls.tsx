@@ -7,6 +7,7 @@ import {
   useActionState,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -87,6 +88,29 @@ export function TrainingRosterList({
   children: ReactNode;
   initialUnscheduledOnly?: boolean;
 }) {
+  useEffect(() => {
+    // The roster can arrive after route navigation. Older alerts targeted the
+    // domain selector, which sits below the rider's name on narrow screens.
+    let frame: number | undefined;
+    function revealRider() {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      const match = /^#training-(?:rider|domain)-(.+)$/.exec(window.location.hash);
+      if (!match) return;
+      frame = requestAnimationFrame(() => {
+        const card = document.getElementById(`training-rider-${match[1]}`);
+        if (!card) return;
+        card.focus({ preventScroll: true });
+        card.scrollIntoView({ block: "start", behavior: "instant" });
+      });
+    }
+    revealRider();
+    window.addEventListener("hashchange", revealRider);
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", revealRider);
+    };
+  }, []);
+
   const [sortKey, setSortKey] = useState<TrainingRosterSortKey>("default");
   const [sortDirection, setSortDirection] = useState<RosterSortDirection>("asc");
   const [unscheduledOnly, setUnscheduledOnly] = useState(initialUnscheduledOnly);

@@ -58,10 +58,13 @@ describe("training scheduling after the final season session", () => {
     expect(migration).toContain("perform public.sync_active_season_day()");
   });
 
-  it("presents day 29 as the following day at 08:00", () => {
-    expect(actions).toContain("effectiveDayNumber === 29");
-    expect(actions).toContain("formatTrainingEffect(Number(data))");
-    expect(page).toContain("minimumFormEffectiveFromDayNumber === 29");
-    expect(page).toContain("rider.plan.effectiveFromDayNumber === 29");
+  it("shows a rollover after J28 or J35 according to the active season", () => {
+    expect(actions).toContain("formatTrainingEffect(supabase, Number(data))");
+    expect(actions).toContain("effectiveDayNumber > FIVE_WEEK_SEASON_DAY_COUNT");
+    expect(actions).toContain("effectiveDayNumber !== LEGACY_SEASON_DAY_COUNT + 1");
+    expect(actions).toContain("effectiveDayNumber <= gameSeasonDayCount(data.game_year)");
+    expect(actions).toContain("à la prochaine séance (demain à 8 h)");
+    expect(page).toContain("minimumFormEffectiveFromDayNumber > overview.seasonLength");
+    expect(page).toContain("rider.plan.effectiveFromDayNumber > overview.seasonLength");
   });
 });
