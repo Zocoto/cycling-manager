@@ -140,6 +140,7 @@ import {
 
 const LiveFavorites = memo(RaceFavoritesPanel);
 const LiveProfile = memo(RaceStageProfile);
+const FinishScenery = memo(FinishRoadsideInfrastructure);
 
 type LabTab = "live" | "classification" | "rules";
 const RACE_RENDER_FRAME_INTERVAL_MS = 1_000 / 30;
@@ -957,7 +958,7 @@ function RaceVisualViewport({
             {children}
           </div>
         </div>
-        {overlay && <div className="pointer-events-none absolute inset-0 z-30">{overlay}</div>}
+        {overlay && <div className="cm-race-visual-overlay pointer-events-none absolute inset-0 z-30">{overlay}</div>}
       </div>
     </div>
   );
@@ -2158,6 +2159,20 @@ function getRaceSpectatorTeamPalettes(
   return [...teamPalettes.values()].slice(0, 12);
 }
 
+// Each finalist moves independently. A track-sized composited layer per rider
+// can exhaust mobile graphics memory. translate percentages are relative to the
+// moving box, so shrinking both axes by eight needs the inverse scale here.
+const FINISH_LAYER_SCALE = 8;
+function finishRiderPosition(leftPct: number, topPct: number, offsetPx = 0): CSSProperties {
+  const horizontal = `${leftPct * FINISH_LAYER_SCALE}%`;
+  const x = offsetPx ? `calc(${horizontal} + ${offsetPx}px)` : horizontal;
+  return {
+    width: `${100 / FINISH_LAYER_SCALE}%`,
+    height: `${100 / FINISH_LAYER_SCALE}%`,
+    transform: `translate3d(${x}, ${topPct * FINISH_LAYER_SCALE}%, 0)`,
+  };
+}
+
 function SprintLaneView({
   isMoving = true,
   simulation,
@@ -2333,7 +2348,7 @@ function SprintLaneView({
           surface={segment.surface}
           isMoving={isMoving && !raceComplete}
         />
-        <FinishRoadsideInfrastructure mode="top" />
+        <FinishScenery mode="top" />
         <RaceMediaConvoy
           isMoving={isMoving && !raceComplete}
           visualSeed={`${simulation.seed}:sprint-media`}
@@ -2509,21 +2524,20 @@ function SprintLaneView({
               data-sprint-team-id={sprintTeam.teamId}
               data-sprint-rider-role={isLeadout ? "leadout" : "sprinter"}
               data-sprint-rider-phase={frame.phase}
-              className="cm-race-motion-layer pointer-events-none absolute inset-0 z-20 transition-[transform,opacity] duration-150 ease-linear"
+              className="cm-race-motion-layer pointer-events-none absolute left-0 top-0 z-20 transition-[transform,opacity] duration-150 ease-linear"
               style={{
-                transform: `translate3d(${left}%, ${
+                ...finishRiderPosition(
+                  left,
                   laneStart +
                   lane * sprintLaneStep +
                   frame.verticalOffset +
-                  (wheelTargetTeamIndex >= 0 ? 1.2 + (wheelFollowerIndex % 2) * 0.55 : 0)
-                }%, 0)`,
+                  (wheelTargetTeamIndex >= 0 ? 1.2 + (wheelFollowerIndex % 2) * 0.55 : 0),
+                  isLeadout ? pilotOffset : 0,
+                ),
                 opacity: frame.opacity,
               }}
             >
-              <div
-                className="pointer-events-auto absolute left-0 top-0"
-                style={isLeadout ? { translate: `${pilotOffset}px 0` } : undefined}
-              >
+              <div className="pointer-events-auto absolute left-0 top-0 w-max">
               <RaceRiderConditionTrigger rider={rider} className="block">
                 <TopRaceCyclist
                   rider={rider}
@@ -2849,7 +2863,7 @@ function FinishBattleView({
         }
       />
       <RaceWeatherOverlay weather={weather} />
-      <FinishRoadsideInfrastructure mode="side" roadLeftY={roadLeftY} roadRightY={roadRightY} />
+      <FinishScenery mode="side" roadLeftY={roadLeftY} roadRightY={roadRightY} />
       <div
         aria-hidden="true"
         className={`absolute inset-y-0 left-[86%] z-10 w-2 bg-[repeating-linear-gradient(0deg,#FFFDF4_0_7px,#17261E_7px_14px)] shadow-[0_0_20px_rgba(255,255,255,0.4)] transition-opacity duration-300 ${showFinishLine ? "opacity-100" : "opacity-0"}`}
@@ -2952,13 +2966,13 @@ function FinishBattleView({
             data-finish-rank={riderHasFinished ? result.rank : undefined}
             data-finish-lane-offset={finishLaneOffsetY}
             data-finish-status={riderHasFinished ? "finished" : "racing"}
-            className="cm-race-motion-layer pointer-events-none absolute inset-0 z-20 transition-transform duration-150 ease-linear"
+            className="cm-race-motion-layer pointer-events-none absolute left-0 top-0 z-20 transition-transform duration-150 ease-linear"
             style={{
-              transform: `translate3d(${left}%, ${(roadY / 320) * 100}%, 0)`,
+              ...finishRiderPosition(left, (roadY / 320) * 100),
               zIndex: 30 + Math.round(finishLaneOffsetY),
             }}
           >
-            <div className="pointer-events-auto absolute left-0 top-0 -translate-x-1/2 -translate-y-full">
+            <div className="pointer-events-auto absolute left-0 top-0 w-max -translate-x-1/2 -translate-y-full">
             <RaceRiderConditionTrigger rider={rider} className="block">
               <SideRaceCyclist
                 rider={rider}

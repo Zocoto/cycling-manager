@@ -10,8 +10,10 @@ import tailwindcss from "@tailwindcss/postcss";
 const [modulePath, executablePath, artifactDirectory] = process.argv.slice(2);
 assert(modulePath && executablePath, "Supply existing playwright-core and Chromium paths");
 const { chromium } = await import(pathToFileURL(modulePath).href);
+const globalStyles = readFileSync("app/globals.css", "utf8")
+  .replace('@import "tailwindcss";', '@import "tailwindcss" source(none);');
 const css = await postcss([tailwindcss()]).process(`
-  @import "tailwindcss" source(none);
+  ${globalStyles}
   @source "../components/game/race-live-lab.tsx";
   @source "../components/game/race-cyclist-detailed.tsx";
   @source "../components/game/race-media-convoy.tsx";
@@ -19,7 +21,6 @@ const css = await postcss([tailwindcss()]).process(`
   * { box-sizing:border-box; }
   body { margin:0; background:#142c25; color:white; font-family:Arial,sans-serif; }
   main { padding:16px; }
-  .cm-race-motion-layer { transition:none !important; }
 `, { from: join(process.cwd(), "app/sprint-lanes-harness.css") });
 
 const bundle = await build({
@@ -50,6 +51,7 @@ const bundle = await build({
       const segment={segmentNumber:20,surface:'asphalt',averageGradientPct:0};
       const weather={condition:'clear',rainIntensity:'none',temperatureC:20,windSpeedKph:0,
         windDirection:'tailwind',windIntensity:'calm',isWet:false};
+      window.leaveSprint=()=>root.render(null);
       window.mountSprint=({seed='sprint-ui-0',metersRemaining=3000,finishPassageProgress=0})=>{
         window.sprintFixtureFingerprint=JSON.stringify(baseSimulation);
         root.render(<main><SprintLaneView simulation={{...baseSimulation,seed}}
@@ -79,7 +81,10 @@ let checks = 0;
 const check = (condition, message) => { assert(condition, message); checks++; };
 try {
   for (const width of [390, 1440]) {
-    const context = await browser.newContext({ viewport: { width, height: 850 }, isMobile: width < 768 });
+    const context = await browser.newContext({
+      viewport: { width, height: 850 }, isMobile: width < 768,
+      hasTouch: width < 768, deviceScaleFactor: width < 768 ? 3 : 1,
+    });
     let networkCalls = 0;
     await context.route("**/*", route => { networkCalls++; return route.abort(); });
     const page = await context.newPage();
@@ -105,12 +110,20 @@ try {
       await page.evaluate(value => window.mountSprint(value), props);
       await page.locator("[data-sprint-team-lane]").first().waitFor();
       await page.waitForTimeout(30);
+      // Measure actual positions after the rider transitions, independently
+      // of the size and coordinate system used for each moving layer.
+      if (props.metersRemaining === 0) await page.evaluate(async () => {
+        await Promise.all([...document.querySelectorAll('[data-finish-rider-id]')]
+          .flatMap(el => el.getAnimations().map(anim => anim.finished)));
+      });
       return page.evaluate(() => ({
         helicopter: !!document.querySelector("[data-race-helicopter]"),
         lanes: [...document.querySelectorAll('[data-sprint-team-lane]')].map(el=>el.dataset.sprintTeamLane),
         riders: [...document.querySelectorAll('[data-finish-rider-id]')].map(el=>({
           id:el.dataset.finishRiderId,rank:Number(el.dataset.finishRank),role:el.dataset.sprintRiderRole,
-          transform:el.style.transform,hasSvg:!!el.querySelector('svg[role="img"]'),
+          x:new DOMMatrixReadOnly(getComputedStyle(el).transform).m41 / el.offsetParent.clientWidth * 100,
+          layerFraction:el.offsetWidth * el.offsetHeight / (el.offsetParent.clientWidth * el.offsetParent.clientHeight),
+          hasSvg:!!el.querySelector('svg[role="img"]'),
         })),
         favoriteText:[...document.querySelectorAll('p')].find(el=>el.textContent.startsWith('Sprinteurs :'))?.textContent,
         fingerprint:window.sprintFixtureFingerprint,
@@ -123,6 +136,10 @@ try {
     check(initial.lanes.length === 6, `${width}: six distinct team lanes`);
     check(new Set(initial.lanes).size === 6, `${width}: no duplicate lanes`);
     check(initial.riders.length === 12 && initial.riders.every(rider=>rider.hasSvg), `${width}: real cyclist sprites preserved`);
+    check(initial.riders.every(rider=>rider.layerFraction > 0 && rider.layerFraction < .03),
+      `${width}: no full-track layers per rider`);
+    if (width < 768) check(await page.locator('.cm-race-visual-overlay [class*="backdrop-blur"]').first()
+      .evaluate(el=>getComputedStyle(el).backdropFilter === "none"), "Mobile counters do not blur the sprint");
     check(initial.riders.filter(rider=>rider.role==='leadout').length === 6, `${width}: all leadout riders preserved`);
     for (const metersRemaining of [120, 0]) {
       const current = await mount({ seed: 'sprint-ui-0', metersRemaining });
@@ -130,11 +147,9 @@ try {
       check(current.favoriteText === initial.favoriteText, `${width}/${metersRemaining}: phase-stable displayed sprinter list`);
       check(current.fingerprint === initial.fingerprint, `${width}: fixture unchanged`);
     }
-    const coordinates = row => row.transform.match(/translate3d\(([-\d.]+)%, ([-\d.]+)%, 0px?\)/)?.slice(1).map(Number)
-      ?? row.transform.match(/translate3d\(([-\d.]+)%, ([-\d.]+)%, 0\)/)?.slice(1).map(Number);
     for (const seconds of [0.08, 0.24, 0.40, 0.56, 0.72, 0.88]) {
       const current = await mount({ seed: 'sprint-ui-0', metersRemaining: 0, finishPassageProgress: seconds / 5 });
-      const crossed = current.riders.filter(row=>row.role==='sprinter' && coordinates(row)?.[0] > 84).map(row=>row.rank).sort((a,b)=>a-b);
+      const crossed = current.riders.filter(row=>row.role==='sprinter' && row.x > 84).map(row=>row.rank).sort((a,b)=>a-b);
       const expectedCount = Math.min(6, Math.floor(seconds / 0.16)+1);
       check(JSON.stringify(crossed) === JSON.stringify(Array.from({length:expectedCount},(_,index)=>index+1)),
         `${width}/${seconds}s: official finish order preserved (${crossed})`);
@@ -148,8 +163,16 @@ try {
         `${width}: displayed sprinters use visual rather than finish order`);
     }
     check(winnerLanes.size >= 4, `${width}: winner moves between lanes across races`);
-    const replay = await mount({seed:'sprint-ui-0',metersRemaining:3000});
-    check(JSON.stringify(replay.lanes) === JSON.stringify(initial.lanes), `${width}: replay keeps original lane assignment`);
+    // Re-enter from the previous segment twice in the same tab, as in a replay.
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await mount({seed:'sprint-ui-0',metersRemaining:0,finishPassageProgress:1});
+      await page.evaluate(() => window.leaveSprint());
+      await page.locator('[data-finish-rider-id]').first().waitFor({state:'detached'});
+      const replay = await mount({seed:'sprint-ui-0',metersRemaining:3000});
+      check(JSON.stringify(replay.lanes) === JSON.stringify(initial.lanes), `${width}/${attempt}: replay keeps original lane assignment`);
+      check(replay.riders.length === initial.riders.length && replay.riders.every(rider=>rider.layerFraction < .03),
+        `${width}/${attempt}: replay keeps a single set of compact rider layers`);
+    }
     // Let the replay camera settle on the trains, without manual panning.
     if (width < 768) await page.waitForTimeout(600);
     const drawn = await page.evaluate(() => {
