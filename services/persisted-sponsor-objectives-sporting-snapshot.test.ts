@@ -149,7 +149,32 @@ describe("S5 sponsor sporting snapshot lifecycle",()=>{
     expect(f.rpc).toHaveBeenCalledExactlyOnceWith("get_archived_sponsor_offer_philosophies",{p_offer_ids:["one","three"]});
   });
 
-  it.each([5,6])("leaves an already proposed S%s duplicate portfolio and its weights frozen",async(gameYear)=>{
+  it("uses the S7 calendar alone and excludes other partners' stages regardless of time slot", async () => {
+    const f = fixture(false, 7);
+    f.tables.seasons.push({id:"s6",game_year:6,status:"active"});
+    f.tables.race_editions[2].season_id = "s6";
+    const stage = {profile_type:"hilly",stage_type:"road",status:"planned"};
+    f.tables.stages = [
+      {...stage,race_edition_id:"edition-1",season_day_id:"day-1"},
+      {...stage,race_edition_id:"edition-1",season_day_id:"day-2",stage_type:"time_trial"},
+      {...stage,race_edition_id:"edition-1",season_day_id:"day-2"},
+      {...stage,race_edition_id:"edition-1",season_day_id:"day-3",status:"cancelled"},
+      {...stage,race_edition_id:"edition-2",season_day_id:"day-3"},
+      {...stage,race_edition_id:"edition-3",season_day_id:"prior-day"},
+    ];
+    f.tables.secondary_sponsor_offers = [{ team_id:"team", target_season_id:"s7",status:"open",
+      secondary_sponsor_objectives:[{race_edition_id:"edition-2"}] }];
+    mocks.generate.mockReturnValue(generated.map((row,index)=>({...row,objectiveType:independentTargets[index].kind,targetDetails:independentTargets[index]})));
+    await f.load();
+    expect(mocks.generate.mock.calls[0][0].raceCandidates).toEqual([
+      expect.objectContaining({ raceEditionId:"edition-1", seasonDayIds:["day-1","day-2"] }),
+    ]);
+    expect(f.reads.filter(table => table === "secondary_sponsor_offers")).toHaveLength(1);
+    await f.load();
+    expect(f.reads.filter(table => table === "secondary_sponsor_offers")).toHaveLength(1);
+  });
+
+  it.each([5,6,7])("leaves an already proposed S%s duplicate portfolio and its weights frozen",async(gameYear)=>{
     const f=fixture(true,gameYear);
     const rows=f.tables.sponsor_objectives;
     for(const offer of offers) {

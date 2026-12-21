@@ -21,6 +21,7 @@ type Row = Record<string, unknown>;
 type Filter = { kind: string; column: string; value: unknown };
 type QueryRecord = {
   table: string;
+  columns?: string;
   filters: Filter[];
   orderBy?: { column: string; ascending: boolean };
   range?: [number, number];
@@ -79,6 +80,7 @@ function fixture(raceCount = 6) {
     failRaceId: "",
     activeRaceRequests: 0,
     maxActiveRaceRequests: 0,
+    principalRaceDayIds: undefined as string[] | null | undefined,
     rosterSize: 30, principalSponsorId: "another-principal" as string | null, principalCountryId: "be" as string | null, principalBudgetPerSeason: 2_000_000 as number | null,
     beforeReplace: null as (() => void) | null,
   };
@@ -139,7 +141,7 @@ function fixture(raceCount = 6) {
       }
     };
     const query = {
-      select: () => query,
+      select: (columns: string) => { record.columns = columns; return query; },
       eq: (column: string, value: unknown) => filter("eq", column, value),
       neq: (column: string, value: unknown) => filter("neq", column, value),
       in: (column: string, value: unknown[]) => filter("in", column, value),
@@ -161,7 +163,11 @@ function fixture(raceCount = 6) {
   const rpcCalls: Array<{ name: string; args: Row }> = [];
   const rpc = vi.fn(async (name: string, args: Row) => {
     rpcCalls.push({name,args});
-    if (name === "get_secondary_sponsor_offer_context") return { data: {roster_size:state.rosterSize,roster_country_counts:{be:state.rosterSize},principal_country_id:state.principalCountryId,principal_budget_per_season:state.principalBudgetPerSeason,principal_sponsor_id:state.principalSponsorId},error:null };
+    if (name === "get_secondary_sponsor_offer_context") return { data: {
+      roster_size: state.rosterSize, roster_country_counts: { be: state.rosterSize },
+      principal_country_id: state.principalCountryId, principal_budget_per_season: state.principalBudgetPerSeason,
+      principal_sponsor_id: state.principalSponsorId, principal_race_day_ids: state.principalRaceDayIds,
+    }, error: null };
     if (name !== "replace_secondary_sponsor_offers") throw Error("Unexpected RPC: " + name);
     state.beforeReplace?.();
     const belongsToTeam = (offer: Row) => offer.team_id === args.p_team_id && offer.sporting_director_id === args.p_director_id && offer.target_season_id === args.p_target_season_id;
@@ -184,6 +190,89 @@ function fixture(raceCount = 6) {
 }
 
 beforeEach(() => vi.clearAllMocks());
+
+function stage(day: string, status = "planned", slot = "morning") {
+  return { season_day_id: day, status, day_slot: slot };
+}
+
+function futureFixture(days: string[][]) {
+  const f = fixture(days.length);
+  f.tables.seasons[0].game_year = 6;
+  f.tables.seasons[1].game_year = 7;
+  f.tables.race_editions.forEach((row, i) => { row.stages = days[i].map(day => stage(day)); });
+  f.state.principalRaceDayIds = [];
+  return f;
+}
+
+describe("secondary sponsor race days from S7", () => {
+  it.each([undefined, null])("waits for the principal plan (%s) before reading the calendar", async missing => {
+    const f = futureFixture([["a"], ["b"], ["c"]]);
+    f.state.principalRaceDayIds = missing;
+    expect(await getSecondarySponsoringStateForAuthUser("user")).toMatchObject({ kind: "principal-required" });
+    expect(f.rpcCalls.map(call => call.name)).toEqual(["get_secondary_sponsor_offer_context"]);
+    expect(f.queries.some(q => q.table === "race_editions")).toBe(false);
+  });
+
+  it("keeps the previous S6 calendar query and does not require the principal dates", async () => {
+    const f = fixture(3);
+    f.tables.seasons[0].game_year = 5;
+    f.tables.seasons[1].game_year = 6;
+    expect(await getSecondarySponsoringStateForAuthUser("user")).toMatchObject({ kind: "offers" });
+    expect(f.queries.find(q => q.table === "race_editions")?.columns).not.toContain("stages");
+  });
+
+  it("reserves each racing day per offer and excludes undated or conflicting races across slots", async () => {
+    const f = futureFixture([["a","b"], ["x","principal","y"], ["b"], ["c"], ["d"], [], []]);
+    f.state.principalRaceDayIds = ["principal"];
+    f.tables.race_editions[0].race_category_id = "world";
+    f.tables.race_editions[2].stages = [stage("b", "planned", "afternoon")];
+    f.tables.race_editions[3].stages = [stage("principal", "cancelled"), stage("c"), stage("c", "planned", "afternoon")];
+    f.tables.race_editions[6].stages = [stage("e", "cancelled")];
+    const result = await getSecondarySponsoringStateForAuthUser("user");
+    if (result?.kind !== "offers") throw Error("Expected offers");
+    expect(result.offers).toHaveLength(3);
+    for (const offer of result.offers) {
+      expect(offer.objectives.map(goal => goal.raceSlug).sort()).toEqual(["race-0", "race-3", "race-4"]);
+      expect(offer.totalMaximumReward).toEqual(offer.maximumRewardBudget);
+    }
+    const calendar = f.queries.filter(q => q.table === "race_editions");
+    expect(calendar).toHaveLength(1);
+    expect(calendar[0].columns).toContain("stages(season_day_id, status)");
+    expect(f.queries.some(q => q.table === "stages")).toBe(false);
+
+    f.state.principalRaceDayIds = null;
+    f.state.failCalendar = true;
+    expect(await getSecondarySponsoringStateForAuthUser("user")).toEqual(result);
+    expect(f.rpcCalls).toHaveLength(2);
+  });
+
+  it("retries shorter races before using a national when the top tour blocks two dates", async () => {
+    const f = futureFixture([["a","b"], ["a"], ["b"], ["c"], ["d"]]);
+    f.tables.races[0].is_grand_tour = true;
+    f.tables.races[0].race_format = "stage_race";
+    f.tables.race_editions[0].race_category_id = "world";
+    f.tables.race_editions[4].race_category_id = "national";
+    const result = await getSecondarySponsoringStateForAuthUser("user");
+    if (result?.kind !== "offers") throw Error("Expected offers");
+    for (const offer of result.offers) {
+      expect(offer.objectives.map(goal => goal.raceSlug).sort()).toEqual(["race-1", "race-2", "race-3"]);
+    }
+  });
+
+  it("allows only a compatible domestic fallback and never writes an incomplete set", async () => {
+    const f = futureFixture([["a"], ["a"], ["b"], ["c"], ["d"]]);
+    f.tables.race_editions.slice(2).forEach(row => { row.race_category_id = "national"; });
+    f.state.principalRaceDayIds = ["d"];
+    await expect(getSecondarySponsoringStateForAuthUser("user")).rejects.toThrow("adaptés");
+    expect(f.rpcCalls.some(call => call.name === "replace_secondary_sponsor_offers")).toBe(false);
+    f.tables.race_editions[1].stages = [stage("b")];
+    const result = await getSecondarySponsoringStateForAuthUser("user");
+    if (result?.kind !== "offers") throw Error("Expected offers");
+    for (const offer of result.offers) {
+      expect(offer.objectives.map(goal => goal.raceSlug).sort()).toEqual(["race-0", "race-1", "race-3"]);
+    }
+  });
+});
 
 describe("secondary sponsor calendar resilience", () => {
   it("does not offer the same brand as the principal sponsor", async () => {

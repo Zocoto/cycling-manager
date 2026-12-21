@@ -50,6 +50,11 @@ import type {
   SponsorObjectiveType,
 } from "@/types/sponsor-objective";
 
+import {
+  isSponsorRaceAvailable,
+  SPONSOR_UNIQUE_RACE_DAYS_START_GAME_YEAR,
+} from "@/lib/game/sponsor-race-days";
+
 const OBJECTIVE_COUNT_PER_OFFER = 10;
 const OBJECTIVE_COMPLETION_ATTEMPTS = 8;
 const OBJECTIVE_COMPLETION_RETRY_DELAY_MS = 125;
@@ -151,6 +156,7 @@ type RaceCategoryRow = {
 
 type RaceStageRow = {
   race_edition_id: string;
+  season_day_id?: string;
   profile_type: RaceProfileType;
   stage_type: string;
   status: string;
@@ -276,13 +282,21 @@ export async function ensureAndLoadSponsorObjectives({
         && resolveSponsorSportingPhilosophy(offer.sponsor.id) === "visibility",
       ).map((offer) => offer.offerId)
     : [];
+  const requireDistinctDays = targetSeasonGameYear >= SPONSOR_UNIQUE_RACE_DAYS_START_GAME_YEAR;
   const [
     { raceCandidates, continentCodeByCountryCode },
     archivedPhilosophies,
+    secondaryEditions,
   ] = await Promise.all([
-    loadSponsorObjectiveRaceCandidates({ supabase, seasonId }),
+    loadSponsorObjectiveRaceCandidates({ supabase, seasonId, requireDistinctDays }),
     loadArchivedSponsorOfferPhilosophies(supabase, archivesToCheck),
+    requireDistinctDays && teamId && generationOffers.length > 0
+      ? loadReservedSecondaryEditions(supabase, teamId, seasonId)
+      : new Set<string>(),
   ]);
+  const reservedSecondaryDays = raceCandidates.flatMap(race =>
+    race.raceEditionId && secondaryEditions.has(race.raceEditionId) ? race.seasonDayIds ?? [] : [],
+  );
   function getSportingPhilosophy(offer: SponsorOfferObjectiveContext) {
     const rows = existingRowsByOfferId.get(offer.offerId) ?? [];
     return rows.find((row) => row.target_details.sportingPhilosophy)?.target_details.sportingPhilosophy
@@ -354,7 +368,7 @@ export async function ensureAndLoadSponsorObjectives({
     const preserveLegacyPartialFuturePlan = targetSeasonGameYear >= 6
       && existingRows.length > 0 && existingRows.length < OBJECTIVE_COUNT_PER_OFFER
       && existingRows.every(row => row.status === "draft" && row.is_provisional)
-      && existingRows.some(row => (row.target_details.generationVersion ?? 0) < 13);
+      && (requireDistinctDays || existingRows.some(row => (row.target_details.generationVersion ?? 0) < 13));
     if (preserveLegacyPartialFuturePlan) {
       for (const row of existingRows) preservedLegacyObjectiveIds.add(row.id);
     }
@@ -372,6 +386,14 @@ export async function ensureAndLoadSponsorObjectives({
       )
     );
 
+    const reservedDays = new Set(reservedSecondaryDays);
+    if (requireDistinctDays && existingRows.length > 0) {
+      for (const { target_details: target } of existingRows) {
+        if (target.kind !== "race_result") continue;
+        const race = raceCandidates.find(candidate => candidate.raceId === target.raceId);
+        for (const day of race?.seasonDayIds ?? []) reservedDays.add(day);
+      }
+    }
     const generationOptions = {
         sponsorCountryCode:
           offer.sponsor.countryCode,
@@ -399,14 +421,16 @@ export async function ensureAndLoadSponsorObjectives({
           offer.includeRiderRecruitmentObjective === true,
         targetSeasonGameYear,
         teamReputationPoints,
-        raceCandidates,
+        raceCandidates: requireDistinctDays
+          ? raceCandidates.filter(race => isSponsorRaceAvailable(race, reservedDays))
+          : raceCandidates,
         random: createSeededRandom(
           `${offer.offerId}:${offer.sponsor.id}`
         ),
       };
     const generatedObjectives = generateProvisionalSponsorObjectives({
       ...generationOptions,
-      preserveLegacyRequirements: preserveLegacyPartialFuturePlan,
+      preserveLegacyRequirements: preserveLegacyPartialFuturePlan && !requireDistinctDays,
     });
 
     // The new consistency policy starts with entirely new S6+ portfolios.
@@ -490,6 +514,12 @@ export async function ensureAndLoadSponsorObjectives({
         for (const candidate of candidates) {
           if (objectivesToInsert.length >= missingDisplayOrders.length) break;
           if (selectedTargets.some(target => haveOverlappingSponsorObjectiveRequirements(target,candidate.targetDetails))) continue;
+          if (requireDistinctDays && candidate.targetDetails.kind === "race_result") {
+            const { raceId } = candidate.targetDetails;
+            const race = raceCandidates.find(entry => entry.raceId === raceId);
+            if (!race || !isSponsorRaceAvailable(race, reservedDays)) continue;
+            for (const day of race.seasonDayIds ?? []) reservedDays.add(day);
+          }
           selectedTargets.push(candidate.targetDetails);
           objectivesToInsert.push({...candidate,displayOrder:missingDisplayOrders[objectivesToInsert.length]});
         }
@@ -1269,12 +1299,33 @@ function createSeededRandom(
   };
 }
 
+// Switching the ambition of a continuing contract can create a fresh principal
+// plan after secondary offers have already been proposed or signed.
+async function loadReservedSecondaryEditions(
+  supabase: SupabaseAdminClient,
+  teamId: string,
+  seasonId: string,
+): Promise<Set<string>> {
+  const { data, error } = await supabase.from("secondary_sponsor_offers")
+    .select("secondary_sponsor_objectives(race_edition_id)")
+    .eq("team_id", teamId)
+    .eq("target_season_id", seasonId)
+    .in("status", ["open", "accepted"])
+    .returns<{ secondary_sponsor_objectives: { race_edition_id: string | null }[] }[]>();
+  if (error) throw new Error(`Impossible de vérifier les courses des partenaires : ${error.message}`);
+  return new Set((data ?? []).flatMap(offer =>
+    offer.secondary_sponsor_objectives.flatMap(goal => goal.race_edition_id ? [goal.race_edition_id] : []),
+  ));
+}
+
 async function loadSponsorObjectiveRaceCandidates({
   supabase,
   seasonId,
+  requireDistinctDays,
 }: {
   supabase: SupabaseAdminClient;
   seasonId: string;
+  requireDistinctDays: boolean;
 }): Promise<SponsorObjectiveRaceCatalog> {
   const targetSeasonRows = await loadRaceEditionRows(
     supabase,
@@ -1282,7 +1333,7 @@ async function loadSponsorObjectiveRaceCandidates({
   );
   let sourceRows = targetSeasonRows;
 
-  if (targetSeasonRows.length < 3) {
+  if (!requireDistinctDays && targetSeasonRows.length < 3) {
     const { data: activeSeasonRows, error: activeSeasonError } =
       await supabase
         .from("seasons")
@@ -1311,6 +1362,7 @@ async function loadSponsorObjectiveRaceCandidates({
   const raceIds = [...new Set(sourceRows.map((row) => row.race_id))];
 
   if (raceIds.length === 0) {
+    if (requireDistinctDays) return { raceCandidates: [], continentCodeByCountryCode: new Map() };
     throw new Error(
       "Aucune course existante n’est disponible pour générer les objectifs sponsor."
     );
@@ -1373,7 +1425,9 @@ async function loadSponsorObjectiveRaceCandidates({
   )) {
     const { data, error } = await supabase
       .from("stages")
-      .select("race_edition_id, profile_type, stage_type, status")
+      .select(requireDistinctDays
+        ? "race_edition_id, season_day_id, profile_type, stage_type, status"
+        : "race_edition_id, profile_type, stage_type, status")
       .in("race_edition_id", editionIdBatch)
       .returns<RaceStageRow[]>();
 
@@ -1402,7 +1456,15 @@ async function loadSponsorObjectiveRaceCandidates({
   const profileTypesByEditionId = new Map<string, Set<RaceProfileType>>();
   const roadStageCountByEditionId = new Map<string, number>();
 
+  const daysByEdition = new Map<string, Set<string>>();
   for (const stage of stageRows) {
+    if (requireDistinctDays) {
+      if (stage.status === "cancelled") continue;
+      const days = daysByEdition.get(stage.race_edition_id) ?? new Set<string>();
+      // An undated stage leaves the whole edition unsafe to propose.
+      days.add(stage.season_day_id ?? "");
+      daysByEdition.set(stage.race_edition_id, days);
+    }
     const profiles =
       profileTypesByEditionId.get(stage.race_edition_id) ??
       new Set<RaceProfileType>();
@@ -1437,6 +1499,7 @@ async function loadSponsorObjectiveRaceCandidates({
     const candidate: SponsorObjectiveRaceCandidate = {
       raceId: race.id,
       raceEditionId: edition.season_id === seasonId ? edition.id : null,
+      ...(requireDistinctDays ? { seasonDayIds: [...(daysByEdition.get(edition.id) ?? [])] } : {}),
       raceSlug: race.slug,
       raceLabel: edition.display_name,
       countryCode,

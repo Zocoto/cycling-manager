@@ -40,6 +40,11 @@ import {
   haveOverlappingSponsorObjectiveRequirements,
 } from "@/lib/game/sponsor-objective-consistency";
 
+import {
+  isSponsorRaceAvailable,
+  SPONSOR_UNIQUE_RACE_DAYS_START_GAME_YEAR,
+} from "@/lib/game/sponsor-race-days";
+
 const OBJECTIVE_COUNT = 10;
 const SPONSOR_OBJECTIVE_GENERATION_VERSION = 10;
 export const SPONSOR_OBJECTIVE_PRESTIGE_CATEGORY_POLICY_START_GAME_YEAR = 4;
@@ -60,6 +65,8 @@ const SPONSOR_OBJECTIVE_CATEGORY_PRIORITY_BY_PRESTIGE: Record<
 export type SponsorObjectiveRaceCandidate = {
   raceId: string;
   raceEditionId: string | null;
+  /** Distinct scheduled race days of this edition, across all time slots. */
+  seasonDayIds?: readonly string[];
   raceSlug: string;
   raceLabel: string;
   countryCode: string;
@@ -487,6 +494,10 @@ export function generateProvisionalSponsorObjectives({
       })
     : fallbackRaceObjective(3);
 
+  // A new leader can displace the fourth (flexible) race, never the first
+  // three. Reserve only the dates that are already committed in that case.
+  const fixedRaces = [portfolio.domestic, portfolio.regional, portfolio.philosophyPrimary];
+  const fixedDays = new Set(fixedRaces.flatMap(race => race?.seasonDayIds ?? []));
   const leaderObjective = createNewLeaderOpportunityObjective({
     sponsorCountryCode: normalizedCountryCode,
     sponsorContinentCode,
@@ -496,12 +507,10 @@ export function generateProvisionalSponsorObjectives({
     targetSeasonGameYear,
     teamReputationPoints,
     teamRiderCandidates,
-    raceCandidates,
-    excludedRaceIds: new Set([
-      portfolio.domestic,
-      portfolio.regional,
-      portfolio.philosophyPrimary,
-    ].flatMap((race) => race ? [race.raceId] : [])),
+    raceCandidates: targetSeasonGameYear >= SPONSOR_UNIQUE_RACE_DAYS_START_GAME_YEAR
+      ? raceCandidates.filter(race => race.raceEditionId && isSponsorRaceAvailable(race, fixedDays))
+      : raceCandidates,
+    excludedRaceIds: new Set(fixedRaces.flatMap(race => race ? [race.raceId] : [])),
     previousRaceIds,
     sportingLevel,
     random,
@@ -1702,6 +1711,11 @@ function selectSponsorObjectivePortfolio({
     }).map((candidate) => candidate.raceId),
   );
   const usedRaceIds = new Set<string>();
+  const usedDays = new Set<string>();
+  const requireDistinctDays = targetSeasonGameYear >= SPONSOR_UNIQUE_RACE_DAYS_START_GAME_YEAR;
+  const available = (race: SponsorObjectiveRaceCandidate) =>
+    !usedRaceIds.has(race.raceId)
+    && (!requireDistinctDays || (!!race.raceEditionId && isSponsorRaceAvailable(race, usedDays)));
   const takeFromCandidates = (
     candidates: readonly SponsorObjectiveRaceCandidate[],
   ): SponsorObjectiveRaceCandidate | null => {
@@ -1713,14 +1727,17 @@ function selectSponsorObjectivePortfolio({
       random,
     )[0];
 
-    if (candidate) usedRaceIds.add(candidate.raceId);
+    if (candidate) {
+      usedRaceIds.add(candidate.raceId);
+      if (requireDistinctDays) for (const day of candidate.seasonDayIds ?? []) usedDays.add(day);
+    }
     return candidate ?? null;
   };
   const take = (
     predicate: (candidate: SponsorObjectiveRaceCandidate) => boolean
   ): SponsorObjectiveRaceCandidate | null => {
     const candidates = eligible.filter(
-      (entry) => !usedRaceIds.has(entry.raceId) && predicate(entry),
+      (entry) => available(entry) && predicate(entry),
     );
     const prestigeAlignedCandidates =
       selectPrestigeAlignedSponsorObjectiveRaceCandidates({
@@ -1771,7 +1788,7 @@ function selectSponsorObjectivePortfolio({
     }
 
     const availableCandidates = eligible.filter(
-      (candidate) => !usedRaceIds.has(candidate.raceId) && predicate(candidate),
+      (candidate) => available(candidate) && predicate(candidate),
     );
     const prestigeAlignedCandidates =
       selectPrestigeAlignedSponsorObjectiveRaceCandidates({
@@ -2229,7 +2246,8 @@ export function selectSponsorObjectiveRaces({
   });
   const categoryPolicyEnabled = sponsorPrestige !== undefined &&
     isSponsorObjectivePrestigeCategoryPolicyEnabled(targetSeasonGameYear);
-  const eligibleCandidates = sponsorPrestige === undefined
+  const requireDistinctDays = targetSeasonGameYear >= SPONSOR_UNIQUE_RACE_DAYS_START_GAME_YEAR;
+  const eligibleCandidates = sponsorPrestige === undefined || requireDistinctDays
     ? allEligibleCandidates
     : selectPrestigeAlignedSponsorObjectiveRaceCandidates({
         candidates: allEligibleCandidates,
@@ -2297,7 +2315,7 @@ export function selectSponsorObjectiveRaces({
     ...continentalCandidates,
     ...otherCandidates,
   ];
-  const selectedCandidates = categoryPolicyEnabled
+  const orderedCandidates = categoryPolicyEnabled
     ? geographicallyOrderedCandidates
         .map((candidate, geographyIndex) => ({ candidate, geographyIndex }))
         .sort(
@@ -2313,8 +2331,17 @@ export function selectSponsorObjectiveRaces({
             left.geographyIndex - right.geographyIndex,
         )
         .map(({ candidate }) => candidate)
-        .slice(0, count)
-    : geographicallyOrderedCandidates.slice(0, count);
+    : geographicallyOrderedCandidates;
+  const usedDays = new Set<string>();
+  const selectedCandidates: SponsorObjectiveRaceCandidate[] = [];
+  for (const candidate of orderedCandidates) {
+    if (selectedCandidates.length >= count) break;
+    if (requireDistinctDays) {
+      if (!candidate.raceEditionId || !isSponsorRaceAvailable(candidate, usedDays)) continue;
+      for (const day of candidate.seasonDayIds ?? []) usedDays.add(day);
+    }
+    selectedCandidates.push(candidate);
+  }
 
   if (selectedCandidates.length < count) {
     throw new Error(

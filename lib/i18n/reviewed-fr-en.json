@@ -1,4 +1,8 @@
 {
+  "Les objectifs sponsor doivent porter sur des jours de course distincts.": "Each sponsor objective must use separate race days.",
+  "Les objectifs du sponsor principal ne sont pas encore disponibles.": "The main sponsor’s objectives are not available yet.",
+  "Impossible de vérifier les courses des partenaires :": "Unable to check partner races:",
+  "Impossible de vérifier les courses des partenaires : {{0}}": "Unable to check partner races: {{0}}",
   "Attribuer les étoiles": "Award the stars",
   "{{0}} · niveau {{1}} · {{2}} {{3}}": "{{0}} · level {{1}} · {{2}} {{3}}",
   "Cet objet n’est plus disponible pour cette action.": "This item is no longer available for this action.",

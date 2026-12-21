@@ -107,6 +107,41 @@ function assertPortfolio(objectives: readonly GeneratedSponsorObjective[], minim
   expect(new Set(races.map(objective => objective.targetDetails.raceId)).size).toBe(races.length);
 }
 
+describe("principal sponsor race days from S7", () => {
+  const newcomer = { ...rider("new-sprinter", 76, { sprint: 92, acceleration: 91 }), joinedForTargetSeason: true };
+  const sprints = ["day-a", "day-b", "day-c", "day-a", "day-b", "day-d"].map((day, index) =>
+    race("continental", String(index), { seasonDayIds: [day] }),
+  );
+  it("uses a separate day for the new leader and ignores unconfirmed dates", () => {
+    const plan = generate({
+      targetSeasonGameYear: 7, sportingPhilosophy: "sprints",
+      teamRiderCandidates: [newcomer, ...roster(60)],
+      raceCandidates: [...sprints, race("continental", "unknown"), race("continental", "reference", {
+        raceEditionId: null, seasonDayIds: ["past"],
+      })],
+    });
+    assertPortfolio(plan, 4);
+    const goals = raceObjectives(plan);
+    expect(goals.some(goal => goal.targetDetails.leaderRiderId === newcomer.riderId)).toBe(true);
+    const days = goals.map(goal => sprints.find(item => item.raceId === goal.targetDetails.raceId)?.seasonDayIds?.[0]);
+    expect(days.sort()).toEqual(["day-a", "day-b", "day-c", "day-d"]);
+  });
+
+  it("keeps all days of a stage race free and replaces impossible targets with other goals", () => {
+    const tours = [["a", "b", "c"], ["b"], ["b", "d"], ["e"]].map((days, index) =>
+      race("continental", String(index), {
+        seasonDayIds: days, raceFormat: "stage_race", profileTypes: ["mountain"],
+      }),
+    );
+    const options = { sportingPhilosophy: "medium_stage_races" as const, raceCandidates: tours };
+    const plan = generate({ ...options, targetSeasonGameYear: 7 });
+    assertPortfolio(plan, 2);
+    expect(raceObjectives(plan)).toHaveLength(2);
+    expect(() => assertSponsorObjectivePlanConsistency(plan)).not.toThrow();
+    expect(raceObjectives(generate({ ...options, targetSeasonGameYear: 6 })).length).toBeGreaterThan(2);
+  });
+});
+
 describe("next-season sponsor commitment consistency", () => {
   it("can finish an existing legacy S6 draft under its original requirements without changing the target season", () => {
     const options = { sportingPhilosophy: "time_trials" as const, raceCandidates: [],

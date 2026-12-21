@@ -24,6 +24,7 @@ import {
   type SecondarySponsorObjective,
 } from "@/lib/game/secondary-sponsor";
 import { stableHash } from "@/lib/game/sponsor-main-objective";
+import { isSponsorRaceAvailable, SPONSOR_UNIQUE_RACE_DAYS_START_GAME_YEAR } from "@/lib/game/sponsor-race-days";
 import { getSecondarySponsorLibraryBrand } from "@/lib/game/secondary-sponsor-library";
 import { getSecondarySponsorLogoBackgroundColor } from "@/lib/game/secondary-sponsor-logo-backgrounds";
 import { getSecondarySponsorPrincipalJerseyId } from "@/lib/game/secondary-sponsor-jersey";
@@ -197,6 +198,7 @@ type RaceEditionRow = {
   registration_policy: string;
   minimum_reputation: number | null;
   status: string;
+  stages?: { season_day_id: string; status: string }[];
 };
 
 type RaceRow = { id: string; country_id: string; slug: string; status: string;
@@ -401,6 +403,7 @@ type SecondaryOfferContext = {
   principal_country_id: string | null;
   principal_budget_per_season: number | string | null;
   principal_sponsor_id?: string | null;
+  principal_race_day_ids?: string[] | null;
 };
 const SECONDARY_CATALOG_COLUMNS = "id, catalog_key, source_sponsor_id, available_for_offers, country_id, name, prestige, primary_color, accent_color, logo_variant";
 
@@ -472,6 +475,10 @@ async function ensureAndLoadSecondarySponsorOffers({
     const context = contextResult.data as SecondaryOfferContext;
     const principalBudget = Number(context.principal_budget_per_season);
     if (!Number.isFinite(principalBudget) || principalBudget <= 0) return null;
+    const requireRaceDays = targetSeason.game_year >= SPONSOR_UNIQUE_RACE_DAYS_START_GAME_YEAR;
+    // An empty array means the principal is ready but has no dated objectives.
+    if (requireRaceDays && !Array.isArray(context.principal_race_day_ids)) return null;
+    const principalDays = requireRaceDays ? new Set(context.principal_race_day_ids) : undefined;
     const [catalogRows, affinity, snapshot] = await Promise.all([
       loadSecondaryCatalog(supabase),
       loadTeamSponsorCountryAffinity({ supabase, teamId, seasonId: currentSeasonId, directorCountryId }),
@@ -510,7 +517,7 @@ async function ensureAndLoadSecondarySponsorOffers({
       return sponsor;
     });
     if (selectedSponsors.length !== SECONDARY_SPONSOR_OFFER_COUNT) throw new Error("Le catalogue secondaire est incomplet.");
-    const raceCandidates = await loadSecondaryRaceCandidates({ supabase, seasonId: targetSeason.id, reputationPoints });
+    const raceCandidates = await loadSecondaryRaceCandidates({ supabase, seasonId: targetSeason.id, reputationPoints, principalDays });
     const fundingProfiles = getSecondarySponsorFundingProfiles(pricingSeed, selectedSponsors.map(sponsor => sponsor.id));
     const draftProposals = selectedSponsors.map(sponsor => {
       const sponsorCountry = countries.get(sponsor.country_id);
@@ -523,7 +530,7 @@ async function ensureAndLoadSecondarySponsorOffers({
       const objectiveCount = getSecondarySponsorObjectiveCount(prestige);
       const selectedRaces = selectSecondarySponsorRaces({
         offerId: `${seed}:${sponsor.id}`, raceCandidates, count: objectiveCount - Number(requiredRiderCount > 0),
-        sportingReputation, sponsorCountryId: sponsor.country_id, eliteEligible: level?.division === "elite",
+        sportingReputation, sponsorCountryId: sponsor.country_id, eliteEligible: level?.division === "elite", requireRaceDays,
       });
       if (selectedRaces.length !== objectiveCount - Number(requiredRiderCount > 0)) {
         throw new Error(`Le calendrier ne permet pas de créer ${objectiveCount} objectifs secondaires distincts et adaptés.`);
@@ -804,24 +811,26 @@ type SecondaryRaceCandidate = {
   raceFormat: "one_day" | "stage_race";
   isGrandTour: boolean;
   isMonument: boolean;
+  seasonDayIds?: readonly string[];
 };
 
 async function loadSecondaryRaceCandidates({
   supabase,
   seasonId,
   reputationPoints,
+  principalDays,
 }: {
   supabase: SupabaseAdminClient;
   seasonId: string;
   reputationPoints: number;
+  principalDays?: ReadonlySet<string>;
 }): Promise<SecondaryRaceCandidate[]> {
+  const columns = "id, race_id, race_category_id, display_name, registration_policy, minimum_reputation, status";
   const { data: editions, error: editionError } = await collectPaginatedRows({
     pageSize: SECONDARY_CALENDAR_PAGE_SIZE,
     fetchPage: async (from, to) => await supabase
       .from("race_editions")
-      .select(
-        "id, race_id, race_category_id, display_name, registration_policy, minimum_reputation, status",
-      )
+      .select(principalDays ? `${columns}, stages(season_day_id, status)` : columns)
       .eq("season_id", seasonId)
       .neq("status", "cancelled")
       .eq("registration_policy", "open")
@@ -834,10 +843,17 @@ async function loadSecondaryRaceCandidates({
   });
   if (editionError) throw new Error(`Calendrier secondaire indisponible : ${editionError.message}`);
 
-  const raceIds = [...new Set((editions ?? []).map((edition) => edition.race_id))];
+  const availableEditions = (editions ?? []).flatMap(edition => {
+    const seasonDayIds = principalDays
+      ? [...new Set(edition.stages?.filter(stage => stage.status !== "cancelled").map(stage => stage.season_day_id))]
+      : undefined;
+    if (principalDays && !isSponsorRaceAvailable({ seasonDayIds }, principalDays)) return [];
+    return [{ ...edition, seasonDayIds }];
+  });
+  const raceIds = [...new Set(availableEditions.map((edition) => edition.race_id))];
   if (raceIds.length === 0) return [];
   const categoryIds = [
-    ...new Set((editions ?? []).map((edition) => edition.race_category_id)),
+    ...new Set(availableEditions.map((edition) => edition.race_category_id)),
   ];
   const [racesResult, categoriesResult] = await Promise.all([
     collectChunkedPaginatedRows({
@@ -874,7 +890,7 @@ async function loadSecondaryRaceCandidates({
     (categoriesResult.data ?? []).map((category) => [category.id, category.code]),
   );
 
-  return (editions ?? []).flatMap((edition) => {
+  return availableEditions.flatMap((edition) => {
     const race = raceById.get(edition.race_id);
     const categoryCode = categoryById.get(edition.race_category_id);
     if (
@@ -897,16 +913,17 @@ async function loadSecondaryRaceCandidates({
         raceFormat: race.race_format ?? "one_day",
         isGrandTour: race.is_grand_tour === true,
         isMonument: race.is_monument === true,
+        seasonDayIds: edition.seasonDayIds,
       },
     ];
   });
 }
 
 function selectSecondarySponsorRaces({
-  offerId, raceCandidates, count, sportingReputation, sponsorCountryId, eliteEligible,
+  offerId, raceCandidates, count, sportingReputation, sponsorCountryId, eliteEligible, requireRaceDays,
 }: {
   offerId: string; raceCandidates: readonly SecondaryRaceCandidate[]; count: number;
-  sportingReputation: number; sponsorCountryId: string; eliteEligible: boolean;
+  sportingReputation: number; sponsorCountryId: string; eliteEligible: boolean; requireRaceDays: boolean;
 }): SecondaryRaceCandidate[] {
   const categories = new Set(getSecondarySponsorEligibleCategoryCodes(sportingReputation));
   const categoryRank: Record<RaceCategoryCode, number> = { elite: 3, world: 2, continental: 1, national: 0, regional: -1, local: -2 };
@@ -915,14 +932,50 @@ function selectSecondarySponsorRaces({
       || Number(second.countryId === sponsorCountryId) - Number(first.countryId === sponsorCountryId)
       || stableHash(`${offerId}:${first.id}`) - stableHash(`${offerId}:${second.id}`)
       || first.id.localeCompare(second.id);
-  const core = raceCandidates.filter(candidate => categories.has(candidate.categoryCode)
-    && (candidate.categoryCode !== "elite" || eliteEligible)).sort(compare).slice(0, count);
-  if (core.length < count) {
-    const domesticNational = raceCandidates.filter(candidate => candidate.categoryCode === "national"
-      && candidate.countryId === sponsorCountryId).sort(compare)[0];
-    if (domesticNational) core.push(domesticNational);
+  const ranked = raceCandidates.filter(candidate => categories.has(candidate.categoryCode)
+    && (candidate.categoryCode !== "elite" || eliteEligible)).sort(compare);
+  const core: SecondaryRaceCandidate[] = [];
+  const reserved = new Set<string>();
+  for (const race of ranked) {
+    if (requireRaceDays && !isSponsorRaceAvailable(race, reserved)) continue;
+    core.push(race);
+    race.seasonDayIds?.forEach(day => reserved.add(day));
+    if (core.length === count) return core;
   }
-  return core;
+  const nationals = raceCandidates.filter(candidate => candidate.categoryCode === "national"
+    && candidate.countryId === sponsorCountryId).sort(compare);
+  if (!requireRaceDays) return core.concat(nationals.slice(0, 1));
+
+  // A preferred tour can block several shorter races. Retry distinct calendars
+  // shortest first, keeping the original priority for ranks and pricing.
+  const bestByCalendar = new Map<string, SecondaryRaceCandidate>();
+  for (const race of ranked) {
+    const key = [...(race.seasonDayIds ?? [])].sort().join(",");
+    if (!bestByCalendar.has(key)) bestByCalendar.set(key, race);
+  }
+  const alternatives = [...bestByCalendar.values()].sort((a, b) =>
+    (a.seasonDayIds?.length ?? 0) - (b.seasonDayIds?.length ?? 0) || compare(a, b));
+  let attempts = 128;
+  const national = core.length === count - 1 ? nationals.find(race => isSponsorRaceAvailable(race, reserved)) : undefined;
+  let fallback = national ? [...core, national] : undefined;
+  const chosen: SecondaryRaceCandidate[] = [];
+  function retry(start: number, days: ReadonlySet<string>): SecondaryRaceCandidate[] | undefined {
+    if (chosen.length === count) return [...chosen].sort(compare);
+    if (!fallback && chosen.length === count - 1) {
+      const national = nationals.find(race => isSponsorRaceAvailable(race, days));
+      if (national) fallback = [...chosen, national].sort(compare);
+    }
+    for (let i = start; i < alternatives.length && attempts > 0; i++) {
+      const race = alternatives[i];
+      if (!isSponsorRaceAvailable(race, days)) continue;
+      attempts--;
+      chosen.push(race);
+      const result = retry(i + 1, new Set([...days, ...(race.seasonDayIds ?? [])]));
+      if (result) return result;
+      chosen.pop();
+    }
+  }
+  return retry(0, new Set()) ?? fallback ?? core;
 }
 
 function hydrateSecondarySponsor(
