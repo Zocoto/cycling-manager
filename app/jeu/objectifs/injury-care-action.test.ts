@@ -89,12 +89,24 @@ describe("utilisation d’un soin depuis le centre", () => {
     await expect(redeemDailyRewardAction(form)).rejects.toThrow('redirect:/jeu/inventaire?categorie=injury_care&succes=');
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("redeem_injury_care_reward", { p_inventory_id: inventoryId, p_rider_id: riderId });
   });
-  it("rejects a bulk request submitted outside the care centre", async () => {
+  it.each(["/jeu/inventaire?categorie=injury_care", "/jeu/objectifs?onglet=quotidiennes"])(
+    "applies multiple doses from %s in one call for the exact injury",
+    async returnPath => {
+      const form = data();
+      form.set("returnPath", returnPath);
+      form.set("injuryId", injuryId);
+      form.set("quantity", "2");
+      await expect(redeemDailyRewardAction(form)).rejects.toThrow(`redirect:${returnPath}&succes=`);
+      expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("redeem_injury_care_rewards", {
+        p_inventory_id: inventoryId, p_rider_id: riderId, p_injury_id: injuryId, p_quantity: 2,
+      });
+    },
+  );
+  it.each([["1", "invalid"], ["2", ""], ["31", injuryId]])("rejects an invalid dose or injury from inventory (%s, %s)", async (quantity, selected) => {
     const form = data();
     form.set("returnPath", "/jeu/inventaire?categorie=injury_care");
-    form.set("injuryId", injuryId);
-    form.set("quantity", "2");
-
+    form.set("injuryId", selected);
+    form.set("quantity", quantity);
     await expect(redeemDailyRewardAction(form)).rejects.toThrow("redirect:/jeu/inventaire?categorie=injury_care&erreur=");
     expect(mocks.rpc).not.toHaveBeenCalled();
   });

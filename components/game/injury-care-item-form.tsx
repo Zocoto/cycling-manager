@@ -5,13 +5,9 @@ import { useRouter } from "next/navigation";
 import { halloweenRequest } from "@/components/halloween/halloween-client";
 import { redeemDailyRewardAction } from "@/app/jeu/objectifs/actions";
 import { HealthCenterSubmitButton } from "@/components/game/health-center-submit-button";
-import type { InjuryCareItem } from "@/lib/game/injury-care";
+import { getMaxInjuryCareQuantity, type InjuryCareItem } from "@/lib/game/injury-care";
 
-export function getMaxInjuryCareQuantity(item: InjuryCareItem | undefined, remainingHours: number) {
-  if (!item || item.quantity < 1 || remainingHours <= 0) return 0;
-  if (item.halloweenItem === "mummy-resurrection") return 1;
-  return Math.min(30, item.quantity, Math.ceil(remainingHours / item.recoveryHours));
-}
+export { getMaxInjuryCareQuantity };
 
 export function InjuryCareItemForm({ riderId, riderName, injuryId, diagnosisCode, remainingHours, items, loadError = false }: {
   riderId: string; riderName: string; injuryId: string; diagnosisCode: string; remainingHours: number;

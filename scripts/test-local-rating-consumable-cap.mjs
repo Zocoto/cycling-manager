@@ -50,8 +50,8 @@ const gift = async (number, rewardKey) => {
 };
 const status = (inventory) => value("select status from daily_reward_inventory where id=$1", [inventory]);
 const journalCount = () => value("select count(*)::integer from rider_consumable_item_applications");
-const useItem = (item) => value("select public.use_current_team_inventory_item($1,$2)", [rider, item]);
-const useItems = (item, count) => value("select public.use_current_team_inventory_items($1,$2,$3)", [rider, item, count]);
+const applyItem = (item) => value("select public.use_current_team_inventory_item($1,$2)", [rider, item]);
+const applyItems = (item, count) => value("select public.use_current_team_inventory_items($1,$2,$3)", [rider, item, count]);
 const redeem = (inventory, key) => value("select public.redeem_current_daily_reward($1,$2,$3)", [inventory, rider, key]);
 const redeemBulk = (inventory, count, key) => value("select public.redeem_current_daily_rewards($1,$2,$3,$4)", [inventory, count, rider, key]);
 
@@ -143,19 +143,19 @@ try {
 
   const directPrimary = await stock("mountain-focus", 2);
   await setRatings("mountain", [89, 92, 94]);
-  assert.equal((await useItem(directPrimary)).ratingBonus, 1);
+  assert.equal((await applyItem(directPrimary)).ratingBonus, 1);
   assert.deepEqual(await getRatings("mountain"), [90, 92, 94]);
-  await assert.rejects(() => useItem(directPrimary), capError);
+  await assert.rejects(() => applyItem(directPrimary), capError);
   assert.equal(await quantity(directPrimary), 1);
 
   const directSecondary = await stock("acceleration-focus", 3);
   await setRatings("acceleration", [89, 89, 95]);
   const before = await journalCount();
-  await assert.rejects(() => useItems(directSecondary, 2), capError);
+  await assert.rejects(() => applyItems(directSecondary, 2), capError);
   assert.deepEqual(await getRatings("acceleration"), [89, 89, 95]);
   assert.equal(await quantity(directSecondary), 3);
   assert.equal(await journalCount(), before);
-  assert.equal((await useItems(directSecondary, 1)).quantityApplied, 1);
+  assert.equal((await applyItems(directSecondary, 1)).quantityApplied, 1);
   assert.deepEqual(await getRatings("acceleration"), [90, 90, 95]);
   assert.equal(await quantity(directSecondary), 2);
 
@@ -163,21 +163,21 @@ try {
   const beforeSprint = await journalCount();
   for (const ratings of [[79, 78, 91], [80, 78, 91], [94, 78, 91], [78, 79, 91]]) {
     await setRatings("sprint", ratings);
-    await assert.rejects(() => useItem(sprint), twoPointError);
+    await assert.rejects(() => applyItem(sprint), twoPointError);
     assert.deepEqual(await getRatings("sprint"), ratings);
   }
   await setRatings("sprint", [77, 77, 91]);
-  await assert.rejects(() => useItems(sprint, 2), twoPointError);
+  await assert.rejects(() => applyItems(sprint, 2), twoPointError);
   assert.deepEqual(await getRatings("sprint"), [77, 77, 91]);
   assert.equal(await quantity(sprint), 4);
   assert.equal(await journalCount(), beforeSprint);
   await setRatings("sprint", [78, 78, 91]);
-  const full = await useItem(sprint);
+  const full = await applyItem(sprint);
   assert.equal(full.ratingBonus, 2);
   assert.equal(await value("select rating_bonus from rider_consumable_item_applications where id=$1", [full.applicationId]), 2);
   assert.deepEqual(await getRatings("sprint"), [80, 80, 91]);
   await setRatings("sprint", [76, 76, 91]);
-  assert.equal((await useItems(sprint, 2)).quantityApplied, 2);
+  assert.equal((await applyItems(sprint, 2)).quantityApplied, 2);
   assert.deepEqual(await getRatings("sprint"), [80, 80, 91]);
   assert.equal(await quantity(sprint), 1);
 
@@ -226,6 +226,16 @@ try {
   await setRatings("mountain", [78, 78, 94]);
   assert.match((await redeem(cell, "mountain")).message, /\+2 en MOUNTAIN/);
   assert.deepEqual(await getRatings("mountain"), [80, 80, 94]);
+
+  const cells = [await gift(108, "high-performance-cell"), await gift(109, "high-performance-cell")];
+  await setRatings("mountain", [76, 77, 94]);
+  await assert.rejects(() => redeemBulk(cells[0], 2, "mountain"), /ne pas dépasser 80/);
+  assert.deepEqual(await getRatings("mountain"), [76, 77, 94]);
+  assert.deepEqual(await Promise.all(cells.map(status)), ["available", "available"]);
+  await setRatings("mountain", [76, 76, 94]);
+  assert.equal((await redeemBulk(cells[0], 2, "mountain")).quantityApplied, 2);
+  assert.deepEqual(await getRatings("mountain"), [80, 80, 94]);
+  assert.deepEqual(await Promise.all(cells.map(status)), ["used", "used"]);
 
   const experience = await gift(105, "experience");
   await redeem(experience, null);

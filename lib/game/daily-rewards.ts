@@ -261,12 +261,16 @@ export function isStackableDailyReward(kind: DailyRewardEffectKind) {
     "rider_experience",
     "rating_boost",
     "scouting_boost",
+    "construction_time_reduction",
+    "equipment_rnd_time_reduction",
+    "staff_level_boost",
+    "injury_care",
   ].includes(kind);
 }
 
 export function isStackableDailyRewardOffer(offer: Pick<DailyRewardOffer, "effectKind" | "payload">) {
-  return isStackableDailyReward(offer.effectKind) &&
-    (offer.effectKind !== "rating_boost" || getExplicitDailyRewardRatingMaximum(offer) === null);
+  // Rating caps constrain the quantity for the selected rider and stat.
+  return isStackableDailyReward(offer.effectKind);
 }
 
 export function groupDailyRewardInventoryItems(

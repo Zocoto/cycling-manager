@@ -179,8 +179,8 @@ export async function redeemDailyRewardAction(formData: FormData) {
   );
   const staffContractId = readOptionalUuid(formData, "staffContractId");
   const returnPath = readDailyRewardReturnPath(formData);
-  const isInjuryCareForm = returnPath === INJURY_CARE_RETURN_PATH;
-  const injuryId = isInjuryCareForm ? readOptionalUuid(formData, "injuryId") : null;
+  const injuryId = effectKind === "injury_care" ? readOptionalUuid(formData, "injuryId") : null;
+  const expectedRemaining = readPositiveInteger(formData, "expectedRemaining");
 
   if (!isUuid(inventoryId) || quantity === null) {
     redirectDailyRewardError(returnPath, "Ce cadeau n’est plus disponible.");
@@ -231,6 +231,13 @@ export async function redeemDailyRewardAction(formData: FormData) {
     );
   }
 
+  if (
+    (effectKind === "construction_time_reduction" || effectKind === "staff_level_boost") &&
+    (quantity > 1 || formData.has("expectedRemaining")) && expectedRemaining === null
+  ) {
+    redirectDailyRewardError(returnPath, "Actualisez la page et vérifiez votre sélection.");
+  }
+
   if (effectKind === "personality_reroll" && (riderId === null || quantity !== 1)) {
     redirectDailyRewardError(returnPath, "Choisissez un coureur pour utiliser un seul Nouveau chapitre.");
   }
@@ -238,7 +245,7 @@ export async function redeemDailyRewardAction(formData: FormData) {
   if (effectKind === "injury_care") {
     if (
       riderId === null ||
-      (isInjuryCareForm && formData.has("injuryId") && injuryId === null)
+      (formData.has("injuryId") && injuryId === null)
     ) {
       redirectDailyRewardError(
         returnPath,
@@ -254,7 +261,7 @@ export async function redeemDailyRewardAction(formData: FormData) {
     if (quantity > 1 && injuryId === null) {
       redirectDailyRewardError(
         returnPath,
-        "Pour utiliser plusieurs soins, choisissez une blessure dans le centre de soins.",
+        "Sélectionnez une blessure pour utiliser plusieurs soins.",
       );
     }
   }
@@ -299,6 +306,8 @@ export async function redeemDailyRewardAction(formData: FormData) {
     const result = await supabase.rpc("redeem_construction_time_reward", {
       p_inventory_id: inventoryId,
       p_project_id: constructionProjectId,
+      p_quantity: quantity,
+      p_expected_remaining: expectedRemaining,
     });
     if (result.error) {
       redirectDailyRewardError(returnPath, result.error.message);
@@ -308,6 +317,8 @@ export async function redeemDailyRewardAction(formData: FormData) {
     const result = await supabase.rpc("redeem_staff_level_boost_reward", {
       p_inventory_id: inventoryId,
       p_staff_contract_id: staffContractId,
+      p_quantity: quantity,
+      p_expected_remaining: expectedRemaining,
     });
     if (result.error) {
       redirectDailyRewardError(returnPath, result.error.message);

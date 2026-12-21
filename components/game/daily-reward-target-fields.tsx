@@ -21,6 +21,7 @@ import {
   type ItemTargetValueContext,
 } from "@/lib/game/item-target-values";
 import { getSpecialAbilityDefinition } from "@/lib/game/special-abilities";
+import { getMaxInjuryCareQuantity } from "@/lib/game/injury-care";
 
 export function DailyRewardTargetFields({
   item,
@@ -59,6 +60,7 @@ export function DailyRewardTargetFields({
     limit: ratingKey ? getDailyRewardRatingBoostQuantityLimit(item, rider, ratingKey) : null,
   }));
   const selectedTarget = targetRiders.find(({ rider, limit }) => rider.id === riderId && limit !== 0);
+  const injury = item.effectKind === "injury_care" ? selectedTarget?.rider.injury : null;
   const quantityMaximum = Math.min(item.quantity, selectedTarget?.limit ?? item.quantity);
   const selectedAbility = abilities.find(
     (ability) => ability.code === abilityCode,
@@ -172,10 +174,20 @@ export function DailyRewardTargetFields({
         </SelectField>
       ) : null}
 
+      {injury ? (
+        <InjuryCareQuantityFields
+          key={injury.id}
+          injury={injury}
+          stock={item.quantity}
+          recoveryHours={Number(item.payload.recoveryHours)}
+        />
+      ) : null}
+
       {hasQuantityField ? (
         <label className="block text-xs font-black text-[#315B3E]">
           Quantité à utiliser
           <input
+            key={`${ratingKey}-${riderId}`}
             type="number"
             name="quantity"
             min={1}
@@ -195,6 +207,48 @@ export function DailyRewardTargetFields({
             </span>
           ) : null}
         </label>
+      ) : null}
+    </>
+  );
+}
+
+export function InjuryCareQuantityFields({
+  injury, stock, recoveryHours,
+}: {
+  injury: NonNullable<DailyRewardRider["injury"]>;
+  stock: number;
+  recoveryHours: number;
+}) {
+  const [quantity, setQuantity] = useState("1");
+  const maximum = getMaxInjuryCareQuantity({ quantity: stock, recoveryHours }, injury.remainingHours);
+  if (!injury.canShorten || injury.diagnosisCode === "fatigue_exhaustion" || maximum < 1) return null;
+  const requested = Number(quantity);
+  const valid = Number.isSafeInteger(requested) && requested >= 1 && requested <= maximum;
+
+  return (
+    <>
+      <input type="hidden" name="injuryId" value={injury.id} />
+      <label className="block text-xs font-black text-[#315B3E]">
+        Quantité à utiliser
+        <input
+          type="number"
+          inputMode="numeric"
+          name="quantity"
+          min={1}
+          max={maximum}
+          value={quantity}
+          onChange={(event) => setQuantity(event.target.value)}
+          required
+          className="mt-1.5 min-h-11 w-full rounded-xl border border-[#315B3E]/18 bg-white px-3 text-sm font-bold text-[#183F37] outline-none focus:border-[#278B70] focus:ring-2 focus:ring-[#42B99A]/20"
+        />
+        <span className="mt-1.5 block text-[11px] font-semibold text-[#60756E]">
+          {`Stock disponible : ${stock} · Quantité maximale utile : ${maximum}`}
+        </span>
+      </label>
+      {valid ? (
+        <p role="status" className="text-xs font-semibold leading-5 text-[#176951]">
+          {`Jusqu’à ${Math.min(injury.remainingHours, requested * recoveryHours)} h de convalescence en moins.`}
+        </p>
       ) : null}
     </>
   );

@@ -1,5 +1,6 @@
 import { redeemDailyRewardAction } from "@/app/jeu/objectifs/actions";
 import { DailyRewardTargetFields } from "@/components/game/daily-reward-target-fields";
+import { ManagementRewardFields } from "@/components/game/management-reward-fields";
 import { ContractReleaseForm } from "@/components/game/contract-release-form";
 import { EquipmentRndRewardForm } from "@/components/game/equipment-rnd-reward-form";
 import { isEquipmentRndTimeRewardKey } from "@/lib/game/equipment-rnd-rewards";
@@ -61,6 +62,30 @@ export function DailyRewardRedemptionForm({
       ? <EquipmentRndRewardForm rewardKey={item.key} availableQuantity={item.quantity} />
       : <p className="mt-5 text-xs font-bold text-[#9A453D]">Ce consommable R&D n’est plus disponible.</p>;
   }
+  const inventoryFields = (
+    <>
+      <input type="hidden" name="inventoryId" value={item.id} />
+      <input type="hidden" name="effectKind" value={item.effectKind} />
+      {returnPath ? (
+        <input type="hidden" name="returnPath" value={returnPath} />
+      ) : null}
+    </>
+  );
+  if (item.effectKind === "construction_time_reduction" || item.effectKind === "staff_level_boost") {
+    const defaultDays = item.key === "construction-square" ? 2 : item.key === "precision-architect-tee" ? 7 : 0;
+    return (
+      <form action={redeemDailyRewardAction} className="mt-auto space-y-3 pt-5">
+        {inventoryFields}
+        <ManagementRewardFields
+          key={`${item.id}:${item.quantity}`}
+          stock={item.quantity}
+          target={item.effectKind === "construction_time_reduction"
+            ? { kind: "construction", projects: constructionProjects, days: Number(item.payload.days ?? defaultDays) }
+            : { kind: "staff", members: staffMembers }}
+        />
+      </form>
+    );
+  }
   const targetRiders =
     item.effectKind === "injury_care"
       ? riders.filter(canReceiveInjuryCareItem)
@@ -85,18 +110,11 @@ export function DailyRewardRedemptionForm({
       academyRiders.length > 0) &&
     (item.effectKind !== "custom_staff_recruitment" ||
       countries.length > 0) &&
-    (item.effectKind !== "construction_time_reduction" ||
-      constructionProjects.some((project) => project.remainingDays > 1)) &&
-    (item.effectKind !== "staff_level_boost" || staffMembers.length > 0) &&
     !scoutingRevealIsActive;
 
   return (
     <form action={redeemDailyRewardAction} className="mt-auto space-y-3 pt-5">
-      <input type="hidden" name="inventoryId" value={item.id} />
-      <input type="hidden" name="effectKind" value={item.effectKind} />
-      {returnPath ? (
-        <input type="hidden" name="returnPath" value={returnPath} />
-      ) : null}
+      {inventoryFields}
       <DailyRewardTargetFields
         item={item}
         riders={targetRiders}
@@ -212,41 +230,7 @@ export function DailyRewardRedemptionForm({
         </>
       ) : null}
 
-      {item.effectKind === "construction_time_reduction" ? (
-        <SelectField
-          name="constructionProjectId"
-          label="Chantier en cours"
-          required
-        >
-          <option value="">Choisir un chantier</option>
-          {constructionProjects.map((project) => (
-            <option
-              key={project.id}
-              value={project.id}
-              disabled={project.remainingDays <= 1}
-            >
-              {project.name} · niveau {project.targetLevel} ·{" "}
-              {project.remainingDays} jour
-              {project.remainingDays > 1 ? "s" : ""} restant
-              {project.remainingDays > 1 ? "s" : ""}
-            </option>
-          ))}
-        </SelectField>
-      ) : null}
-
-      {item.effectKind === "staff_level_boost" ? (
-        <SelectField name="staffContractId" label="Membre du staff" required>
-          <option value="">Choisir un membre à faire progresser</option>
-          {staffMembers.map((member) => (
-            <option key={member.contractId} value={member.contractId}>
-              {member.name} · {member.roleLabel} · {member.level}★ →{" "}
-              {member.level + 1}★
-            </option>
-          ))}
-        </SelectField>
-      ) : null}
-
-      {stackable && !isRatingBoost ? (
+      {stackable && !isRatingBoost && item.effectKind !== "injury_care" ? (
         <label className="block text-xs font-black text-[#315B3E]">
           Quantité à utiliser
           <input
@@ -316,8 +300,6 @@ function getUseLabel(kind: DailyRewardInventoryItem["effectKind"]) {
   if (kind === "wildcard") return "Réserver l’invitation";
   if (kind === "instant_youth_promotion") return "Signer le junior maintenant";
   if (kind === "custom_staff_recruitment") return "Générer et signer ce staff";
-  if (kind === "construction_time_reduction") return "Accélérer ce chantier";
-  if (kind === "staff_level_boost") return "Attribuer l’étoile";
   if (kind === "injury_care") return "Appliquer le soin";
   if (kind === "scouting_visibility") return "Révéler les rapports pendant 24 h";
   return "Utiliser sur ce coureur";

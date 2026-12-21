@@ -104,6 +104,13 @@ describe("daily rewards", () => {
     expect(isStackableDailyReward("rider_experience")).toBe(true);
     expect(isStackableDailyReward("rating_boost")).toBe(true);
     expect(isStackableDailyReward("scouting_boost")).toBe(true);
+    expect(isStackableDailyReward("construction_time_reduction")).toBe(true);
+    expect(isStackableDailyReward("equipment_rnd_time_reduction")).toBe(true);
+    expect(isStackableDailyReward("staff_level_boost")).toBe(true);
+    expect(isStackableDailyReward("injury_care")).toBe(true);
+    expect(isStackableDailyReward("training_multiplier")).toBe(false);
+    expect(isStackableDailyReward("personality_reroll")).toBe(false);
+    expect(isStackableDailyReward("scouting_visibility")).toBe(false);
     expect(isStackableDailyReward("special_ability")).toBe(false);
     expect(isStackableDailyReward("naturalization")).toBe(false);
   });
@@ -135,7 +142,7 @@ describe("daily rewards", () => {
     const rider = createTargetRider({ mountain: 78, hills: 79 });
 
     expect(getDailyRewardRatingMaximum(offer)).toBe(80);
-    expect(isStackableDailyRewardOffer(offer)).toBe(false);
+    expect(isStackableDailyRewardOffer(offer)).toBe(true);
     expect(
       canReceiveDailyRewardRatingBoost({
         offer,
