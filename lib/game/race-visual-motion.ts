@@ -38,6 +38,37 @@ export function getRaceRoadMarkingMotion({
   };
 }
 
+export function isRacePelotonChasing(frontDynamics?: RaceVisualFrame["frontDynamics"]) {
+  return Boolean(frontDynamics && frontDynamics.chasePressure >= 0.58);
+}
+
+// Keep cadence and phase tied to the rider across changes of wheel.
+// Effort affects the excursion only, avoiding phase jumps when a relay ends.
+export function getRaceRiderDrift({
+  riderId,
+  effort,
+  compact,
+  terrain,
+}: {
+  riderId: string;
+  effort: RaceRiderVisualEffort;
+  compact: boolean;
+  terrain: "flat" | "climb" | "descent";
+}) {
+  let seed = 17;
+  for (let index = 0; index < riderId.length; index++) {
+    seed = Math.imul(seed ^ riderId.charCodeAt(index), 16777619) >>> 0;
+  }
+  const pulling = effort === "relay" || effort === "chase";
+  const reach = pulling ? 5 : effort === "sheltered" ? 2 : 3;
+  return {
+    x: (reach + (seed % 4) * 0.25) * (compact ? 0.75 : 1),
+    y: terrain === "climb" ? 1.65 : terrain === "descent" ? 0.55 : 1,
+    durationMs: 3700 + (seed >>> 9) % 1800,
+    delayMs: -((seed >>> 3) % 3500),
+  };
+}
+
 export function getRaceRiderVisualEffort({
   riderId,
   role,
@@ -59,7 +90,7 @@ export function getRaceRiderVisualEffort({
   if (group.type === "chase") return "chase";
   if (
     group.type === "peloton" &&
-    frontDynamics.chasePressure >= 0.58 &&
+    isRacePelotonChasing(frontDynamics) &&
     (role === "domestique" || role === "leadout")
   ) {
     return "chase";

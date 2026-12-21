@@ -7006,5 +7006,17 @@
   "Lecture de l’effectif du bureau : {{0}}": "Loading the dashboard roster: {{0}}",
   "Rythme du 1er": "Leader’s effort",
   "» Relais": "» Pull",
-  "Relais": "Pull"
+  "Relais": "Pull",
+  "· écarts depuis la tête": "· gaps to the lead",
+  "Aucun coureur dans ces groupes.": "No riders in these groups.",
+  "Coureurs précédents ·": "Previous riders ·",
+  "Coureurs précédents · {{0}}": "Previous riders · {{0}}",
+  "Coureurs suivants ·": "Next riders ·",
+  "Coureurs suivants · {{0}}": "Next riders · {{0}}",
+  "Énergie moy.": "Avg. energy",
+  "Groupe précédent": "Previous group",
+  "Groupe suivant": "Next group",
+  "Rechercher un coureur ou une équipe": "Find a rider or team",
+  "Tout afficher": "Show all",
+  "Tête": "Lead"
 }

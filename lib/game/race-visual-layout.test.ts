@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   getIntermediateSprintVisualProgress,
   getRareClimbSprinterSupporterRun,
+  getRaceFormationBounds,
   getRaceGroupDisplayLabel,
   getRaceGroupRiderSlots,
   getRaceRoadFormationTop,
@@ -49,6 +50,34 @@ describe("race visual layout", () => {
       Math.max(...slots.map((slot) => slot.offsetY)) -
         Math.min(...slots.map((slot) => slot.offsetY)),
     ).toBeLessThanOrEqual(3);
+  });
+
+  it.each([true, false])("centres a solo rider, duo or full paceline within its badge (compact %s)", (compact) => {
+    const bikeWidth = compact ? 64 : 72;
+    const maxCount = compact ? 5 : 8;
+    for (let count = 1; count <= maxCount; count++) {
+      const riderIds = Array.from({ length: count }, (_, i) => `r-${i}`);
+      const slots = getRaceGroupRiderSlots({ riderIds, compact, formation: "breakaway-line" });
+      const { center, bottom } = getRaceFormationBounds(slots, compact);
+      const left = slots[count - 1].offsetX - center;
+      const right = slots[0].offsetX + bikeWidth * slots[0].scale - center;
+      expect(left).toBeCloseTo(-right);
+      expect(right - left).toBeLessThanOrEqual(compact ? 150 : 238);
+      expect(bottom).toBeLessThanOrEqual(52);
+      for (let i = 1; i < slots.length; i++) {
+        const separation = slots[i - 1].offsetX - slots[i].offsetX;
+        expect(separation).toBeGreaterThan(count <= 3 ? (compact ? 42 : 60) : 20);
+      }
+    }
+  });
+
+  it("extends the front of a pursuing peloton without moving the back rows", () => {
+    const riderIds = Array.from({ length: 8 }, (_, index) => `p-${index}`);
+    const args = { riderIds, compact: false, formation: "peloton-front" as const };
+    const regular = getRaceGroupRiderSlots(args);
+    const chasing = getRaceGroupRiderSlots({ ...args, chasing: true });
+    expect(chasing[0].offsetX - regular[0].offsetX).toBeGreaterThan(10);
+    expect(chasing.slice(3)).toEqual(regular.slice(3));
   });
 
   it("places three workers ahead of the peloton bunch", () => {

@@ -50,7 +50,7 @@ export const RaceMediaConvoy = memo(function RaceMediaConvoy({
       data-race-media-motorcycles={placements.length}
       className="pointer-events-none absolute inset-0 z-[17] overflow-hidden"
     >
-      {showHelicopter ? (
+      {mode === "side" && showHelicopter ? (
         <RaceBroadcastHelicopter
           visualId={visualId}
           isMoving={isMoving}

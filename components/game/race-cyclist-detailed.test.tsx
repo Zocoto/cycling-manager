@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -95,10 +96,75 @@ describe("detailed race cyclist", () => {
     expect(markup).toContain('data-race-pedal-platform="front"');
     expect(markup).toContain('data-race-pedal-platform="rear"');
     expect(markup).toContain('data-race-bike-detail="anatomic-saddle"');
-    expect(markup).toContain('data-race-pedal-cycle-duration="0.5s"');
+    expect(markup).toContain('data-race-pedal-cycle-duration="0.65s"');
     expect(markup).not.toContain("cm-bike-leg-front");
     expect(markup).not.toContain("cm-bike-leg-back");
     expect((markup.match(/<path/g) ?? []).length).toBeGreaterThan(20);
+  });
+
+  it("projects the official thumbnail on both views and keeps the distinctive kit ahead of the sponsor", () => {
+    const pro = {
+      ...rider,
+      teamJersey: {
+        ...rider.teamJersey!,
+        imagePath: "/images/sponsors/abbaye-du-lion/jersey-bold.webp?v=5",
+      },
+    };
+    const markup = renderToStaticMarkup(
+      <>
+        <SideRaceCyclist rider={pro} />
+        <TopRaceCyclist rider={pro} />
+        <SideRaceCyclist rider={{ ...pro, activeWorldChampion: { championshipType: "road" } }} />
+      </>,
+    );
+    expect(markup.split('href="/images/sponsor-mini/abbaye-du-lion/jersey-bold.webp"')).toHaveLength(3);
+    expect(markup).not.toContain("/images/sponsors/");
+    expect(markup).toContain('data-race-kit="rainbow"');
+    expect(markup).not.toContain("<animate");
+  });
+
+  it("keeps local patterns for a missing or untrusted sponsor URL", () => {
+    const markup = renderToStaticMarkup(
+      <SideRaceCyclist rider={{
+        ...rider,
+        teamJersey: { ...rider.teamJersey!, imagePath: "https://example.org/kit.webp", pattern: "checkerboard" },
+      }} />,
+    );
+    expect(markup).not.toContain("example.org");
+    expect(markup).toContain('data-race-team-pattern="checkerboard"');
+  });
+
+  it("staggers the pedal phase between riders, consistently across renders", () => {
+    const phase = (id: string) => renderToStaticMarkup(
+      <SideRaceCyclist rider={{ ...rider, id }} />,
+    ).match(/--phase:([^;"]+)/)?.[1];
+    expect(phase("rider-1")).toBeTruthy();
+    expect(phase("rider-1")).toBe(phase("rider-1"));
+    expect(phase("rider-1")).not.toBe(phase("rider-2"));
+    const paused = renderToStaticMarkup(<SideRaceCyclist rider={rider} isMoving={false} />);
+    expect(paused).toContain('data-race-pedaling="still"');
+    expect(paused).not.toContain("cm-bike-bob");
+  });
+
+  it("keeps both 17-unit leg segments in contact with the crank at every sampled angle", () => {
+    const css = readFileSync(new URL("./race-cyclist.module.css", import.meta.url), "utf8");
+    const angles = (name: string) => {
+      const poses = css.split(`@keyframes ${name} {`)[1].split("@keyframes")[0];
+      return [...poses.matchAll(/rotate\(([\d.]+)deg\)/g)].map(([, angle]) => Number(angle) * Math.PI / 180);
+    };
+    for (const raised of [false, true]) {
+      const thigh = angles(raised ? "raisedThigh" : "thigh");
+      const shin = angles(raised ? "raisedShin" : "shin");
+      expect(thigh).toHaveLength(16);
+      expect(shin).toHaveLength(16);
+      for (let i = 0; i < thigh.length; i++) {
+        const angle = i * Math.PI / 8;
+        const x = (raised ? 37 : 32.4) + 17 * (Math.cos(thigh[i]) + Math.cos(thigh[i] + shin[i]));
+        const y = (raised ? 15.3 : 16.5) + 17 * (Math.sin(thigh[i]) + Math.sin(thigh[i] + shin[i]));
+        expect(x + 2.8).toBeCloseTo(40.5 + 7.3 * Math.cos(angle), 2);
+        expect(y + 2).toBeCloseTo(43.2 + 7.3 * Math.sin(angle), 2);
+      }
+    }
   });
 
   it("uses real height and weight to keep rider silhouettes distinct", () => {
@@ -151,7 +217,7 @@ describe("detailed race cyclist", () => {
 
     expect(markup).toContain('data-race-cyclist-pose="standing-climb"');
     expect(markup).toContain("cm-bike-standing");
-    expect(markup).toContain("M39.2 23.5C38.8 19.2");
+    expect(markup.match(/translate\(37 15\.3\)/g)).toHaveLength(2);
     expect(markup).toContain('data-race-rider-proportions="bike-anchored"');
     expect(markup).toContain('data-race-pedal-rig="synchronized"');
     expect(markup).not.toContain("cm-bike-bob");
@@ -165,7 +231,7 @@ describe("detailed race cyclist", () => {
     expect(markup).toContain('data-race-cyclist-effort="relay"');
     expect(markup).toContain('data-race-cyclist-airflow="relay"');
     expect(markup).toContain("cm-race-cyclist-effort-relay");
-    expect(markup).toContain('data-race-pedal-cycle-duration="0.38s"');
+    expect(markup).toContain('data-race-pedal-cycle-duration="0.54s"');
   });
 
   it("keeps team colors on helmets in side and top views", () => {

@@ -14,7 +14,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import type { RiderSimulationInput } from "@/lib/game/race-simulation";
+import { RACE_ROLE_LABELS, type RiderSimulationInput } from "@/lib/game/race-simulation";
+import { SideRaceCyclist } from "./race-cyclist-detailed";
 import { formatTourWear } from "@/lib/game/race-rider-condition";
 
 type RiderAnchor = {
@@ -172,6 +173,7 @@ function RaceRiderConditionCard({
 
   useLayoutEffect(() => {
     function placeCard() {
+      if (!anchor.isConnected) { onClose(); return; }
       const panel = panelRef.current;
       if (!panel) return;
 
@@ -194,7 +196,7 @@ function RaceRiderConditionCard({
       window.removeEventListener("resize", placeCard);
       window.removeEventListener("scroll", placeCard, true);
     };
-  }, [anchor, rider.name, rider.teamName, showEnergy, showForm, tourWear, showWearAtCheckpoint]);
+  }, [anchor, onClose, rider.name, rider.teamName, showEnergy, showForm, tourWear, showWearAtCheckpoint]);
 
   useEffect(() => {
     function closeOutside(event: PointerEvent) {
@@ -229,12 +231,16 @@ function RaceRiderConditionCard({
       onPointerLeave={(event) => {
         if (event.pointerType === "mouse") onPointerLeave();
       }}
-      className="fixed z-[110] max-h-[calc(100dvh-24px)] w-[min(16rem,calc(100vw-24px))] overflow-auto rounded-xl border border-[#72D4B7]/30 bg-[#102B25] p-3 text-left text-[#EAF5F0] shadow-xl"
+      className="fixed z-[110] max-h-[calc(100dvh-24px)] w-[min(19rem,calc(100vw-24px))] overflow-auto rounded-xl border border-[#72D4B7]/30 bg-[#102B25] p-3 text-left text-[#EAF5F0] shadow-xl"
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 break-words">
+      <div className="flex items-center justify-between gap-2">
+        <div aria-hidden="true" className="shrink-0 rounded-lg bg-gradient-to-br from-[#d6eee0] to-[#84b8a8] p-1">
+          <SideRaceCyclist rider={rider} className="h-14 w-[5.5rem]" isMoving={false} />
+        </div>
+        <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
           <p id={`${id}-name`} className="text-sm font-black">{rider.name}</p>
-          <p className="text-xs text-[#AFC6BB]">{rider.teamName}</p>
+          <p className="text-xs text-[#C3D9D0]">{rider.teamName}</p>
+          <p className="mt-1 text-[11px] font-bold text-[#F2C94C]">{RACE_ROLE_LABELS[rider.role]}</p>
         </div>
         <button
           type="button"
@@ -243,7 +249,7 @@ function RaceRiderConditionCard({
             onClose();
             anchor.focus({ preventScroll: true });
           }}
-          className="-mr-1 -mt-1 grid size-8 shrink-0 place-items-center rounded-lg text-lg leading-none text-[#CCE1D8] hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#72D4B7]"
+          className="-mr-1 -mt-1 grid size-8 shrink-0 self-start place-items-center rounded-lg text-lg leading-none text-[#CCE1D8] hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#72D4B7]"
         >
           ×
         </button>

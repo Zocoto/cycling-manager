@@ -32,23 +32,29 @@ describe("detailed race scenery", () => {
       expect(markup).toContain("cm-race-scenery-scroll-far");
       expect(markup).toContain('data-race-scenery-parallax="far"');
       expect(markup).toContain('data-race-scenery-parallax="near"');
-      expect(markup.match(/data-race-scenery-atmosphere="continuous"/g)).toHaveLength(2);
-      expect(markup).toContain(
-        'data-race-scenery-track="right-to-left"',
-      );
+      expect(markup).toContain('data-race-scenery-atmosphere="continuous"');
+      expect(markup).toContain('data-race-scenery-track="right-to-left"');
+      expect(markup).toContain('data-race-biotope-fidelity="enhanced"');
+      expect(markup).toContain('data-race-horizon=');
+      // A second <use> paints the same tile, including the scenery details.
       expect(markup.match(/data-race-scenery-copy="seamless"/g)).toHaveLength(2);
-      expect(markup.match(/data-race-scenery-tile="near"/g)).toHaveLength(2);
-      expect(markup.match(/data-race-biotope-fidelity="enhanced"/g)).toHaveLength(2);
-      expect(markup.split(biotopeIdentity[kind]).length - 1).toBe(2);
+      for (const layer of ["near", "far"]) {
+        const id = markup.match(new RegExp(`<g id="([^"]+)-${layer}"`))?.[1];
+        expect(id).toBeTruthy();
+        expect(markup).toContain(`<use href="#${id}-${layer}" x="1000"`);
+      }
+      expect(markup.split(biotopeIdentity[kind]).length - 1).toBe(1);
+      expect(markup).not.toContain("<feTurbulence");
       expect(markup).not.toContain("-left-[8%]");
       expect(markup).not.toContain("w-[116%]");
       expect(markup).not.toContain("cm-race-scenery-detail");
       expect(markup).toContain("micro-lines");
       expect(markup).toContain('data-race-scenery-texture="ground-fibers"');
       expect(markup).toContain('data-race-scenery-depth="atmosphere"');
-      expect(markup).toContain("stonework");
-      expect(markup).toContain("stucco");
       expect(markup).toContain("data-race-scenery-detail=");
+      expect(markup.includes("-windows")).toBe(kind === "urban");
+      expect(markup.includes("-stonework")).toBe(kind === "village");
+      expect(markup.includes("-stucco")).toBe(kind === "village");
       if (kind === "village") {
         expect(markup).toContain('data-race-building-texture="weathered-stucco"');
         expect(markup).toContain('data-race-building-detail="village-cafe"');
@@ -63,7 +69,7 @@ describe("detailed race scenery", () => {
         expect(markup).toContain('data-race-scenery-seam-zone="neutral"');
       }
       if (kind === "forest") {
-        expect(markup.match(/data-race-biotope-grounding="understory-baseline-207"/g)).toHaveLength(2);
+        expect(markup.match(/data-race-biotope-grounding="understory-baseline-207"/g)).toHaveLength(1);
       }
       expect((markup.match(/<path/g) ?? []).length).toBeGreaterThan(15);
     },
@@ -96,6 +102,26 @@ describe("detailed race scenery", () => {
       expect(markup).toContain('data-race-biotope-foreground-flow="slope-corrected"');
       expect(markup).toContain("cm-race-biotope-foreground-scroll");
       expect(markup.match(/data-race-biotope-foreground-copy=/g)).toHaveLength(2);
+      expect(markup).toContain('transform="matrix(1 -0.034 0 1 0 282)"');
+      expect(markup).toMatch(/<use href="#[^"]+-tile" x="1000"/);
+      expect(markup).toContain("--cm-race-biotope-foreground-travel-y:10.625%");
     },
   );
+
+  it("isolates paint servers and tiles between views and suspends motion when paused", () => {
+    const markup = renderToStaticMarkup(
+      <>
+        {[0, 1].map((index) => (
+          <RaceSceneryBackdrop key={index} kind="urban" isMoving={false} showSpectators />
+        ))}
+      </>,
+    );
+    const ids = [...markup.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const [, target] of markup.matchAll(/(?:href="#|url\(#)([^")]+)/g)) {
+      expect(ids).toContain(target);
+    }
+    expect(markup).not.toContain("cm-race-scenery-scroll");
+    expect(markup).toContain('data-race-scenery-detail="scaled-spectators"');
+  });
 });

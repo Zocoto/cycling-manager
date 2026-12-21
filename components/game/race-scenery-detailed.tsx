@@ -1,4 +1,4 @@
-import { memo, useId, type CSSProperties } from "react";
+import { memo, useId, type CSSProperties, type ReactNode } from "react";
 
 import type { RaceSceneryKind } from "@/lib/game/race-visuals";
 
@@ -18,37 +18,55 @@ export const RaceSceneryBackdrop = memo(function RaceSceneryBackdrop({
       aria-hidden="true"
       data-detailed-race-scenery={kind}
       className="pointer-events-none absolute inset-0 overflow-hidden"
+      style={{
+        background: "linear-gradient(#317B9A42, #F9F4D972 24%, #F8E9C9 40%, #8FA786 67%)",
+      }}
     >
-      <div
-        data-race-scenery-parallax="far"
-        className={`absolute inset-y-0 left-0 flex w-[200%] opacity-75 ${
-          isMoving ? "cm-race-scenery-scroll-far" : ""
-        }`}
-      >
+      <SceneryTrack id={`${detailId}-far`} layer="far" isMoving={isMoving}>
         <SceneryAtmospherePanel kind={kind} />
-        <SceneryAtmospherePanel kind={kind} />
-      </div>
-      <div
-        data-race-scenery-track="right-to-left"
-        data-race-scenery-parallax="near"
-        className={`absolute inset-y-0 left-0 flex w-[200%] ${
-          isMoving ? "cm-race-scenery-scroll" : ""
-        }`}
-      >
-        <DetailedSceneryPanel
-          kind={kind}
-          showSpectators={showSpectators}
-          detailId={`${detailId}-a`}
-        />
-        <DetailedSceneryPanel
-          kind={kind}
-          showSpectators={showSpectators}
-          detailId={`${detailId}-b`}
-        />
-      </div>
+      </SceneryTrack>
+      <SceneryTrack id={`${detailId}-near`} layer="near" isMoving={isMoving}>
+        <DetailedSceneryPanel kind={kind} showSpectators={showSpectators} detailId={detailId} />
+      </SceneryTrack>
     </div>
   );
 });
+
+// Both halves of a scrolling track are identical. Reference one drawing so
+// React only mounts the buildings, vegetation and their paint servers once.
+function SceneryTrack({
+  id,
+  layer,
+  isMoving,
+  children,
+}: {
+  id: string;
+  layer: "far" | "near";
+  isMoving: boolean;
+  children: ReactNode;
+}) {
+  const motion = layer === "far" ? "cm-race-scenery-scroll-far" : "cm-race-scenery-scroll";
+  return (
+    <div
+      data-race-scenery-track="right-to-left"
+      data-race-scenery-parallax={layer}
+      className={`absolute inset-y-0 left-0 w-[200%] ${isMoving ? motion : ""}`}
+    >
+      <svg viewBox="0 0 2000 320" preserveAspectRatio="none" className="h-full w-full">
+        <defs>
+          <clipPath id={`${id}-clip`}>
+            <rect width="1000" height="320" />
+          </clipPath>
+        </defs>
+        {/* One unit of overlap hides the antialiased edge between copies. */}
+        <g id={id} clipPath={`url(#${id}-clip)`} transform="scale(1.001 1)" data-race-scenery-tile={layer}>
+          {children}
+        </g>
+        <use href={`#${id}`} x="1000" data-race-scenery-copy="seamless" />
+      </svg>
+    </div>
+  );
+}
 
 export const RaceBiotopeForeground = memo(function RaceBiotopeForeground({
   kind,
@@ -62,32 +80,16 @@ export const RaceBiotopeForeground = memo(function RaceBiotopeForeground({
   isMoving: boolean;
 }) {
   const foregroundId = `race-biotope-foreground-${useId().replace(/:/g, "")}`;
-  const boundary = (x: number) =>
-    roadLeftY + (roadRightY - roadLeftY) * (x / 1000);
   const slopeTravelY = roadRightY - roadLeftY;
-  const tileBottomY = 324 + Math.abs(slopeTravelY);
-  const clipPath = `M0 ${boundary(0)}L1000 ${boundary(1000)}V${tileBottomY}H0Z`;
+  const tileHeight = 324 - Math.min(roadLeftY, roadRightY);
   const foregroundColors: Record<RaceSceneryKind, string> = {
-    forest: "#355B3D",
-    fields: "#789655",
-    meadow: "#6F9C5C",
-    coast: "#BBA978",
-    village: "#52684A",
-    urban: "#7A8581",
+    forest: "#466F50",
+    fields: "#A6AC60",
+    meadow: "#84AC64",
+    coast: "#C9B585",
+    village: "#738956",
+    urban: "#8F9890",
   };
-
-  const renderTile = (copy: "a" | "b", offsetX: number, offsetY: number) => (
-    <g
-      data-race-biotope-foreground-copy={copy}
-      transform={`translate(${offsetX} ${offsetY})`}
-    >
-      <g clipPath={`url(#${foregroundId})`}>
-        <path d={clipPath} fill={foregroundColors[kind]} />
-        <path d={`M0 ${boundary(0) + 5}L1000 ${boundary(1000) + 5}`} stroke="#E1D3A8" strokeWidth="1.2" opacity="0.28" />
-        <BiotopeForegroundDetails kind={kind} boundary={boundary} />
-      </g>
-    </g>
-  );
 
   return (
     <svg
@@ -99,9 +101,15 @@ export const RaceBiotopeForeground = memo(function RaceBiotopeForeground({
       className="pointer-events-none absolute inset-0 z-[7] h-full w-full overflow-hidden"
     >
       <defs>
-        <clipPath id={foregroundId} clipPathUnits="userSpaceOnUse">
-          <path d={clipPath} />
+        <clipPath id={foregroundId}>
+          <rect width="1000" height={tileHeight} />
         </clipPath>
+        <linearGradient id={`${foregroundId}-shade`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="65">
+          <stop stopColor="#0E2720" stopOpacity="0.36" />
+          <stop offset="0.08" stopColor="#F6EDB4" stopOpacity="0.18" />
+          <stop offset="0.45" stopColor="#244635" stopOpacity="0.14" />
+          <stop offset="1" stopColor="#082E29" stopOpacity="0.49" />
+        </linearGradient>
       </defs>
       <g
         data-race-biotope-foreground-track="slope-corrected"
@@ -112,169 +120,123 @@ export const RaceBiotopeForeground = memo(function RaceBiotopeForeground({
           } as CSSProperties
         }
       >
-        {renderTile("a", 0, 0)}
-        {renderTile("b", 1000, slopeTravelY)}
+        {/* The verge follows the entire incline, including the hidden half
+            of the loop. Never clamp plants to the bottom of the viewport. */}
+        <g transform={`matrix(1 ${slopeTravelY / 1000} 0 1 0 ${roadLeftY})`}>
+          <g id={`${foregroundId}-tile`} clipPath={`url(#${foregroundId})`} data-race-biotope-foreground-copy="a">
+            <rect width="1000" height={tileHeight} fill={foregroundColors[kind]} />
+            <rect width="1000" height={tileHeight} fill={`url(#${foregroundId}-shade)`} />
+            <path d="M0 5H1000" stroke="#E1D3A8" strokeWidth="1.2" opacity="0.4" />
+            <BiotopeForegroundDetails kind={kind} />
+          </g>
+          <use href={`#${foregroundId}-tile`} x="1000" data-race-biotope-foreground-copy="b" />
+        </g>
       </g>
     </svg>
   );
 });
 
-function BiotopeForegroundDetails({
-  kind,
-  boundary,
-}: {
-  kind: RaceSceneryKind;
-  boundary: (x: number) => number;
-}) {
-  const anchor = (x: number, offset: number) =>
-    Math.min(318, boundary(x) + offset);
-
-  if (kind === "forest") {
+function BiotopeForegroundDetails({ kind }: { kind: RaceSceneryKind }) {
+  if (kind === "urban") {
     return (
-      <g data-race-biotope-foreground-detail="forest-ferns">
-        {Array.from({ length: 10 }, (_, index) => {
-          const x = 50 + index * 100;
-          const y = anchor(x, 30);
-          return (
-            <g key={x} transform={`translate(${x} ${y})`}>
-              <path d="M0 0Q-3-14-14-22M0 0Q3-18 15-26M0 0Q8-10 22-13M0 0Q-9-8-23-10" fill="none" stroke={index % 2 ? "#7DA064" : "#557F55"} strokeWidth="2.2" strokeLinecap="round" />
-              <path d="m18 1 8-9 15 1 7 8Z" fill="#6F7B72" stroke="#35443D" strokeWidth="1" />
-            </g>
-          );
-        })}
-      </g>
-    );
-  }
-
-  if (kind === "fields") {
-    return (
-      <g data-race-biotope-foreground-detail="field-crop-edge">
-        {Array.from({ length: 16 }, (_, index) => {
-          const x = 31.25 + index * 62.5;
-          const y = anchor(x, 27);
-          return (
-            <g key={x} transform={`translate(${x} ${y})`} stroke="#E0C56D" strokeLinecap="round">
-              <path d="M0 0V-20m0 5-7-5m7 9 8-6" strokeWidth="1.5" />
-              <path d="M-3-18 0-24l3 6M5-14l4-6 2 5" fill="#D5B454" strokeWidth="1" />
-            </g>
-          );
-        })}
-      </g>
-    );
-  }
-
-  if (kind === "meadow") {
-    return (
-      <g data-race-biotope-foreground-detail="meadow-flower-verge">
-        {Array.from({ length: 20 }, (_, index) => {
-          const x = 25 + index * 50;
-          const y = anchor(x, 24);
-          return (
-            <g key={x} transform={`translate(${x} ${y})`}>
-              <path d="M0 0V-17m0 8-7-5m7 1 7-6" stroke="#315F3E" strokeWidth="1.4" />
-              <circle cy="-18" r="3" fill={index % 3 === 0 ? "#F2C94C" : index % 3 === 1 ? "#FFF5E6" : "#C985B8"} />
-            </g>
-          );
-        })}
-      </g>
-    );
-  }
-
-  if (kind === "coast") {
-    return (
-      <g data-race-biotope-foreground-detail="coastal-verge">
-        {Array.from({ length: 12 }, (_, index) => {
-          const x = 40 + index * 84;
-          const y = anchor(x, 22);
-          return (
-            <g key={x} transform={`translate(${x} ${y})`}>
-              <ellipse cx="0" cy="0" rx={8 + (index % 3) * 2} ry="4" fill={index % 2 ? "#8D8066" : "#D2C39A"} stroke="#6F695B" strokeWidth="0.7" />
-              <path d="M10 1q3-14 7-20m-4 10 8-7" fill="none" stroke="#547152" strokeWidth="1.8" strokeLinecap="round" />
-            </g>
-          );
-        })}
-      </g>
-    );
-  }
-
-  if (kind === "village") {
-    return (
-      <g data-race-biotope-foreground-detail="village-verge">
-        {Array.from({ length: 8 }, (_, index) => {
-          const x = 62.5 + index * 125;
-          const y = anchor(x, 27);
-          return (
-            <g key={x} transform={`translate(${x} ${y})`}>
-              <path d="M-15 0h30l-4 13h-22Z" fill="#89715D" stroke="#D7C7AC" strokeWidth="1" />
-              <path d="M0 0v-18m0 9-11-8m11 4 12-10" stroke="#376143" strokeWidth="2.3" strokeLinecap="round" />
-              <circle cx="-10" cy="-16" r="5.5" fill="#5B8857" />
-              <circle cx="10" cy="-20" r="6.5" fill="#47764F" />
-              <circle cx={index % 2 ? 7 : -7} cy="-22" r="1.8" fill="#E7BE55" />
-            </g>
-          );
-        })}
-      </g>
-    );
-  }
-
-  return (
-    <g data-race-biotope-foreground-detail="urban-pavement">
-      <path d={`M0 ${boundary(0) + 14}L1000 ${boundary(1000) + 14}`} stroke="#CFD4D0" strokeWidth="2.4" opacity="0.7" />
-      {Array.from({ length: 20 }, (_, index) => {
-        const x = 25 + index * 50;
-        const y = anchor(x, 28);
-        return <path key={x} d={`M${x - 18} ${y}h36m-28 8h30`} stroke="#596762" strokeWidth="1" opacity="0.62" />;
-      })}
-      {[170, 505, 835].map((x) => {
-        const y = anchor(x, 29);
-        return (
-          <g key={x} transform={`translate(${x} ${y})`}>
-            <rect x="-6" y="-19" width="12" height="19" rx="2" fill="#334944" stroke="#AAB8B2" strokeWidth="1" />
-            <path d="M-3-14h6M-3-9h6" stroke="#D2DCD7" strokeWidth="1" />
+      <g data-race-biotope-foreground-detail="urban-pavement">
+        <path d="M0 10H1000M0 31H1000M0 57H1000" stroke="#3B5755" strokeWidth="1.4" opacity="0.6" />
+        <path d="M0 12H1000M0 32H1000" stroke="#EFEEE1" strokeWidth="1.2" opacity="0.65" />
+        <path d="M0 21H1000M25 44H1000" stroke="#485E59" strokeDasharray="1 49" strokeWidth="20" opacity="0.55" />
+        {[135, 582, 879].map((x) => (
+          <g key={x} transform={`translate(${x} 12)`}>
+            <path d="M0 12h27l6 3H4Z" fill="#43554E" opacity="0.5" />
+            <rect width="28" height="12" rx="1.8" fill="#3E514E" stroke="#D3DDD4" strokeWidth="0.8" />
+            <path d="M4 6h21" stroke="#95A7A1" strokeWidth="8" strokeDasharray="1 3" />
           </g>
-        );
-      })}
+        ))}
+      </g>
+    );
+  }
+
+  const details = {
+    forest: "forest-ferns",
+    fields: "field-crop-edge",
+    meadow: "meadow-flower-verge",
+    coast: "coastal-verge",
+    village: "village-verge",
+  };
+  return (
+    <g data-race-biotope-foreground-detail={details[kind]}>
+      <path d="M0 19q34 9 67 2l93 4 41-4-16 5 74 9 66-10 45 4 22-4 137 8 51-12 69 5 27-4 32 6 112 4 72-13 65 6 43-6v126H0Z" fill="#173D33" opacity="0.16" />
+      <path d="M4 15h65m14 4h27m61-7h88m7 4h18m109-4h52m63 6h31m52-4h106m53 3h83m71-4h68" stroke="#F7E2A3" strokeWidth="1.6" opacity="0.56" />
+      {kind === "village" ? (
+        <>
+          <path d="M0 39H1000" stroke="#847862" strokeWidth="13" />
+          <path d="M0 39H1000" stroke="#DFD7AC" strokeWidth="12" strokeDasharray="1 47" />
+          <path d="M0 32H1000" stroke="#C9C595" strokeWidth="4" />
+        </>
+      ) : null}
+      {[38, 89, 205, 312, 346, 489, 534, 641, 740, 759, 874, 959].map((x, index) => (
+        <g key={x} transform={`translate(${x} ${26 + (x % 18)}) scale(${index % 2 ? "-1" : "1"} 1)`}>
+          <path d="M-26 1q14-5 41-3l11 3-32 3Z" fill="#1B392D" opacity="0.29" />
+          {kind === "coast" || (kind === "forest" && index % 3 === 0) ? (
+            <>
+              <path d="M-25 0l6-10 13-3L4 0Z" fill={kind === "coast" ? "#8A7961" : "#6F7F70"} />
+              <path d="M-25 0l6-10 13-3-7 11Z" fill="#F2E5B9" opacity="0.52" />
+            </>
+          ) : null}
+          <path d="M0 1Q-6-10-13-15Q0-12 2-4Q1-15 9-22L6-5Q11-13 22-14L9-5 26-8 9 0Z" fill={kind === "fields" ? "#A37E34" : "#315C3B"} />
+          <path d="M1 0Q-3-9-9-16L4-6 7-20 8-7 18-13 10-3 17-5 9 0Z" fill={kind === "fields" ? "#F0CF70" : "#80A452"} />
+          {kind === "fields" ? (
+            <path d="M0 0v-17m0 7 6-7m-6 2-4-7m4 10-5-4" stroke="#F0DB93" strokeWidth="2" strokeLinecap="round" />
+          ) : null}
+          {kind === "meadow" || kind === "village" ? (
+            <path d="M-9-14h.1m14 1h.1m10 3h.1" stroke={index % 3 ? "#FFE496" : "#F2C2B2"} strokeWidth="4" strokeLinecap="round" />
+          ) : null}
+        </g>
+      ))}
     </g>
   );
 }
 
 function SceneryAtmospherePanel({ kind }: { kind: RaceSceneryKind }) {
-  const coastal = kind === "coast";
-  const urban = kind === "urban";
   return (
-    <svg
-      viewBox="0 0 1000 320"
-      preserveAspectRatio="none"
-      data-race-scenery-atmosphere="continuous"
-      className="h-full w-1/2 shrink-0"
-    >
-      <path
-        d={
-          coastal
-            ? "M0 164C90 132 160 132 250 164S410 196 500 164 660 132 750 164 910 196 1000 164V225H0Z"
-            : urban
-              ? "M0 170 85 132 165 158 250 112 340 153 445 123 545 159 655 108 760 151 875 121 950 155 1000 170V224H0Z"
-              : "M0 171C95 83 160 83 250 171S410 259 500 171 660 83 750 171 910 259 1000 171V224H0Z"
-        }
-        fill={coastal ? "#6EAEB0" : urban ? "#78958E" : "#729478"}
-        opacity="0.5"
-      />
-      <path
-        d="M0 190C120 146 215 146 330 190S545 234 665 190 880 146 1000 190V230H0Z"
-        fill={coastal ? "#4E8F91" : urban ? "#65736F" : "#4F7658"}
-        opacity="0.46"
-      />
-      {[105, 312, 548, 764, 872].map((x, index) => (
-        <g key={x} transform={`translate(${x} ${48 + (index % 2) * 28})`} opacity="0.42">
-          <path d="M-8 13C5 7 14 7 26 10c10-8 27-7 37 1 12-3 24-1 34 6-21 3-73 4-105-4Z" fill="#F2FAF7" opacity="0.74" />
-          <path d="M4 12c13-9 28-9 40-2 9-3 19-2 27 3" fill="none" stroke="#FFFFFF" strokeWidth="1" opacity="0.48" />
-          <path d="M13 18h61" stroke="#8FB2AA" strokeWidth="0.8" opacity="0.22" />
+    <g data-race-scenery-atmosphere="continuous">
+      <g fill="#FFFAE9" opacity="0.62">
+        <path d="M99 62q18-4 42-4 20-14 40-6 34-28 68-3 15-1 35 9l42 3-109 3-29-2Z" />
+        <path d="M397 34q21-2 39-2 15-12 33-5 5-7 18-7 18 1 32 10l67 4Z" opacity="0.76" />
+        <path d="M651 63q28-6 64-7 16-8 26-6 24-19 49-9 10-1 23 8 11-2 29 5l66 6Z" />
+        <path d="M142 68h46m604-2h49m7 0h19M424 39h71" stroke="#FFFFFF" strokeWidth="2" />
+      </g>
+      {kind === "coast" ? (
+        <g data-race-horizon="archipelago">
+          <path d="M0 94l32 2 38-7 38-3 37-12 30 1 24 11 32 1 39 9 54 1 41 8H0ZM480 103l28-11 38-3 36-9 44 11 47 5 31 7ZM766 103l39-10 34-2 30-10 16 1 25-11 56 13 34 10v12Z" fill="#739897" opacity="0.56" />
+          <path d="M0 101H1000V173H0Z" fill="#76ABAE" />
+          <path d="M0 99H1000M30 104h141m80-1h117m34 1h93m269-1h63" stroke="#FFF6CF" strokeWidth="2" opacity="0.72" />
         </g>
-      ))}
-      {[215, 684].map((x) => (
-        <path key={x} d={`M${x} 92q8-7 16 0 8-7 16 0`} fill="none" stroke="#28443D" strokeWidth="1.3" opacity="0.52" />
-      ))}
-    </svg>
+      ) : kind === "urban" ? (
+        <g data-race-horizon="skyline">
+          <path d="M0 104h23V74h53v15h36V50h47v20h62V41h19V30h6v11h10v45h32V68h18V54h47v38h75V63h64v34h16V69h19V42h41v41h69V54h75v37h41V32h39v34h41v25h65V56h29v20h27v28h46v73H0Z" fill="#7D9F9F" opacity="0.42" />
+          <path d="M0 122h25V96h55V72h55v25h55V67h20l24-12 22 12h26v29h33V73h73v24h60V88h36V54h33v34h34V71h46v23h71V82h48V60h22v22h42v22h62V71h53v21h51v-8h32v38h22v55H0Z" fill="#6F908D" opacity="0.8" />
+          <path d="M217 76h55m-55 11h55m53-6h44m125-16h15m-15 10h15m176 18h81m-81 9h81m136 2h48" stroke="#F2E5C5" strokeWidth="5" strokeDasharray="4 5" opacity="0.62" />
+        </g>
+      ) : kind === "forest" || kind === "meadow" ? (
+        <g data-race-horizon="alpine-ridge" transform={kind === "meadow" ? "translate(0 26) scale(1 .82)" : undefined}>
+          <path d="M0 86l74 5 38-17 32-1 56-22 52 14 62-4 45 18 55-16 33 8 43-21 34 5 22-9 72 29 86-24 42 17 42-3 45 24 70-32 31 5 66 24v103H0Z" fill="#ACC0BD" />
+          <path d="M0 108l73-13 57-3 28-14 20 1 49-20 19 6 59-29 17 16 21 5 19 22 30-6 54 23 54-3 20-7 50 10 54-35 22 1 34-28 17 11 21 4 22 21 10-1 20 12 33-3 50 25 77-25 34 2 36 28v91H0Z" fill="#689193" />
+          <path d="M305 36l-11 26 18 6-14 5-21-5-38 17-28-3-33 10 48-33 20 6ZM680 34l-14 33-10-4-10 11-16-2-26 13-16 1 36-25 22 1Z" fill="#A4BCB1" />
+          <path d="M263 57l42-21 17 16 21 5 19 22-27-15-9 2-23-18-11 10 1-7-17 10ZM620 64l26-2 34-28 17 11 21 4 22 21-26-13-15-1-18-13-2 9-9-2-14 13-13 4Z" fill="#F9F3DB" opacity="0.94" />
+          <path d="M0 121l86-18 25-1 72-15 96 24 59-17 54-6 66 23 55-13 81 20 59-19 47 2 42-18 57 9 77 22 68-10 56 17v60H0Z" fill="#568178" />
+        </g>
+      ) : (
+        <g data-race-horizon="stone-viaduct">
+          <path d="M0 95q89 1 151-19l44-3q60-21 111-2l86 22 110 1q91-1 174-27 53 5 111-5l41 5q97 26 172 28v85H0Z" fill="#90ACA0" />
+          <path d="M0 109q112-11 196-21 56-2 128 12l149 9q67 5 198-23 125-22 201 7l128 16v66H0Z" fill="#699178" />
+          <path d="M288 151V81H620V151H603V115a20 20 0 0 0-40 0v36h-11v-36a20 20 0 0 0-40 0v36h-11v-36a20 20 0 0 0-40 0v36h-11v-36a20 20 0 0 0-40 0v36h-11v-36a20 20 0 0 0-40 0v36h-11v-36a20 20 0 0 0-40 0v36Z" fill="#BDAE8E" />
+          <path d="M288 82h332M288 86h332" stroke="#FAEDCE" strokeWidth="2" />
+          <path d="M112 92l17-14h28l14 14m515-6 19-9 18 9 27-10 29 9" fill="#9B7060" />
+          <path d="M120 91v12h43V91ZM688 85v10h77V85ZM727 86V62h12v24" fill="#DBD1AD" />
+          <path d="M725 62l8-21 8 21Z" fill="#606F6D" />
+        </g>
+      )}
+      <path d="M350 51q6-5 11 1 3-6 10-5m14 8q5-4 8 0 3-5 8-4M573 73q6-6 13-1 3-5 10-4" fill="none" stroke="#365652" opacity="0.73" strokeWidth="1.25" />
+    </g>
   );
 }
 
@@ -288,190 +250,135 @@ function DetailedSceneryPanel({
   detailId: string;
 }) {
   return (
-    <div
-      data-race-scenery-copy="seamless"
-      data-race-scenery-tile="near"
-      data-race-biotope-fidelity="enhanced"
-      className="relative h-full w-1/2 shrink-0 overflow-hidden"
-    >
-      <svg
-        viewBox="0 0 1000 320"
-        preserveAspectRatio="none"
-        className="absolute inset-0 h-full w-full"
-      >
-        <defs>
-          <pattern
-            id={`${detailId}-grain`}
-            width="4"
-            height="4"
-            patternUnits="userSpaceOnUse"
-          >
-            <circle cx="0.55" cy="0.7" r="0.16" fill="#FFFDF4" opacity="0.28" />
-            <circle cx="3.15" cy="1.55" r="0.12" fill="#071A17" opacity="0.2" />
-            <circle cx="1.8" cy="3.35" r="0.1" fill="#FFFDF4" opacity="0.2" />
-          </pattern>
-          <pattern
-            id={`${detailId}-micro-lines`}
-            width="20"
-            height="20"
-            patternUnits="userSpaceOnUse"
-          >
-            <path d="M2 4h4.2M13 14h3.1" stroke="#FFFDF4" strokeWidth="0.16" opacity="0.22" />
-            <path d="M7 18h2.6" stroke="#071A17" strokeWidth="0.13" opacity="0.16" />
-          </pattern>
-          <pattern
-            id={`${detailId}-tiles`}
-            width="12"
-            height="7"
-            patternUnits="userSpaceOnUse"
-          >
-            <rect width="12" height="7" fill="#765043" />
-            <path d="M0 1h12M0 6h12M6 1v5M0 6v1" stroke="#D99D7E" strokeWidth="0.7" opacity="0.72" />
-            <path d="M1 2h4m2 2h4" stroke="#4E352E" strokeWidth="0.35" opacity="0.55" />
-          </pattern>
+    <g data-race-biotope-fidelity="enhanced">
+      <defs>
+        <pattern
+          id={`${detailId}-micro-lines`}
+          width="20"
+          height="20"
+          patternUnits="userSpaceOnUse"
+        >
+          <path d="M2 4h4.2M13 14h3.1" stroke="#FFFDF4" strokeWidth="0.16" opacity="0.22" />
+          <path d="M7 18h2.6" stroke="#071A17" strokeWidth="0.13" opacity="0.16" />
+        </pattern>
+        <pattern
+          id={`${detailId}-ground-fibers`}
+          width="20"
+          height="10"
+          patternUnits="userSpaceOnUse"
+        >
+          <path d="M2 10 5 2m4 8 2-5m6 5-3-4" stroke="#274F35" strokeWidth="0.7" opacity="0.52" />
+          <path d="m5 8 7-1m2-4 4-1" stroke="#D9E5C5" strokeWidth="0.35" opacity="0.42" />
+        </pattern>
+        {kind === "urban" ? (
           <pattern
             id={`${detailId}-windows`}
             width="18"
             height="17"
             patternUnits="userSpaceOnUse"
           >
-            <rect x="4" y="4" width="7" height="6" rx="1" fill="#CFE4E2" opacity="0.7" />
-            <path d="M7.5 4v6" stroke="#617A73" strokeWidth="0.6" />
+            <rect x="4" y="2" width="10" height="11" fill="#385C5E" stroke="#EEE5CB" strokeWidth="1" />
+            <path d="M4.5 2.5h9l-9 10Z" fill="#A3C9C6" opacity="0.7" />
+            <path d="M3 14h12M9 2v10" stroke="#EDE4CD" strokeWidth="1" />
           </pattern>
-          <pattern
-            id={`${detailId}-ground-fibers`}
-            width="20"
-            height="10"
-            patternUnits="userSpaceOnUse"
-          >
-            <path d="M2 10 5 2m4 8 2-5m6 5-3-4" stroke="#274F35" strokeWidth="0.7" opacity="0.52" />
-            <path d="m5 8 7-1m2-4 4-1" stroke="#D9E5C5" strokeWidth="0.35" opacity="0.42" />
-          </pattern>
-          <pattern
-            id={`${detailId}-stonework`}
-            width="25"
-            height="10"
-            patternUnits="userSpaceOnUse"
-          >
-            <rect width="25" height="10" fill="#8F8878" />
-            <path d="M0 5h25M8 0v5m10 0v5M4 5v5" stroke="#D6CEBC" strokeWidth="0.75" opacity="0.72" />
-            <path d="M2 2h5m7 1h8M6 8h7" stroke="#655F53" strokeWidth="0.38" opacity="0.55" />
-          </pattern>
-          <pattern
-            id={`${detailId}-stucco`}
-            width="9"
-            height="9"
-            patternUnits="userSpaceOnUse"
-          >
-            <circle cx="2" cy="2.5" r="0.34" fill="#FFFFFF" opacity="0.34" />
-            <circle cx="7" cy="5" r="0.28" fill="#534A3D" opacity="0.2" />
-            <path d="M1 7q2-1 4 0" fill="none" stroke="#FFFFFF" strokeWidth="0.22" opacity="0.28" />
-          </pattern>
-          <linearGradient id={`${detailId}-atmosphere`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#E8F6F3" stopOpacity="0.26" />
-            <stop offset="0.52" stopColor="#D7ECE4" stopOpacity="0.08" />
-            <stop offset="1" stopColor="#18382D" stopOpacity="0.16" />
-          </linearGradient>
-          <filter
-            id={`${detailId}-material-noise`}
-            x="0"
-            y="0"
-            width="100%"
-            height="100%"
-          >
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.72"
-              numOctaves="3"
-              seed="17"
-              stitchTiles="stitch"
-            />
-            <feColorMatrix
-              type="matrix"
-              values="0 0 0 0 0.12 0 0 0 0 0.2 0 0 0 0 0.16 0 0 0 .32 0"
-            />
-          </filter>
-        </defs>
-
-        {kind === "forest" ? <ForestDetails /> : null}
-        {kind === "fields" ? <FieldDetails /> : null}
-        {kind === "meadow" ? <MeadowDetails /> : null}
-        {kind === "coast" ? <CoastDetails /> : null}
+        ) : null}
         {kind === "village" ? (
+          <>
+            <pattern
+              id={`${detailId}-tiles`}
+              width="12"
+              height="7"
+              patternUnits="userSpaceOnUse"
+            >
+              <rect width="12" height="7" fill="#765043" />
+              <path d="M0 1h12M0 6h12M6 1v5M0 6v1" stroke="#D99D7E" strokeWidth="0.7" opacity="0.72" />
+              <path d="M1 2h4m2 2h4" stroke="#4E352E" strokeWidth="0.35" opacity="0.55" />
+            </pattern>
+            <pattern
+              id={`${detailId}-stonework`}
+              width="25"
+              height="10"
+              patternUnits="userSpaceOnUse"
+            >
+              <rect width="25" height="10" fill="#8F8878" />
+              <path d="M0 5h25M8 0v5m10 0v5M4 5v5" stroke="#D6CEBC" strokeWidth="0.75" opacity="0.72" />
+              <path d="M2 2h5m7 1h8M6 8h7" stroke="#655F53" strokeWidth="0.38" opacity="0.55" />
+            </pattern>
+            <pattern
+              id={`${detailId}-stucco`}
+              width="9"
+              height="9"
+              patternUnits="userSpaceOnUse"
+            >
+              <circle cx="2" cy="2.5" r="0.34" fill="#FFFFFF" opacity="0.34" />
+              <circle cx="7" cy="5" r="0.28" fill="#534A3D" opacity="0.2" />
+              <path d="M1 7q2-1 4 0" fill="none" stroke="#FFFFFF" strokeWidth="0.22" opacity="0.28" />
+            </pattern>
+          </>
+        ) : null}
+        <linearGradient id={`${detailId}-atmosphere`} x1="0" y1="0" x2="0" y2="1">
+          <stop stopColor="#C5E7F5" stopOpacity="0" />
+          <stop offset="0.4" stopColor="#FFEFBD" stopOpacity="0.12" />
+          <stop offset="0.75" stopColor="#1B4438" stopOpacity="0.08" />
+          <stop offset="1" stopColor="#192F2A" stopOpacity="0.28" />
+        </linearGradient>
+      </defs>
+      {/* The upper road edge is at y=173 on the flat (138 in time trials).
+          Keep landmarks above it and continue the verge down steep grades. */}
+      <path d="M0 148H1000V260H0Z" fill={kind === "urban" ? "#919B8D" : kind === "coast" ? "#C6B182" : "#7F9D61"} />
+      {kind === "forest" ? <ForestDetails /> : null}
+      {kind === "fields" ? <FieldDetails /> : null}
+      {kind === "meadow" ? <MeadowDetails /> : null}
+      {kind === "coast" ? <CoastDetails /> : null}
+      {kind === "village" ? (
+        <g transform="translate(0 -40) scale(1 .92)">
           <VillageDetails
             tilesId={`${detailId}-tiles`}
             stoneworkId={`${detailId}-stonework`}
             stuccoId={`${detailId}-stucco`}
           />
-        ) : null}
-        {kind === "urban" ? (
+        </g>
+      ) : null}
+      {kind === "urban" ? (
+        <g transform="scale(1 .79)">
           <UrbanDetails windowsId={`${detailId}-windows`} />
-        ) : null}
-        <AmbientRoadsideDetails
-          kind={kind}
-          stoneworkId={`${detailId}-stonework`}
-        />
-        {showSpectators && (kind === "village" || kind === "urban") ? (
-          <DetailedRoadsideSpectators />
-        ) : null}
-
-        <path
-          d="M0 202C125 190 210 190 330 202S545 214 665 202 880 190 1000 202V243H0Z"
-          fill={`url(#${detailId}-ground-fibers)`}
-          opacity={kind === "urban" ? 0.16 : 0.48}
-          data-race-scenery-texture="ground-fibers"
-        />
-        <rect
-          width="1000"
-          height="235"
-          fill={`url(#${detailId}-atmosphere)`}
-          data-race-scenery-depth="atmosphere"
-        />
-
-        <rect
-          width="1000"
-          height="235"
-          fill={`url(#${detailId}-grain)`}
-          opacity="0.13"
-        />
-        <rect
-          width="1000"
-          height="235"
-          fill={`url(#${detailId}-micro-lines)`}
-          opacity="0.11"
-        />
-        <rect
-          width="1000"
-          height="235"
-          fill="#9DB4AA"
-          filter={`url(#${detailId}-material-noise)`}
-          opacity="0.1"
-          data-race-scenery-texture="material-noise"
-        />
-      </svg>
-    </div>
+        </g>
+      ) : null}
+      <g transform="translate(0 -58)">
+        <AmbientRoadsideDetails kind={kind} stoneworkId={`${detailId}-stonework`} />
+        {showSpectators && (kind === "village" || kind === "urban") ? <DetailedRoadsideSpectators /> : null}
+      </g>
+      <path
+        d="M0 164C125 151 210 151 330 164S545 177 665 164 880 151 1000 164V237H0Z"
+        fill={`url(#${detailId}-ground-fibers)`}
+        opacity={kind === "urban" ? 0.16 : 0.48}
+        data-race-scenery-texture="ground-fibers"
+      />
+      <rect
+        width="1000"
+        height="210"
+        fill={`url(#${detailId}-atmosphere)`}
+        data-race-scenery-depth="atmosphere"
+      />
+      <rect y="108" width="1000" height="106" fill={`url(#${detailId}-micro-lines)`} opacity="0.55" />
+    </g>
   );
 }
+
 function ForestDetails() {
   return (
-    <>
-      <path d="M0 164C95 108 160 108 250 164S410 220 500 164 660 108 750 164 910 220 1000 164V224H0Z" fill="#47785D" opacity="0.68" />
-      <path d="M0 187C120 151 215 151 330 187S545 223 665 187 880 151 1000 187V229H0Z" fill="#315D47" opacity="0.86" />
-      <g data-race-biotope-detail="forest-light-shafts" opacity="0.16" fill="#F0E8B3">
-        <path d="m128 41 72 166h46L171 41Z" />
-        <path d="m574 30 59 181h52L621 30Z" />
-        <path d="m835 52 41 158h39L870 52Z" />
+    <g transform="translate(0 -57)">
+      <path d="M0 180Q97 173 162 178T366 180Q503 157 587 175T756 184Q854 159 904 170T1000 180V233H0Z" fill="#426F5A" />
+      <path d="M0 197Q164 169 274 194T530 202Q629 177 767 191T1000 197V231H0Z" fill="#254F40" />
+      <g data-race-biotope-detail="forest-light-shafts" opacity="0.13" fill="#F0E8B3">
+        <path d="m148 155 32 52h34l-41-52Zm40-7 37 59h11l-39-59Z" />
+        <path d="m555 152 48 59h52l-72-59Zm40 0 70 59h15l-72-59Z" />
       </g>
-      <g
-        data-race-biotope-detail="forest-canopy-depth"
-        data-race-biotope-grounding="understory-baseline-207"
-        opacity="0.72"
-      >
-        {Array.from({ length: 25 }, (_, index) => {
-          const x = 20 + index * 40;
-          const y = 207 + (index % 3) * 2;
-          const scale = 0.28 + (index % 5) * 0.045;
-          return index % 3 === 0 ? (
+      <g data-race-biotope-detail="forest-canopy-depth" data-race-biotope-grounding="understory-baseline-207">
+        {[32, 63, 117, 153, 182, 199, 252, 279, 314, 387, 419, 448, 505, 533, 556, 602, 651, 668, 737, 808, 839, 861, 942, 972].map((x, index) => {
+          const y = 207 + index % 4;
+          const scale = 0.45 + (x % 41) / 80;
+          return index % 5 === 1 ? (
             <FineDeciduousTree key={x} x={x} y={y} scale={scale} />
           ) : (
             <FineConifer key={x} x={x} y={y} scale={scale} />
@@ -479,13 +386,11 @@ function ForestDetails() {
         })}
       </g>
       <path
-        d="M0 207q25-19 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0"
-        fill="none"
-        stroke="#193E2D"
-        strokeWidth="9"
-        opacity="0.7"
+        d="M0 205q21-1 35-8 26-9 58 2l66-2q18-17 43-6 28-4 64 11l43-4q18-7 31 1l24-4q29-21 56-3 19-4 43 4l51 8 81-4q29-11 45-6 31-4 55 6l50 1q48-4 61-16 32-5 50 10 41-4 75 4l69 6v32H0Z"
+        fill="#173D30"
         data-race-biotope-detail="forest-undergrowth"
       />
+      <path d="M0 215l71-15 80 13 44-7 80 9 61-14 40 7 39-9 74 8 28 9 73-3 76-13 68 12 70-12 71 8 63-4 62 11v22H0Z" fill="#42734B" />
       <g data-race-biotope-detail="forest-rocks" stroke="#34443B" strokeWidth="1">
         <path d="m96 210 9-13 18-3 15 16Z" fill="#748077" />
         <path d="m102 204 9-5 9 1" fill="none" stroke="#A8B0A7" opacity="0.7" />
@@ -493,36 +398,24 @@ function ForestDetails() {
         <path d="m746 211 10-15 20-2 13 17Z" fill="#78867B" />
         <path d="m755 204 10-5 11 1" fill="none" stroke="#B1B8AE" opacity="0.65" />
       </g>
-      {Array.from({ length: 40 }, (_, index) => (
-        <path
-          key={index}
-          d={`M${12.5 + index * 25} ${211 + (index % 3)}q5-13 10 0q5-17 11 0`}
-          fill="none"
-          stroke={index % 2 ? "#3D7753" : "#2C6546"}
-          strokeWidth="2"
-          opacity="0.8"
-        />
-      ))}
-    </>
+    </g>
   );
 }
 
 function FieldDetails() {
   return (
-    <>
-      <path d="M0 151C125 117 215 117 335 151S545 185 665 151 880 117 1000 151V226H0Z" fill="#79A866" />
-      <path d="M0 180C125 153 215 153 335 180S545 207 665 180 880 153 1000 180V231H0Z" fill="#D0BA60" opacity="0.88" />
-      <path d="M0 201C125 182 215 182 335 201S545 220 665 201 880 182 1000 201V235H0Z" fill="#91B866" />
-      <g data-race-biotope-detail="crop-furrows" fill="none" strokeLinecap="round" opacity="0.68">
-        {Array.from({ length: 10 }, (_, index) => (
-          <path
-            key={index}
-            d={`M${index * 100 + 10} 232Q${index * 100 + 45} 190 ${index * 100 + 85} 160`}
-            stroke={index % 3 === 0 ? "#F2D683" : "#5D8E4F"}
-            strokeWidth={index % 3 === 0 ? 2.4 : 1.25}
-          />
-        ))}
+    <g transform="translate(0 -61)">
+      <path d="M0 166Q167 141 343 174T641 169Q833 137 1000 166V240H0Z" fill="#82A661" />
+      <path d="M0 184Q180 140 377 180T705 174Q815 161 1000 184V240H0Z" fill="#D9B55D" />
+      <path d="M0 195Q213 166 383 196T719 185Q870 163 1000 195V240H0Z" fill="#AEB55B" />
+      <g data-race-biotope-detail="crop-furrows">
+        <path d="M70 171l140-12-47 20-96 7ZM328 180l97 16 24-4-95-13ZM600 189l154-27 79 5-161 29Z" fill="#F1D683" />
+        <path d="M19 202l59-17 163-15-64 8-65 19ZM332 189l217 28 149-27 126 8-49 14-266 13Z" fill="#6F944B" />
+        <path d="M8 174Q122 154 235 161M384 183l79 14M742 173l149-6M21 202q112-25 242-8" fill="none" stroke="#EBD185" strokeWidth="2" />
       </g>
+      <FineDeciduousTree x={380} y={179} scale={0.48} />
+      <FineDeciduousTree x={414} y={185} scale={0.34} />
+      <FineDeciduousTree x={827} y={185} scale={0.46} />
       <g data-race-biotope-detail="hay-bales" stroke="#806837" strokeWidth="0.8">
         {[148, 284, 653].map((x, index) => (
           <g key={x} transform={`translate(${x} ${190 + index * 5})`}>
@@ -552,78 +445,63 @@ function FieldDetails() {
         </g>
       </g>
       <g transform="translate(860 159)">
+        <path d="M0 49h99l16 5H31Z" fill="#365235" opacity="0.47" />
+        <path d="M82 0l17 11v38H82Z" fill="#A59568" />
         <rect width="82" height="49" fill="#D8C59E" stroke="#665A43" strokeWidth="1.3" />
         <path d="M-7 1 41-25 89 1Z" fill="#875545" stroke="#5B3C32" strokeWidth="1.3" />
+        <path d="M41-25l21 1 43 36-19-9Z" fill="#593E37" />
         <path d="M11 48V24h21v24m19 0V18h18v30" fill="#73503F" stroke="#50372D" />
         <path d="M3 5h76M7 10h68" stroke="#B7986C" strokeWidth="0.8" />
       </g>
-    </>
+    </g>
   );
 }
 
 function MeadowDetails() {
   return (
-    <>
-      <path d="M0 166C120 126 220 126 335 166S550 206 665 166 880 126 1000 166V232H0Z" fill="#70A568" />
-      <path d="M0 196C130 166 215 166 335 196S545 226 665 196 870 166 1000 196V237H0Z" fill="#93BD78" />
-      <g data-race-biotope-detail="meadow-tree-line" opacity="0.78">
-        {Array.from({ length: 20 }, (_, index) => (
-          <FineDeciduousTree
-            key={index}
-            x={25 + index * 50}
-            y={204 + (index % 3) * 3}
-            scale={0.22 + (index % 4) * 0.025}
-          />
+    <g transform="translate(0 -60)">
+      <path d="M0 172C123 151 184 154 332 178S567 183 672 165Q783 142 1000 172V238H0Z" fill="#7EAC60" />
+      <path d="M0 183Q156 165 335 190T665 184Q837 155 1000 183V238H0Z" fill="#C5C878" />
+      <path d="M0 201C130 190 259 169 362 186S519 196 699 180Q845 169 1000 201V238H0Z" fill="#91B95F" />
+      <path d="M460 182q38-4 108-3l112-15 14 2-103 15-92 3-32 6 94 18-22 2-101-20Z" fill="#F8DF99" opacity="0.88" />
+      <path d="M0 217l80-16 67 5 103-12 139 12 96-3 89 9 166-17 92 8 104-2 64 16v30H0Z" fill="#729F55" />
+      <g data-race-biotope-detail="meadow-tree-line">
+        {[34, 69, 142, 175, 356, 386, 549, 569, 589, 719, 816, 895, 933, 962].map((x) => (
+          <FineDeciduousTree key={x} x={x} y={176 + (x % 18)} scale={0.23 + (x % 33) / 80} />
         ))}
       </g>
-      <g data-race-biotope-detail="wildflower-banks">
-        {Array.from({ length: 40 }, (_, index) => {
-          const x = 12.5 + index * 25;
-          return (
-            <g key={x} transform={`translate(${x} ${220 + (index % 5)})`}>
-              <path d="M0 8V0m0 3-4-4m4 6 4-5" stroke="#416E43" strokeWidth="0.9" />
-              <circle
-                cx={index % 2 ? 4 : -4}
-                cy="0"
-                r="1.7"
-                fill={index % 3 === 0 ? "#F2C94C" : index % 4 === 0 ? "#C581B8" : "#FFFDF4"}
-              />
-            </g>
-          );
-        })}
-      </g>
-      <g data-race-biotope-detail="grazing-animals" fill="#EEE8D8" stroke="#4B5148" strokeWidth="0.8">
-        <g transform="translate(286 200)">
-          <ellipse cx="0" cy="0" rx="13" ry="7" />
-          <circle cx="13" cy="-2" r="4" />
-          <path d="M-8 5v10m9-9v10m8-11v9M15-2l5-3" fill="none" strokeWidth="1.8" />
-          <path d="M-7-4q5 4 10 0" fill="#695548" opacity="0.62" />
-        </g>
-        <g transform="translate(702 207) scale(.78)">
-          <ellipse cx="0" cy="0" rx="13" ry="7" />
-          <circle cx="13" cy="-2" r="4" />
-          <path d="M-8 5v10m9-9v10m8-11v9M15-2l5-3" fill="none" strokeWidth="1.8" />
-        </g>
+      <path d="M0 217h1000" stroke="#F0DB96" strokeWidth="2" strokeDasharray="3 12 5 31 2 7" data-race-biotope-detail="wildflower-banks" />
+      <g data-race-biotope-detail="grazing-animals">
+        {["translate(286 200)", "translate(718 202) scale(-.78 .78)"].map((transform) => (
+          <g key={transform} transform={transform}>
+            <ellipse cx="3" cy="14" rx="19" ry="2.3" fill="#355B39" opacity="0.4" />
+            <path d="M-9 4v9m5-9 1 9m9-9v9m3-9 2 9" stroke="#544C44" strokeWidth="2" />
+            <path d="M-13 3q-3-7 3-10 6-3 10-1 4-2 10 0 6 6 0 13-8 5-23-2Z" fill="#F8F1D9" />
+            <path d="M-12 0q8 6 22 1V5q-5 5-21 0Z" fill="#CCBE9F" />
+            <path d="M8-4q2-4 7 1l4 9-5 3-6-4-4-10Z" fill="#57493B" />
+          </g>
+        ))}
       </g>
       <path d="M0 214h1000" stroke="#E8E2CF" strokeWidth="1.2" strokeDasharray="15 5" opacity="0.7" data-race-biotope-detail="meadow-fence" />
-    </>
+    </g>
   );
 }
 
 function CoastDetails() {
   return (
-    <>
-      <path d="M0 143C140 132 215 132 335 143S545 154 665 143 880 132 1000 143V230H0Z" fill="#4B9DAF" opacity="0.9" data-race-biotope-detail="coastal-water-depth" />
-      <path d="M0 188C130 178 220 178 335 188S545 198 665 188 870 178 1000 188" fill="none" stroke="#9BD3D5" strokeWidth="2" opacity="0.62" />
-      <g data-race-biotope-detail="coastal-foam" fill="none" stroke="#E7F6F5" strokeLinecap="round">
-        {Array.from({ length: 10 }, (_, index) => (
-          <path
-            key={index}
-            d={`M${index * 100 + 5} ${152 + (index % 3) * 14}q22-7 45 0t45 0`}
-            strokeWidth={index % 2 ? 1.1 : 1.8}
-            opacity={0.45 + (index % 3) * 0.12}
-          />
-        ))}
+    <g transform="translate(0 -57)">
+      <path d="M0 162H1000V232H0Z" fill="#448B9D" data-race-biotope-detail="coastal-water-depth" />
+      <path d="M0 180Q225 174 348 185T683 184Q873 193 1000 180V228H0Z" fill="#52A9AC" />
+      <path d="M0 205Q120 186 269 199T567 201Q792 180 1000 205V229H0Z" fill="#89C7B6" />
+      <g data-race-biotope-detail="coastal-foam" fill="none" stroke="#EDFAF8" strokeLinecap="round">
+        <path d="M8 172h87m72-4h39m66-2h65m20 6h52m215-3h34m170-3h76M175 178h168m159 7h85m168 2h82" strokeDasharray="15 10 5 4 25 4" opacity="0.55" />
+        <path d="M0 191q68-6 147 1t154 2m64-6q56-8 128-3m42 11q100-6 185-3m144-5q39-8 136 3" strokeWidth="2.2" strokeDasharray="37 14 16 6 10 4" opacity="0.68" />
+        <path d="M64 206h87m22-4h41m149 2h39m29-4h65m180 5h76" strokeWidth="1.7" opacity="0.85" />
+      </g>
+      <g transform="translate(243 142) scale(.71)">
+        <path d="M0 41h64l-12 7H14Z" fill="#2D595A" />
+        <path d="M30 4 3 35h27ZM33 0v36H59Z" fill="#FFFAE5" />
+        <path d="M33 8v9l12 16h6Z" fill="#DE9657" />
       </g>
       <g data-race-biotope-detail="coastal-birds" fill="none" stroke="#324A48" strokeWidth="1.15" opacity="0.78">
         <path d="M142 104q7-7 14 0 7-7 14 0M327 86q6-6 12 0 6-6 12 0M770 111q8-8 16 0 8-8 16 0" />
@@ -635,23 +513,23 @@ function CoastDetails() {
         <path d="M31-5v42" stroke="#3B5551" strokeWidth="1.4" />
       </g>
       <g data-race-biotope-detail="rocky-headland">
-        <path d="M790 213q38-48 76 0t76 0v23H790Z" fill="#9A865F" opacity="0.68" />
-        <path d="m813 208 20-19 18 21m22 1 17-18 18 20" fill="none" stroke="#C7B58C" strokeWidth="2" opacity="0.64" />
+        <path d="M736 225l34-13 22-4 10-10 34-1 16-9 19 6 21-1 17 10 16 2 24 11 20 9Z" fill="#937C5A" />
+        <path d="M770 212l22-4 10-10 34-1 16-9 19 6 21-1 17 10-29-3-39 6-20-4-22 8Z" fill="#D1C198" />
+        <path d="M785 214l17-5 5 1-7 6Zm39-11-6 10 28-4 7-5Zm60-2 15 11 9-5Z" fill="#5D664E" />
       </g>
-      <g transform="translate(872 135)" data-race-biotope-detail="coastal-lighthouse">
-        <path d="m-12 76 5-58H7l5 58Z" fill="#F4F0E4" stroke="#485D59" strokeWidth="1.2" />
+      <g transform="translate(872 121)" data-race-biotope-detail="coastal-lighthouse">
+        <path d="m-12 76 5-58H7l5 58Z" fill="#F6F0DB" stroke="#485D59" strokeWidth="1.2" />
         <path d="M-8 37H8l2 12h-19Z" fill="#C64B49" />
+        <path d="M1 20H7l5 56H1Z" fill="#434D49" opacity="0.3" />
         <path d="M-9 18h18v9H-9Z" fill="#294B50" stroke="#E8E4D6" strokeWidth="1" />
         <path d="m-12 18 12-10 12 10Z" fill="#C64B49" stroke="#6F3432" strokeWidth="1" />
-        <path d="M0 8V1" stroke="#384B48" strokeWidth="1.2" />
-        <path d="M8 22 56 9" stroke="#FFF1B5" strokeWidth="7" opacity="0.16" />
+        <path d="M0 8V1M-12 28h24M-4 18v9m8-9v9" stroke="#384B48" strokeWidth="1.2" />
+        <path d="M-2 76v-9h5v9ZM-1 53h3v5h-3Z" fill="#39403D" />
+        <path d="M8 22l76-15v29Z" fill="#FFECB3" opacity="0.28" />
       </g>
-      <g data-race-biotope-detail="coastal-dune-grass">
-        {Array.from({ length: 8 }, (_, index) => (
-          <path key={index} d={`m${805 + index * 18} 209 5-15 6 15`} fill="none" stroke="#4E744A" strokeWidth="2" />
-        ))}
-      </g>
-    </>
+      <path d="M774 213q15-9 34-3 8-7 29-8 18 4 25-2 22-8 34 3 28 2 32 11Z" fill="#627948" data-race-biotope-detail="coastal-dune-grass" />
+      <path d="M199 179h96m298 14h119" stroke="#DCF1D7" strokeWidth="1.65" strokeDasharray="3 7 11 4 30 3" opacity="0.8" />
+    </g>
   );
 }
 
@@ -922,6 +800,7 @@ function FacadePatina({
 }) {
   return (
     <g data-race-building-texture="facade-patina" opacity="0.42">
+      <path d={`M${x} ${y + 3}h${width}v${height - 3}h-9L${x} ${y + 10}Z`} fill="#372922" opacity="0.5" />
       <path
         d={`M${x + width * 0.11} ${y + 8}q${width * 0.04} ${height * 0.22} 0 ${height * 0.46}M${x + width * 0.7} ${y + 3}q${-width * 0.035} ${height * 0.2} ${width * 0.01} ${height * 0.42}M${x + width * 0.43} ${y + height * 0.72}l${width * 0.05} ${height * 0.05}-${width * 0.03} ${height * 0.08}`}
         fill="none"
@@ -1001,7 +880,7 @@ function AmbientRoadsideDetails({
         {Array.from({ length: 20 }, (_, index) => (
           <path key={index} d={`M${index * 50 + 25} 207v29`} stroke="#684E34" strokeWidth="2.4" />
         ))}
-        <path d="M0 218q25-18 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0" fill="none" stroke="#426941" strokeWidth="8" opacity="0.9" />
+        <path d="M0 218q64-11 110-5t82 3 74-1 116 1 124-3 85 1 89 1 99-2 123 0 98 5" fill="none" stroke="#426941" strokeWidth="8" opacity="0.9" />
       </g>
     );
   }
@@ -1074,72 +953,57 @@ function UrbanDetails({ windowsId }: { windowsId: string }) {
   ];
   return (
     <>
+      <path d="M0 193H1000V219H0Z" fill="#879385" />
+      <path d="M0 207H1000" stroke="#C9CCBC" strokeWidth="7" />
       <g data-race-biotope-detail="urban-facade-depth">
-        {silhouettes.map((building, index) => {
-          const storefrontY = building.y + building.height - 25;
+        {silhouettes.map(({ x, y, width, height, facade, trim }, index) => {
+          const columns = Math.floor((width - 10) / 18);
+          const floors = Math.floor((height - 29) / 17);
+          const windowInset = (width - columns * 18) / 2;
+          const storefrontY = height - 25;
+          const awning = ["#B14738", "#23634F", "#2C7778", "#CD9A35", "#A74F36"][index];
           return (
-            <g key={building.x} data-race-urban-building={index + 1}>
+            <g key={x} transform={`translate(${x} ${y})`} data-race-urban-building={index + 1}>
+              <path d={`M0 ${height}h${width + 19}l24 7H14Z`} fill="#2D4540" opacity="0.35" />
+              <path d={`M${width} 0l20 9V${height}h-20Z`} fill={facade} />
+              <path d={`M${width} 0l20 9V${height}h-20Z`} fill="#123933" opacity="0.49" />
+              <path d={`M${width + 5} 14l10 4v${height - 47}l-10-2Z`} fill="#254443" opacity="0.6" />
+              <path d={`M${width} 1l21 8M${width} ${storefrontY}h20`} stroke="#CED7C9" strokeWidth="2" opacity="0.72" />
+              <rect width={width} height={height} fill={facade} stroke="#415B52" strokeWidth="0.8" />
+              <path d={`M1 0h${width - 1}v8H6v${height - 8}H1Z`} fill={trim} />
+              <path d={`M5 8h${width - 5}v${storefrontY - 8}H${width - 7}L5 16Z`} fill="#385450" opacity="0.22" />
               <rect
-                x={building.x}
-                y={building.y}
-                width={building.width}
-                height={building.height}
-                fill={building.facade}
-                stroke="#344C47"
-                strokeWidth="1.25"
-              />
-              <rect
-                x={building.x + 2}
-                y={building.y + 5}
-                width={building.width - 4}
-                height={building.height - 31}
+                transform={`translate(${windowInset} ${storefrontY - floors * 17})`}
+                width={columns * 18}
+                height={floors * 17}
                 fill={`url(#${windowsId})`}
-                opacity="0.88"
               />
-              <path
-                d={`M${building.x - 3} ${building.y + 2}h${building.width + 6}M${building.x + 2} ${building.y + 8}h${building.width - 4}`}
-                stroke={building.trim}
-                strokeWidth="2"
-                opacity="0.82"
-              />
-              {Array.from({ length: 3 }, (_, balcony) => (
-                <g key={balcony}>
-                  <path
-                    d={`M${building.x + 5} ${building.y + 33 + balcony * 27}h${building.width - 10}`}
-                    stroke={building.trim}
-                    strokeWidth="1.6"
-                    opacity="0.82"
-                  />
-                  <path
-                    d={`M${building.x + 9} ${building.y + 34 + balcony * 27}v5m${building.width - 18} -5v5`}
-                    stroke="#415A54"
-                    strokeWidth="0.9"
-                  />
-                </g>
-              ))}
-              <g data-race-biotope-detail="urban-shopfronts">
-                <rect x={building.x + 4} y={storefrontY} width={building.width - 8} height="23" rx="1" fill="#273C38" opacity="0.94" />
-                <rect x={building.x + 8} y={storefrontY + 6} width={(building.width - 25) / 2} height="13" fill="#9DC4C1" stroke="#E6EEE9" strokeWidth="0.7" />
-                <rect x={building.x + building.width / 2 + 4} y={storefrontY + 6} width={(building.width - 25) / 2} height="13" fill="#B9D2CE" stroke="#E6EEE9" strokeWidth="0.7" />
-                <path d={`M${building.x + 5} ${storefrontY + 4}h${building.width - 10}`} stroke={index % 2 ? "#E8C760" : "#D9675C"} strokeWidth="4" strokeDasharray="8 4" />
+              <path d={`M-3 1h${width + 6}M4 8h${width - 4}M1 ${storefrontY - 1}h${width}`} stroke={trim} strokeWidth="2" />
+              <g transform={`translate(4 ${storefrontY})`} data-race-biotope-detail="urban-shopfronts">
+                <rect width={width - 8} height="25" fill="#273C38" />
+                <rect x="4" y="6" width={(width - 25) / 2} height="15" fill="#78A8A6" stroke="#E6EEE9" strokeWidth="0.7" />
+                <rect x={width / 2} y="6" width={(width - 25) / 2} height="15" fill="#B9D2CE" stroke="#E6EEE9" strokeWidth="0.7" />
+                <path d={`M4 6h20L9 21H4ZM${width / 2} 7h15l-15 13Z`} fill="#E0F5F1" opacity="0.48" />
+                <path d={`M0 0h${width - 8}l4 7H-4Z`} fill={awning} stroke="#F0DFB5" strokeWidth="0.6" />
+                <path d={`M0 4h${width - 8}`} stroke="#FAEDCC" strokeWidth="6" strokeDasharray="5 8" />
               </g>
-              {index % 2 === 0 ? (
-                <g data-race-biotope-detail="urban-rooftop-equipment">
-                  <path d={`M${building.x + building.width / 2} ${building.y}v-20m-8 20h16`} stroke="#263C37" strokeWidth="1.4" />
-                  <rect x={building.x + 12} y={building.y - 7} width="17" height="7" rx="1" fill="#526761" stroke="#D2DBD6" strokeWidth="0.7" />
-                  <path d={`M${building.x + 15} ${building.y - 7}v-4m10 4v-4`} stroke="#354A44" strokeWidth="1" />
-                </g>
-              ) : (
-                <g data-race-biotope-detail="urban-rooftop-equipment">
-                  <path d={`M${building.x + 14} ${building.y}v-10h20v10`} fill="#536B65" stroke="#2E4540" strokeWidth="1" />
-                  <circle cx={building.x + building.width - 15} cy={building.y - 6} r="6" fill="none" stroke="#D4DED8" strokeWidth="1.2" />
-                </g>
-              )}
+              <g data-race-biotope-detail="urban-rooftop-equipment">
+                <path d="M13 0v-10h18v10m-9-10v-6" fill="#536B65" stroke="#2E4540" />
+                <path d="M15-7h14m-14 3h14" stroke="#BACDC2" strokeWidth="1.5" />
+                {index % 2 === 0 ? (
+                  <path d={`M${width - 18} 0v-19m-9 5h18m-15 4h12`} stroke="#263C37" strokeWidth="1.25" />
+                ) : null}
+              </g>
             </g>
           );
         })}
       </g>
-      <path d="M0 199h1000" stroke="#E2E7E4" strokeWidth="2.2" opacity="0.75" />
+      <g data-race-biotope-detail="urban-boulevard">
+        {[30, 267, 327, 509, 759, 794, 962].map((x) => (
+          <FineDeciduousTree x={x} y={204} scale={0.43 + (x % 18) / 70} key={x} />
+        ))}
+      </g>
+      <path d="M0 211H1000" stroke="#E2E7E4" strokeWidth="2.2" opacity="0.75" />
       <g data-race-biotope-detail="urban-street-signage">
       {Array.from({ length: 10 }, (_, index) => (
         <g key={index} transform={`translate(${50 + index * 100} 193)`}>
@@ -1173,10 +1037,10 @@ function FineConifer({
 }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${scale})`}>
-      <path d="M0 0v-82" stroke="#604934" strokeWidth="5" />
-      <path d="M0-105-30-60h17l-25 34h76L13-60h18Z" fill="#1C4934" stroke="#153626" strokeWidth="1.5" />
-      <path d="m0-96-17 35h11l-17 25h44L7-61h12Z" fill="#397054" opacity="0.65" />
-      <path d="m-27-45 15-6m22-16 15-5M-9-79 5-84" stroke="#76A17F" strokeWidth="1.7" opacity="0.58" />
+      <path d="M0 0v-82" stroke="#4F4335" strokeWidth="5" />
+      <path d="M0-108-11-83l5-1-12 22 8-2-14 19 9-2-16 22 16-3-7 11 15-3 7 4 12-4 15 3-6-9 11 2-17-24 10 5-16-23 8 2-11-19 6 1Z" fill="#163F38" />
+      <path d="M0-108-11-83l5-1-12 22 8-2-14 19 9-2-16 22 14-3-5 9 17-11 10 1-7-15 7-2-6-14 6 1-6-20Z" fill="#386E51" />
+      <path d="M-19-39-3-47m-10-12 12-8m-23 39 15-7" stroke="#82A068" strokeWidth="2" opacity="0.82" />
     </g>
   );
 }
@@ -1192,15 +1056,11 @@ function FineDeciduousTree({
 }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${scale})`}>
-      <path d="M0 0v-64m0 24-19-18m19 7 23-22" stroke="#654A34" strokeWidth="5" strokeLinecap="round" />
-      <circle cx="-18" cy="-70" r="24" fill="#356D4B" stroke="#234D36" strokeWidth="2" />
-      <circle cx="10" cy="-82" r="29" fill="#2D6246" stroke="#214A35" strokeWidth="2" />
-      <circle cx="31" cy="-65" r="21" fill="#447B56" stroke="#29573F" strokeWidth="2" />
-      <g fill="#83AA7A" opacity="0.5">
-        <circle cx="-25" cy="-78" r="5" />
-        <circle cx="3" cy="-91" r="6" />
-        <circle cx="27" cy="-72" r="4.5" />
-      </g>
+      <path d="M-21 0q21-5 82-2l16 3-44 4Z" fill="#294528" opacity="0.37" />
+      <path d="M0 0v-64m0 32-19-18m19 14 23-22" stroke="#5B4830" strokeWidth="6" strokeLinecap="round" />
+      <path d="M-34-49q-18-15-6-30-2-15 19-20 11-27 37-8 22-4 21 20 17 6 12 26-9 23-30 17-21 16-37 0Z" fill="#24553D" />
+      <path d="M-42-66q-11-17 8-28l13-5q12-25 37-8 14-2 21 18l-15-4q-5 14-18 15 2 14-20 14l-2 13Z" fill="#4B804D" />
+      <path d="M-32-82q-6-12 7-14 6-16 26-14l12 6q-18-1-20 11-12-5-25 11Zm35 11q4-6 11-6 9-5 18 2-20 0-29 4Z" fill="#96B96A" />
     </g>
   );
 }

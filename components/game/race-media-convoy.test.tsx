@@ -46,6 +46,15 @@ describe("race media convoy", () => {
     expect(markup).toContain("cm-helicopter-tail-rotor");
   });
 
+  it("keeps the overhead sprint clear of helicopters even if requested", () => {
+    const markup = renderToStaticMarkup(
+      <RaceMediaConvoy mode="top" context="finish" isMoving showHelicopter />,
+    );
+    expect(markup).not.toContain("data-race-helicopter");
+    expect(markup).not.toContain("cm-race-helicopter");
+    expect(markup).toContain('data-race-camera-motorcycle="top"');
+  });
+
   it("keeps the helicopter occasional and freezes vehicles when paused", () => {
     const markup = renderToStaticMarkup(
       <RaceMediaConvoy isMoving={false} showHelicopter={false} mode="top" />,

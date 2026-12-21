@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   getBreakawayVisualState,
   getRaceRoadMarkingMotion,
+  getRaceRiderDrift,
   getRaceRiderVisualEffort,
   getRaceVisualMotionProfile,
 } from "./race-visual-motion";
@@ -50,6 +51,19 @@ describe("race visual motion", () => {
         frontDynamics: dynamics,
       }),
     ).toBe("steady");
+  });
+
+  it("personalizes movement while retaining the same phase across handovers", () => {
+    const args = { riderId: "rider-23", terrain: "flat", compact: false, effort: "relay" } as const;
+    const first = getRaceRiderDrift(args);
+    const sheltered = getRaceRiderDrift({ ...args, effort: "sheltered" });
+    expect(sheltered.durationMs).toBe(first.durationMs);
+    expect(sheltered.delayMs).toBe(first.delayMs);
+    expect(sheltered.x).toBeLessThan(first.x);
+    expect(first.x).toBeLessThan(6);
+    expect(getRaceRiderDrift({ ...args, compact: true }).x).toBeLessThan(first.x);
+    expect(getRaceRiderDrift({ ...args, terrain: "descent" }).y).toBeLessThan(first.y);
+    expect(getRaceRiderDrift({ ...args, riderId: "rider-24" }).delayMs).not.toBe(first.delayMs);
   });
 
   it("keeps old replays on the neutral animation profile", () => {

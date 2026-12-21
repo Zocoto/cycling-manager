@@ -9,11 +9,12 @@ import { useEffect, useState } from "react";
  */
 export function useSynchronizedRaceClock(
   serverNowIso: string,
-  refreshIntervalMs: number
+  refreshIntervalMs: number | null
 ) {
   const [clock, setClock] = useState(() => new Date(serverNowIso));
 
   useEffect(() => {
+    if (refreshIntervalMs === null) return;
     const serverStartedAt = Date.parse(serverNowIso);
     const monotonicStartedAt = window.performance.now();
     const tick = () => {

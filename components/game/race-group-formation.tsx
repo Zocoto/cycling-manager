@@ -1,14 +1,19 @@
-import { useId, type CSSProperties } from "react";
+import { memo, useId, type CSSProperties } from "react";
 
+import { getRaceCyclistJerseyVisual } from "@/components/game/race-cyclist";
 import { SideRaceCyclist } from "@/components/game/race-cyclist-detailed";
+import { RaceResultTeamJersey } from "@/components/game/race-result-identity";
 import { RaceRiderConditionTrigger } from "@/components/game/race-rider-condition";
 import {
+  getRaceFormationBounds,
   getRaceGroupRiderSlots,
   type RaceGroupVisualFormation,
 } from "@/lib/game/race-visual-layout";
 import {
   getBreakawayVisualState,
+  getRaceRiderDrift,
   getRaceRiderVisualEffort,
+  isRacePelotonChasing,
 } from "@/lib/game/race-visual-motion";
 import type {
   RaceGroupSnapshot,
@@ -18,7 +23,9 @@ import type {
   RiderSimulationInput,
 } from "@/lib/game/race-simulation";
 
-export function RaceGroupFormation({
+import styles from "./race-group-formation.module.css";
+
+export const RaceGroupFormation = memo(function RaceGroupFormation({
   group,
   riderIds,
   riderById,
@@ -31,6 +38,7 @@ export function RaceGroupFormation({
   primeSprintProgress = null,
   frontDynamics,
   terrain = "flat",
+  roadSlopeOffset = 0,
 }: {
   group: RaceGroupSnapshot;
   riderIds: string[];
@@ -44,10 +52,11 @@ export function RaceGroupFormation({
   primeSprintProgress?: number | null;
   frontDynamics?: RaceVisualFrame["frontDynamics"];
   terrain?: "flat" | "climb" | "descent";
+  roadSlopeOffset?: number;
 }) {
   const breakawayVisualState = getBreakawayVisualState(frontDynamics);
   const groupSprintContenderIds = primeSprintContenderIds.filter((riderId) =>
-    group.riderIds.includes(riderId),
+    riderIds.includes(riderId),
   );
   const isPrimeSprintBattle =
     primeSprintProgress !== null && groupSprintContenderIds.length >= 2;
@@ -74,15 +83,31 @@ export function RaceGroupFormation({
     riderIds: orderedRiderIds,
     compact,
     formation,
+    chasing: formation === "peloton-front" && isRacePelotonChasing(frontDynamics),
   });
+  const bounds = getRaceFormationBounds(slots, compact);
   const incidentByRiderId = new Map(
     incidents.flatMap((incident) =>
       incident.riderIds.map((riderId) => [riderId, incident] as const),
     ),
   );
 
+  const visible = orderedRiderIds.slice(0, slots.length);
+  const captionId =
+    (primeWinnerId && visible.includes(primeWinnerId) ? primeWinnerId : null) ??
+    visible.find((id) => incidentByRiderId.has(id)) ??
+    visible[0];
+  const captionRider = riderById.get(captionId);
+  const hiddenCount = group.riderIds.length - slots.length;
+  const hasRelayLane = formation === "breakaway-line" && slots.length > 1 &&
+    frontDynamics?.activeRelayRiderIds.includes(visible[0]);
+  // Use container width so the bikes track the actual road grade, even when
+  // the viewport scrolls horizontally. Keep the rider caption horizontal.
+  const grade = (-roadSlopeOffset * 0.02).toFixed(4);
+
   return (
     <div
+      data-race-group-motion={isMoving ? "rolling" : "paused"}
       data-race-group-formation={formation}
       data-race-prime-sprint={isPrimeSprintBattle ? "active" : undefined}
       data-race-breakaway-state={
@@ -106,152 +131,222 @@ export function RaceGroupFormation({
                 : "h-24 w-44"
       }`}
     >
-      {isPrimeSprintBattle ? (
+      {isPrimeSprintBattle && isMoving ? (
         <span
           aria-hidden="true"
           className="absolute -right-10 top-0 h-14 w-32 opacity-75 cm-prime-sprint-wind-lines"
         />
       ) : null}
-      {orderedRiderIds.map((riderId, riderIndex) => {
-        const rider = riderById.get(riderId);
-        const slot = slots[riderIndex];
-        if (!rider || !slot) return null;
+      <div
+        className={styles.grade}
+        style={{ transform: `rotate(atan2(calc(${grade} * (18rem - 2px)), 100cqw))` }}
+      >
+        {visible.map((riderId, riderIndex) => {
+          const rider = riderById.get(riderId);
+          const slot = slots[riderIndex];
+          if (!rider || !slot) return null;
 
-        const riderIncident = incidentByRiderId.get(riderId) ?? null;
-        const incidentRider = riderIncident !== null;
-        const primeWinner = riderId === primeWinnerId;
-        const primeContenderIndex = groupSprintContenderIds.indexOf(riderId);
-        const visualEffort = getRaceRiderVisualEffort({
-          riderId,
-          role: rider.role,
-          group,
-          frontDynamics,
-        });
-        const showName =
-          incidentRider ||
-          primeWinner ||
-          primeContenderIndex >= 0 ||
-          group.riderIds.length <= 3 ||
-          riderIndex < 2;
-        const weaveStyle = {
-          "--cm-rider-weave-x": `${1 + (riderIndex % 3) * 0.35}px`,
-          "--cm-rider-weave-y": `${0.7 + (riderIndex % 2) * 0.45}px`,
-          animationDelay: `${-(riderIndex % 5) * 0.43}s`,
-          animationDuration: `${2.7 + (riderIndex % 4) * 0.32}s`,
-        } as CSSProperties;
-        const incidentStyle = {
-          "--cm-crash-angle": `${riderIndex % 2 === 0 ? -68 : 62}deg`,
-          animationDelay: `${Math.min(0.24, riderIndex * 0.035)}s`,
-        } as CSSProperties;
-        const incidentMotionClass = !riderIncident
-          ? ""
-          : riderIncident.type === "crash_individual" ||
-              riderIncident.type === "crash_mass"
-            ? isMoving
-              ? "cm-race-rider-crash"
-              : "cm-race-rider-crash-still"
-            : riderIncident.type === "puncture"
+          const riderIncident = incidentByRiderId.get(riderId) ?? null;
+          const incidentRider = riderIncident !== null;
+          const primeContenderIndex = groupSprintContenderIds.indexOf(riderId);
+          const visualEffort = getRaceRiderVisualEffort({
+            riderId,
+            role: rider.role,
+            group,
+            frontDynamics,
+          });
+          const drift = getRaceRiderDrift({ riderId, compact, effort: visualEffort, terrain });
+          const weaveStyle = {
+            "--cm-rider-weave-x": `${drift.x}px`,
+            "--cm-rider-weave-y": `${drift.y}px`,
+            animationDelay: `${drift.delayMs}ms`,
+            animationDuration: `${drift.durationMs}ms`,
+          } as CSSProperties;
+          const incidentStyle = {
+            "--cm-crash-angle": `${riderIndex % 2 === 0 ? -68 : 62}deg`,
+            animationDelay: `${Math.min(0.24, riderIndex * 0.035)}s`,
+          } as CSSProperties;
+          const incidentMotionClass = !riderIncident
+            ? ""
+            : riderIncident.type === "crash_individual" ||
+                riderIncident.type === "crash_mass"
               ? isMoving
-                ? "cm-race-rider-mechanical"
-                : "cm-race-rider-mechanical-still"
-              : isMoving
-                ? "cm-race-rider-crosswind"
-                : "";
-        const ridesStanding =
-          terrain === "climb" &&
-          isMoving &&
-          !incidentRider &&
-          (visualEffort === "relay" || visualEffort === "chase") &&
-          (riderIndex === 0 ||
-            stableCyclistPoseHash(`${group.id}:${riderId}`) % 5 === 0);
+                ? "cm-race-rider-crash"
+                : "cm-race-rider-crash-still"
+              : riderIncident.type === "puncture"
+                ? isMoving
+                  ? "cm-race-rider-mechanical"
+                  : "cm-race-rider-mechanical-still"
+                : isMoving
+                  ? "cm-race-rider-crosswind"
+                  : "";
+          const ridesStanding =
+            terrain === "climb" &&
+            isMoving &&
+            !incidentRider &&
+            (visualEffort === "relay" || visualEffort === "chase") &&
+            (riderIndex === 0 ||
+              stableCyclistPoseHash(`${group.id}:${riderId}`) % 5 === 0);
 
-        return (
-          <span
-            key={riderId}
-            className="absolute left-1/2 top-0 origin-top-left"
-            style={{
-              zIndex: slot.zIndex,
-              transform: `translate(${slot.offsetX}px, ${slot.offsetY}px) scale(${slot.scale})`,
-            }}
-          >
+          return (
             <span
-              data-race-rider-weave={isMoving ? "active" : "still"}
-              data-prime-sprint-contender={
-                primeContenderIndex >= 0 ? primeContenderIndex + 1 : undefined
-              }
-              data-race-rider-effort={visualEffort}
-              data-race-rider-climbing-pose={
-                ridesStanding ? "standing" : "seated"
-              }
-              className={`relative block cm-race-rider-effort-${visualEffort} ${isMoving ? "cm-race-rider-weave" : ""} ${
-                isMoving && primeContenderIndex >= 0
-                  ? "cm-prime-sprint-contender"
-                  : ""
-              }`}
-              style={weaveStyle}
+              key={riderId}
+              className={styles.slot}
+              data-race-relay-lane={hasRelayLane && riderIndex === 0 ? "front" : undefined}
+              style={{
+                zIndex: slot.zIndex,
+                transform: `translate(${slot.offsetX}px, ${slot.offsetY}px) translateX(${-bounds.center}px) scale(${slot.scale})`,
+              }}
             >
               <span
-                data-race-rider-incident={riderIncident?.type}
-                className={`relative block origin-bottom ${incidentMotionClass}`}
-                style={incidentRider ? incidentStyle : undefined}
+                data-race-rider-weave={isMoving ? "active" : "still"}
+                data-prime-sprint-contender={
+                  primeContenderIndex >= 0 ? primeContenderIndex + 1 : undefined
+                }
+                data-race-rider-effort={visualEffort}
+                data-race-rider-climbing-pose={
+                  ridesStanding ? "standing" : "seated"
+                }
+                className={`relative block cm-race-rider-effort-${visualEffort} ${isMoving ? "cm-race-rider-weave" : ""} ${
+                  isMoving && primeContenderIndex >= 0
+                    ? "cm-prime-sprint-contender"
+                    : ""
+                }`}
+                style={weaveStyle}
               >
-                <RaceRiderConditionTrigger rider={rider} className="block">
-                  <SideRaceCyclist
-                    rider={rider}
-                    isMoving={isMoving}
-                    effort={visualEffort}
-                    ridingPose={ridesStanding ? "standing" : "seated"}
-                    className={compact ? "h-10 w-16" : "h-11 w-[4.5rem]"}
-                  />
-                </RaceRiderConditionTrigger>
-                {riderIncident &&
-                (riderIncident.type === "crash_individual" ||
-                  riderIncident.type === "crash_mass") &&
-                riderIndex % 2 === 0 ? (
-                  <span
-                    aria-hidden="true"
-                    data-race-loose-wheel="crash"
-                    className={`absolute bottom-1 left-1 block h-3 w-3 rounded-full border-2 border-[#17261E] ${
-                      isMoving ? "cm-race-loose-wheel" : "-translate-x-3 -translate-y-1"
-                    }`}
-                  />
-                ) : null}
-                {riderIncident?.type === "puncture" ? (
-                  <span
-                    aria-hidden="true"
-                    data-race-mechanical-spark="puncture"
-                    className="absolute bottom-1 left-1 h-2 w-2 rounded-full border border-[#F2C94C] bg-[#EF5B65]/80"
-                  />
-                ) : null}
-              </span>
-              {showName ? (
                 <span
-                  className={`absolute left-1/2 top-[2.6rem] -translate-x-1/2 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[7px] font-black shadow ${
-                    primeWinner
-                      ? "bg-[#F2C94C] text-[#17261E]"
-                      : incidentRider
-                        ? "bg-[#EF5B65] text-white"
-                        : primeContenderIndex >= 0
-                          ? "border border-[#9BE0CA]/60 bg-[#0B4A3B]/95 text-white"
-                          : "bg-[#071A17]/88 text-white"
-                  }`}
+                  data-race-rider-incident={riderIncident?.type}
+                  className={`relative block origin-bottom ${incidentMotionClass}`}
+                  style={incidentRider ? incidentStyle : undefined}
                 >
-                  {primeWinner
-                    ? `${primeResult?.prime.type === "mountain" ? "GPM" : "SI"} · ${getRiderShortName(rider.name)}`
-                    : primeContenderIndex >= 0
-                      ? `Sprint · ${getRiderShortName(rider.name)}`
-                      : getRiderShortName(rider.name)}
+                  <RaceRiderConditionTrigger rider={rider} className="block">
+                    <SideRaceCyclist
+                      rider={rider}
+                      isMoving={isMoving}
+                      effort={visualEffort}
+                      ridingPose={ridesStanding ? "standing" : "seated"}
+                      className={compact ? "h-10 w-16" : "h-11 w-[4.5rem]"}
+                    />
+                  </RaceRiderConditionTrigger>
+                  {riderIncident &&
+                  (riderIncident.type === "crash_individual" ||
+                    riderIncident.type === "crash_mass") &&
+                  riderIndex % 2 === 0 ? (
+                    <span
+                      aria-hidden="true"
+                      data-race-loose-wheel="crash"
+                      className={`absolute bottom-1 left-1 block h-3 w-3 rounded-full border-2 border-[#17261E] ${
+                        isMoving ? "cm-race-loose-wheel" : "-translate-x-3 -translate-y-1"
+                      }`}
+                    />
+                  ) : null}
+                  {riderIncident?.type === "puncture" ? (
+                    <span
+                      aria-hidden="true"
+                      data-race-mechanical-spark="puncture"
+                      className="absolute bottom-1 left-1 h-2 w-2 rounded-full border border-[#F2C94C] bg-[#EF5B65]/80"
+                    />
+                  ) : null}
                 </span>
-              ) : null}
+              </span>
             </span>
-          </span>
-        );
-      })}
+          );
+        })}
+      </div>
+      {captionRider ? (
+        <RaceFormationCaption
+          rider={captionRider}
+          hiddenCount={hiddenCount}
+          top={Math.min(78, bounds.bottom + (hasRelayLane ? 14 : 5))}
+          compact={compact}
+          winner={captionId === primeWinnerId}
+          mountain={primeResult?.prime.type === "mountain"}
+          incident={incidentByRiderId.has(captionId)}
+          sprint={groupSprintContenderIds.includes(captionId)}
+        />
+      ) : null}
+    </div>
+  );
+}, (a, b) => {
+  // Gaps, energy and pressures are interpolated every frame. Re-render the
+  // bikes only when those values cross a visual threshold or the roster changes.
+  if (
+    a.riderById !== b.riderById ||
+    a.group.id !== b.group.id ||
+    a.group.type !== b.group.type ||
+    a.group.riderIds.length !== b.group.riderIds.length ||
+    a.compact !== b.compact ||
+    a.isMoving !== b.isMoving ||
+    a.terrain !== b.terrain ||
+    a.roadSlopeOffset !== b.roadSlopeOffset ||
+    a.primeWinnerId !== b.primeWinnerId ||
+    a.primeResult?.prime.type !== b.primeResult?.prime.type ||
+    (a.primeSprintProgress != null) !== (b.primeSprintProgress != null) ||
+    !sameRiders(a.primeSprintContenderIds, b.primeSprintContenderIds) ||
+    !sameRiders(a.riderIds, b.riderIds) ||
+    (a.incidents !== b.incidents && (a.incidents.length > 0 || b.incidents.length > 0))
+  ) return false;
+  if (a.group.type === "breakaway") {
+    return getBreakawayVisualState(a.frontDynamics) === getBreakawayVisualState(b.frontDynamics) &&
+      sameRiders(a.frontDynamics?.activeRelayRiderIds, b.frontDynamics?.activeRelayRiderIds);
+  }
+  if (a.group.type === "peloton") {
+    return isRacePelotonChasing(a.frontDynamics) === isRacePelotonChasing(b.frontDynamics);
+  }
+  return Boolean(a.frontDynamics) === Boolean(b.frontDynamics);
+});
 
-      {group.riderIds.length > riderIds.length ? (
-        <span className="absolute bottom-0 right-0 z-20 grid h-7 w-7 place-items-center rounded-full border border-white/30 bg-[#071A17]/95 text-[8px] font-black text-white shadow-[-5px_0_0_rgba(7,26,23,0.62)]">
-          +{group.riderIds.length - riderIds.length}
+function sameRiders(a?: readonly string[], b?: readonly string[]) {
+  return a === b || Boolean(a && b && a.length === b.length && a.every((id, i) => id === b[i]));
+}
+
+// A single, unscaled caption avoids overprinting neighbouring rider names.
+function RaceFormationCaption({
+  rider,
+  top,
+  hiddenCount,
+  compact,
+  winner,
+  mountain,
+  incident,
+  sprint,
+}: {
+  rider: RiderSimulationInput;
+  top: number;
+  hiddenCount: number;
+  compact: boolean;
+  winner: boolean;
+  mountain: boolean;
+  incident: boolean;
+  sprint: boolean;
+}) {
+  const visual = getRaceCyclistJerseyVisual(rider);
+  const name = getRiderShortName(rider.name);
+  return (
+    <div
+      data-race-formation-caption={rider.id}
+      style={{ top }}
+      className={`${styles.caption} ${compact ? "max-w-32" : "max-w-44"} ${
+        winner ? "bg-[#F2C94C] text-[#17261E]"
+          : incident ? "bg-[#A82E39] text-white"
+          : sprint ? "bg-[#0B4A3B] text-white" : "bg-[#071A17]/90 text-white"
+      }`}
+    >
+      <RaceRiderConditionTrigger rider={rider} className="flex min-w-0 items-center gap-1">
+        {visual.status === "team" && rider.teamJersey?.status === "sponsored" ? (
+          <RaceResultTeamJersey identity={rider} teamName={rider.teamName} className="-my-0.5 size-4" />
+        ) : (
+          <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3 shrink-0">
+            <path d="M5 1q3 3 6 0l4.5 3-2 4-1.5-1v8H4V7L2.5 8l-2-4Z" fill={visual.primaryColor} stroke="#fff" strokeWidth="0.9" />
+            <path d="M4.5 9h7v3h-7Z" fill={visual.secondaryColor} />
+          </svg>
+        )}
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          {winner ? `${mountain ? "GPM" : "SI"} · ${name}` : sprint ? `Sprint · ${name}` : name}
         </span>
+      </RaceRiderConditionTrigger>
+      {hiddenCount > 0 ? (
+        <span className="shrink-0 border-l border-current/30 pl-1.5 tabular-nums">+{hiddenCount}</span>
       ) : null}
     </div>
   );
@@ -315,6 +410,7 @@ export function RaceDepartureFormation({
     riderIds: visibleRiderIds,
     compact: false,
   });
+  const bounds = getRaceFormationBounds(slots, false);
 
   return (
     <div
@@ -332,7 +428,7 @@ export function RaceDepartureFormation({
             className="absolute left-1/2 top-0 origin-top-left"
             style={{
               zIndex: slot.zIndex,
-              transform: `translate(${slot.offsetX}px, ${slot.offsetY}px) scale(${slot.scale})`,
+              transform: `translate(${slot.offsetX - bounds.center}px, ${slot.offsetY}px) scale(${slot.scale})`,
             }}
           >
             <SideRaceCyclist
@@ -545,7 +641,7 @@ function orderFormationRiderIds({
 }
 
 function getRiderShortName(name: string) {
-  return name.split(" ").at(-1) ?? name;
+  return name.trim().replace(/^\S+\s+/, "");
 }
 
 function stableCyclistPoseHash(value: string) {

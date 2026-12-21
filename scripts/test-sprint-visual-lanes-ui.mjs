@@ -69,7 +69,7 @@ const bundle = await build({
       }));
     },
   }],
-  bundle: true, write: false, platform: "browser", format: "iife", jsx: "automatic",
+  bundle: true, write: false, outfile: 'sprint.js', platform: "browser", format: "iife", jsx: "automatic",
   define: { "process.env.NODE_ENV": '"production"', "process.env": "{}" },
 });
 
@@ -87,13 +87,15 @@ try {
     page.on("pageerror", error => errors.push(error.message));
     await page.setContent("<meta name='viewport' content='width=device-width, initial-scale=1'><div id='root'></div>");
     await page.addStyleTag({ content: css.css });
-    await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    await page.addStyleTag({ content: bundle.outputFiles.find(file => file.path.endsWith('.css')).text });
+    await page.addScriptTag({ content: bundle.outputFiles.find(file => file.path.endsWith('.js')).text });
     check(errors.length === 0, `${width}: bundle initializes (${errors})`);
     const mount = async props => {
       await page.evaluate(value => window.mountSprint(value), props);
       await page.locator("[data-sprint-team-lane]").first().waitFor();
       await page.waitForTimeout(30);
       return page.evaluate(() => ({
+        helicopter: !!document.querySelector("[data-race-helicopter]"),
         lanes: [...document.querySelectorAll('[data-sprint-team-lane]')].map(el=>el.dataset.sprintTeamLane),
         riders: [...document.querySelectorAll('[data-finish-rider-id]')].map(el=>({
           id:el.dataset.finishRiderId,rank:Number(el.dataset.finishRank),role:el.dataset.sprintRiderRole,
@@ -126,6 +128,7 @@ try {
     const winnerLanes = new Set();
     for (let seedIndex=0;seedIndex<12;seedIndex++) {
       const current = await mount({seed:`sprint-ui-${seedIndex}`,metersRemaining:120});
+      check(!current.helicopter, `${width}: no helicopter in the overhead finish`);
       winnerLanes.add(current.lanes.indexOf('team-0'));
       check(current.favoriteText === `Sprinteurs : ${current.lanes.map(id=>'Rider'+id.slice(5)).join(' · ')}`,
         `${width}: displayed sprinters use visual rather than finish order`);
@@ -133,11 +136,8 @@ try {
     check(winnerLanes.size >= 4, `${width}: winner moves between lanes across races`);
     const replay = await mount({seed:'sprint-ui-0',metersRemaining:3000});
     check(JSON.stringify(replay.lanes) === JSON.stringify(initial.lanes), `${width}: replay keeps original lane assignment`);
-    if (width < 768) {
-      // The production road is wider than a phone and its RTL scroll region
-      // initially follows the finish line; pan back to the approaching field.
-      await page.getByRole('region').evaluate(el=>{el.scrollLeft=-280;});
-    }
+    // Let the replay camera settle on the trains, without manual panning.
+    if (width < 768) await page.waitForTimeout(600);
     const drawn = await page.evaluate(() => {
       const viewport=document.querySelector('.cm-race-visual-viewport').getBoundingClientRect();
       const region=document.querySelector('[role="region"]').getBoundingClientRect();
@@ -152,7 +152,7 @@ try {
         scrollWidth:document.documentElement.scrollWidth,pageWidth:innerWidth};
     });
     check(drawn.riders.every(rider=>rider.width>0&&rider.height>0&&rider.opacity>0), `${width}: every cyclist has visible drawing dimensions/opacity`);
-    check(drawn.riders.filter(rider=>rider.onScreen).length===12, `${width}: all cyclists visible after following the field`);
+    check(drawn.riders.filter(rider=>rider.onScreen).length===12, `${width}: all cyclists visible with automatic framing`);
     check(drawn.scrollWidth<=drawn.pageWidth, `${width}: horizontal scrolling confined to race region`);
     check(errors.length === 0, `${width}: no browser errors (${errors})`);
     check(networkCalls === 0, `${width}: no network requests`);

@@ -166,6 +166,9 @@ describe("race group formation", () => {
     );
 
     expect(markup).toContain('data-race-breakaway-state="organized"');
+    expect(markup.match(/data-race-relay-lane="front"/g)).toHaveLength(1);
+    expect(markup.match(/data-race-formation-caption=/g)).toHaveLength(1);
+    expect(markup).toContain('data-race-formation-caption="rider-5"');
     expect(markup).toContain('data-race-rider-effort="relay"');
     expect(markup).toContain('data-race-rider-effort="sheltered"');
     expect(markup).toContain('data-race-cyclist-airflow="relay"');
@@ -175,6 +178,52 @@ describe("race group formation", () => {
     expect(markup.indexOf("Coureur 5")).toBeLessThan(
       markup.indexOf("Coureur 1"),
     );
+  });
+
+  it("aligns the bikes on the slope, keeps a readable compound surname and pauses movement", () => {
+    const rider: RiderSimulationInput = {
+      ...buildRider(1),
+      name: "Dylan Van der Meersch",
+      teamJersey: {
+        primaryColor: "#153B31",
+        secondaryColor: "#EFD955",
+        accentColor: "#ffffff",
+        pattern: "diagonal",
+        status: "sponsored",
+        imagePath: "/images/sponsors/abbaye-du-lion/jersey-bold.webp?v=5",
+      },
+    };
+    const group: RaceGroupSnapshot = {
+      id: "solo",
+      label: "Échappée",
+      type: "breakaway",
+      riderIds: [rider.id],
+      gapToLeaderSeconds: 0,
+      averageEnergy: 71,
+    };
+    const markup = renderToStaticMarkup(
+      <RaceGroupFormation
+        group={group}
+        riderIds={group.riderIds}
+        riderById={new Map([[rider.id, rider]])}
+        incidents={[]}
+        primeWinnerId={null}
+        primeResult={null}
+        isMoving={false}
+        roadSlopeOffset={10}
+        terrain="climb"
+        compact
+      />,
+    );
+
+    expect(markup).toContain('data-race-group-motion="paused"');
+    expect(markup).toContain('data-race-rider-weave="still"');
+    expect(markup).toContain("rotate(atan2(calc(-0.2000");
+    expect(markup).toContain("100cqw");
+    expect(markup).toContain(">Van der Meersch<");
+    expect(markup).toContain('src="/images/sponsor-mini/abbaye-du-lion/jersey-bold.webp"');
+    expect(markup).not.toContain("/images/sponsors/");
+    expect(markup).not.toContain("data-race-relay-lane");
   });
 
   it("opens the group for an intermediate sprint battle", () => {

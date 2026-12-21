@@ -1,0 +1,168 @@
+/* The transforms use the SVG origin of each nested joint. All positions are
+   static SVG attributes when paused, printing or using reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .moving .thigh,
+  .moving .shin,
+  .moving .crank,
+  .moving .shoe,
+  .moving .rim,
+  .moving .stride,
+  .moving .sprint,
+  .moving .rock {
+    animation: turn var(--cycle) linear var(--phase) infinite;
+    transform-origin: 0 0;
+    transform-box: view-box;
+  }
+
+  .moving .far {
+    --opposite: calc(var(--phase) - var(--cycle) * 0.5);
+  }
+
+  .moving .far .thigh,
+  .moving .far .shin,
+  .moving .far .crank,
+  .moving .far .shoe,
+  .moving .far .stride {
+    animation-delay: var(--opposite);
+  }
+
+  .moving .rim {
+    animation-duration: .34s;
+  }
+
+  .moving .shoe {
+    animation-direction: reverse;
+  }
+
+  .moving .thigh { animation-name: thigh; }
+  .moving .shin { animation-name: shin; }
+  .moving[data-race-cyclist-pose="standing-climb"] .thigh { animation-name: raisedThigh; }
+  .moving[data-race-cyclist-pose="standing-climb"] .shin { animation-name: raisedShin; }
+
+  .moving .rock {
+    transform-origin: 68px 16px;
+    animation-name: breathe;
+    animation-timing-function: ease-in-out;
+  }
+
+  .moving[data-race-cyclist-pose="standing-climb"] .rock {
+    animation-name: climb;
+  }
+
+  .moving .sprint {
+    transform-origin: 67px 21px;
+    animation-name: lunge;
+    animation-timing-function: ease-in-out;
+  }
+
+  .moving .stride {
+    animation-name: drive;
+    animation-timing-function: ease-in-out;
+  }
+}
+
+@keyframes turn {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes breathe {
+  0%, 50%, 100% { transform: rotate(-.3deg); }
+  25%, 75% { transform: rotate(.6deg); }
+}
+
+@keyframes climb {
+  0%, 100% { transform: rotate(-1.5deg); }
+  50% { transform: rotate(2deg); }
+}
+
+@keyframes lunge {
+  0%, 100% { transform: rotate(-1.4deg); }
+  50% { transform: rotate(1.4deg); }
+}
+
+@keyframes drive {
+  0%, 100% { transform: translateX(4px); }
+  50% { transform: translateX(-6px); }
+}
+
+/* Two-link inverse kinematics sampled every 22.5° of crank rotation.
+   Let (x,y) = pedal - (2.8,2) - hip. Each segment is 17 units long.
+   Shin flexion = acos((x²+y²)/578 - 1), thigh = atan2(y,x) - flexion/2.
+   Interpolating these fixed angles keeps the feet on the pedals without
+   per-rider path morphs, JS animation callbacks or layout reads. */
+@keyframes thigh {
+  0%, 100% { transform: rotate(27.61deg); }
+  6.25% { transform: rotate(38.33deg); }
+  12.5% { transform: rotate(49.23deg); }
+  18.75% { transform: rotate(58.31deg); }
+  25% { transform: rotate(63.15deg); }
+  31.25% { transform: rotate(63.53deg); }
+  37.5% { transform: rotate(61.17deg); }
+  43.75% { transform: rotate(57.08deg); }
+  50% { transform: rotate(51.42deg); }
+  56.25% { transform: rotate(43.99deg); }
+  62.5% { transform: rotate(34.67deg); }
+  68.75% { transform: rotate(24.28deg); }
+  75% { transform: rotate(15.4deg); }
+  81.25% { transform: rotate(11.14deg); }
+  87.5% { transform: rotate(12.51deg); }
+  93.75% { transform: rotate(18.53deg); }
+}
+
+@keyframes shin {
+  0%, 100% { transform: rotate(70.72deg); }
+  6.25% { transform: rotate(56.03deg); }
+  12.5% { transform: rotate(42.93deg); }
+  18.75% { transform: rotate(34.52deg); }
+  25% { transform: rotate(34.89deg); }
+  31.25% { transform: rotate(43.82deg); }
+  37.5% { transform: rotate(57.12deg); }
+  43.75% { transform: rotate(71.86deg); }
+  50% { transform: rotate(86.42deg); }
+  56.25% { transform: rotate(99.56deg); }
+  62.5% { transform: rotate(109.85deg); }
+  68.75% { transform: rotate(115.55deg); }
+  75% { transform: rotate(115.32deg); }
+  81.25% { transform: rotate(109.2deg); }
+  87.5% { transform: rotate(98.64deg); }
+  93.75% { transform: rotate(85.34deg); }
+}
+
+@keyframes raisedThigh {
+  0%, 100% { transform: rotate(35.71deg); }
+  6.25% { transform: rotate(46.13deg); }
+  12.5% { transform: rotate(57.7deg); }
+  18.75% { transform: rotate(68.82deg); }
+  25% { transform: rotate(76.4deg); }
+  31.25% { transform: rotate(77.84deg); }
+  37.5% { transform: rotate(75.54deg); }
+  43.75% { transform: rotate(71.49deg); }
+  50% { transform: rotate(66.12deg); }
+  56.25% { transform: rotate(59.28deg); }
+  62.5% { transform: rotate(50.74deg); }
+  68.75% { transform: rotate(40.76deg); }
+  75% { transform: rotate(31.04deg); }
+  81.25% { transform: rotate(24.6deg); }
+  87.5% { transform: rotate(23.55deg); }
+  93.75% { transform: rotate(27.7deg); }
+}
+
+@keyframes raisedShin {
+  0%, 100% { transform: rotate(74.26deg); }
+  6.25% { transform: rotate(58.65deg); }
+  12.5% { transform: rotate(43.22deg); }
+  18.75% { transform: rotate(30.14deg); }
+  25% { transform: rotate(24.79deg); }
+  31.25% { transform: rotate(31.65deg); }
+  37.5% { transform: rotate(45.27deg); }
+  43.75% { transform: rotate(60.81deg); }
+  50% { transform: rotate(76.35deg); }
+  56.25% { transform: rotate(90.75deg); }
+  62.5% { transform: rotate(102.8deg); }
+  68.75% { transform: rotate(110.95deg); }
+  75% { transform: rotate(113.62deg); }
+  81.25% { transform: rotate(110.12deg); }
+  87.5% { transform: rotate(101.33deg); }
+  93.75% { transform: rotate(88.88deg); }
+}
