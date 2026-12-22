@@ -10,6 +10,11 @@ const riders = practiceField();
 const [rider, mate, , , opponent, other] = riders;
 const initial = createCxState("forest", riders);
 const self = initial.standings.find(s => s.id === rider.id)!;
+const manual = {
+  race: { id: "one", name: "Essai", start: 0, riders, course: initial.course, state: initial,
+    myOrders: { [rider.id]: { action: "manage" as const, effort: 80 } } },
+  request: async () => {}, now: () => 0,
+};
 
 function commands(tick: number, choices: Choices = {}, status: Partial<CxStanding> = {}) {
   const pos = { ...self, ...status };
@@ -106,7 +111,7 @@ describe("Pilotage de la manche de cyclocross", () => {
           group: separate ? 1 : 0, time: separate ? 3 : 0 };
       }).sort((a, b) => a.time - b.time);
       return renderToStaticMarkup(<RaceRoom initial={{ ...initial, tick: 2, standings }}
-        name="Essai" teamId={rider.teamId} />).split("<section")[1].split("</section>")[0];
+        name="Essai" teamId={rider.teamId} live={manual} />).split("<section")[1].split("</section>")[0];
     }
     const joined = panel({ action: "pull", effort: 80, relayCount: 3, relayTeams: 2, relaySaving: 32 });
     expect(joined).toContain("3 relayeurs · 2 équipes");
@@ -132,10 +137,10 @@ describe("Pilotage de la manche de cyclocross", () => {
     expect(button(final, "Sprinter")).not.toContain("disabled");
   });
 
-  it.each([[0, 30], [2, 20], [5, 5], [6, 30]])("annonce le délai du tronçon en pause au pas %i", (tick, seconds) => {
+  it.each([[0, 30], [2, 20], [5, 5], [6, 30]])("annonce le délai du tronçon en manuel au pas %i", (tick, seconds) => {
     const standings = initial.standings.map(s => s.id === rider.id ? { ...s, dropping: true } : s);
     const html = renderToStaticMarkup(<RaceRoom initial={{ ...initial, tick, standings }}
-      name="Essai" teamId={rider.teamId} />);
+      name="Essai" teamId={rider.teamId} live={manual} />);
     expect(html).toContain("Tronçon</span> " + seconds + " s");
     expect(html).toContain("Augmente l’effort avant la fin du tronçon.");
     expect(html).not.toContain("Ordres ·");

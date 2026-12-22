@@ -8,6 +8,7 @@ import {
 } from "@/lib/game/cyclocross-types";
 import { courses, practiceField, standingsFor } from "./cyclocross-model";
 import { CyclocrossScene, CxTeamKits, CxRiderSkins, cxTags } from "./cyclocross-scene";
+import { CxStartPlan } from "./cyclocross-team-plan";
 import { RaceRoom } from "./cyclocross-room";
 import css from "./cyclocross-pilot.module.css";
 
@@ -251,21 +252,25 @@ function RaceMenu({ data, current, onChoose }: {
 }) {
   const starts = data.races.filter(r => r.start > data.now).slice(0, 2);
   const live = data.races.find(inProgress);
+  const [expanded, setExpanded] = useState(false);
+  const compact = !!live && current === live.id;
   const latest = data.races.findLast(r => r.state?.tick === CX_TICKS);
   const winner = latest?.state?.riders.find(r => r.id === latest.state?.standings[0]?.id);
-  return <aside className={css.calendar} aria-label="Calendrier et résultats du cyclo-cross">
+  return <aside className={css.calendar} data-compact={compact} data-open={expanded} aria-label="Calendrier et résultats du cyclo-cross">
     <div className={css.cxBrand}>
       <div>
         <span className={css.pilotLabel}>Test privé</span>
         <h1>Cyclo-cross</h1>
       </div>
-      <button type="button" aria-pressed={current === "practice"} onClick={() => onChoose("practice")}>
+      {compact && <button className={css.toggleProgram} type="button" aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}>Calendrier {expanded ? "▴" : "▾"}</button>}
+      <button type="button" className={css.practiceButton} aria-pressed={current === "practice"} onClick={() => onChoose("practice")}>
         Essai solo
       </button>
     </div>
     <div className={css.program}>
       <div className={css.sectionLabel}><b>Calendrier</b><span>Heure de Paris</span></div>
-      {live && <button className={css.liveSlot} aria-pressed={current === live.id} onClick={() => onChoose(live.id)}>
+      {live && <button className={css.liveSlot} aria-pressed={current === live.id} onClick={() => { setExpanded(false); onChoose(live.id); }}>
         <span>En direct</span><b>{live.name}</b>
       </button>}
       {starts.length ? <div className={css.slots}>
@@ -300,7 +305,7 @@ function Calendar({ pilot }: { pilot: Pilot }) {
   const practice = selection === "practice";
   const registered = race?.riders.filter(rider => rider.teamId === data.teamId) ?? [];
   return <div className={css.layout}>
-    <RaceMenu data={data} current={practice ? "practice" : race?.id} onChoose={select} />
+    <RaceMenu key={"program-" + (practice ? "practice" : race?.id)} data={data} current={practice ? "practice" : race?.id} onChoose={select} />
     {practice ? <Practice data={data} /> : !race ?
       <p className={css.pad}>Aucune manche programmée. L’essai solo est disponible.</p> :
       <article key={race.id} className={css.card}>
@@ -311,6 +316,7 @@ function Calendar({ pilot }: { pilot: Pilot }) {
         </> : <>
           <Preview course={race.course} name={race.name} subtitle={formatRace.format(race.start) + " · Paris"} />
           {race.start > data.now ? <>
+            {!!registered.length && <CxStartPlan key={"plan-" + registered.map(r => r.id).join()} teamId={data.teamId} raceId={race.id} own={registered} />}
             <Lineup key={registered.map(r => r.id).join()} course={race.course} roster={data.roster} registered={registered}
               saving={saving} onPick={team => request({ kind: "register", raceId: race.id, riderIds: team.map(r => r.id) })}
               withdraw={() => request({ kind: "register", raceId: race.id, riderIds: [] })} />
@@ -340,7 +346,7 @@ function Practice({ data }: { data: CxPilotData }) {
     <Preview course={course} name="Cross du Moulin" subtitle="Essai solo · Hors classement" />
     {fallback && <p className={css.comment}>Quatre coureurs fictifs sont disponibles pour cet essai.</p>}
     <Lineup key={course} course={course} roster={fallback ? field.slice(0, 4) : data.roster}
-      onPick={team => setRide(createCxState(course, [...team, ...field.slice(4)]))} />
+      onPick={team => setRide(createCxState(course, [...team, ...field.slice(4)], 4))} />
   </article>;
 }
 

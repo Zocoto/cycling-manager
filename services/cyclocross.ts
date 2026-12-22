@@ -90,6 +90,19 @@ function toRider(row: Snapshot): CxRider {
 type Checkpoint = { state: CxState; start: number; entries: string };
 const checkpoints = new Map<string, Checkpoint>();
 
+// Rules are locked to the official start, never the date of the replay.
+// The first assisted round starts at 16:00 in Paris on December 22.
+function rulesAt(start: number) {
+  if (start < Date.UTC(2026, 11, 20)) return 2;
+  if (start < Date.UTC(2026, 11, 22, 15)) return 3;
+  return 4;
+}
+
+function matchesRace(saved: Checkpoint, race: RaceLog) {
+  return saved.start === race.start && saved.state.course === race.course &&
+    saved.state.rules === rulesAt(race.start) && saved.entries === JSON.stringify(race.entries);
+}
+
 function buildRace(race: RaceLog, now: number, teamId: string, checkpoint?: Checkpoint, save = false): CxRace {
   const { id, course, name, start } = race;
   const riders = race.entries.flat().map(toRider);
@@ -117,9 +130,7 @@ function buildRace(race: RaceLog, now: number, teamId: string, checkpoint?: Chec
       }
     }
   }
-  // The first pilot race ran on 19 December. Replays always use the rules
-  // that were in force at the scheduled start, including on cold instances.
-  let state = checkpoint?.state ?? createCxState(course, riders, start < Date.UTC(2026, 11, 20) ? 2 : 3);
+  let state = checkpoint?.state ?? createCxState(course, riders, rulesAt(start));
   for (let tick = state.tick; tick < limit; tick++) state = stepCx(state, history[tick] ?? {});
   if (save && (!checkpoints.has(id) || checkpoints.get(id)!.state.tick < state.tick)) {
     if (!checkpoints.has(id) && checkpoints.size >= 4) checkpoints.delete(checkpoints.keys().next().value!);
@@ -157,8 +168,7 @@ export function projectCxSession(session: Session, reuseFinal = false): CxPilotD
       // calendar reads, but always rebuild visibility for the current manager.
       if (!reuseFinal || now < race.start + CX_TICKS * CX_TICK_MS) return buildRace(race, now, teamId);
       const saved = checkpoints.get(race.id);
-      if (saved && (saved.start !== race.start || saved.state.course !== race.course ||
-          saved.entries !== JSON.stringify(race.entries))) checkpoints.delete(race.id);
+      if (saved && !matchesRace(saved, race)) checkpoints.delete(race.id);
       return buildRace(race, now, teamId, checkpoints.get(race.id), true);
     }),
   };
@@ -205,8 +215,7 @@ export async function getCxFrame(userId: string, raceId: string): Promise<CxFram
   }
   const race = session.races[0];
   if (race?.id !== raceId || session.fromTick !== fromTick || !race.entries.length || race.start > session.now ||
-      (cached && (cached.start !== race.start || cached.state.course !== race.course ||
-        cached.entries !== JSON.stringify(race.entries) || session.now < race.start + fromTick * CX_TICK_MS))) {
+      (cached && (!matchesRace(cached, race) || session.now < race.start + fromTick * CX_TICK_MS))) {
     checkpoints.delete(raceId);
     return getCxPilot(userId);
   }

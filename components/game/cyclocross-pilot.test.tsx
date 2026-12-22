@@ -12,6 +12,7 @@ const roster = practiceField();
 const [leader, helper] = roster;
 const { teamId } = leader;
 const state = createCxState("forest", roster);
+const myOrders = { [leader.id]: { action: "manage" as const, effort: 80 } };
 
 describe("Cyclocross privé", () => {
   it("shows two Paris starts, their own entry status and only the latest winner", () => {
@@ -83,7 +84,7 @@ describe("Cyclocross privé", () => {
         partner: { name: "Soramei", primaryColor: "#fff", accentColor: "#000",
           placement: { xPercent: 50, yPercent: 50, scale: 1, rotationDegrees: 0, colorMode: "original" } },
       } },
-      races: [{ id: "one", name: "Essai", start: 0, riders: roster, course: "forest", state }],
+      races: [{ id: "one", name: "Essai", start: 0, riders: roster, course: "forest", state, myOrders }],
     }} />);
     const panel = html.split("<section")[1].split("</section>")[0];
     expect(panel).toContain("/images/sponsor-mini/kriti-gea/jersey-bold.webp");
@@ -323,8 +324,21 @@ describe("Cyclocross privé", () => {
     expect(markup).not.toContain("Pause");
   });
 
-  it("réserve la sélection groupée à mes coureurs et conserve le pilotage individuel au départ", () => {
-    const markup = renderToStaticMarkup(<RaceRoom initial={state} name="Forêt" teamId={teamId} />);
+  it("démarre en pilotage simplifié sans monter les réglages avancés ni proposer de commandes aux spectateurs", () => {
+    const render = (team: string, tick = 0) => renderToStaticMarkup(
+      <RaceRoom initial={{ ...state, tick }} name="Forêt" teamId={team} />);
+    const simple = render(teamId);
+    for (const label of ["Plan d’équipe", "Manuel", "Protéger", "Accélérer", "Attaquer", "Guide"]) expect(simple).toContain(label);
+    expect(simple).not.toContain('type="checkbox"');
+    expect(simple).not.toContain('type="range"');
+    expect(render("spectateur")).not.toContain("Plan d’équipe");
+    expect(render(teamId, CX_TICKS)).not.toContain("Plan d’équipe");
+  });
+
+  it("réserve la sélection groupée à mes coureurs et conserve le pilotage individuel lors d’une reprise", () => {
+    const race: CxRace = { id: "one", name: "Essai", start: 0, riders: roster, course: "forest", state, myOrders };
+    const markup = renderToStaticMarkup(<RaceRoom initial={state} name="Forêt" teamId={teamId}
+      live={{ race, request: async () => {}, now: () => 0 }} />);
     expect(markup).toContain("Toute l’équipe");
     expect(markup).toContain("Consignes groupées · 0/4");
     expect(markup.match(/type="checkbox"/g)).toHaveLength(5);

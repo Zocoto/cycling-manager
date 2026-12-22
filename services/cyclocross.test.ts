@@ -285,9 +285,52 @@ describe("Cyclocross private server", () => {
     ]);
   });
 
-  it("exposes the V3 alerts to all viewers without sending the checkpoint or an opponent’s plan", () => {
+  it("replays the original V3 finish after the assisted start rules go live", () => {
+    const past = session(0);
+    past.races[0].start = Date.UTC(2026, 11, 21, 19);
+    past.races[0].log.push([5, orders]);
+    past.now = nextStart + 480_000;
+    const race = projectCxSession(past).races[0];
+    expect(race.state?.rules).toBe(3);
+    // Frozen from 06cd3e25 with a player attack confirmed at the first sector boundary.
+    expect(race.state?.standings.map(({ id, time }) => [id, time])).toEqual([
+      [key(1), 435.539], ["bot-demo-4", 435.726], ["bot-demo-13", 436.276], [key(0), 443.383],
+      ["bot-demo-12", 443.666], ["bot-demo-14", 443.855], ["bot-demo-6", 444.03], ["bot-demo-5", 444.102],
+      ["bot-demo-8", 444.269], ["bot-demo-9", 444.31], ["bot-demo-15", 444.936], ["bot-demo-10", 452.051],
+      [key(5), 453.426], ["bot-demo-11", 453.784], [key(4), 455.688], ["bot-demo-7", 467.181],
+    ]);
+  });
+
+  it("switches at the scheduled 16:00 Paris start, even with a cached result for a rescheduled race", () => {
     const input = session(0);
-    input.now = input.races[0].start = nextStart;
+    input.now = nextStart + 480_000;
+    input.races[0].start = nextStart - 1;
+    expect(projectCxSession(input, true).races[0].state?.rules).toBe(3);
+    input.races[0].start = nextStart;
+    const cold = projectCxSession(input).races[0];
+    expect(cold.state).toMatchObject({ rules: 4, tick: 96 });
+    expect(projectCxSession(input, true).races[0]).toEqual(cold);
+    const later = { ...input, now: input.now + 10_000, teamId: rival[0].teamId, roster: rival };
+    expect(projectCxSession(later, true).races[0]).toEqual(projectCxSession(later).races[0]);
+    input.now = input.races[0].start = nextStart + 4 * 3_600_000;
+    expect(projectCxSession(input).races[0].state).toMatchObject({ rules: 4, tick: 0 });
+  });
+
+  it("still lets a human initiate an attack from the first V4 sector", () => {
+    const input = session(0);
+    input.races[0].start = nextStart;
+    const attack = { [key(0)]: { action: "attack", effort: 93, base: { action: "manage", effort: 81 } } } as const;
+    input.races[0].log = [[0, attack], [5, attack]];
+    const at = (tick: number) => projectCxSession({ ...input, now: nextStart + tick * 5000 })
+      .races[0].state!.standings.find(row => row.id === key(0));
+    expect(at(1)).toMatchObject({ action: "manage", effort: 81 });
+    expect(at(6)).toMatchObject({ attacking: true });
+    expect(at(12)).toMatchObject({ action: "attack", effort: 93 });
+  });
+
+  it.each([3, 4])("exposes the V%s alerts to all viewers without sending the checkpoint or an opponent’s plan", version => {
+    const input = session(0);
+    input.now = input.races[0].start = version === 3 ? nextStart - 1 : nextStart;
     const create = engine.createCxState;
     const spy = vi.spyOn(engine, "createCxState").mockImplementation((course, riders, rules) => {
       const state = create(course, riders, rules);
@@ -302,7 +345,7 @@ describe("Cyclocross private server", () => {
     try {
       for (const [roster, pending] of [[own, orders], [rival, away]] as const) {
         const view = projectCxSession({ ...input, teamId: roster[0].teamId, roster }).races[0];
-        expect(view.state?.rules).toBe(3);
+        expect(view.state?.rules).toBe(version);
         expect(view.myOrders).toEqual(pending);
         expect(view.state).not.toHaveProperty("tactics");
         const rows = view.state!.standings;

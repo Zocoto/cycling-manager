@@ -72,7 +72,7 @@ export interface CxTactic {
   warningUntil?: number;
 }
 export interface CxState {
-  rules?: 2 | 3;
+  rules?: 2 | 3 | 4;
   /** Private simulation memory. Never part of a live response. */
   tactics?: Record<string, CxTactic>;
   tick: number; // resolved ticks, 0..96
@@ -112,6 +112,7 @@ export type CxRequest =
 export const CX_TICK_MS = 5000;
 export const CX_TICKS = 96;
 export const CX_SECTOR_TICKS = 6;
+export const CX_OPENING_TICKS = CX_SECTOR_TICKS * 2;
 export const CX_LAP_TICKS = CX_SECTOR_TICKS * 4;
 export const CX_SPRINT_TICKS = 3;
 export const CX_DURATION_MS = CX_TICK_MS * CX_TICKS;

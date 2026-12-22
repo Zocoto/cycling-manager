@@ -1,0 +1,53 @@
+.guide {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  min-width: 0;
+  grid-column: 1 / -1;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.guide[data-open=true] {
+  background: #fff8e9;
+  border: 1px solid #e8d7b8;
+  border-left: 4px solid #d59837;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.guide > [aria-live] { flex: 1 1 380px; }
+.heading, .buttons, .guide .next {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.heading {
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  margin-bottom: 4px;
+  line-height: 1.25;
+}
+.heading span {
+  font-size: 11px;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: #854520;
+  white-space: nowrap;
+}
+.heading strong { font-size: 14px; font-weight: 850; }
+.buttons { flex-wrap: wrap; justify-content: flex-end; }
+.guide .buttons button {
+  font-size: 12px;
+  padding: 6px 9px;
+  background: var(--paper);
+  scroll-margin-top: calc(var(--track-height) + 37px);
+}
+.guide .buttons .skip { color: #774c2e; background: transparent; border-color: transparent; }
+.guide[data-open=true] .next {
+  background: var(--action);
+  color: white;
+  border-color: var(--action);
+}

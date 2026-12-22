@@ -95,7 +95,7 @@ export function cxCourseFit(course: CxCourse, rider: CxRider) {
   return total / CX_TICKS;
 }
 
-export function createCxState(course: CxCourse, riders: CxRider[], rules: 2 | 3 = 3): CxState {
+export function createCxState(course: CxCourse, riders: CxRider[], rules: CxState["rules"] = 3): CxState {
   const grid = [...riders].sort((a, b) => b.rel - a.rel || b.ter - a.ter || (a.id === b.id ? 0 : a.id < b.id ? -1 : 1));
   return {
     course, rules,
@@ -165,7 +165,7 @@ function affordable(p: Participant, command: CxCommand, tick: number): CxCommand
 // Give a single helper the job of sheltering a specific teammate. Explicit
 // choices take priority over automatic help. A conflicting pair cannot tow
 // each other and a rider cannot be shielded through their own breakaway.
-function planTick(field: Participant[], orders: CxOrders, tick: number, sector: number, resolved?: CxOrders) {
+function planTick(field: Participant[], orders: CxOrders, tick: number, sector: number, rules: CxState["rules"], resolved?: CxOrders) {
   const intent = field.map(p => resolved?.[p.rider.id] ?? orders[p.rider.id] ?? legacyAi(p, field, tick, sector));
   const targets = field.map((p, i) => {
     const cmd = intent[i];
@@ -179,7 +179,9 @@ function planTick(field: Participant[], orders: CxOrders, tick: number, sector: 
   });
   const commands = field.map((p, i) => {
     const cmd = intent[i];
-    if (!orders[p.rider.id] && tick < CX_TICKS - CX_SPRINT_TICKS && !(resolved && cmd.action === "attack")) {
+    // V4 already accounted for the guard when choosing the rider's job.
+    // A flat 70% cap here would also prevent rescuing a rider in trouble.
+    if (rules !== 4 && !orders[p.rider.id] && tick < CX_TICKS - CX_SPRINT_TICKS && !(resolved && cmd.action === "attack")) {
       const assigned = field.some(q => targets[q.rank] === p && q.rider.teamId === p.rider.teamId
         && orders[q.rider.id]?.action === "protect" && intent[q.rank].effort >= 40);
       if (assigned) return affordable(p, calm(cmd.effort), tick);
@@ -552,10 +554,9 @@ export function stepCx(state: CxState, orders: CxOrders): CxState {
     for (const char of rider.id) seed = (31 * seed + char.charCodeAt(0)) % 65521;
     return { previous, rider, rank, seed, ...cxAbility(rider, course, terrain) };
   });
-  // The log is replayed on every cold start. Keep V2 decisions and physics
-  // intact for races which started before the rollout.
-  const strategy = state.rules === 3 ? sectorOrders(state, field, orders, boundary) : undefined;
-  const plan = planTick(field, orders, tick, sector, strategy?.resolved);
+  // The log is replayed on every cold start. Preserve older races' decisions.
+  const strategy = state.rules === 3 || state.rules === 4 ? sectorOrders(state, field, orders, boundary) : undefined;
+  const plan = planTick(field, orders, tick, sector, state.rules, strategy?.resolved);
   const rows = field.map(p => ride(p, field, plan, tick, narrow, boundary));
   if (tick < CX_TICKS - CX_SPRINT_TICKS) bunch(rows, field, plan, narrow);
   takeWheels(rows, plan, !!strategy);

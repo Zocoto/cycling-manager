@@ -10,8 +10,10 @@ import {
   type CxOrders, type CxRace, type CxRequest, type CxRider, type CxStanding, type CxState,
 } from "@/lib/game/cyclocross-types";
 import {
-  actions, choose, reconcileChoices, restoreChoices, teamOrders, type Choices,
+  actions, choose, teamOrders, type Choices,
 } from "./cyclocross-model";
+import { assistedChoices, cxPlanKey, restoreControls, updateControls, type CxControls } from "./cyclocross-assist";
+import { CxTeamPlan, savedPlan } from "./cyclocross-team-plan";
 import { CxBatchCommands } from "./cyclocross-batch-commands";
 import { CxCommands } from "./cyclocross-commands";
 import { cxSignal, CxSignalLabel } from "./cyclocross-signals";
@@ -168,7 +170,9 @@ type ControlProps = {
   choices: Choices;
   orders: CxOrders;
   clock: ReactNode;
-  onChange: (choices: Choices) => void;
+  controls: CxControls;
+  setControls: (value: CxControls) => void;
+  live: boolean;
 };
 
 function Gauge({ value, kick, detailed }: { value: number; kick?: boolean; detailed?: boolean }) {
@@ -189,11 +193,13 @@ function Gauge({ value, kick, detailed }: { value: number; kick?: boolean; detai
   </span>;
 }
 
-function Tactics({ state, history, own, groups, selectedId, onSelect, choices, orders, clock, onChange }: ControlProps) {
+function Tactics({ state, history, own, groups, selectedId, onSelect, choices, orders, clock, controls, setControls, live }: ControlProps) {
+  const manual = "manual" in controls;
+  const onChange = (next: Choices) => setControls({ manual: next });
   const { riders, standings, tick } = state;
   const [checked, setChecked] = useState<string[]>([]);
   const selected = own.filter(r => checked.includes(r.id));
-  const multi = selected.length > 1;
+  const multi = manual && selected.length > 1;
   function select(ids: string[]) {
     setChecked(ids);
     if (ids.length === 1 || (ids.length && !ids.includes(selectedId ?? own[0].id))) onSelect(ids[0]);
@@ -208,7 +214,8 @@ function Tactics({ state, history, own, groups, selectedId, onSelect, choices, o
     const group = groups.find(g => g.members.some(s => s.id === rider.id))!;
     return { rider, index, pos, group, bib };
   });
-  const { rider, pos, group, bib } = squad.find(entry => entry.rider.id === selectedId) ?? squad[0];
+  const defaultId = manual ? undefined : controls.plan?.leaderId;
+  const { rider, pos, group, bib } = squad.find(entry => entry.rider.id === (selectedId ?? defaultId)) ?? squad[0];
   const pace = cxGroupEffort(group);
   const { id, teamId } = rider;
   const kit = useContext(CxTeamKits)?.[teamId];
@@ -224,14 +231,15 @@ function Tactics({ state, history, own, groups, selectedId, onSelect, choices, o
 
   function riderButton({ rider, index, pos, bib }: typeof squad[number]) {
     const order = orders[rider.id];
+    const isLeader = !manual && controls.plan?.leaderId === rider.id;
     const signal = cxSignal(pos);
     const queued = choices[rider.id]?.next;
     const intent = order?.action ?? pos.action;
     const key = intent === "place" || intent === "launch" ? "manage" : intent;
     const effort = order?.effort ?? (tick ? pos.effort : actions.manage.effort);
-    const marked = checked.includes(rider.id);
+    const marked = manual && checked.includes(rider.id);
     return <div key={rider.id} className={css.squadRow} data-marked={marked}>
-      {own.length > 1 && <label className={css.checkRider}>
+      {manual && own.length > 1 && <label className={css.checkRider}>
         <input type="checkbox" checked={marked} aria-label={"Sélectionner " + rider.name}
           onChange={() => select(marked ? checked.filter(key => key !== rider.id) : [...checked, rider.id])} />
       </label>}
@@ -241,6 +249,7 @@ function Tactics({ state, history, own, groups, selectedId, onSelect, choices, o
       <span className={css.summary}>
         <span><b>{rider.name}</b> <strong>{placing(index)}{gap(pos.time - standings[0].time)}</strong></span>
         <span>
+          {isLeader && <strong>★ Leader · </strong>}
           {signal && <CxSignalLabel signal={signal} />}
           {!order && "IA · "}{key === "manage" ? "Position" : order?.action === "attack" ? "Attaque prévue"
             : order?.action === "respond" ? "Contre prévu" : actions[key].label} {effort} %
@@ -254,9 +263,11 @@ function Tactics({ state, history, own, groups, selectedId, onSelect, choices, o
       </button>
     </div>;
   }
-  return <div className={css.controls}>
+  return <div className={css.controls} data-manual={manual}>
+    <CxTeamPlan controls={controls} own={own} state={state} live={live}
+      onFocus={focus} onChange={value => { setChecked([]); setControls(value); }} />
     <div className={css.squad} role="group" aria-label="Mes coureurs">
-      {own.length > 1 && <label className={css.selectTeam}>
+      {manual && own.length > 1 && <label className={css.selectTeam}>
         <input type="checkbox" checked={selected.length === own.length}
           ref={node => { if (node) node.indeterminate = !!selected.length && selected.length < own.length; }}
           onChange={event => select(event.target.checked ? own.map(r => r.id) : [])} />
@@ -279,8 +290,12 @@ function Tactics({ state, history, own, groups, selectedId, onSelect, choices, o
         <span>⚡ Énergie CX</span>
         <span>↗ Réserve d’attaque</span>
       </div>
+      {!manual && <details className={css.abilities}>
+        <summary>Aptitudes par terrain · {rider.name}</summary>
+        <TerrainPreview own={own} onSelect={focus} tick={tick} rider={rider} course={state.course} />
+      </details>}
     </div>
-    {multi ? <CxBatchCommands key={selected.map(r => r.id).join(":")} state={state} teamId={teamId}
+    {manual && (multi ? <CxBatchCommands key={selected.map(r => r.id).join(":")} state={state} teamId={teamId}
       ids={selected.map(r => r.id)} choices={choices} onChange={onChange} clock={clock}
       onClear={() => setChecked([])} /> : <section className={css.rider} aria-label={rider.name}>
       <div className={css.identity}>
@@ -316,27 +331,23 @@ function Tactics({ state, history, own, groups, selectedId, onSelect, choices, o
         Les autres DS peuvent encore contrer.
       </div>}
       <CxCommands key={id} state={state} rider={rider} pos={pos} choices={choices} onChange={onChange} clock={clock} />
-    </section>}
+    </section>)}
   </div>;
 }
 
 // Read the tab's plan only when opening a room. React uses the server's pending
 // orders during hydration, before allowing new commands to be sent.
 const noSubscription = () => () => {};
-function savedPlan(key?: string) {
-  try { return key ? sessionStorage.getItem(key) : null; }
-  catch { return null; }
-}
 
 export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
   const [practice, setPractice] = useState(initial);
   const [next, setNext] = useState(0);
-  const [picked, setChoices] = useState<Choices>();
+  const [picked, setControls] = useState<CxControls>();
   const [selectedId, setSelectedId] = useState<string>();
   const [tracking, setTracking] = useState(false);
   const [groupAnchor, setGroupAnchor] = useState<string>();
   const id = live?.race.id;
-  const storageKey = id && "cx:plan:" + teamId + ":" + id;
+  const storageKey = id && cxPlanKey(teamId, id);
   const saved = useSyncExternalStore(noSubscription, () => picked ? null : savedPlan(storageKey), () => undefined);
   const loaded = !storageKey || saved !== undefined;
   const state = live ? initial : practice;
@@ -367,15 +378,15 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
     setTracking(false);
     setGroupAnchor(undefined);
   }
-  const choices = picked ? reconcileChoices(state, teamId, picked)
-    : restoreChoices(state, teamId, live?.race.myOrders, saved);
-  if (loaded && choices !== picked) setChoices(choices);
+  const controls = picked ? updateControls(state, teamId, picked)
+    : restoreControls(state, teamId, live?.race.myOrders, saved);
+  if (loaded && controls !== picked) setControls(controls);
+  const choices = assistedChoices(state, teamId, controls);
   const running = !done && (!!live || !!next);
   const sector = cxSectorIndex(tick);
   const terrain = cxTerrain(state.course, Math.min(tick, CX_TICKS - 1));
   const leader = riders.find(r => r.id === standings[0].id);
   const orders = teamOrders(state, teamId, choices);
-  const active = Object.keys(choices).length > 0;
   const payload = JSON.stringify(orders);
   const sentTick = useRef<number | undefined>(undefined);
   const pending = !!live && !!Object.keys(live.race.myOrders ?? {}).length;
@@ -385,15 +396,15 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
   useEffect(() => {
     if (!loaded || !storageKey) return;
     try {
-      if (done) sessionStorage.removeItem(storageKey);
-      else if (active) sessionStorage.setItem(storageKey, JSON.stringify(choices));
+      if (done || ("plan" in controls && !controls.plan)) sessionStorage.removeItem(storageKey);
+      else sessionStorage.setItem(storageKey, JSON.stringify("manual" in controls ? controls.manual : controls));
     } catch { /* Continue with in-memory choices. */ }
-  }, [loaded, storageKey, done, active, choices]);
+  }, [loaded, storageKey, done, controls]);
 
   // Send once per live tick and whenever a DS changes a command. Slider
   // gestures are coalesced. Poll responses do not trigger duplicate commands.
   useEffect(() => {
-    if (!loaded || !active || done || !send || !id) return;
+    if (!loaded || done || !own.length || !send || !id) return;
     if (payload === "{}" && !pending && sentTick.current !== tick) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -404,15 +415,15 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [loaded, active, done, send, id, tick, payload, pending]);
+  }, [loaded, own.length, done, send, id, tick, payload, pending]);
 
-  const advance = useEffectEvent(() => {
+  const advance = useEffectEvent((now: number) => {
     setPractice(stepCx(state, orders));
-    setNext(Date.now() + CX_TICK_MS);
+    setNext(now + CX_TICK_MS);
   });
   useEffect(() => {
     if (live || !running) return;
-    const timer = setTimeout(advance, Math.max(0, next - Date.now()));
+    const timer = setTimeout(() => advance(Date.now()), Math.max(0, next - Date.now()));
     function leave() {
       if (document.hidden) setNext(0);
     }
@@ -425,15 +436,15 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
 
   function finishSector() {
     let result = state;
-    let activeChoices = choices;
+    let current = controls;
     let frames = history;
     for (let i = CX_SECTOR_TICKS - tick % CX_SECTOR_TICKS; i > 0; i--) {
-      result = stepCx(result, teamOrders(result, teamId, activeChoices));
+      result = stepCx(result, teamOrders(result, teamId, assistedChoices(result, teamId, current)));
       frames = cxRemember(frames, result);
-      activeChoices = reconcileChoices(result, teamId, activeChoices);
+      current = updateControls(result, teamId, current);
     }
     setHistory(frames);
-    setChoices(activeChoices);
+    setControls(current);
     setPractice(result);
     setNext(running ? Date.now() + CX_TICK_MS : 0);
   }
@@ -484,7 +495,8 @@ export function RaceRoom({ initial, name, teamId, live, exit }: RoomProps) {
         </> : <b>Sur la ligne…</b>}
       </div> : <div role="status" className={css.comment}>{state.news}</div>}
       {!done && !!own.length && <Tactics history={history} state={state} own={own} groups={groups} choices={choices}
-        selectedId={selectedId} onSelect={selectRider} orders={orders} clock={clock} onChange={setChoices} />}
+        selectedId={selectedId} onSelect={selectRider} orders={orders} clock={clock}
+        controls={controls} setControls={setControls} live={!!live} />}
       <details className={css.details} open={done || !own.length}
         aria-label={done ? "Classement à l’arrivée" : undefined}>
         <summary>Classement de la manche</summary>
