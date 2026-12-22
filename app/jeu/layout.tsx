@@ -108,7 +108,7 @@ async function loadPrivateRaceLink(supabasePromise: Promise<SupabaseServerClient
   try {
     const { data: { user }, error } = await getAuthenticatedUser(await supabasePromise);
     if (error || !canAccessCyclocross(user?.id)) return null;
-    return { href: "/jeu/cyclocross", fr: "Cyclocross · Test privé", en: "Cyclocross · Private test" };
+    return { href: "/jeu/cyclocross", fr: "Cyclo-cross", en: "Cyclocross" };
   } catch {
     return null;
   }

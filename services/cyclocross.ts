@@ -24,6 +24,12 @@ export class CxError extends Error {
 const baseActions = new Set<CxBaseCommand["action"]>(["manage", "pull", "solo", "follow", "protect"]);
 const actions = new Set<CxAction>([...baseActions, "place", "attack", "launch", "respond", "sprint"]);
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+// Legacy entries keep their IDs. New rounds use an independent local date
+// and slot; the RPC checks the actual Paris start against the rolling calendar.
+function isCxRaceId(id: unknown): id is string {
+  return typeof id === "string" && id.length <= 56 && idPattern.test(id.slice(0, 36)) &&
+    /^-(?:prairie|forest|hills)(?:-\d{4}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-(?:16|20))?$/.test(id.slice(36));
+}
 const teamSize = 4;
 const teamCount = 5;
 // The first practice team is reserved for the DS.
@@ -49,8 +55,7 @@ export function parseCxRequest(body: unknown): CxRequest {
   if (!body || typeof body !== "object") return invalid();
   const data = body as Partial<CxRequest>;
   const raceId = data.raceId;
-  if (typeof raceId !== "string" || !idPattern.test(raceId.slice(0, 36)) ||
-    !["-prairie", "-forest", "-hills"].includes(raceId.slice(36))) return invalid();
+  if (!isCxRaceId(raceId)) return invalid();
   if (data.kind === "register") {
     const ids = data.riderIds;
     if (!Array.isArray(ids) || ids.length === 1 || ids.length > teamSize || new Set(ids).size !== ids.length ||
@@ -143,11 +148,19 @@ function buildRace(race: RaceLog, now: number, teamId: string, checkpoint?: Chec
   return { id, course, name, start, riders: field, state: { rules, course, tick, news, riders: racing, standings }, myOrders };
 }
 
-export function projectCxSession(session: Session): CxPilotData {
+export function projectCxSession(session: Session, reuseFinal = false): CxPilotData {
   const { now, teamId } = session;
   return {
     now, teamId, roster: session.roster.map(toRider),
-    races: session.races.map(race => buildRace(race, now, teamId)),
+    races: session.races.map(race => {
+      // Only a closed race is immutable. Reuse its simulation on subsequent
+      // calendar reads, but always rebuild visibility for the current manager.
+      if (!reuseFinal || now < race.start + CX_TICKS * CX_TICK_MS) return buildRace(race, now, teamId);
+      const saved = checkpoints.get(race.id);
+      if (saved && (saved.start !== race.start || saved.state.course !== race.course ||
+          saved.entries !== JSON.stringify(race.entries))) checkpoints.delete(race.id);
+      return buildRace(race, now, teamId, checkpoints.get(race.id), true);
+    }),
   };
 }
 
@@ -169,7 +182,7 @@ async function sessionRpc(userId: string, request?: CxRequest | FrameRequest | (
 }
 
 export async function getCxPilot(userId: string, request?: CxRequest): Promise<CxPilotData> {
-  return projectCxSession(await sessionRpc(userId, request));
+  return projectCxSession(await sessionRpc(userId, request), true);
 }
 
 export async function acknowledgeCxOrders(userId: string, request: OrderRequest) {
@@ -178,7 +191,7 @@ export async function acknowledgeCxOrders(userId: string, request: OrderRequest)
 }
 
 export async function getCxFrame(userId: string, raceId: string): Promise<CxFrame | CxPilotData> {
-  if (!idPattern.test(raceId.slice(0, 36)) || !["-prairie", "-forest", "-hills"].includes(raceId.slice(36))) return invalid();
+  if (!isCxRaceId(raceId)) return invalid();
   const cached = checkpoints.get(raceId);
   const fromTick = cached?.state.tick ?? 0;
   let session: Session & { fromTick: number };

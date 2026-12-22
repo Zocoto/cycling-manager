@@ -22,9 +22,9 @@ vi.mock("@/components/game/director-mailbox-shortcut", () => ({ DirectorMailboxS
 vi.mock("@/components/game/global-chat-shortcut", () => ({ GlobalChatShortcut: () => <a href="/jeu/chat">Chat</a> }));
 vi.mock("@/components/game/cyclogazette-shortcut", () => ({ CyclogazetteShortcut: () => <a href="/jeu/gazette">Gazette</a> }));
 vi.mock("@/components/ui/app-link", () => ({
-  default: ({ prefetchOnIntent, showPendingIndicator, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { prefetchOnIntent?: boolean; showPendingIndicator?: boolean }) => {
-    void prefetchOnIntent; void showPendingIndicator;
-    return <a {...props} />;
+  default: ({ prefetch, prefetchOnIntent, showPendingIndicator, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean; prefetchOnIntent?: boolean; showPendingIndicator?: boolean }) => {
+    void showPendingIndicator;
+    return <a {...props} data-no-prefetch={prefetch === false && !prefetchOnIntent ? "true" : undefined} />;
   },
 }));
 
@@ -55,10 +55,12 @@ describe("header game staff shortcuts", () => {
     indicators.role = "game_staff";
     expect(renderToStaticMarkup(<GameHeader displayName="Gouille" />)).not.toContain("/jeu/cyclocross");
     indicators.role = null;
-    indicators.privateRaceLink = { href: "/jeu/cyclocross", fr: "Cyclocross · Test privé", en: "Cyclocross · Private test" };
+    indicators.privateRaceLink = { href: "/jeu/cyclocross", fr: "Cyclo-cross", en: "Cyclocross" };
     const html = renderToStaticMarkup(<GameHeader displayName="Joueur" />);
     expect(html.match(/href="\/jeu\/cyclocross"/g)).toHaveLength(1);
-    expect(html).toContain("Cyclocross · Test privé");
+    expect(html).toContain("Cyclo-cross");
+    expect(html).toContain("Calendrier &amp; résultats");
+    expect(html.match(/<a\b[^>]*href="\/jeu\/cyclocross"[^>]*>/)?.[0]).toContain('data-no-prefetch="true"');
   });
   it("moves the standalone album shortcut out of the main header", () => {
     indicators.collectorAlbumAvailable = true;

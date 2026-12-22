@@ -8,8 +8,11 @@ const sql = readFileSync(new URL("../supabase/migrations/20261219133000_cyclocro
 const upgrade = readFileSync(new URL("../supabase/migrations/20261219134500_cyclocross_four_riders.sql", import.meta.url), "utf8");
 const compact = readFileSync(new URL("../supabase/migrations/20261219155000_cyclocross_compact_live.sql", import.meta.url), "utf8");
 const sectorOrders = readFileSync(new URL("../supabase/migrations/20261220120000_cyclocross_sector_orders.sql", import.meta.url), "utf8");
+const daily = readFileSync(new URL("../supabase/migrations/20261222113000_cyclocross_daily_pilot.sql", import.meta.url), "utf8");
 const testClock = source => source.replace("v_clock := clock_timestamp();","v_clock := current_setting('cx.clock')::timestamptz;");
-const [member,other] = sql.match(/[a-f0-9-]{36}/g);
+const pilots = sql.match(/[a-f0-9-]{36}/g);
+assert.equal(pilots.length,5);
+const [member,other] = pilots;
 const uid = (n) => "10000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const command = (kind,raceId,rest) => ({ kind,raceId,...rest });
 await db.exec(`
@@ -27,7 +30,7 @@ create table public.season_days(id uuid,season_id uuid,day_number int);
 create table public.stages(season_day_id uuid, status text,departure_at timestamptz);
 insert into public.seasons values ('${uid(1)}',6,'2026-12-04','2026-12-31','active');
 `);
-for (const [k,account] of [member,other,uid(99)].entries()){
+for (const [k,account] of [member,other,uid(99),...pilots.slice(2)].entries()){
   const team=uid(k+10);
   await db.exec(`
   insert into public.sporting_directors values ('${team}','${account}','active');
@@ -261,5 +264,134 @@ assert.equal(emptyRace.entries.length,0);
 await db.exec(`set cx.clock = '${new Date(emptyRace.start).toISOString()}'; set role service_role;`);
 await assert.rejects(run(other,frame(0,emptyRace.id)),/CX_INVALID/);
 assert.deepEqual((await run(other)).races[0],emptyRace);
+
+// Restore the pre-launch fixture. The 19 December race is finished, and
+// three teams have entered the 22 December race under its original ID.
+await db.exec(`reset role;
+  update public.seasons set id='${uid(1)}',game_year=6,starts_on='2026-12-04',ends_on='2026-12-31';
+  update public.rider_contracts set status='active';
+  delete from private.cx_pilot_orders where race_id='${v3.id}';
+  update private.cx_pilot_entries set locked=false where race_id='${v3.id}';
+  delete from public.stages;
+  set cx.clock='2026-12-22 15:59:55+01'; set role service_role;`);
+const pending = (await run(pilots[2],{...register([26,27]),raceId:v3.id})).races[1];
+assert.equal(pending.entries.length,3);
+await db.exec(`reset role;
+  insert into public.stages values ('${uid(31)}','planned','2026-12-22 16:00+01');
+  set time zone 'America/Los_Angeles';`);
+const road = () => db.query("select * from public.stages");
+const roadBefore = await road();
+// Install the exact production migration, then override the clock only
+// inside this isolated database. This also exercises definition guards.
+await db.exec(sectorOrders);
+await db.exec(daily);
+const dailySource = (await db.query("select pg_get_functiondef('public.cx_pilot_session(uuid,jsonb)'::regprocedure) as body")).rows[0].body;
+assert.notEqual(testClock(dailySource),dailySource);
+await db.exec(testClock(dailySource));
+for (const role of ["anon","authenticated"]) {
+  await db.exec("reset role; set role "+role);
+  await assert.rejects(run(member),/permission denied/);
+  await assert.rejects(db.query("select * from private.cx_pilot_entries"),/permission denied/);
+}
+await db.exec("reset role; set role service_role");
+const setClock = time => db.query("select set_config('cx.clock',$1,false)",[time]);
+const slot = (date,hour,season=uid(1)) => season+"-forest-"+date+"-"+hour;
+const evening = slot("20261222",20);
+const tomorrow = slot("20261223",16);
+const tomorrowEvening = slot("20261223",20);
+const checkWindow = async (...expected) => {
+  const { races } = await run(member);
+  assert.deepEqual(races.map(r=>r.id),expected);
+  for (const race of races.filter(r=>r.id!==id)) {
+    assert.equal(race.course,"forest");
+    assert.equal(race.name,pending.name);
+  }
+  return races;
+};
+for (const account of pilots) assert.equal((await run(account)).roster.length,5);
+await assert.rejects(run(uid(99)),/CX_FORBIDDEN/);
+await assert.rejects(run(uid(99),{...four,raceId:evening}),/CX_FORBIDDEN/);
+const [prior,retained,later] = await checkWindow(id,v3.id,evening);
+assert.deepEqual(prior,v2.races[0]);
+assert.deepEqual(retained,pending);
+assert.equal(later.start,Date.parse("2026-12-22T19:00:00Z"));
+assert.deepEqual(later.entries,[]);
+for (const raceId of [tomorrow,slot("20261222",17),slot("20261222",16),v2.races[2].id]) {
+  await assert.rejects(run(member,{...four,raceId}),/CX_INVALID/);
+}
+await assert.rejects(run(member,frame(0,evening)),/CX_INVALID/);
+await run(member,{...four,raceId:evening});
+await run(member,{...register([]),raceId:evening});
+assert.deepEqual((await checkWindow(id,v3.id,evening))[1],pending);
+
+await setClock("2026-12-22T16:00:00+01");
+await checkWindow(id,v3.id,evening,tomorrow);
+await assert.rejects(run(member,{...four,raceId:v3.id}),/CX_LATE/);
+await assert.rejects(run(member,{...ack(20),raceId:evening}),/CX_LATE/);
+assert.equal((await submit(prepared)).accepted,true);
+assert.deepEqual((await run(other,frame(0,v3.id))).races[0].log,[]);
+await setClock("2026-12-22T16:07:59+01");
+await checkWindow(id,v3.id,evening,tomorrow);
+await setClock("2026-12-22T16:08:00+01");
+const [finished] = await checkWindow(v3.id,evening,tomorrow);
+assert.deepEqual(finished.log,[[0,prepared]]);
+await assert.rejects(run(member,{...ack(20,96),raceId:v3.id}),/CX_LATE/);
+// No starter at 20:00. It must not replace the only result or inherit orders.
+await setClock("2026-12-22T20:00:00+01");
+assert.deepEqual((await checkWindow(v3.id,tomorrow,tomorrowEvening))[0],finished);
+await assert.rejects(run(member,frame(0,evening)),/CX_INVALID/);
+await setClock("2026-12-23T00:01:00+01");
+assert.deepEqual((await checkWindow(v3.id,tomorrow,tomorrowEvening))[0],finished);
+await run(member,{...four,raceId:tomorrow});
+await setClock("2026-12-23T16:00:00+01");
+const dailyFrame = await run(member,frame(0,tomorrow));
+assert.deepEqual(dailyFrame.roster,[]);
+assert.deepEqual(dailyFrame.races[0].log,[]);
+assert.equal(dailyFrame.races[0].entries.length,1);
+await run(member,{...ack(20),raceId:tomorrow});
+await setClock("2026-12-23T16:08:00+01");
+const [replacement] = await checkWindow(tomorrow,tomorrowEvening,slot("20261224",16));
+assert.deepEqual(replacement.log,[[0,order(20).orders]]);
+// The new test rounds replace one another; the historical pilot rows
+// and future line-ups must survive cleanup, and no command may leak across starts.
+await run(member,{...four,raceId:tomorrowEvening});
+const dayAfter = slot("20261224",16);
+await run(member,{...four,raceId:dayAfter});
+await setClock("2026-12-23T20:00:00+01");
+const [priorAtStart,activeAtStart] = await checkWindow(tomorrow,tomorrowEvening,dayAfter,slot("20261224",20));
+assert.deepEqual(priorAtStart,replacement);
+assert.deepEqual(activeAtStart.log,[]);
+await setClock("2026-12-23T20:08:00+01");
+const [newest,following] = await checkWindow(tomorrowEvening,dayAfter,slot("20261224",20));
+assert.deepEqual(newest.log,[]);
+assert.equal(following.entries.length,1);
+await run(member,{...register([]),raceId:dayAfter});
+await db.exec("reset role");
+for (const table of ["cx_pilot_entries","cx_pilot_orders"]) {
+  const count = async race => (await db.query("select count(*)::int as n from private."+table+" where race_id=$1",[race])).rows[0].n;
+  assert.equal(await count(tomorrow),0);
+  assert.ok(await count(v3.id)>0);
+}
+await db.exec("set role service_role");
+await setClock("2026-12-31T19:59:00+01");
+await checkWindow(tomorrowEvening,slot("20261231",20));
+await setClock("2026-12-31T20:08:00+01");
+await checkWindow(tomorrowEvening);
+await db.exec("reset role");
+assert.deepEqual((await road()).rows,roadBefore.rows);
+
+// A 35-day season across the summer-time change must still start at 16/20 Paris.
+await db.exec(`update public.seasons set status='completed';
+  insert into public.seasons values ('${uid(2)}',9,'2027-03-12','2027-04-15','active');
+  set role service_role;`);
+await setClock("2027-03-27T18:00:00+01");
+const crossing = await checkWindow(slot("20270327",20,uid(2)),slot("20270328",16,uid(2)));
+assert.deepEqual(crossing.map(r=>r.start),["2027-03-27T19:00:00Z","2027-03-28T14:00:00Z"].map(Date.parse));
+await setClock("2027-03-28T15:00:00+02");
+const summer = await checkWindow(slot("20270328",16,uid(2)),slot("20270328",20,uid(2)));
+assert.equal(summer[1].start,Date.parse("2027-03-28T18:00:00Z"));
+await assert.rejects(run(member,frame(0,tomorrow)),/CX_INVALID/);
+await setClock("2027-04-15T20:08:00+02");
+await checkWindow();
 await db.close();
-console.log("CX private pilot — V2 replay, sector orders, 2–4 riders, permissions, deadlines, ACKs, incremental frames, privacy and rollover OK");
+console.log("CX private pilot — replay, registration, orders, privacy, daily slots, latest result, Paris DST and rollover OK");

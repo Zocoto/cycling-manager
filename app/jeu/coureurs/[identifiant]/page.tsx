@@ -611,10 +611,10 @@ export default async function RiderProfilePage({
             ratings={profile.ratings}
             scoutingReport={profile.scoutingReport}
             equipmentBonuses={equipmentRatingBonuses}
+            additionalRatings={<RiderCyclocrossPreview viewerAuthUserId={user.id} ratings={profile.ratings} />}
             condition={profile.condition}
             medical={profile.medical ? <RiderMedicalCard medical={profile.medical} /> : null}
           />
-          <RiderCyclocrossPreview viewerAuthUserId={user.id} ratings={profile.ratings} />
           <RiderMentalProfile
             personality={profile.personalityKey}
             climateProfile={riderClimateProfile}

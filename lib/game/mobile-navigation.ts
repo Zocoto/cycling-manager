@@ -20,12 +20,13 @@ export const MOBILE_VISIBLE_DESTINATIONS = new Set([
 
 export function getMobileMoreNavigationGroups<T extends MobileNavigationGroup>(
   groups: ReadonlyArray<T>,
+  privateRaceHref?: string,
 ) {
   return groups
     .map((group) => ({
       ...group,
       links: group.links.filter(
-        ([, href]) => !MOBILE_VISIBLE_DESTINATIONS.has(href),
+        ([, href]) => href !== privateRaceHref && !MOBILE_VISIBLE_DESTINATIONS.has(href),
       ),
     }))
     .filter((group) => group.links.length > 0);

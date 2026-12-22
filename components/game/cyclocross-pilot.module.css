@@ -51,7 +51,6 @@
 }
 .pilot :where(h1, h2, h3, p) { margin: 0; }
 .pilot :where(h1, h2, h3) { font-weight: 900; line-height: 1.13; }
-.pilot h1 { font-size: clamp(30px, 5cqw, 42px); letter-spacing: -.05em; }
 .pilot h2 { font-size: clamp(19px, 3cqw, 26px); letter-spacing: -.035em; }
 .pilot h3 { font-size: 18px; letter-spacing: -.02em; }
 .pilot small, .muted, .attributes {
@@ -59,23 +58,14 @@
   color: var(--quiet);
 }
 .muted b { color: var(--clay); }
-.banner, .heading, .row, .split, .footer, .alert {
+.heading, .row, .split, .footer, .alert {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 16px;
 }
-.banner {
-  background: radial-gradient(ellipse at 70% 180%, #47795b 0, transparent 70%),
-    linear-gradient(104deg, #0b251f, #184837);
-  border-radius: 21px;
-  color: #fffdf5;
-  padding: 19px clamp(16px, 3.5cqw, 30px);
-  border-bottom: 4px solid #d6af60;
-}
-.banner p { max-width: 34ch; color: #dbebdb; font-size: 13px; font-weight: 550; }
-.badge, .ratings {
+.ratings {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -87,15 +77,7 @@
   border: 1px dashed #ca8951;
   white-space: nowrap;
 }
-.badge { text-transform: uppercase; letter-spacing: .12em; font-size: 10px; margin-bottom: 5px; }
-.badge::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.buttons, .calendar > div {
+.buttons {
   display: flex;
   align-items: stretch;
   gap: 6px;
@@ -108,7 +90,7 @@
   display: grid;
   align-items: start;
   gap: 14px;
-  grid-template-columns: minmax(210px, 24%) minmax(0, 1fr);
+  grid-template-columns: minmax(258px, 24%) minmax(0, 1fr);
 }
 .calendar, .card {
   min-width: 0;
@@ -117,8 +99,96 @@
   border-radius: 18px;
   box-shadow: 0 7px 25px #0f33230a;
 }
-.calendar { padding: 12px; }
-.calendar > small, .heading small {
+.calendar {
+  overflow: clip;
+  align-self: start;
+}
+.cxBrand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 14px;
+  background: #f7ede0;
+  border-bottom: 1px solid #e8d7c3;
+}
+.cxBrand h1 { font-size: 23px; letter-spacing: -.04em; }
+.pilotLabel {
+  display: block;
+  color: #854520;
+  font-weight: 850;
+  font-size: 10px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+.cxBrand button {
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  color: #773f20;
+  background: #fffcf6;
+  border-color: #dac2ac;
+}
+.program { padding: 14px; }
+.sectionLabel {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  margin-bottom: 7px;
+}
+.sectionLabel b { text-transform: uppercase; letter-spacing: .1em; font-weight: 850; font-size: 11px; }
+.sectionLabel span, .courseName, .pilotNote { color: var(--quiet); font-size: 11px; font-weight: 550; }
+.pilotNote { border-top: 1px solid var(--edge); padding: 11px 14px; }
+.slots { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(88px, 100%),1fr)); gap: 7px; }
+.slot { display: grid; text-align: left; gap: 1px; border-radius: 12px; padding: 9px 10px; }
+.slot span { font-size: 11px; font-weight: 650; }
+.slot time { font-size: 23px; font-weight: 850; letter-spacing: -.035em; line-height: 1.15; }
+.slot[aria-pressed=true] time { color: #ffe294; }
+.program .courseName { font-size: 12px; margin: 6px 0 0; }
+.program .sectionLabel:not(:first-child) { margin-top: 17px; }
+.liveSlot { width: 100%; margin-bottom: 8px; text-align: left; }
+.liveSlot span { font-size: 10px; text-transform: uppercase; font-weight: 850; letter-spacing: .08em; }
+.liveSlot span::before {
+  content: "";
+  display: inline-block;
+  background: #e75a45;
+  border-radius: 50%;
+  height: 8px;
+  width: 8px;
+  margin-right: 5px;
+}
+.liveSlot b { display: block; font-size: 14px; }
+.resultSlot {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  text-align: left;
+  gap: 9px;
+  padding: 9px;
+  background: #fffaf0;
+  border-color: #ead9b9;
+  border-radius: 12px;
+}
+.firstPlace {
+  display: grid;
+  place-items: center;
+  color: #624012;
+  background: #ffda7a;
+  border: 2px solid #f4c559;
+  border-radius: 50%;
+  width: 25px;
+  height: 25px;
+  font-weight: 900;
+}
+.resultSlot b { display: block; font-weight: 850; font-size: 14px; }
+.resultSlot span span { display: block; font-size: 11px; font-weight: 550; }
+.resultSlot > span:last-child { font-size: 22px; }
+.heading small {
   display: block;
   font-size: 10px;
   font-weight: 850;
@@ -126,11 +196,6 @@
   text-transform: uppercase;
   margin-bottom: 6px;
 }
-.calendar > select { width: 100%; display: none; }
-.calendar > div { flex-direction: column; }
-.calendar button { text-align: left; }
-.calendar button span { display: block; font-size: 11px; font-weight: 550; }
-.calendar button b { display: block; margin: 3px 0; font-size: 14px; }
 .card { overflow: clip; container-type: inline-size; }
 .heading { background: #103c32; color: #fffdf6; padding: 14px 18px; }
 .heading small { color: #f5d485; margin-bottom: 3px; }
@@ -669,9 +734,24 @@
 }
 @container (max-width: 840px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .calendar { padding: 9px 12px; }
-  .calendar > div { display: none; }
-  .calendar > select { display: block; }
+  .cxBrand { padding: 8px 12px; }
+  .cxBrand h1 { font-size: 20px; }
+  .pilotLabel { margin-bottom: 1px; font-size: 9px; }
+  .program { padding: 10px 12px; }
+  .program .sectionLabel:not(:first-child) { margin-top: 10px; }
+  .sectionLabel { margin-bottom: 4px; }
+  .slot { padding: 6px 10px; grid-template-columns: 1fr auto; align-items: baseline; }
+  .slot > span:first-child { grid-column: 1 / -1; }
+  .slot time { font-size: 20px; }
+  .resultSlot { padding: 6px 9px; }
+  .pilotNote { font-size: 10px; padding: 6px 12px; }
+}
+@container (min-width: 560px) and (max-width: 840px) {
+  .program { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
+  .program .sectionLabel:first-child, .slots, .program .courseName { grid-column: 1; }
+  .program .sectionLabel:not(:first-child) { grid-column: 2; grid-row: 1; margin: 0; }
+  .resultSlot, .program .muted:last-child { grid-column: 2; grid-row: 2; }
+  .liveSlot { grid-column: 1 / -1; grid-row: 4; margin: 2px 0 0; }
 }
 @container (max-width: 610px) {
   .tactics { font-size: 11px; }

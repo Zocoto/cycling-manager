@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import {
   createRadarPoints,
   RIDER_RATING_AXES,
@@ -15,6 +17,7 @@ type RiderStatsRadarProps = {
   ratings: RiderRatings;
   equipmentBonuses?: Partial<Record<RiderRatingKey, number>>;
   layout?: "stacked" | "split";
+  children?: ReactNode;
 };
 
 const CENTER = 150;
@@ -24,6 +27,7 @@ export function RiderStatsRadar({
   ratings,
   equipmentBonuses = {},
   layout = "stacked",
+  children,
 }: RiderStatsRadarProps) {
   const { locale } = useLocale();
   const isEnglish = locale === "en";
@@ -243,6 +247,7 @@ export function RiderStatsRadar({
             </span>
           </div>
         ))}
+        {children}
       </div>
     </div>
   );

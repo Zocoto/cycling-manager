@@ -5,6 +5,7 @@ import {usePathname} from "next/navigation";
 import Link from "@/components/ui/app-link";
 import {useLocale} from "@/components/i18n/locale-provider";
 import {GameNavigationIcon} from "./game-navigation-icon";
+import {PrivateRaceMenuLink} from "./private-race-menu-link";
 import {useGameHeaderIndicators} from "./game-header-indicators-provider";
 import {canAccessPrivateAdmin} from "@/lib/game/private-admin-access";
 import {getGameNavigationGroups,getActiveGameNavigationHref,getGameNavigationEvents} from "@/lib/game/game-navigation";
@@ -63,9 +64,12 @@ export function GameNavigationMenu({viewerEmail,federationCountryCode,showJersey
           <h2 className="mb-1 flex min-h-10 items-center gap-2 px-2 text-[11px] font-extrabold text-[#9BE0CA]"><GameNavigationIcon group={group.id} className="h-4 w-4 shrink-0"/>{group.label}</h2>
           <div className="space-y-0.5">{group.links.map(([label,href])=>{
             const active=href===activeHref;
+            if (privateRaceLink && href === privateRaceLink.href) {
+              return <PrivateRaceMenuLink key={href} link={privateRaceLink} english={english} active={active} onNavigate={closeMenu} />;
+            }
             return <Link key={href} href={href} prefetchOnIntent showPendingIndicator={false} onNavigate={closeMenu} aria-current={active?"page":undefined} className={`flex min-h-10 items-center gap-2 rounded-lg px-2 py-2 text-[13px] font-semibold leading-5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--game-header-accent)] ${active?"bg-white/10 text-[var(--game-header-accent)]":"text-[#FFFDF4] hover:bg-white/8"}`}>
               {href.startsWith("/jeu/federations/")?<span aria-hidden="true" className={`fi fi-${href.slice(-2)} shrink-0 text-base`}/>:null}
-              <span className={href===privateRaceLink?.href?"font-bold text-[#FFCAAA]":undefined}>{label}</span>
+              <span>{label}</span>
             </Link>;
           })}</div>
         </section>)}

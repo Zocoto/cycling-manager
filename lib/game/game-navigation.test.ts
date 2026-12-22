@@ -26,11 +26,16 @@ describe("shared management navigation",()=>{
     expect(NAVIGATION_EVENTS_FR).toContainEqual(["Le Gala des Lumières","/jeu/gala-saison-5"]);
   });
   it.each(["fr", "en"])("keeps CX out of ordinary menus in %s", locale => {
-    const privateRaceLink={href:"/jeu/cyclocross",fr:"Cyclocross · Test privé",en:"Cyclocross · Private test"};
+    const privateRaceLink={href:"/jeu/cyclocross",fr:"Cyclo-cross",en:"Cyclocross"};
     const links=(pilot:boolean)=>getGameNavigationGroups({locale,privateRaceLink:pilot?privateRaceLink:null})
       .flatMap(group=>group.links).filter(([,href])=>href===privateRaceLink.href);
     expect(links(false)).toEqual([]);
     expect(links(true)).toEqual([[locale==="fr"?privateRaceLink.fr:privateRaceLink.en,privateRaceLink.href]]);
+    const pilotGroups=getGameNavigationGroups({locale,privateRaceLink});
+    expect(getActiveGameNavigationGroupId(pilotGroups,privateRaceLink.href)).toBe("races");
+    expect(getActiveGameNavigationGroupId(getGameNavigationGroups({locale}),privateRaceLink.href)).toBeNull();
+    const more = getMobileMoreNavigationGroups(pilotGroups,privateRaceLink.href);
+    expect(more).toEqual(getMobileMoreNavigationGroups(getGameNavigationGroups({locale})));
     expect(links(false)).toEqual([]);
   });
   it.each(["fr","en"])("preserves all previous ordinary destinations with contextual jerseys (%s)",locale=>{

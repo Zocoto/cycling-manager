@@ -20,13 +20,18 @@ function inProgress(race: CxRace) {
 }
 
 export function mergeCxFrame(data: CxPilotData, delta: CxFrame): CxPilotData {
-  if (data.teamId !== delta.teamId) return data;
+  const race = data.races.find(item => item.id === delta.raceId);
+  if (data.teamId !== delta.teamId || !race?.state || race.state.tick > delta.frame.tick ||
+      delta.now < data.now) return data;
+  // Compact frames do not contain the new calendar. Remove the older
+  // result on the finish tick without interrupting the finish animation.
+  const visible = delta.frame.tick >= CX_TICKS
+    ? data.races.filter(item => item.id === race.id || item.state?.tick !== CX_TICKS)
+    : data.races;
   return {
     ...data, now: delta.now,
-    races: data.races.map(race => {
-      if (race.id !== delta.raceId || !race.state || race.state.tick > delta.frame.tick) return race;
-      return { ...race, myOrders: delta.myOrders, state: { ...race.state, ...delta.frame } };
-    }),
+    races: visible.map(item => item.id !== race.id ? item :
+      { ...race, myOrders: delta.myOrders, state: { ...race.state!, ...delta.frame } }),
   };
 }
 
@@ -234,37 +239,76 @@ function Preview({ course, name, subtitle }: { course: CxCourse; name: string; s
   </>;
 }
 
+const slotDay = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: "Europe/Paris", weekday: "short", day: "numeric", month: "short",
+});
+const slotHour = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit" });
+
+function RaceMenu({ data, current, onChoose }: {
+  data: CxPilotData;
+  current?: string;
+  onChoose: (id: string) => void;
+}) {
+  const starts = data.races.filter(r => r.start > data.now).slice(0, 2);
+  const live = data.races.find(inProgress);
+  const latest = data.races.findLast(r => r.state?.tick === CX_TICKS);
+  const winner = latest?.state?.riders.find(r => r.id === latest.state?.standings[0]?.id);
+  return <aside className={css.calendar} aria-label="Calendrier et résultats du cyclo-cross">
+    <div className={css.cxBrand}>
+      <div>
+        <span className={css.pilotLabel}>Test privé</span>
+        <h1>Cyclo-cross</h1>
+      </div>
+      <button type="button" aria-pressed={current === "practice"} onClick={() => onChoose("practice")}>
+        Essai solo
+      </button>
+    </div>
+    <div className={css.program}>
+      <div className={css.sectionLabel}><b>Calendrier</b><span>Heure de Paris</span></div>
+      {live && <button className={css.liveSlot} aria-pressed={current === live.id} onClick={() => onChoose(live.id)}>
+        <span>En direct</span><b>{live.name}</b>
+      </button>}
+      {starts.length ? <div className={css.slots}>
+        {starts.map(race => {
+          const entered = race.riders.some(r => r.teamId === data.teamId);
+          return <button key={race.id} className={css.slot} onClick={() => onChoose(race.id)}
+            aria-pressed={current === race.id}>
+            <span>{slotDay.format(race.start)}</span>
+            <time dateTime={new Date(race.start).toISOString()}>{slotHour.format(race.start)}</time>
+            <span>{entered && <span aria-hidden="true">✓ </span>}{entered ? "Inscrit" : "À venir"}</span>
+          </button>;
+        })}
+      </div> : <p className={css.muted}>Aucun autre départ cette saison.</p>}
+      {starts.length > 0 && <p className={css.courseName}>{starts[0].name}</p>}
+      <div className={css.sectionLabel}><b>Résultats</b>{latest && <span>{slotDay.format(latest.start)} · {slotHour.format(latest.start)}</span>}</div>
+      {latest && winner ? <button className={css.resultSlot} onClick={() => onChoose(latest.id)}
+        aria-pressed={current === latest.id}>
+        <span className={css.firstPlace} aria-hidden="true">1</span>
+        <span><b>{winner.name}</b><span>{latest.name}</span></span>
+        <span aria-hidden="true">›</span>
+      </button> : <p className={css.muted}>Aucune manche terminée.</p>}
+    </div>
+    <p className={css.pilotNote}>Les résultats sont remplacés à chaque arrivée. Aucun impact sur la route.</p>
+  </aside>;
+}
+
 function Calendar({ pilot }: { pilot: Pilot }) {
   const { data, request, saving } = pilot;
   const preferred = data.races.find(inProgress) ?? data.races.find(r => r.start > data.now) ?? data.races.at(-1);
   const [selection, select] = useState(preferred?.id);
   const race = data.races.find(r => r.id === selection) ?? preferred;
-  if (!race) return <div className={css.pad}>Aucune manche programmée. L’essai solo est disponible.</div>;
-  const myRiders = (r: CxRace) => r.riders.filter(rider => rider.teamId === data.teamId);
-  const registered = myRiders(race);
-  const status = (r: CxRace) => {
-    if (inProgress(r)) return "En direct";
-    if (r.state) return "Résultats";
-    if (r.start <= data.now) return "Sans partants";
-    return myRiders(r).length ? "Inscrit" : "À venir";
-  };
+  const practice = selection === "practice";
+  const registered = race?.riders.filter(rider => rider.teamId === data.teamId) ?? [];
   return <div className={css.layout}>
-    <aside className={css.calendar}>
-      <small>Calendrier · Heure de Paris</small>
-      <select aria-label="Manche du calendrier" value={race.id} onChange={event => select(event.target.value)}>
-        {data.races.map(r => <option key={r.id} value={r.id}>{formatRace.format(r.start)} · {r.name} · {status(r)}</option>)}
-      </select>
-      <div>
-        {data.races.map(r => <button key={r.id} onClick={() => select(r.id)} aria-pressed={r.id === race.id}>
-          <span>{formatRace.format(r.start)}</span><b>{r.name}</b>
-          <span>{courses[r.course].name} · {status(r)}</span>
-        </button>)}
-      </div>
-    </aside>
-    <article key={race.id} className={css.card}>
-      {race.state ? <RaceRoom key={race.id} teamId={data.teamId} name={race.name} initial={race.state}
-        live={{ race, request, now: pilot.now }} /> :
-        <>
+    <RaceMenu data={data} current={practice ? "practice" : race?.id} onChoose={select} />
+    {practice ? <Practice data={data} /> : !race ?
+      <p className={css.pad}>Aucune manche programmée. L’essai solo est disponible.</p> :
+      <article key={race.id} className={css.card}>
+        {race.state ? <>
+          <RaceRoom key={race.id} teamId={data.teamId} name={race.name} initial={race.state}
+            live={{ race, request, now: pilot.now }} />
+          {race.state.tick === CX_TICKS && <Ranking race={race} teamId={data.teamId} />}
+        </> : <>
           <Preview course={race.course} name={race.name} subtitle={formatRace.format(race.start) + " · Paris"} />
           {race.start > data.now ? <>
             <Lineup key={registered.map(r => r.id).join()} course={race.course} roster={data.roster} registered={registered}
@@ -276,7 +320,7 @@ function Calendar({ pilot }: { pilot: Pilot }) {
             </details>
           </> : <p className={css.pad}>Aucune équipe engagée sur cette manche.</p>}
         </>}
-    </article>
+      </article>}
   </div>;
 }
 
@@ -300,49 +344,32 @@ function Practice({ data }: { data: CxPilotData }) {
   </article>;
 }
 
-function Ranking({ data }: { data: CxPilotData }) {
-  const [teams, setTeams] = useState(false);
-  const rows = standingsFor(data.races, teams);
-  return <article className={css.card}>
+function Ranking({ race, teamId }: { race: CxRace; teamId: string }) {
+  const [teams, setTeams] = useState(true);
+  const rows = standingsFor([race], teams);
+  return <details className={css.details}>
+    <summary>Points de la manche</summary>
     <div className={css.buttons}>
-      <button aria-pressed={!teams} onClick={() => setTeams(false)}>Coureurs</button>
       <button aria-pressed={teams} onClick={() => setTeams(true)}>Équipes</button>
+      <button aria-pressed={!teams} onClick={() => setTeams(false)}>Coureurs</button>
     </div>
-    <div className={css.heading}><h2>Coupe de cyclocross</h2><strong>Vic. · Points CX</strong></div>
-    {!rows.length && <p className={css.pad}>Le classement s’ouvrira à l’arrivée de la première manche.</p>}
-    {rows.map((row, i) => <div key={row.id} className={css.row} data-own={data.teamId === row.teamId}>
-      <strong>{i + 1}. {row.name}</strong><span>{row.wins} · <b>{row.points} pts</b></span>
+    {rows.map((row, i) => <div key={row.id} className={css.row} data-own={teamId === row.teamId}>
+      <strong>{i + 1}. {row.name}</strong><b>{row.points} pts</b>
     </div>)}
-    <p className={css.comment}>Seuls les coureurs des équipes inscrites cumulent des points. Les équipiers virtuels sont hors classement.</p>
-  </article>;
+    <p className={css.comment}>Les équipes virtuelles ne marquent pas de points.</p>
+  </details>;
 }
 
 export function CyclocrossPilot({ initial }: { initial: CxPilotData }) {
   const pilot = usePilot(initial);
-  const [tab, setTab] = useState("Calendrier");
-  const live = pilot.data.races.find(inProgress);
   if (pilot.denied) return <p>Accès indisponible.</p>;
   return <div className={css.pilot}>
-    <header className={css.banner}>
-      <div>
-        <span className={css.badge}>Test privé</span>
-        <h1>Cyclocross</h1>
-      </div>
-      <p>Points et énergie propres au cyclocross. Aucun impact sur la route.</p>
-    </header>
-    <nav className={css.buttons} aria-label="Cyclocross">
-      {["Calendrier", "Essai solo", "Classement"].map(label =>
-        <button key={label} aria-pressed={tab === label} onClick={() => setTab(label)}>
-          {label}{label === "Calendrier" && live ? " • Direct" : ""}
-        </button>)}
-    </nav>
     {pilot.error && <div className={css.alert} role="alert">{pilot.error}
       <button onClick={() => pilot.request()}>Actualiser</button>
     </div>}
     <CxTeamKits.Provider value={pilot.data.kits}>
       <CxRiderSkins.Provider value={pilot.data.skins}>
-        {tab === "Calendrier" ? <Calendar pilot={pilot} /> : tab === "Essai solo" ?
-          <Practice data={pilot.data} /> : <Ranking data={pilot.data} />}
+        <Calendar pilot={pilot} />
       </CxRiderSkins.Provider>
     </CxTeamKits.Provider>
   </div>;

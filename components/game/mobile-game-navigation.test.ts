@@ -45,6 +45,18 @@ describe("mobile game navigation", () => {
     expect(source).toContain('data-course-destination={item.icon}');
   });
 
+  it("keeps the gated discipline in Courses only, without embedding its URL", () => {
+    const races = source.split('data-mobile-panel="races"')[1].split('data-mobile-panel="more"')[0];
+    expect(races).toContain("{privateRaceLink ? (");
+    expect(races).toContain("<PrivateRaceMenuLink");
+    expect(races).toContain("link={privateRaceLink}");
+    expect(races).toContain("overflow-y-auto overscroll-contain");
+    expect(source).toContain("getMobileMoreNavigationGroups(allGroups, privateRaceLink?.href)");
+    expect(source).toContain("privateRaceActive || COURSE_PATH_PREFIXES");
+    expect(source).not.toContain("/jeu/cyclocross");
+    expect(source).not.toContain("cyclocross-access");
+  });
+
   it("signale toutes les pages rattachées aux courses comme actives", () => {
     expect(source).toContain("COURSE_PATH_PREFIXES");
     expect(source).toContain('"/jeu/courses"');

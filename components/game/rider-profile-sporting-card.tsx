@@ -10,12 +10,14 @@ export function RiderProfileSportingCard({
   ratings,
   scoutingReport,
   equipmentBonuses,
+  additionalRatings,
   condition,
   medical,
 }: {
   ratings: PublicRiderProfile["ratings"];
   scoutingReport: PublicRiderProfile["scoutingReport"];
   equipmentBonuses?: Partial<Record<RiderRatingKey, number>>;
+  additionalRatings?: ReactNode;
   condition: PublicRiderProfile["condition"];
   medical?: ReactNode;
 }) {
@@ -40,7 +42,9 @@ export function RiderProfileSportingCard({
       {medical ? <div className="mt-5">{medical}</div> : null}
       <div className="mt-5 border-t border-[#315B3E]/10 pt-5">
         {ratings ? (
-          <RiderStatsRadar ratings={ratings} equipmentBonuses={equipmentBonuses} layout="split" />
+          <RiderStatsRadar ratings={ratings} equipmentBonuses={equipmentBonuses} layout="split">
+            {additionalRatings}
+          </RiderStatsRadar>
         ) : scoutingReport ? (
           <TransferScoutingReportPanel report={scoutingReport} />
         ) : (

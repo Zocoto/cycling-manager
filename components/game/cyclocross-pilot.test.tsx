@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createCxState } from "@/lib/game/cyclocross-engine";
 import { CX_TICKS, type CxRace } from "@/lib/game/cyclocross-types";
 import { canAttack, choose, instant, practiceField, preset, reconcileChoices, restoreChoices, schedule, standingsFor, targetsFor, teamOrders } from "./cyclocross-model";
-import { CyclocrossPilot } from "./cyclocross-pilot";
+import { CyclocrossPilot, mergeCxFrame } from "./cyclocross-pilot";
 import { CxBatchCommands } from "./cyclocross-batch-commands";
 import { applyCxBatch } from "./cyclocross-batch";
 import { RaceRoom } from "./cyclocross-room";
@@ -14,6 +14,47 @@ const { teamId } = leader;
 const state = createCxState("forest", roster);
 
 describe("Cyclocross privé", () => {
+  it("shows two Paris starts, their own entry status and only the latest winner", () => {
+    const start = Date.parse("2026-12-22T15:00:00Z");
+    const slot: CxRace = {
+      id: "day", start, name: "Sous-bois des Fougères", course: "forest", riders: [], state: null,
+    };
+    const previous = {
+      ...slot, id: "previous", start: start - 72000000, riders: roster, state: { ...state, tick: CX_TICKS },
+    };
+    const evening = { ...slot, id: "evening", start: start + 14400000, riders: roster.slice(0, 4) };
+    const rendered = renderToStaticMarkup(<CyclocrossPilot initial={{
+      teamId, now: start - 1, roster, races: [previous, slot, evening],
+    }} />);
+    const menu = rendered.slice(rendered.indexOf("<aside"), rendered.indexOf("</aside>"));
+    expect(menu).toContain("16 h");
+    expect(menu).toContain("20 h");
+    expect(menu).toContain("Résultats");
+    expect(menu).toContain(roster.find(r => r.id === previous.state.standings[0].id)!.name);
+    expect(menu.match(/Inscrit/g)).toHaveLength(1);
+    expect(rendered).not.toContain("Coupe de cyclocross");
+    expect(rendered).toContain("Inscrire mon équipe");
+  });
+
+  it("keeps the previous result through tick 95 and replaces it on the finish frame only", () => {
+    const race: CxRace = { id: "live", name: "Cross", course: "forest", start: 0, riders: roster, state };
+    const past = { ...race, id: "past", start: -14400000, state: { ...state, tick: CX_TICKS } };
+    const future = { ...race, id: "future", start: 72000000, state: null };
+    const data = { teamId, now: 0, roster, races: [past, race, future] };
+    const frame = (tick: number) => ({
+      teamId, now: tick * 5000, raceId: "live", myOrders: {},
+      frame: { tick, news: "Test", standings: state.standings },
+    });
+    const running = mergeCxFrame(data, frame(95));
+    expect(running.races[0]).toBe(past);
+    const final = mergeCxFrame(running, frame(96));
+    expect(final.races.map(r => r.id)).toEqual(["live", "future"]);
+    expect(final.races[1]).toBe(future);
+    expect(mergeCxFrame(final, frame(95))).toBe(final);
+    expect(mergeCxFrame(final, { ...frame(96), raceId: "past" })).toBe(final);
+    expect(mergeCxFrame(data, { ...frame(96), teamId: "other" })).toBe(data);
+  });
+
   it.each([
     [0, "Tour 1/4", "8:00", 0],
     [24, "Tour 2/4", "6:00", 25],

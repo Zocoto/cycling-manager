@@ -30,6 +30,42 @@ function session(time: number): Input {
 }
 
 describe("Cyclocross private server", () => {
+  it("accepts dated rounds for both daily slots and rejects unrelated IDs", () => {
+    for (const suffix of ["-20261222-20", "-20270328-16"]) {
+      const request = { kind: "register", raceId: raceId + suffix, riderIds: own.map(r => r.id) };
+      expect(parseCxRequest(request)).toEqual(request);
+      const command = { kind: "orders", raceId: raceId + suffix, tick: 0, orders };
+      expect(parseCxRequest(command)).toEqual(command);
+    }
+    for (const suffix of ["-20261222-17", "-20261320-16", "-20261222", "-20261222-20x", "-20261200-20"]) {
+      expect(() => parseCxRequest({ kind: "register", raceId: raceId + suffix, riderIds: [] })).toThrow();
+    }
+  });
+
+  it("reuses the closed result without carrying private reserves or commands between pilots", () => {
+    const input = session(480000);
+    input.races[0].id += "-20261222-20";
+    const step = vi.spyOn(engine, "stepCx");
+    try {
+      const mine = projectCxSession(input, true);
+      expect(step).toHaveBeenCalledTimes(96);
+      const other = projectCxSession({ ...input, teamId: rival[0].teamId }, true);
+      expect(step).toHaveBeenCalledTimes(96);
+      expect(other.races[0].state?.standings.map(r => r.id)).toEqual(mine.races[0].state?.standings.map(r => r.id));
+      for (const row of other.races[0].state!.standings.filter(r => own.some(rider => rider.id === r.id))) {
+        expect(row.energy).toBe(0);
+        expect(row).not.toHaveProperty("kick");
+      }
+      expect(other.races[0].state).not.toHaveProperty("tactics");
+      expect(other.races[0].myOrders).toEqual({});
+      input.races[0].id = raceId + "-20261223-16";
+      projectCxSession(input, true);
+      expect(step).toHaveBeenCalledTimes(192);
+    } finally {
+      step.mockRestore();
+    }
+  });
+
   it("denies unknown identities before opening the admin client", async () => {
     for (const id of ["", "Sousou", "Gouille", key(8)]) {
       expect(canAccessCyclocross(id)).toBe(false);

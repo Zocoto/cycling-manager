@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { useLocale } from "@/components/i18n/locale-provider";
 import {GameNavigationIcon} from "@/components/game/game-navigation-icon";
+import { PrivateRaceMenuLink } from "./private-race-menu-link";
 import { useGameHeaderIndicators } from "@/components/game/game-header-indicators-provider";
 import {
   getGameNavigationGroups,getActiveGameNavigationGroupId,getActiveGameNavigationHref,
@@ -111,7 +112,7 @@ export function MobileGameNavigation({
   }|null>(null);
   const privateRaceLink = useGameHeaderIndicators()?.privateRaceLink;
   const allGroups=getGameNavigationGroups({locale,federationCountryCode,showJerseyWorkshop,privateRaceLink});
-  const groups=getMobileMoreNavigationGroups(allGroups);
+  const groups=getMobileMoreNavigationGroups(allGroups, privateRaceLink?.href);
   const activeGroupId=getActiveGameNavigationGroupId(allGroups,pathname)??"team";
   const activeHref=getActiveGameNavigationHref(allGroups,pathname);
   const expandedGroupIds=expandedGroupState?.pathname===pathname
@@ -121,7 +122,8 @@ export function MobileGameNavigation({
   const courseLinks = isEnglish ? COURSE_LINKS_EN : COURSE_LINKS_FR;
   const showPlayerTracking = canAccessPlayerTracking(viewerEmail);
   const openPanel = openState?.pathname === pathname ? openState.panel : null;
-  const racesActive = COURSE_PATH_PREFIXES.some((prefix) =>
+  const privateRaceActive = activeHref === privateRaceLink?.href;
+  const racesActive = privateRaceActive || COURSE_PATH_PREFIXES.some((prefix) =>
     pathname.startsWith(prefix),
   );
   useEffect(() => {
@@ -195,7 +197,7 @@ export function MobileGameNavigation({
           aria-modal="true"
           aria-labelledby={`${panelId}-races-title`}
           data-mobile-panel="races"
-          className="mobile-app-sheet fixed inset-x-2 z-[124] overflow-hidden rounded-[1.35rem] border border-[#78947D]/35 bg-[#102D27] text-[#FFFDF4] shadow-[0_24px_80px_rgba(0,0,0,0.46)] sm:hidden"
+          className="mobile-app-sheet fixed inset-x-2 z-[124] flex max-h-[calc(100dvh-var(--game-mobile-navigation-clearance)-1rem)] flex-col overflow-hidden rounded-[1.35rem] border border-[#78947D]/35 bg-[#102D27] text-[#FFFDF4] shadow-[0_24px_80px_rgba(0,0,0,0.46)] sm:hidden"
         >
           <div
             aria-hidden="true"
@@ -233,7 +235,7 @@ export function MobileGameNavigation({
 
           <nav
             aria-label={isEnglish ? "Race center" : "Centre de course"}
-            className="space-y-2 p-3"
+            className="min-h-0 space-y-2 overflow-y-auto overscroll-contain p-3"
           >
             {courseLinks.map((item) => {
               const active = pathname.startsWith(item.href);
@@ -284,6 +286,14 @@ export function MobileGameNavigation({
                 </Link>
               );
             })}
+            {privateRaceLink ? (
+              <PrivateRaceMenuLink
+                link={privateRaceLink}
+                english={isEnglish}
+                active={privateRaceActive}
+                onNavigate={() => closePanel()}
+              />
+            ) : null}
           </nav>
         </section>
       ) : null}
@@ -355,7 +365,7 @@ export function MobileGameNavigation({
                       aria-current={href===activeHref?"page":undefined}
                       className={`flex min-h-10 items-center rounded-lg px-2.5 py-2 text-[11px] font-bold leading-4 transition active:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C94C] ${href===activeHref?"bg-white/10 text-[#FFE58A]":"text-[#FFFDF4]"}`}
                     >
-                      {href===privateRaceLink?.href ? <span className="text-[#FFCAAA]">{label}</span> : label}
+                      {label}
                     </Link>
                   ))}
                 </div>

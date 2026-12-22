@@ -97,7 +97,7 @@ export interface CxPilotData {
   now: number; // epoch ms
   teamId: string;
   roster: CxRider[];
-  races: CxRace[]; // season
+  races: CxRace[]; // latest result, live round, next two starts
 }
 export interface CxFrame {
   teamId: string;
