@@ -8,6 +8,66 @@ export const FINAL_KILOMETER_DURATION_MS = 8_000;
 export const FINAL_FINISH_PASSAGE_DURATION_MS = 5_000;
 export const FINISH_LINE_REVEAL_METERS = 500;
 export const SAME_TIME_FINISH_VISUAL_STEP_SECONDS = 0.16;
+export const ROAD_FINISH_LINE_PCT = 76;
+const FINISH_RUNOUT_MS = 2_000;
+
+type RoadFinisher = {
+  riderId: string;
+  status: string;
+  rank: number | null;
+  gapToWinnerSeconds: number;
+};
+
+// Like the cyclocross finish camera, use a single presentation clock for the
+// front wheels and the order strip. Only compress the waits between groups.
+export function buildRoadFinishPlan<T extends RoadFinisher>(results: readonly T[]) {
+  const riders = results.filter((row): row is T & { rank: number } =>
+    row.status === "finished" && row.rank !== null && row.rank > 0,
+  ).sort((a, b) => a.rank - b.rank);
+  const step = SAME_TIME_FINISH_VISUAL_STEP_SECONDS * 1_000;
+  let scheduledMs = 0;
+  const extra = riders.map((row, i) => {
+    if (!i) return 0;
+    const gap = row.gapToWinnerSeconds * 1_000;
+    const slot = Math.max(scheduledMs + step, Number.isFinite(gap) ? gap : 0);
+    const wait = slot - scheduledMs - step;
+    scheduledMs = slot;
+    return Math.min(wait, 1_500 - step);
+  });
+  const budget = Math.max(0, 9_000 - step * (riders.length - 1));
+  const compression = Math.min(1, budget / Math.max(1, extra.reduce((a, b) => a + b, 0)));
+  const crossings = new Map<string, number>();
+  let timeMs = 0;
+  riders.forEach((row, i) => {
+    if (i) timeMs += step + Math.floor(extra[i] * compression);
+    crossings.set(row.riderId, timeMs);
+  });
+  return { riders, crossings, durationMs: timeMs + FINISH_RUNOUT_MS };
+}
+
+// Enter the fixed camera without exposing the final order at the start of
+// the sprint. Close-up spacing eases into a common speed at the timing seam.
+export function getRoadFinishFrame(
+  approachPct: number, metersRemaining: number, elapsedMs: number, crossingMs: number, seed = 0,
+) {
+  const sinceMs = elapsedMs - crossingMs;
+  const crossed = metersRemaining <= 0 && sinceMs >= 0;
+  // The tracking shot hands off to a stationary camera. Once framed, even
+  // a delayed rider must keep rolling forward instead of sliding backwards.
+  const align = smoothstep(clamp((700 - metersRemaining) / 200, 0, 1));
+  const remaining = clamp(metersRemaining / FINISH_LINE_REVEAL_METERS, 0, 1);
+  const spread = sinceMs < 0 ? -30 * Math.expm1(sinceMs / 1_250) : 0;
+  // Keep the front runners shoulder to shoulder until the final kick. Their
+  // initial stagger is seeded by rider, never by their place on the podium.
+  const kick = Math.min(6, spread, (30 - spread) * .3);
+  const groupGap = spread - kick;
+  const stagger = 2 * Math.sin(seed % 101);
+  const front = ROAD_FINISH_LINE_PCT - groupGap -
+    (26 + stagger - .65 * groupGap) * remaining ** .8 -
+    kick * clamp(1 - metersRemaining / 175, 0, 1) + Math.max(0, sinceMs) * .024;
+  const x = approachPct * (1 - align) + front * align;
+  return { x, crossed, exited: x >= 119, align };
+}
 
 type SprintVisualRider = Pick<
   RiderSimulationInput,
@@ -658,6 +718,7 @@ export function getFinalReplayFrame({
   approachDurationMs,
   lastKilometerDurationMs = FINAL_KILOMETER_DURATION_MS,
   finishPassageDurationMs = FINAL_FINISH_PASSAGE_DURATION_MS,
+  roadCamera = false,
 }: {
   startedWithMeters: number;
   startedWithPassageProgress?: number;
@@ -667,28 +728,35 @@ export function getFinalReplayFrame({
   approachDurationMs: number;
   lastKilometerDurationMs?: number;
   finishPassageDurationMs?: number;
+  roadCamera?: boolean;
 }) {
-  const metersRemaining = getFinalReplayMeters({
-    startedWithMeters,
-    finalSegmentMeters,
-    elapsedMs,
-    playbackSpeed,
-    approachDurationMs,
-    lastKilometerDurationMs,
+  // Keep the approach at the selected speed. Even at ×128 leave enough
+  // screen time to see the last 100 m and the riders roll through the line.
+  const straightMeters = roadCamera ? Math.min(startedWithMeters, 100) : 0;
+  const straightMs = straightMeters * lastKilometerDurationMs / 1_000 / Math.max(.1, playbackSpeed);
+  const cameraMs = Math.max(straightMs, straightMeters * 14);
+  const winnerMs = getFinalReplayWinnerDurationMs({
+    startedWithMeters, finalSegmentMeters, playbackSpeed, approachDurationMs, lastKilometerDurationMs,
   });
-  const winnerPassageDurationMs = getFinalReplayWinnerDurationMs({
-    startedWithMeters,
-    finalSegmentMeters,
-    playbackSpeed,
-    approachDurationMs,
-    lastKilometerDurationMs,
-  });
+  const straightStart = Math.max(0, winnerMs - straightMs);
+  const winnerPassageDurationMs = winnerMs + cameraMs - straightMs;
+  const inStraight = straightMeters > 0 && elapsedMs >= straightStart;
+  const metersRemaining = inStraight
+    ? Math.max(0, straightMeters * (winnerPassageDurationMs - elapsedMs) / cameraMs)
+    : getFinalReplayMeters({
+        startedWithMeters,
+        finalSegmentMeters,
+        elapsedMs,
+        playbackSpeed,
+        approachDurationMs,
+        lastKilometerDurationMs,
+      });
   const finishPassageProgress = metersRemaining > 0
     ? 0
     : clamp(
         startedWithPassageProgress +
           Math.max(0, elapsedMs - winnerPassageDurationMs) /
-            (finishPassageDurationMs / Math.max(0.1, playbackSpeed)),
+            (finishPassageDurationMs / (roadCamera ? 1 : Math.max(0.1, playbackSpeed))),
         0,
         1
       );

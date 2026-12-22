@@ -18,6 +18,7 @@ const css = await postcss([tailwindcss()]).process(`
   @source "../components/game/race-cyclist-detailed.tsx";
   @source "../components/game/race-media-convoy.tsx";
   @source "../components/game/race-scenery.tsx";
+  @source "../components/game/race-finish-line.tsx";
   * { box-sizing:border-box; }
   body { margin:0; background:#142c25; color:white; font-family:Arial,sans-serif; }
   main { padding:16px; }
@@ -29,7 +30,8 @@ const bundle = await build({
     contents: `
       import React from 'react';
       import {createRoot} from 'react-dom/client';
-      import {SprintLaneView} from '@/components/game/race-live-lab';
+      import {SprintLaneView, FinishBattleView, buildSprintScene} from '@/components/game/race-live-lab';
+      import {buildRoadFinishPlan} from '@/lib/game/race-finish-visual';
       const root = createRoot(document.getElementById('root'));
       const colors = ['#eb635e','#51b9a9','#e9c858','#9d92df','#eea56d','#6ebfe6'];
       const riders = Array.from({length:6},(_,team)=>['sprinter','leadout'].map(role=>({
@@ -52,12 +54,17 @@ const bundle = await build({
       const weather={condition:'clear',rainIntensity:'none',temperatureC:20,windSpeedKph:0,
         windDirection:'tailwind',windIntensity:'calm',isWet:false};
       window.leaveSprint=()=>root.render(null);
-      window.mountSprint=({seed='sprint-ui-0',metersRemaining=3000,finishPassageProgress=0})=>{
+      window.mountSprint=({seed='sprint-ui-0',metersRemaining=3000,finishPassageProgress=0,seconds,side=false})=>{
         window.sprintFixtureFingerprint=JSON.stringify(baseSimulation);
-        root.render(<main><SprintLaneView simulation={{...baseSimulation,seed}}
-          riderById={new Map(riders.map(r=>[r.id,r]))} segment={segment} scenario={scenario}
+        const simulation={...baseSimulation,seed};
+        const riderById=new Map(riders.map(r=>[r.id,r]));
+        const scene=buildSprintScene(simulation,riderById,scenario);
+        const plan=buildRoadFinishPlan(side ? results.slice(0,4) : scene.visibleFinalists);
+        const View=side?FinishBattleView:SprintLaneView;
+        root.render(<main><View simulation={simulation} scene={scene} plan={plan}
+          riderById={riderById} segment={side?{...segment,terrain:"climb",averageGradientPct:6}:segment} scenario={scenario}
           finalSegmentMeters={5000} metersRemaining={metersRemaining}
-          finishPassageProgress={finishPassageProgress} weather={weather}/></main>);
+          finishPassageProgress={seconds==null?finishPassageProgress:seconds*1000/plan.durationMs} weather={weather}/></main>);
       };
     `,
   },
@@ -67,12 +74,13 @@ const bundle = await build({
       // Keep the product component private; expose it only in this test bundle.
       builder.onLoad({ filter: /[\\/]components[\\/]game[\\/]race-live-lab\.tsx$/ }, ({ path }) => ({
         loader: "tsx", resolveDir: join(process.cwd(), "components/game"),
-        contents: `${readFileSync(path, "utf8")}\nexport { SprintLaneView };`,
+        contents: `${readFileSync(path, "utf8")}\nexport { SprintLaneView, FinishBattleView, buildSprintScene };`,
       }));
     },
   }],
   bundle: true, write: false, outfile: 'sprint.js', platform: "browser", format: "iife", jsx: "automatic",
   define: { "process.env.NODE_ENV": '"production"', "process.env": "{}" },
+  logLevel: 'error',
 });
 
 const browser = await chromium.launch({ executablePath, headless: true });
@@ -108,7 +116,7 @@ try {
     check(errors.length === 0, `${width}: bundle initializes (${errors})`);
     const mount = async props => {
       await page.evaluate(value => window.mountSprint(value), props);
-      await page.locator("[data-sprint-team-lane]").first().waitFor();
+      await page.locator(props.side ? '[data-race-finish-line="side"]' : "[data-sprint-team-lane]").first().waitFor();
       await page.waitForTimeout(30);
       // Measure actual positions after the rider transitions, independently
       // of the size and coordinate system used for each moving layer.
@@ -121,7 +129,14 @@ try {
         lanes: [...document.querySelectorAll('[data-sprint-team-lane]')].map(el=>el.dataset.sprintTeamLane),
         riders: [...document.querySelectorAll('[data-finish-rider-id]')].map(el=>({
           id:el.dataset.finishRiderId,rank:Number(el.dataset.finishRank),role:el.dataset.sprintRiderRole,
-          x:new DOMMatrixReadOnly(getComputedStyle(el).transform).m41 / el.offsetParent.clientWidth * 100,
+          wheelGap:(()=>{
+            const line=document.querySelector('[data-race-finish-line]');
+            if(!line)return null;
+            const svg=el.querySelector('svg[role="img"]');
+            const wheel=line.dataset.raceFinishLine==='side'?new DOMPoint(85.55,40):new DOMPoint(87.075,21);
+            const box=line.getBoundingClientRect();
+            return wheel.matrixTransform(svg.getScreenCTM()).x-(box.x+box.width/2);
+          })(),
           layerFraction:el.offsetWidth * el.offsetHeight / (el.offsetParent.clientWidth * el.offsetParent.clientHeight),
           hasSvg:!!el.querySelector('svg[role="img"]'),
         })),
@@ -148,11 +163,35 @@ try {
       check(current.fingerprint === initial.fingerprint, `${width}: fixture unchanged`);
     }
     for (const seconds of [0.08, 0.24, 0.40, 0.56, 0.72, 0.88]) {
-      const current = await mount({ seed: 'sprint-ui-0', metersRemaining: 0, finishPassageProgress: seconds / 5 });
-      const crossed = current.riders.filter(row=>row.role==='sprinter' && row.x > 84).map(row=>row.rank).sort((a,b)=>a-b);
+      const current = await mount({ seed: 'sprint-ui-0', metersRemaining: 0, seconds });
+      const crossed = current.riders.filter(row=>row.role==='sprinter' && row.wheelGap > 0).map(row=>row.rank).sort((a,b)=>a-b);
       const expectedCount = Math.min(6, Math.floor(seconds / 0.16)+1);
       check(JSON.stringify(crossed) === JSON.stringify(Array.from({length:expectedCount},(_,index)=>index+1)),
         `${width}/${seconds}s: official finish order preserved (${crossed})`);
+    }
+    for (const side of [false,true]) {
+      const label = width + (side ? ' side' : ' overhead');
+      const initialShot = await mount({side,metersRemaining:20});
+      check(initialShot.riders.every(r=>r.wheelGap<0), label+' no early crossing');
+      await page.waitForTimeout(500);
+      const line = page.locator('[data-race-finish-line]');
+      const firstX = (await line.boundingBox()).x;
+      const onLine = await mount({side,metersRemaining:0});
+      const winner = onLine.riders.find(r=>r.rank===1);
+      check(Math.abs(winner.wheelGap)<0.2, label+' wheel on line '+winner.wheelGap);
+      check(onLine.riders.filter(r=>r.rank!==1).every(r=>r.wheelGap<0),label+' only the winner on line');
+      if (artifactDirectory) {
+        mkdirSync(artifactDirectory,{recursive:true});
+        await page.screenshot({path:join(artifactDirectory, 'finish-'+width+'-'+(side?'side':'top')+'.png'),scale:'css'});
+      }
+      const passage=await mount({side,metersRemaining:0,seconds:.56});
+      check(passage.riders.filter(r=>r.wheelGap>0).length===4, label+' four riders have crossed');
+      check(await page.locator('[data-finish-official-rank]').count()===4,label+' order matches front wheels');
+      check(Math.abs(firstX-(await line.boundingBox()).x)<.2, label+' camera stays still');
+      const exit=await mount({side,metersRemaining:0,seconds:1.86});
+      check(!exit.riders.some(r=>r.rank===1)&&exit.riders.some(r=>r.rank===2),label+' winner off the right edge first');
+      const end=await mount({side,metersRemaining:0,finishPassageProgress:1});
+      check(end.riders.length===0 && await page.locator('[data-finish-winner-id]').count()===1,label+' clear road before banner');
     }
     const winnerLanes = new Set();
     for (let seedIndex=0;seedIndex<12;seedIndex++) {

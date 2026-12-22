@@ -24,15 +24,15 @@ export function panRaceViewport(region: HTMLElement, target: number, animate: bo
 
 // The road is wider than a phone. Frame the riders once per phase, leaving
 // manual panning alone until the next milestone. No per-frame layout reads.
-export function useRaceCamera(focusPercent?: number) {
+export function useRaceCamera(focusPercent?: number, fixedShot = false) {
   const viewport = useRef<HTMLDivElement>(null);
   const previous = useRef<number | undefined>(undefined);
   useEffect(() => {
     const region = viewport.current;
     if (!region || focusPercent === undefined || region.scrollWidth <= region.clientWidth) return;
     const target = region.scrollWidth * (focusPercent / 100 - 1) + region.clientWidth / 2;
-    panRaceViewport(region, target, previous.current !== undefined);
+    panRaceViewport(region, target, !fixedShot && previous.current !== undefined);
     previous.current = focusPercent;
-  }, [focusPercent]);
+  }, [focusPercent, fixedShot]);
   return viewport;
 }

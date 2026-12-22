@@ -9,7 +9,8 @@ import { useEffect, useState } from "react";
  */
 export function useSynchronizedRaceClock(
   serverNowIso: string,
-  refreshIntervalMs: number | null
+  refreshIntervalMs: number | null,
+  roadFinishAt?: string | null,
 ) {
   const [clock, setClock] = useState(() => new Date(serverNowIso));
 
@@ -17,19 +18,20 @@ export function useSynchronizedRaceClock(
     if (refreshIntervalMs === null) return;
     const serverStartedAt = Date.parse(serverNowIso);
     const monotonicStartedAt = window.performance.now();
+    const finish = roadFinishAt ? Date.parse(roadFinishAt) : NaN;
+    let timer: number;
     const tick = () => {
-      setClock(
-        new Date(
-          serverStartedAt +
-            (window.performance.now() - monotonicStartedAt)
-        )
-      );
+      const current = serverStartedAt + (window.performance.now() - monotonicStartedAt);
+      setClock(new Date(current));
+      // The usual 250 ms live tick skips riders spaced 160 ms apart.
+      // Only sample faster during the close-up, without resetting the clock.
+      const closeUp = current >= finish - 2_500 && current <= finish + 12_000;
+      timer = window.setTimeout(tick, closeUp ? 1_000 / 30 : refreshIntervalMs);
     };
 
     tick();
-    const timer = window.setInterval(tick, refreshIntervalMs);
-    return () => window.clearInterval(timer);
-  }, [refreshIntervalMs, serverNowIso]);
+    return () => window.clearTimeout(timer);
+  }, [refreshIntervalMs, serverNowIso, roadFinishAt]);
 
   return clock;
 }

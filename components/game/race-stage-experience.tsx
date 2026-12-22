@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -43,6 +44,8 @@ import {
   type RaceStageRefreshReason,
 } from "@/lib/game/watch-race-stage-availability";
 import type { RaceLiveMessage } from "@/services/race-live-chat";
+
+const ROAD_FINISH_TIMEOUT_MS = 16_000;
 
 const RaceFavoritesPanel = dynamic(() =>
   import("@/components/game/race-favorites-panel").then(
@@ -114,7 +117,7 @@ export function RaceStageExperience({
   initialClassification?: "general";
 }) {
   const now = useSynchronizedRaceClock(nowIso, 15_000);
-  const state = getStageLiveState(entry.stage, now);
+  const clockState = getStageLiveState(entry.stage, now);
   const serverStageStatus = getStageLiveState(entry.stage, new Date(nowIso)).status;
   const favoriteRiders = getFrozenRaceFavoriteRiders(
     entry.edition,
@@ -129,7 +132,7 @@ export function RaceStageExperience({
     useTransition();
   const lastAvailabilityRefresh = useRef<{
     stageId: string;
-    status: typeof state.status;
+    status: typeof clockState.status;
     reason: RaceStageRefreshReason;
     at: number;
   } | null>(null);
@@ -143,6 +146,27 @@ export function RaceStageExperience({
   const selectedSimulationAvailable = lockedSimulations.some(
     (simulation) => simulation.stageId === entry.stage.id,
   );
+  // The official end is the winner's crossing. Keep the existing live player
+  // and chat mounted until the other riders leave the shot. Completed server
+  // responses, replays and time trials follow the normal availability flow.
+  const [finishedLiveStage, setFinishedLiveStage] = useState<string | null>(null);
+  const finishLive = useCallback(() => setFinishedLiveStage(entry.stage.id), [entry.stage.id]);
+  const finishDeadline = serverStageStatus === "live" && entry.stage.stageType === "road" &&
+    simulationAvailable && selectedSimulationAvailable && !resultAvailable && clockState.endsAt
+    ? Date.parse(clockState.endsAt) + ROAD_FINISH_TIMEOUT_MS
+    : null;
+  const keepLive = finishDeadline !== null && now.getTime() < finishDeadline &&
+    finishedLiveStage !== entry.stage.id;
+  // The player's completion callback can precede this page's next 15 s tick.
+  const state = finishDeadline === null ? clockState : {
+    ...clockState, status: keepLive ? "live" as const : "finished" as const,
+  };
+  useEffect(() => {
+    if (!keepLive || clockState.status !== "finished" || finishDeadline === null) return;
+    const timer = window.setTimeout(finishLive, finishDeadline - now.getTime());
+    return () => window.clearTimeout(timer);
+  }, [clockState.status, finishDeadline, finishLive, keepLive, now]);
+
   // A refresh preserves the live tab, but the results-only response deliberately
   // omits the scenario. Only an explicit replay can keep the player after finish.
   const [replayView, setView] = useState<"live" | "results">("live");
@@ -479,6 +503,7 @@ export function RaceStageExperience({
                   : nowIso
               }
               lockedSimulations={lockedSimulations}
+              onLiveFinishCompleteAction={keepLive ? finishLive : undefined}
               onReplayStartAction={onReplayStartAction}
               standingsOverride={officialStandings}
               standingsBeforeStageOverride={officialStandingsBeforeStage}

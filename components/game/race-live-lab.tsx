@@ -28,6 +28,7 @@ import {
   RaceRiderConditionTrigger,
 } from "@/components/game/race-rider-condition";
 import { RaceTimeTrialScene } from "@/components/game/race-time-trial-scene";
+import { RaceFinishLine } from "./race-finish-line";
 import { FinishRoadsideInfrastructure } from "@/components/game/race-scenery";
 import {
   RaceBiotopeForeground,
@@ -46,18 +47,16 @@ import {
   getMassSprintFinishPosition,
   getMassSprintVisualFrame,
   getMassSprintVisualPhase,
-  getFinalApproachDisplayPosition,
+  buildRoadFinishPlan,
+  getRoadFinishFrame,
+  ROAD_FINISH_LINE_PCT,
   getFinalApproachPosition,
   getFinalGroupEntryPosition,
   getFinalReplayFrame,
   getFinishPassageDurationMs,
-  getFinishPassagePosition,
-  getFinishSameTimeOrderIndex,
-  getFinishVisualCrossingTimeSeconds,
   getFinishLaneOffset,
   getSmallGroupAttackProgress,
   getSmallGroupFinishPosition,
-  getVisibleFinalBattleRiderIds,
   orderSprintVisualLanes,
   shouldWinnerCelebrate,
 } from "@/lib/game/race-finish-visual";
@@ -153,6 +152,7 @@ export function RaceLiveLab({
   nowIso,
   lockedSimulations = [],
   onReplayStartAction,
+  onLiveFinishCompleteAction,
   standingsOverride = null,
   standingsBeforeStageOverride = null,
 }: {
@@ -161,6 +161,7 @@ export function RaceLiveLab({
   mode: "live" | "replay";
   nowIso: string;
   lockedSimulations?: LockedOfficialStageSimulation[];
+  onLiveFinishCompleteAction?: () => void;
   onReplayStartAction?: () => Promise<boolean>;
   standingsOverride?: StageRaceStandings | null;
   standingsBeforeStageOverride?: StageRaceStandings | null;
@@ -295,7 +296,10 @@ export function RaceLiveLab({
   const [finishPassageProgress, setFinishPassageProgress] = useState(0);
   const finishPassageProgressRef = useRef(0);
   const [tab, setTab] = useState<LabTab>("live");
-  const clock = useSynchronizedRaceClock(nowIso, mode === "live" ? 250 : null);
+  const clock = useSynchronizedRaceClock(
+    nowIso, mode === "live" ? 250 : null,
+    input.stageType === "road" ? getStageLiveState(stage, new Date(nowIso)).endsAt : null,
+  );
   const riderById = useMemo(
     () => new Map(simulation.resolvedRiders.map((rider) => [rider.id, rider])),
     [simulation.resolvedRiders]
@@ -408,23 +412,17 @@ export function RaceLiveLab({
     : false;
   const finalBattleScenario = useMemo(() => getFinalBattleScenario(simulation), [simulation]);
   const isMassSprint = useMemo(() => isMassGroupFinish(simulation), [simulation]);
-  const finishPassageDurationMs = useMemo(() => {
-    const finalVisualRiderIds = isMassSprint
-      ? getLeadingFinishGroupRiderIds(simulation)
-      : finalBattleScenario.contenderIds;
-    const finalVisualRiderSet = new Set(finalVisualRiderIds);
-    const maximumFinalVisualGapSeconds = Math.max(
-      0,
-      ...simulation.results
-        .filter(
-          (result) =>
-            result.status === "finished" &&
-            finalVisualRiderSet.has(result.riderId)
-        )
-        .map((result) => result.gapToWinnerSeconds)
-    );
-    return getFinishPassageDurationMs(maximumFinalVisualGapSeconds);
-  }, [simulation, finalBattleScenario, isMassSprint]);
+  const sprintScene = useMemo(() => isFinal && isRoad && isMassSprint
+    ? buildSprintScene(simulation, riderById, finalBattleScenario) : null,
+    [isFinal, isRoad, isMassSprint, simulation, riderById, finalBattleScenario]);
+  const finishPlan = useMemo(() => {
+    if (sprintScene) return buildRoadFinishPlan(sprintScene.visibleFinalists);
+    const contenders = new Set(finalBattleScenario.contenderIds);
+    return buildRoadFinishPlan(simulation.results.filter(row =>
+      contenders.has(row.riderId) && riderById.has(row.riderId)));
+  }, [sprintScene, finalBattleScenario, simulation.results, riderById]);
+  const finishPassageDurationMs = isRoad ? finishPlan.durationMs
+    : getFinishPassageDurationMs(Math.max(0, ...finishPlan.riders.map(row => row.gapToWinnerSeconds)));
   const finalSegmentMeters = Math.round(finalSegment.distanceKm * 1_000);
   const liveSegmentProgress = roadPosition?.progress ?? Math.max(
     0,
@@ -432,7 +430,7 @@ export function RaceLiveLab({
   );
   const displayedFinalMeters =
     mode === "live"
-      ? Math.round(finalSegmentMeters * (isFinal ? 1 - liveSegmentProgress : 1))
+      ? finalSegmentMeters * (isFinal ? 1 - liveSegmentProgress : 1)
       : finalMetersRemaining;
   const liveFinishPassageProgress =
     mode === "live" && liveState.status === "finished" && liveState.endsAt
@@ -445,6 +443,12 @@ export function RaceLiveLab({
           )
         )
       : 0;
+  const finishComplete = isRoad && isFinal && mode === "live" && liveFinishPassageProgress >= 1;
+  useEffect(() => {
+    if (!finishComplete || !onLiveFinishCompleteAction) return;
+    const timer = window.setTimeout(onLiveFinishCompleteAction, 1_200);
+    return () => window.clearTimeout(timer);
+  }, [finishComplete, onLiveFinishCompleteAction]);
   const displayedFinishPassageProgress =
     mode === "live"
       ? liveFinishPassageProgress
@@ -520,6 +524,7 @@ export function RaceLiveLab({
         approachDurationMs: replayTiming.finalApproachDurationMs,
         lastKilometerDurationMs: replayTiming.finalKilometerDurationMs,
         finishPassageDurationMs,
+        roadCamera: isRoad,
       });
       finalMetersRemainingRef.current = frame.metersRemaining;
       finishPassageProgressRef.current = frame.finishPassageProgress;
@@ -540,6 +545,7 @@ export function RaceLiveLab({
   }, [
     finalSegmentMeters,
     finishPassageDurationMs,
+    isRoad,
     isFinal,
     isPlaying,
     mode,
@@ -747,7 +753,7 @@ export function RaceLiveLab({
                 <span aria-label="Temps de course" className="text-xs font-bold tabular-nums text-[#AFC6BB]">
                   {formatTime(((replayTiming.segmentStartTimesMs[activeIndex] ?? 0) +
                     (replayTiming.segmentDurationsMs[activeIndex] ?? 0) * replaySegmentProgress +
-                    (isFinal ? finishPassageProgress * finishPassageDurationMs : 0)) / 1_000)}
+                    (isFinal && !isRoad ? finishPassageProgress * finishPassageDurationMs : 0)) / 1_000)}
                 </span>
               ) : null}
             </div>
@@ -768,20 +774,22 @@ export function RaceLiveLab({
               weather={raceWeather}
               favoriteNames={chalkFavoriteNames}
             />
-          ) : isFinal && isMassSprint ? (
+          ) : sprintScene ? (
             <SprintLaneView
+              scene={sprintScene}
+              plan={finishPlan}
               simulation={simulation}
               riderById={riderById}
               segment={finalSegment}
               metersRemaining={displayedFinalMeters}
               finalSegmentMeters={finalSegmentMeters}
-              scenario={finalBattleScenario}
               isMoving={mode === "live" || isPlaying}
               finishPassageProgress={displayedFinishPassageProgress}
               weather={raceWeather}
             />
           ) : isFinal ? (
             <FinishBattleView
+              plan={finishPlan}
               simulation={simulation}
               riderById={riderById}
               segment={finalSegment}
@@ -833,7 +841,7 @@ export function RaceLiveLab({
             snapshot={snapshot}
             riderById={riderById}
             officialResults={simulation.results}
-            isRaceFinished={liveState.status === "finished"}
+            isRaceFinished={liveState.status === "finished" && (!isRoad || finishComplete)}
           />
         ) : (
           <Classification
@@ -920,6 +928,7 @@ function RaceVisualViewport({
   children,
   className,
   style,
+  finishCamera = false,
   motionIntensity,
   cameraPercent,
   overlay,
@@ -927,13 +936,14 @@ function RaceVisualViewport({
 }: {
   [key: `data-${string}`]: number | string | undefined;
   overlay?: React.ReactNode;
+  finishCamera?: boolean;
   cameraPercent?: number;
   children: React.ReactNode;
   className: string;
   style?: CSSProperties;
   motionIntensity?: "calm" | "controlled" | "urgent";
 }) {
-  const viewport = useRaceCamera(cameraPercent);
+  const viewport = useRaceCamera(finishCamera ? 65 : cameraPercent, finishCamera);
   return (
     <div className="mt-4">
       <p className="mb-2 text-right text-[10px] font-bold text-[#8FA99D] lg:hidden">
@@ -952,7 +962,7 @@ function RaceVisualViewport({
             dir="ltr"
             {...attributes}
             data-race-motion-intensity={motionIntensity}
-            className={`cm-race-visual-viewport relative min-w-[58rem] overflow-hidden lg:min-w-0 ${className}`}
+            className={`cm-race-visual-viewport relative ${finishCamera ? "min-w-[min(58rem,160vw)]" : "min-w-[58rem]"} overflow-hidden lg:min-w-0 ${className}`}
             style={style}
           >
             {children}
@@ -2129,7 +2139,7 @@ function getSmallGroupFinishPhase(metersRemaining: number) {
 
   if (metersRemaining > 50) return "Sprint pour la victoire";
   if (metersRemaining > 0) return "Roue contre roue jusqu’à la ligne";
-  return "Victoire arrachée";
+  return "Passages sur la ligne";
 }
 
 function getVisualSeedNumber(seed: string) {
@@ -2163,13 +2173,103 @@ function getRaceSpectatorTeamPalettes(
 // can exhaust mobile graphics memory. translate percentages are relative to the
 // moving box, so shrinking both axes by eight needs the inverse scale here.
 const FINISH_LAYER_SCALE = 8;
-function finishRiderPosition(leftPct: number, topPct: number, offsetPx = 0): CSSProperties {
+function finishRiderPosition(leftPct: number, topPct: number, offsetPx = 0, wheelRem = 0): CSSProperties {
   const horizontal = `${leftPct * FINISH_LAYER_SCALE}%`;
-  const x = offsetPx ? `calc(${horizontal} + ${offsetPx}px)` : horizontal;
+  // Top view: front tyre at x=87.075 in 90×42. Side: x=85.55 in
+  // 90×56, with a centred wrapper. Account for the SVG letterboxing.
+  const x = offsetPx || wheelRem ? `calc(${horizontal} + ${offsetPx}px - ${wheelRem}rem)` : horizontal;
   return {
     width: `${100 / FINISH_LAYER_SCALE}%`,
     height: `${100 / FINISH_LAYER_SCALE}%`,
     transform: `translate3d(${x}, ${topPct * FINISH_LAYER_SCALE}%, 0)`,
+  };
+}
+
+type RoadFinishPlan = ReturnType<typeof buildRoadFinishPlan<StageSimulationResult["results"][number]>>;
+
+function buildSprintScene(
+  simulation: StageSimulationResult,
+  riderById: Map<string, RiderSimulationInput>,
+  scenario: ReturnType<typeof getFinalBattleScenario>,
+) {
+  const leadingFinishGroupRiderIds =
+    getLeadingFinishGroupRiderIds(simulation);
+  const battleRiderIds =
+    leadingFinishGroupRiderIds.length > 0
+      ? leadingFinishGroupRiderIds
+      : scenario.contenderIds;
+  const battleRiderSet = new Set(battleRiderIds);
+  const allFinalists = simulation.results
+    .filter(
+      (result) =>
+        result.status === "finished" &&
+        result.rank !== null && (result.rank <= 3 || battleRiderSet.has(result.riderId)) &&
+        riderById.has(result.riderId)
+    )
+    .sort(
+      (first, second) =>
+        (first.rank ?? 999) - (second.rank ?? 999)
+    );
+  const sprintBattle = buildSprintVisualBattle({
+    riders: allFinalists.map((result) => riderById.get(result.riderId)!),
+    results: allFinalists,
+    seed: simulation.seed,
+  });
+  const favoriteRiderSet = new Set(sprintBattle.favoriteRiderIds);
+  const orderedFavoriteRiderIds = allFinalists
+    .filter((result) => favoriteRiderSet.has(result.riderId))
+    .map((result) => result.riderId);
+  const sprintRoster = orderSprintVisualLanes({
+    seed: simulation.seed,
+    roster: buildSprintVisualRoster({
+      riders: allFinalists.map((result) => {
+        const rider = riderById.get(result.riderId)!;
+        return {
+          id: rider.id,
+          teamId: rider.teamId,
+          role: rider.role,
+        };
+      }),
+      favoriteRiderIds: orderedFavoriteRiderIds,
+      requiredRiderIds: allFinalists
+        .filter((result) => result.rank !== null && result.rank >= 1 && result.rank <= 3)
+        .map((result) => result.riderId),
+    }),
+  });
+  const visibleRiderSet = new Set(
+    sprintRoster.flatMap((team) => team.riderIds)
+  );
+  const sprintLaneStep = 60 / Math.max(1, sprintRoster.length - 1);
+  const sprintTrainCount = sprintRoster.filter(
+    (team) => team.leadoutRiderIds.length > 0
+  ).length;
+  const leadoutCount = sprintRoster.reduce(
+    (total, team) => total + team.leadoutRiderIds.length,
+    0
+  );
+  const visibleFinalists = allFinalists.filter((result) =>
+    visibleRiderSet.has(result.riderId)
+  );
+  const contenderRiderIds = sprintRoster
+    .flatMap((team) => team.contenderRiderIds ?? [team.contenderRiderId])
+    .sort(
+      (firstId, secondId) =>
+        (allFinalists.find((result) => result.riderId === firstId)?.rank ?? 999) -
+        (allFinalists.find((result) => result.riderId === secondId)?.rank ?? 999)
+    );
+  const sprintRoadMarkingMotion = getRaceRoadMarkingMotion({
+    cycleDistance: 78,
+    viewportDistance: 1_000,
+    sceneryDurationSeconds: DEFAULT_RACE_WORLD_FLOW_DURATION_SECONDS,
+  });
+  const favoriteNames = sprintRoster
+    .flatMap((team) => team.contenderRiderIds ?? [team.contenderRiderId])
+    .map((riderId) => riderById.get(riderId)?.name.split(" ").at(-1))
+    .filter((name): name is string => Boolean(name));
+  return {
+    sprintRoster, sprintLaneStep, sprintTrainCount, leadoutCount, contenderRiderIds,
+    visibleFinalists,
+    sprintRoadMarkingMotion, favoriteNames, sprintBattle,
   };
 }
 
@@ -2180,7 +2280,8 @@ function SprintLaneView({
   segment,
   metersRemaining,
   finalSegmentMeters,
-  scenario,
+  scene,
+  plan,
   finishPassageProgress,
   weather,
 }: {
@@ -2190,103 +2291,16 @@ function SprintLaneView({
   segment: RaceCalendarStage["segments"][number];
   metersRemaining: number;
   finalSegmentMeters: number;
-  scenario: ReturnType<typeof getFinalBattleScenario>;
+  scene: ReturnType<typeof buildSprintScene>;
+  plan: RoadFinishPlan;
   finishPassageProgress: number;
   weather: RaceWeather;
 }) {
   const {
     sprintRoster, sprintLaneStep, sprintTrainCount, leadoutCount, contenderRiderIds,
-    contenderResults, visibleFinalists, maximumGapToWinnerSeconds,
-    sprintRoadMarkingMotion, favoriteNames, sprintBattle,
-  } = useMemo(() => {
-    const leadingFinishGroupRiderIds =
-      getLeadingFinishGroupRiderIds(simulation);
-    const battleRiderIds =
-      leadingFinishGroupRiderIds.length > 0
-        ? leadingFinishGroupRiderIds
-        : scenario.contenderIds;
-    const battleRiderSet = new Set(battleRiderIds);
-    const allFinalists = simulation.results
-      .filter(
-        (result) =>
-          result.status === "finished" &&
-          battleRiderSet.has(result.riderId) &&
-          riderById.has(result.riderId)
-      )
-      .sort(
-        (first, second) =>
-          (first.rank ?? 999) - (second.rank ?? 999)
-      );
-    const sprintBattle = buildSprintVisualBattle({
-      riders: allFinalists.map((result) => riderById.get(result.riderId)!),
-      results: allFinalists,
-      seed: simulation.seed,
-    });
-    const favoriteRiderSet = new Set(sprintBattle.favoriteRiderIds);
-    const orderedFavoriteRiderIds = allFinalists
-      .filter((result) => favoriteRiderSet.has(result.riderId))
-      .map((result) => result.riderId);
-    const sprintRoster = orderSprintVisualLanes({
-      seed: simulation.seed,
-      roster: buildSprintVisualRoster({
-        riders: allFinalists.map((result) => {
-          const rider = riderById.get(result.riderId)!;
-          return {
-            id: rider.id,
-            teamId: rider.teamId,
-            role: rider.role,
-          };
-        }),
-        favoriteRiderIds: orderedFavoriteRiderIds,
-        requiredRiderIds: allFinalists
-          .filter((result) => result.rank !== null && result.rank >= 1 && result.rank <= 3)
-          .map((result) => result.riderId),
-      }),
-    });
-    const visibleRiderSet = new Set(
-      sprintRoster.flatMap((team) => team.riderIds)
-    );
-    const sprintLaneStep = 60 / Math.max(1, sprintRoster.length - 1);
-    const sprintTrainCount = sprintRoster.filter(
-      (team) => team.leadoutRiderIds.length > 0
-    ).length;
-    const leadoutCount = sprintRoster.reduce(
-      (total, team) => total + team.leadoutRiderIds.length,
-      0
-    );
-    const visibleFinalists = allFinalists.filter((result) =>
-      visibleRiderSet.has(result.riderId)
-    );
-    const contenderRiderIds = sprintRoster
-      .flatMap((team) => team.contenderRiderIds ?? [team.contenderRiderId])
-      .sort(
-        (firstId, secondId) =>
-          (allFinalists.find((result) => result.riderId === firstId)?.rank ?? 999) -
-          (allFinalists.find((result) => result.riderId === secondId)?.rank ?? 999)
-      );
-    const contenderRiderSet = new Set(contenderRiderIds);
-    const contenderResults = allFinalists.filter((result) =>
-      contenderRiderSet.has(result.riderId)
-    );
-    const maximumGapToWinnerSeconds = Math.max(
-      0,
-      ...contenderResults.map((result) => result.gapToWinnerSeconds)
-    );
-    const sprintRoadMarkingMotion = getRaceRoadMarkingMotion({
-      cycleDistance: 78,
-      viewportDistance: 1_000,
-      sceneryDurationSeconds: DEFAULT_RACE_WORLD_FLOW_DURATION_SECONDS,
-    });
-    const favoriteNames = sprintRoster
-      .flatMap((team) => team.contenderRiderIds ?? [team.contenderRiderId])
-      .map((riderId) => riderById.get(riderId)?.name.split(" ").at(-1))
-      .filter((name): name is string => Boolean(name));
-    return {
-      sprintRoster, sprintLaneStep, sprintTrainCount, leadoutCount, contenderRiderIds,
-      contenderResults, visibleFinalists, maximumGapToWinnerSeconds,
-      sprintRoadMarkingMotion, favoriteNames, sprintBattle,
-    };
-  }, [simulation, scenario, riderById]);
+    visibleFinalists, sprintRoadMarkingMotion, favoriteNames, sprintBattle,
+  } = scene;
+  const elapsedMs = finishPassageProgress * plan.durationMs;
   const showFinishLine = metersRemaining <= FINISH_LINE_REVEAL_METERS;
   const winnerHasFinished = metersRemaining <= 0;
   const raceComplete = winnerHasFinished && finishPassageProgress >= 1;
@@ -2323,12 +2337,7 @@ function SprintLaneView({
               ) : null}
             </div>
             {winnerHasFinished && !raceComplete ? (
-              <FinishPassageOrder
-                results={contenderResults}
-                riderById={riderById}
-                finishPassageProgress={finishPassageProgress}
-                maximumGapToWinnerSeconds={maximumGapToWinnerSeconds}
-              />
+              <FinishPassageOrder plan={plan} riderById={riderById} elapsedMs={elapsedMs} />
             ) : null}
             {raceComplete && winner ? (
               <FinishVictoryBanner winner={winner} />
@@ -2336,35 +2345,27 @@ function SprintLaneView({
           </>
         }
         className="h-[30rem] rounded-3xl border border-white/10 bg-[#2F3B37] shadow-inner shadow-black/40"
-        cameraPercent={
-          visualPhase.phase === "trains" ? 41 : visualPhase.phase === "selection" ? 52 :
-          visualPhase.phase === "leadout-release" ? 63 : 79
-        }
+        finishCamera={showFinishLine}
+        cameraPercent={visualPhase.phase === "trains" ? 41 : visualPhase.phase === "selection" ? 52 : 63}
         data-sprint-visual-phase={visualPhase.phase}
         data-sprint-final-segment-meters={finalSegmentMeters}
         data-sprint-visible-riders={visibleFinalists.length}
       >
         <RoadTextureOverlay
           surface={segment.surface}
-          isMoving={isMoving && !raceComplete}
+          isMoving={isMoving && !showFinishLine}
         />
         <FinishScenery mode="top" />
-        <RaceMediaConvoy
-          isMoving={isMoving && !raceComplete}
+        {!showFinishLine && <RaceMediaConvoy
+          isMoving={isMoving}
           visualSeed={`${simulation.seed}:sprint-media`}
           groupPositions={FINISH_MEDIA_GROUP_POSITIONS}
           context="finish"
           showHelicopter={false}
           mode="top"
-        />
+        />}
         <RaceWeatherOverlay weather={weather} />
-        <div
-          aria-hidden="true"
-          className={`absolute inset-y-0 left-[84%] z-10 w-3 bg-[repeating-linear-gradient(0deg,#fff_0_8px,#17261E_8px_16px)] shadow-[0_0_24px_rgba(255,255,255,0.45)] transition-opacity duration-300 ${showFinishLine ? "opacity-100" : "opacity-0"}`}
-        />
-        <div className={`absolute left-[84%] top-0 z-30 -translate-x-[42%] rounded-b-lg bg-[#FFFDF4] px-2 py-1 text-[9px] font-black uppercase tracking-widest text-[#17261E] shadow-lg transition-opacity duration-300 ${showFinishLine ? "opacity-100" : "opacity-0"}`}>
-          Arrivée
-        </div>
+        {showFinishLine && <RaceFinishLine mode="top" linePct={ROAD_FINISH_LINE_PCT} />}
         {shouldShowRaceRoadMarkings(segment.surface) ? (
           <svg
             aria-hidden="true"
@@ -2382,7 +2383,7 @@ function SprintLaneView({
               data-road-flow-direction="right-to-left"
               data-road-marking-motion="world-synchronized-responsive"
               data-road-marking-horizontal-cycle={sprintRoadMarkingMotion.cycleDistance}
-              className={isMoving && !raceComplete ? "cm-race-road-marking-svg" : ""}
+              className={isMoving && !showFinishLine ? "cm-race-road-marking-svg" : ""}
               style={
                 {
                   "--cm-race-road-marking-cycle-distance":
@@ -2411,7 +2412,7 @@ function SprintLaneView({
               className="absolute left-[1%] right-[13%] z-[9] border-t border-dashed border-white/15"
               style={{ top: `calc(${laneTop}% + 20px)` }}
             >
-              <span className="absolute left-0 top-0 hidden w-[27%] lg:flex -translate-y-1/2 items-center gap-2 rounded-md border border-white/10 bg-[#071A17]/90 px-2 py-1 text-[11px] font-bold leading-tight text-white [overflow-wrap:anywhere]">
+              <span className={`absolute left-0 top-0 hidden w-[27%] ${showFinishLine ? "" : "lg:flex"} -translate-y-1/2 items-center gap-2 rounded-md border border-white/10 bg-[#071A17]/90 px-2 py-1 text-[11px] font-bold leading-tight text-white [overflow-wrap:anywhere]`}>
                 <RaceResultTeamJersey identity={contender} teamName={contender.teamName} className="h-6 w-6" />
                 {contender.teamName}
               </span>
@@ -2459,7 +2460,7 @@ function SprintLaneView({
             : getMassSprintFinishPosition({
                 contenderIndex,
                 gapToWinnerSeconds: result.gapToWinnerSeconds,
-                finishLinePosition: 84,
+                finishLinePosition: ROAD_FINISH_LINE_PCT,
               });
           const frame = getMassSprintVisualFrame({
             metersRemaining,
@@ -2477,33 +2478,13 @@ function SprintLaneView({
               `${simulation.seed}:${result.riderId}`
             ),
           });
-          const distanceSynchronizedApproachLeft =
-            getFinalApproachDisplayPosition({
-              desiredPosition:
-                frame.position - wheelDraftOffset,
-              metersRemaining,
-              finishLinePosition: 84,
-              rank: result.rank ?? contenderIndex + 1,
-            });
-          const left = isLeadout
-            ? distanceSynchronizedApproachLeft
-            : getFinishPassagePosition({
-                approachPosition: distanceSynchronizedApproachLeft,
-                rank: result.rank ?? contenderIndex + 1,
-                riderCount: contenderRiderIds.length,
-                gapToWinnerSeconds: result.gapToWinnerSeconds,
-                maximumGapToWinnerSeconds,
-                finishPassageProgress,
-                finishLinePosition: 84,
-                winnerHasFinished,
-                sameTimeOrderIndex: getFinishSameTimeOrderIndex({
-                  rank: result.rank ?? contenderIndex + 1,
-                  gapToWinnerSeconds: result.gapToWinnerSeconds,
-                  results: contenderResults,
-                }),
-              });
-          const riderHasFinished =
-            !isLeadout && winnerHasFinished && left > 84;
+          const motion = getRoadFinishFrame(
+            frame.position - wheelDraftOffset, metersRemaining, elapsedMs,
+            plan.crossings.get(result.riderId)!, getVisualSeedNumber(result.riderId),
+          );
+          if (motion.exited) return null;
+          const riderHasFinished = motion.crossed;
+          const wheelAnchor = motion.align;
           const wheelTarget = wheelTargetRiderId
             ? riderById.get(wheelTargetRiderId)
             : null;
@@ -2512,29 +2493,34 @@ function SprintLaneView({
           // Official ranks and crossing positions never use this visual offset.
           const wheelSpacing = frame.phase === "trains" ? 43
             : frame.phase === "selection" ? 43 + 8 * visualPhase.progress
-            : frame.phase === "leadout-release" ? 51 * (1 - visualPhase.progress)
+            : frame.phase === "leadout-release" ? 51 * (1 - wheelAnchor)
             : 0;
           const pilotOffset = (sprintTeam.leadoutRiderIds.length - sprintTeam.leadoutRiderIds.indexOf(result.riderId)) * wheelSpacing;
+          const finishOffset = isLeadout ? (memberIndex === 0 ? 2.4 : -2.4)
+            : (sprintTeam.contenderRiderIds?.indexOf(rider.id) ?? 0) * 2.1;
 
           return (
             <div
               key={result.riderId}
               data-finish-rider-id={result.riderId}
-              data-finish-rank={result.rank}
+              data-finish-rank={riderHasFinished ? result.rank : undefined}
+              data-finish-status={riderHasFinished ? "finished" : "racing"}
               data-sprint-team-id={sprintTeam.teamId}
               data-sprint-rider-role={isLeadout ? "leadout" : "sprinter"}
               data-sprint-rider-phase={frame.phase}
-              className="cm-race-motion-layer pointer-events-none absolute left-0 top-0 z-20 transition-[transform,opacity] duration-150 ease-linear"
+              className={`cm-race-motion-layer pointer-events-none absolute left-0 top-0 z-20 ${metersRemaining > 100 ? "transition-[transform,opacity] duration-150 ease-linear" : ""}`}
               style={{
                 ...finishRiderPosition(
-                  left,
+                  motion.x,
                   laneStart +
                   lane * sprintLaneStep +
-                  frame.verticalOffset +
+                  frame.verticalOffset * (1 - wheelAnchor) + finishOffset * wheelAnchor +
                   (wheelTargetTeamIndex >= 0 ? 1.2 + (wheelFollowerIndex % 2) * 0.55 : 0),
                   isLeadout ? pilotOffset : 0,
+                  wheelAnchor * 5.50446,
                 ),
-                opacity: frame.opacity,
+                opacity: isLeadout ? Math.max(.75, frame.opacity) : frame.opacity,
+                zIndex: isLeadout ? 18 : 20,
               }}
             >
               <div className="pointer-events-auto absolute left-0 top-0 w-max">
@@ -2551,16 +2537,17 @@ function SprintLaneView({
                   }
                 />
               </RaceRiderConditionTrigger>
-              {!isLeadout && frame.opacity > 0.15 ? (
+              {!isLeadout && motion.x < 106 && (!showFinishLine || sprintRoster.length <= 7) ? (
                 <span className={`absolute whitespace-nowrap rounded-md border border-[#F2C94C]/30 bg-[#071A17]/95 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-sm ${
-                  sprintRoster.length < 6
+                  showFinishLine ? "left-1/2 top-[80%] -translate-x-1/2"
+                  : sprintRoster.length < 6
                     ? "left-1/2 top-10 -translate-x-1/2"
                     : "right-full top-2.5"
                 }`}>
                   {riderHasFinished && result.rank !== null
                     ? `${result.rank}. ${riderLabel}`
                     : riderLabel}
-                  {wheelTarget && visualPhase.phase !== "duel"
+                  {wheelTarget && !showFinishLine
                     ? ` · roue de ${wheelTarget.name.split(" ").at(-1)}`
                     : ""}
                 </span>
@@ -2596,6 +2583,7 @@ function FinishBattleView({
   metersRemaining,
   finalSegmentMeters,
   scenario,
+  plan,
   finishPassageProgress,
   weather,
 }: {
@@ -2607,11 +2595,12 @@ function FinishBattleView({
   metersRemaining: number;
   finalSegmentMeters: number;
   scenario: ReturnType<typeof getFinalBattleScenario>;
+  plan: RoadFinishPlan;
   finishPassageProgress: number;
   weather: RaceWeather;
 }) {
   const battleRiderIds = scenario.contenderIds;
-  const battleRiderSet = new Set(battleRiderIds);
+  const elapsedMs = finishPassageProgress * plan.durationMs;
   const roadSlopeOffset = getRaceRoadSlopeOffset(
     segment.averageGradientPct,
   );
@@ -2644,29 +2633,10 @@ function FinishBattleView({
     0,
     Math.min(1, 1 - metersRemaining / Math.max(1, finalSegmentMeters))
   );
-  const visibleBattleRiderIds = new Set(
-    getVisibleFinalBattleRiderIds(scenario, battleProgress)
-  );
-  const allFinalists = simulation.results
-    .filter(
-      (result) =>
-        result.status === "finished" &&
-        battleRiderSet.has(result.riderId)
-    )
-    .sort(
-      (first, second) =>
-        (first.rank ?? 999) - (second.rank ?? 999)
-    );
-  const finalists = allFinalists.filter((result) =>
-    visibleBattleRiderIds.has(result.riderId)
-  );
+  const allFinalists = plan.riders;
   const showFinishLine = metersRemaining <= FINISH_LINE_REVEAL_METERS;
   const winnerHasFinished = metersRemaining <= 0;
   const raceComplete = winnerHasFinished && finishPassageProgress >= 1;
-  const maximumGapToWinnerSeconds = Math.max(
-    0,
-    ...allFinalists.map((result) => result.gapToWinnerSeconds)
-  );
   const finishRoadMarkingMotion = getRaceRoadMarkingMotion({
     cycleDistance: 76,
     viewportDistance: 1_000,
@@ -2759,27 +2729,23 @@ function FinishBattleView({
           </div>
 
           {winnerHasFinished && !raceComplete ? (
-            <FinishPassageOrder
-              results={allFinalists}
-              riderById={riderById}
-              finishPassageProgress={finishPassageProgress}
-              maximumGapToWinnerSeconds={maximumGapToWinnerSeconds}
-            />
+            <FinishPassageOrder plan={plan} riderById={riderById} elapsedMs={elapsedMs} />
           ) : null}
           {raceComplete && winner ? (
             <FinishVictoryBanner winner={winner} />
           ) : null}
         </>
       }
-      cameraPercent={battleProgress < 0.45 ? 60 : 81}
+      finishCamera={showFinishLine}
+      cameraPercent={60}
       className="h-80 rounded-3xl border border-white/10 bg-[linear-gradient(#8BCAD7_0_45%,#91B879_45%_100%)] shadow-inner shadow-black/30">
       <div aria-hidden="true" className="absolute left-8 top-7 h-14 w-14 rounded-full bg-[#FFF2B5] opacity-80 blur-sm" />
-      <RaceSceneryBackdrop kind={finishScenery} isMoving={isMoving && !raceComplete} showSpectators={false} />
+      <RaceSceneryBackdrop kind={finishScenery} isMoving={isMoving && !showFinishLine} showSpectators={false} />
       <svg aria-hidden="true" viewBox="0 0 1000 320" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
         <RoadSurfaceDefinition
           id={finishRoadPatternId}
           surface={segment.surface}
-          isMoving={isMoving && !raceComplete}
+          isMoving={isMoving && !showFinishLine}
         />
         <path
           d={`M -30 ${finishRoadYAtX(-30, roadDepthY)} L 1030 ${finishRoadYAtX(1030, roadDepthY)} L 1030 320 L -30 320 Z`}
@@ -2815,7 +2781,7 @@ function FinishBattleView({
             data-road-flow-direction="right-to-left"
             data-road-marking-motion="world-synchronized"
             data-road-marking-horizontal-cycle={finishRoadMarkingMotion.cycleDistance}
-            className={isMoving && !raceComplete ? "cm-race-road-marking-svg" : ""}
+            className={isMoving && !showFinishLine ? "cm-race-road-marking-svg" : ""}
             style={
               {
                 "--cm-race-road-marking-cycle-distance":
@@ -2841,19 +2807,19 @@ function FinishBattleView({
         kind={finishScenery}
         roadLeftY={roadBottomLeftY}
         roadRightY={roadBottomRightY}
-        isMoving={isMoving && !raceComplete}
+        isMoving={isMoving && !showFinishLine}
       />
       <RaceRoadsideCrowd
         show
-        isMoving={isMoving && !raceComplete}
+        isMoving={isMoving && !showFinishLine}
         roadLeftY={roadLeftY}
         roadRightY={roadRightY}
         roadDepthY={roadDepthY}
         terrain={segment.terrain}
         teamPalettes={spectatorTeamPalettes}
       />
-      <RaceMediaConvoy
-        isMoving={isMoving && !raceComplete}
+      {!showFinishLine && <RaceMediaConvoy
+        isMoving={isMoving}
         visualSeed={`${simulation.seed}:finish-media`}
         groupPositions={FINISH_MEDIA_GROUP_POSITIONS}
         roadGeometry={finishMediaRoadGeometry}
@@ -2861,23 +2827,17 @@ function FinishBattleView({
         showHelicopter={
           getVisualSeedNumber(`${simulation.seed}:finish-helicopter`) % 3 === 0
         }
-      />
+      />}
       <RaceWeatherOverlay weather={weather} />
       <FinishScenery mode="side" roadLeftY={roadLeftY} roadRightY={roadRightY} />
-      <div
-        aria-hidden="true"
-        className={`absolute inset-y-0 left-[86%] z-10 w-2 bg-[repeating-linear-gradient(0deg,#FFFDF4_0_7px,#17261E_7px_14px)] shadow-[0_0_20px_rgba(255,255,255,0.4)] transition-opacity duration-300 ${showFinishLine ? "opacity-100" : "opacity-0"}`}
-      />
-      <div className={`absolute left-[86%] top-0 z-30 -translate-x-[42%] rounded-b-lg bg-[#FFFDF4] px-2 py-1 text-[9px] font-black uppercase tracking-widest text-[#17261E] shadow-lg transition-opacity duration-300 ${showFinishLine ? "opacity-100" : "opacity-0"}`}>
-        Arrivée
-      </div>
-      {finalists.map((result) => {
+      {showFinishLine && (
+        <RaceFinishLine mode="side" linePct={ROAD_FINISH_LINE_PCT}
+          roadLeftY={roadLeftY} roadRightY={roadRightY} roadDepthY={roadDepthY} />
+      )}
+      {allFinalists.map((result, finalIndex) => {
         const rider = riderById.get(result.riderId)!;
         const lateJoiner = lateJoinerById.get(result.riderId);
-        const finalIndex = allFinalists.findIndex(
-          (candidate) => candidate.riderId === result.riderId
-        );
-        const riderRank = result.rank ?? finalIndex + 1;
+        const riderRank = result.rank;
         const entryGroup = entryGroupByRiderId.get(result.riderId);
         const formationIndex = entryGroup?.riderIndex ?? finalIndex;
         const riderVisualSeed = getVisualSeedNumber(
@@ -2894,7 +2854,7 @@ function FinishBattleView({
         const finishApproachPosition = getFinalApproachPosition({
           rank: riderRank,
           gapToWinnerSeconds: result.gapToWinnerSeconds,
-          finishLinePosition: 86,
+          finishLinePosition: ROAD_FINISH_LINE_PCT,
         });
         const approachLeft = getSmallGroupFinishPosition({
           riderIndex: finalIndex,
@@ -2903,33 +2863,18 @@ function FinishBattleView({
           battleProgress,
           visualSeed: riderVisualSeed,
           hasFinished: false,
-          finishLinePosition: 86,
+          finishLinePosition: ROAD_FINISH_LINE_PCT,
           entryPositionOverride: entryPosition,
           finishPositionOverride: finishApproachPosition,
         });
-        const lineSafeApproachLeft = metersRemaining > 0
-          ? Math.min(approachLeft, 85.65)
-          : riderRank === 1
-            ? 86
-            : approachLeft;
-        const left = getFinishPassagePosition({
-          approachPosition: lineSafeApproachLeft,
-          rank: riderRank,
-          riderCount: allFinalists.length,
-          gapToWinnerSeconds: result.gapToWinnerSeconds,
-          maximumGapToWinnerSeconds,
-          finishPassageProgress,
-          finishLinePosition: 86,
-          winnerHasFinished,
-          sameTimeOrderIndex: getFinishSameTimeOrderIndex({
-            rank: riderRank,
-            gapToWinnerSeconds: result.gapToWinnerSeconds,
-            results: allFinalists,
-          }),
-        });
-        const riderHasFinished = winnerHasFinished && left > 86;
+        const motion = getRoadFinishFrame(
+          approachLeft, metersRemaining, elapsedMs, plan.crossings.get(result.riderId)!, riderVisualSeed,
+        );
+        if (motion.exited) return null;
+        const { x: left, crossed: riderHasFinished } = motion;
+        const wheelAnchor = motion.align;
         const finishLaneOffsetY = getFinishLaneOffset({
-          riderIndex: formationIndex,
+          riderIndex: showFinishLine ? finalIndex % 3 : formationIndex,
           roadDepth: roadDepthY,
         });
         const attackProgress = getSmallGroupAttackProgress({
@@ -2942,13 +2887,7 @@ function FinishBattleView({
           (roadRightY - roadLeftY) * (left / 100) +
           roadDepthY * 0.55 +
           finishLaneOffsetY;
-        const riderStatus = riderHasFinished
-          ? result.rank === 1
-            ? "Vainqueur"
-            : result.gapToWinnerSeconds === 0
-              ? `${result.rank}. · MT`
-              : `${result.rank}. · +${formatGap(result.gapToWinnerSeconds)}`
-          : entryGroup &&
+        const riderStatus = entryGroup &&
               entryGroup.gapToLeaderSeconds > 0 &&
               battleProgress < 0.35
             ? `${entryGroup.label} · +${formatGap(entryGroup.gapToLeaderSeconds)}`
@@ -2966,10 +2905,10 @@ function FinishBattleView({
             data-finish-rank={riderHasFinished ? result.rank : undefined}
             data-finish-lane-offset={finishLaneOffsetY}
             data-finish-status={riderHasFinished ? "finished" : "racing"}
-            className="cm-race-motion-layer pointer-events-none absolute left-0 top-0 z-20 transition-transform duration-150 ease-linear"
+            className={`cm-race-motion-layer pointer-events-none absolute left-0 top-0 z-20 ${metersRemaining > 100 ? "transition-transform duration-150 ease-linear" : ""}`}
             style={{
-              ...finishRiderPosition(left, (roadY / 320) * 100),
-              zIndex: 30 + Math.round(finishLaneOffsetY),
+              ...finishRiderPosition(left, (roadY / 320) * 100, 0, wheelAnchor * 1.9913),
+              zIndex: 42 + Math.round(finishLaneOffsetY),
             }}
           >
             <div className="pointer-events-auto absolute left-0 top-0 w-max -translate-x-1/2 -translate-y-full">
@@ -2994,7 +2933,7 @@ function FinishBattleView({
                 className="h-11 w-20"
               />
             </RaceRiderConditionTrigger>
-            <div className={`absolute left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-lg border px-1.5 py-1 text-center shadow-lg backdrop-blur-sm ${formationIndex % 2 === 0 ? "-top-8" : "top-12"} ${result.rank === 1 && riderHasFinished ? "border-[#F2C94C] bg-[#071A17]/96" : "border-white/20 bg-[#071A17]/90"}`}>
+            {!showFinishLine && <div className={`absolute left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/20 bg-[#071A17]/90 px-1.5 py-1 text-center shadow-lg backdrop-blur-sm ${formationIndex % 2 === 0 ? "-top-8" : "top-12"}`}>
               <span className="flex items-center gap-1 text-[9px] font-black text-white">
                 <span
                   aria-hidden="true"
@@ -3008,7 +2947,7 @@ function FinishBattleView({
               <span className="mt-0.5 block text-[7px] font-black uppercase tracking-wide text-[#C1D3CA]">
                 {riderStatus}
               </span>
-            </div>
+            </div>}
             </div>
           </div>
         );
@@ -3040,87 +2979,48 @@ function FinishBattleView({
 }
 
 function FinishPassageOrder({
-  results,
+  plan,
   riderById,
-  finishPassageProgress,
-  maximumGapToWinnerSeconds,
+  elapsedMs,
 }: {
-  results: StageSimulationResult["results"];
+  plan: RoadFinishPlan;
   riderById: Map<string, RiderSimulationInput>;
-  finishPassageProgress: number;
-  maximumGapToWinnerSeconds: number;
+  elapsedMs: number;
 }) {
-  const passageDurationSeconds =
-    getFinishPassageDurationMs(maximumGapToWinnerSeconds) / 1_000;
-  const elapsedSeconds = finishPassageProgress * passageDurationSeconds;
-  const passedResults = results
-    .filter(
-      (result) =>
-        result.status === "finished" &&
-        result.rank !== null &&
-        getFinishVisualCrossingTimeSeconds({
-          rank: result.rank,
-          gapToWinnerSeconds: result.gapToWinnerSeconds,
-          sameTimeOrderIndex: getFinishSameTimeOrderIndex({
-            rank: result.rank,
-            gapToWinnerSeconds: result.gapToWinnerSeconds,
-            results,
-          }),
-        }) <= elapsedSeconds + Number.EPSILON
-    )
-    .sort(
-      (first, second) =>
-        (first.rank ?? Number.MAX_SAFE_INTEGER) -
-        (second.rank ?? Number.MAX_SAFE_INTEGER)
-    )
-    .slice(0, 5);
-
-  if (passedResults.length === 0) return null;
+  const passedResults = plan.riders.slice(0, 5).filter(
+    row => plan.crossings.get(row.riderId)! <= elapsedMs,
+  );
 
   return (
-    <div
+    <ol
+      aria-label="Passage officiel"
       aria-live="polite"
       data-finish-official-order
-      className="absolute bottom-3 right-3 z-40 w-60 rounded-xl border border-[#F2C94C]/45 bg-[#071A17]/94 px-3 py-2 text-white shadow-2xl backdrop-blur"
+      className="absolute inset-x-2 bottom-2 z-40 flex h-9 items-center justify-center gap-1 overflow-hidden rounded-xl border border-[#F2C94C]/35 bg-[#071A17]/95 px-2 text-white sm:gap-4"
     >
-      <p className="text-[8px] font-black uppercase tracking-[0.16em] text-[#F2C94C]">
-        Passage officiel
-      </p>
-      <ol className="mt-1 space-y-0.5">
-        {passedResults.map((result) => {
-          const rider = riderById.get(result.riderId);
-          if (!rider || result.rank === null) return null;
-          return (
-            <li
-              key={result.riderId}
-              data-finish-official-rank={result.rank}
-              className="flex items-center gap-1.5 text-[9px] font-black"
-            >
-              <span className="w-4 text-right tabular-nums text-[#FFF4C4]">
-                {result.rank}.
-              </span>
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 shrink-0 rounded-full border border-white/45"
-                style={{
-                  background: `linear-gradient(135deg, ${rider.teamPrimaryColor} 0 55%, ${rider.teamSecondaryColor} 55% 100%)`,
-                }}
-              />
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                {rider.name}
-              </span>
-              <span className="text-[8px] text-[#9BE0CA]">
-                {result.rank === 1
-                  ? ""
-                  : result.gapToWinnerSeconds === 0
-                    ? "MT"
-                    : `+${formatGap(result.gapToWinnerSeconds)}`}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
+      {passedResults.map(result => {
+        const rider = riderById.get(result.riderId);
+        if (!rider) return null;
+        return (
+          <li
+            key={result.riderId}
+            data-finish-official-rank={result.rank}
+            className="flex min-w-0 items-center gap-1 text-[10px] font-black sm:gap-1.5 sm:text-xs"
+          >
+            <span className="text-[#F2C94C]">{result.rank}.</span>
+            <span
+              aria-hidden="true"
+              className="hidden h-2.5 w-2.5 shrink-0 rounded-full border border-white/45 sm:block"
+              style={{ background: `linear-gradient(135deg, ${rider.teamPrimaryColor} 0 55%, ${rider.teamSecondaryColor} 55% 100%)` }}
+            />
+            <span className="truncate">{getFinishRiderName(rider.name)}</span>
+            {result.gapToWinnerSeconds > 0 && (
+              <span className="hidden text-[9px] text-[#9BE0CA] lg:block">+{formatGap(result.gapToWinnerSeconds)}</span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -3184,7 +3084,7 @@ function FinishDistanceCounter({
   const display =
     metersRemaining >= 1_000
       ? `${(metersRemaining / 1_000).toFixed(1)} km`
-      : `${metersRemaining} m`;
+      : `${Math.ceil(metersRemaining)} m`;
 
   return (
     <div className="absolute right-2 top-2 z-30 rounded-xl border border-white/20 bg-[#071A17]/90 px-2 py-1 lg:top-4 lg:right-4 lg:px-4 lg:py-2 text-right text-white shadow-xl backdrop-blur">

@@ -1,26 +1,44 @@
 import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RaceCalendarEdition, RaceCalendarStage } from "@/lib/game/race-calendar";
 import { RaceStageExperience } from "./race-stage-experience";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
+const playback = vi.hoisted(() => ({
+  clock: null as string | null,
+  finish: undefined as (() => void) | undefined,
+  finishedStage: null as string | null,
+}));
+vi.mock("@/lib/game/use-synchronized-race-clock", () => ({
+  useSynchronizedRaceClock: (serverNow: string) => new Date(playback.clock ?? serverNow),
+}));
+beforeEach(() => {
+  playback.clock = null;
+  playback.finish = undefined;
+  playback.finishedStage = null;
+});
+
 // router.refresh() merges new server props but retains the tab opened during the live.
 vi.mock("react", async (importOriginal) => {
   const react = await importOriginal<typeof import("react")>();
   return {
     ...react,
-    useState: (initial: unknown) => react.useState(initial === "results" ? "live" : initial),
+    useState: (initial: unknown) => initial === null
+      ? [playback.finishedStage, (id: string) => { playback.finishedStage = id; }]
+      : react.useState(initial === "results" ? "live" : initial),
   };
 });
 
 vi.mock("next/dynamic", () => ({
   default: () => (props: Record<string, unknown>) => {
     if ("lockedSimulations" in props) {
+      playback.finish = props.onLiveFinishCompleteAction as typeof playback.finish;
       return <div data-player={String(props.mode)} />;
     }
+    if ("initialMessages" in props) return <div data-chat={String(props.mode)} />;
     return "officialResults" in props ? <div data-classification /> : null;
   },
 }));
@@ -68,6 +86,43 @@ function render(changes: Partial<Props> = {}) {
 }
 
 describe("passage du direct aux résultats", () => {
+  const liveProps = {
+    nowIso: "2026-12-21T13:23:59Z", officialResults: null, lockedSimulations: locked,
+  };
+
+  it("laisse les coureurs quitter le champ avant de demander le classement", () => {
+    playback.clock = "2026-12-21T13:24:01Z";
+    const crossing = render(liveProps);
+    expect(crossing).toContain('data-player="live"');
+    expect(crossing).toContain('data-chat="live"');
+    expect(crossing).not.toContain("Actualisation automatique");
+    playback.finish?.();
+    expect(render(liveProps)).toContain("Le classement se met en place");
+  });
+
+  it("accepte la fin signalée par le lecteur avant le prochain tic de la page", () => {
+    render(liveProps);
+    playback.finish?.();
+    expect(render(liveProps)).toContain("Le classement se met en place");
+  });
+
+  it("libère le direct bloqué 16 secondes après l’arrivée du vainqueur", () => {
+    playback.clock = "2026-12-21T13:24:15.999Z";
+    expect(render(liveProps)).toContain('data-player="live"');
+    playback.clock = "2026-12-21T13:24:16Z";
+    expect(render(liveProps)).toContain("Le classement se met en place");
+  });
+
+  it("ne maintient pas la scène sans scénario, en chrono ou avec des résultats reçus", () => {
+    playback.clock = "2026-12-21T13:24:01Z";
+    expect(render({ ...liveProps, lockedSimulations: [] })).toContain("Le classement se met en place");
+    expect(render({
+      ...liveProps, entry: { edition, stage: { ...stage, stageType: "individual_time_trial" } },
+    })).toContain("Le classement se met en place");
+    expect(render({ ...liveProps, officialResults: props.officialResults })).toContain("data-classification");
+    expect(render({ ...liveProps, nowIso: props.nowIso })).toContain("Le classement se met en place");
+  });
+
   it("affiche les résultats après actualisation sans redémarrer le moteur local", () => {
     const live = render({
       nowIso: "2026-12-21T13:23:59Z", officialResults: null, lockedSimulations: locked,
