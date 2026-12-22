@@ -24,6 +24,7 @@ interface SceneProps {
   sector: number;
   running: boolean;
   focusedId?: string;
+  onSelectRider?: (id: string) => void;
   groupFocus?: boolean;
   course?: CxCourse;
   grade?: number;
@@ -196,7 +197,7 @@ export function cxSceneTags(points: TagPoint[], width: number, measure: (text: s
 }
 
 // One track renderer for the calendar, the practice ride and the live race.
-export function CyclocrossScene({ riders, standings, teamId, sector, running, focusedId, grade = 8,
+export function CyclocrossScene({ riders, standings, teamId, sector, running, focusedId, onSelectRider, grade = 8,
   tick = 0, next = 0, now: clock = Date.now, finish, groupFocus, course = "prairie" }: SceneProps) {
   const view = useRef<HTMLCanvasElement>(null);
   const inspection = useRef<CxInspection>({ spots: [] });
@@ -379,6 +380,7 @@ export function CyclocrossScene({ riders, standings, teamId, sector, running, fo
   return <>
     <canvas aria-hidden="true" ref={view} />
     {tick < CX_TICKS && !!standings?.length && <CxInspector
+      teamId={teamId} onSelectRider={onSelectRider}
       inspection={inspection} riders={riders} standings={standings} course={course} tick={tick} highlight={highlight} />}
   </>;
 }

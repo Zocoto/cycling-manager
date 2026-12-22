@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type RefObject } from "react";
-import type { CxCourse, CxRider, CxStanding } from "@/lib/game/cyclocross-types";
+import { CX_TICKS, type CxCourse, type CxRider, type CxStanding } from "@/lib/game/cyclocross-types";
 import { cxSectorIndex, cxSectorProfiles, cxSectorWeights } from "@/lib/game/cyclocross-terrain";
 import { CxSectorDetails, CxTerrainRating } from "./cyclocross-rating";
 import { actions } from "./cyclocross-model";
@@ -70,6 +70,7 @@ export function CxRaceSkills({ rider, course, tick }: { rider: CxRider; course: 
 }
 
 type Point = { x: number; y: number };
+type InspectionHit = { id: string; tagBottom?: number };
 
 // Only give the mouse a grace period when it is on its way up to the
 // rating buttons. Lateral passes through a bunch must never be debounced.
@@ -80,9 +81,11 @@ export function cxHeadsToPanel(from: Point, to: Point, panel: Pick<DOMRect, "bot
   return crossing >= panel.left && crossing <= panel.right;
 }
 
-export function CxInspector({ inspection, standings, riders, tick, highlight, course }: {
+export function CxInspector({ inspection, standings, riders, tick, highlight, course, teamId, onSelectRider }: {
   inspection: RefObject<CxInspection>; standings: CxStanding[]; riders: CxRider[]; tick: number;
   course: CxCourse;
+  teamId?: string;
+  onSelectRider?: (id: string) => void;
   highlight: (id?: string) => void;
 }) {
   const element = useRef<HTMLDivElement>(null);
@@ -91,7 +94,8 @@ export function CxInspector({ inspection, standings, riders, tick, highlight, co
   const previous = useRef<Point | undefined>(undefined);
   const mouseDown = useRef(false);
   const pending = useRef<number | undefined>(undefined);
-  const [id, setId] = useState<string>();
+  const [hit, setHit] = useState<InspectionHit>();
+  const id = hit?.id;
   const listId = useId();
   const index = standings.findIndex(s => s.id === id);
   const row = standings[index];
@@ -100,7 +104,7 @@ export function CxInspector({ inspection, standings, riders, tick, highlight, co
   const clear = useCallback(() => {
     window.clearTimeout(pending.current);
     previous.current = undefined;
-    setId(undefined);
+    setHit(undefined);
   }, []);
   useEffect(() => {
     highlight(id);
@@ -115,12 +119,26 @@ export function CxInspector({ inspection, standings, riders, tick, highlight, co
   }, [id, clear]);
   useEffect(() => () => window.clearTimeout(pending.current), []);
 
-  function at(e: MouseEvent<HTMLDivElement>, current?: string) {
+  function at(e: MouseEvent<HTMLDivElement>, current?: string): InspectionHit | undefined {
     const box = e.currentTarget.getBoundingClientRect();
-    return cxInspectAt(inspection.current.spots, e.clientX - box.left, e.clientY - box.top, current, inspection.current.tags);
+    const y = e.clientY - box.top;
+    const { spots, tags } = inspection.current;
+    const next = cxInspectAt(spots, e.clientX - box.left, y, current, tags);
+    if (!next) return;
+    // On small tracks the ratings would open directly over a hovered tag,
+    // swallowing the click or the next tap on a neighbouring teammate.
+    const tag = tags?.find(t => t.id === next && Math.abs(y - t.y) <= 13);
+    return { id: next, tagBottom: tag ? Math.ceil(tag.y + 15) : undefined };
   }
   function cancelSwitch() {
     window.clearTimeout(pending.current);
+  }
+  // Observation is independent from the DS's controls. Only an explicit
+  // activation of one of their starters can change the selected rider.
+  function selectable(candidate?: string): candidate is string {
+    return !!candidate && !!teamId && !!onSelectRider && tick < CX_TICKS &&
+      riders.some(r => r.id === candidate && r.teamId === teamId) &&
+      standings.some(s => s.id === candidate);
   }
   function close() {
     clear();
@@ -132,6 +150,7 @@ export function CxInspector({ inspection, standings, riders, tick, highlight, co
     onKeyDown={e => { if (e.key === "Escape") close(); }}>
     <div ref={target} className={tip.target} role="listbox" tabIndex={0}
       aria-label="Observer les coureurs" aria-activedescendant={row ? listId + index : undefined}
+      aria-keyshortcuts={selectable(id) ? "Enter" : undefined}
       onPointerMove={e => {
         if (e.pointerType !== "mouse") return;
         cancelSwitch();
@@ -139,12 +158,12 @@ export function CxInspector({ inspection, standings, riders, tick, highlight, co
         const to = { x: e.clientX, y: e.clientY };
         previous.current = to;
         const next = at(e);
-        if (next === id) return;
+        if (next?.id === id && next?.tagBottom === hit?.tagBottom) return;
         if (id && (!next || (from && from.y > to.y && panel.current &&
             cxHeadsToPanel(from, to, panel.current.getBoundingClientRect())))) {
-          pending.current = window.setTimeout(() => setId(next), 160);
+          pending.current = window.setTimeout(() => setHit(next), 160);
         } else {
-          setId(next);
+          setHit(next);
         }
       }}
       onPointerDown={e => { mouseDown.current = e.pointerType === "mouse"; }}
@@ -152,16 +171,24 @@ export function CxInspector({ inspection, standings, riders, tick, highlight, co
         cancelSwitch();
         // A click never locks out further mouse moves. Successive taps still
         // cycle through overlapping bikes and dismiss the last rider.
-        setId(at(e, mouseDown.current ? undefined : id));
+        const next = at(e, mouseDown.current ? undefined : id);
+        setHit(next);
+        if (selectable(next?.id)) onSelectRider?.(next.id);
       }}
       onKeyDown={e => {
+        if (e.key === "Enter" && selectable(id)) {
+          e.preventDefault();
+          cancelSwitch();
+          if (!e.repeat) onSelectRider?.(id);
+          return;
+        }
         const step = ["ArrowDown", "ArrowRight"].includes(e.key) ? 1 :
           ["ArrowUp", "ArrowLeft"].includes(e.key) ? -1 : 0;
         if (!step || !standings.length) return;
         e.preventDefault();
         cancelSwitch();
         const start = index < 0 && step < 0 ? 0 : index;
-        setId(standings[(start + step + standings.length) % standings.length].id);
+        setHit({ id: standings[(start + step + standings.length) % standings.length].id });
       }}>
       {standings.map((pos, i) => {
         const notice = cxSignal(pos);
@@ -173,6 +200,7 @@ export function CxInspector({ inspection, standings, riders, tick, highlight, co
       })}
     </div>
     {rider && row && <div ref={panel} className={css.riderTip + " " + tip.panel} role="group" aria-label={rider.name}
+      style={hit?.tagBottom ? { top: hit.tagBottom, maxHeight: `calc(100% - ${hit.tagBottom + 3}px)` } : undefined}
       onPointerEnter={cancelSwitch} onPointerDown={cancelSwitch} onFocus={cancelSwitch}>
       <span><b>{rider.name}</b><small>{rider.teamName}</small></span>
       <div className={signalCSS.detail}>

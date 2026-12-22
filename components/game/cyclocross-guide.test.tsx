@@ -19,13 +19,21 @@ describe("Guide du cyclocross", () => {
   });
 
   it("mémorise le premier affichage par équipe et respecte un guide déjà vu sur ce navigateur", () => {
-    const values = new Map([["cx:guide:v1:previous", "1"]]);
+    const values = new Map([["cx:guide:v2:previous", "1"]]);
     vi.stubGlobal("localStorage", { getItem: values.get.bind(values), setItem: values.set.bind(values) });
     expect(claimCxGuide("previous")).toBe(false);
     expect(claimCxGuide("first")).toBe(true);
     expect(claimCxGuide("first")).toBe(false);
-    expect(values.get("cx:guide:v1:first")).toBe("1");
+    expect(values.get("cx:guide:v2:first")).toBe("1");
     expect(claimCxGuide("second")).toBe(true);
+  });
+
+  it("présente les commandes individuelles aux équipes qui ont vu le guide précédent", () => {
+    const values = new Map([["cx:guide:v1:returning", "1"]]);
+    vi.stubGlobal("localStorage", { getItem: values.get.bind(values), setItem: values.set.bind(values) });
+    expect(claimCxGuide("returning")).toBe(true);
+    expect(values.get("cx:guide:v2:returning")).toBe("1");
+    expect(claimCxGuide("returning")).toBe(false);
   });
 
   it.each(["getItem", "setItem"])("reste utilisable lorsque le navigateur refuse %s", method => {

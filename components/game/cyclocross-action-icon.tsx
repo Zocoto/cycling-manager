@@ -29,7 +29,7 @@ function Cyclist({ stance = "seated" }: { stance?: "seated" | "standing" | "tuck
   </>;
 }
 
-export function CxActionIcon({ action }: { action: OrderAction }) {
+export function CxActionIcon({ action }: { action: OrderAction | "auto" }) {
   const paired = action === "respond" || action === "follow";
   const high = action === "attack" || action === "respond";
   const low = action === "sprint" || action === "solo";
@@ -48,6 +48,7 @@ export function CxActionIcon({ action }: { action: OrderAction }) {
         fillRule="evenodd" />}
     </g>
     <g fill="none" stroke="var(--mark)" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3">
+      {action === "auto" && <path d="M19 11a9 9 0 1 0 0 10M19 4v7h-7" />}
       {action === "manage" && <path d="M10 10H4v22h6m40-22h6v22h-6" />}
       {action === "pull" && <path d="M4 13h16l-5-5m5 5-5 5m0 7H3l5-5m-5 5 5 5" />}
       {action === "solo" && <path d="M4 10h17M1 17h14M6 24h6" />}

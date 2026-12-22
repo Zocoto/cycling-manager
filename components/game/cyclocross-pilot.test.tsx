@@ -328,11 +328,13 @@ describe("Cyclocross privé", () => {
     const render = (team: string, tick = 0) => renderToStaticMarkup(
       <RaceRoom initial={{ ...state, tick }} name="Forêt" teamId={team} />);
     const simple = render(teamId);
-    for (const label of ["Plan d’équipe", "Manuel", "Protéger", "Accélérer", "Attaquer", "Guide"]) expect(simple).toContain(label);
+    for (const label of ["Pilotage des coureurs", "Manuel", "Protéger", "Accélérer", "Attaquer", "Guide"]) expect(simple).toContain(label);
+    expect(simple).not.toContain("Leader suggéré");
+    for (const r of roster) expect(simple.includes('aria-label="Piloter ' + r.name + '"')).toBe(r.teamId === teamId);
     expect(simple).not.toContain('type="checkbox"');
     expect(simple).not.toContain('type="range"');
-    expect(render("spectateur")).not.toContain("Plan d’équipe");
-    expect(render(teamId, CX_TICKS)).not.toContain("Plan d’équipe");
+    expect(render("spectateur")).not.toContain("Pilotage des coureurs");
+    expect(render(teamId, CX_TICKS)).not.toContain("Pilotage des coureurs");
   });
 
   it("réserve la sélection groupée à mes coureurs et conserve le pilotage individuel lors d’une reprise", () => {

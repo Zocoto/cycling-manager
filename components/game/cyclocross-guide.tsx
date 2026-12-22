@@ -10,7 +10,7 @@ const seen = new Set<string>();
 export function claimCxGuide(teamId: string) {
   if (seen.has(teamId)) return false;
   seen.add(teamId);
-  const key = "cx:guide:v1:" + teamId;
+  const key = "cx:guide:v2:" + teamId;
   try {
     if (localStorage.getItem(key) === "1") return false;
     localStorage.setItem(key, "1");
@@ -20,20 +20,20 @@ export function claimCxGuide(teamId: string) {
 
 const steps = [
   {
-    title: "Un départ en douceur",
-    text: "En Auto, l’IA gère tes coureurs. Profite de la première minute pour choisir ton leader. Le direct continue pendant la lecture.",
+    title: "Un coureur à la fois",
+    text: "Touche un dossard. Seule une consigne change la tactique de ce coureur. L’IA gère les autres en Auto. Le direct continue.",
   },
   {
-    title: "À l’abri ou à la poursuite ?",
-    text: "« Protéger » abrite ton leader grâce à un équipier disponible dans son groupe. « Accélérer » aide à revenir, mais coûte de l’énergie ⚡.",
+    title: "Qui protège qui ?",
+    text: "Sélectionne l’équipier qui va travailler, touche « Protéger », puis choisis qui il abrite dans son groupe. « Suivre » permet de prendre une roue.",
   },
   {
-    title: "Jouer la surprise",
-    text: "« Attaquer » annonce ton offensive au prochain secteur. Ton leader part à la fin de ce secteur. Un rival attaque ? Choisis « Contrer ».",
+    title: "Choisir son effort",
+    text: "« Accélérer » lance un effort individuel de 30 s maximum. « Relayer » emmène le groupe. Avec « Attaquer », ton coureur part à la fin du prochain tronçon. Un rival attaque ? Choisis « Contrer ».",
   },
   {
     title: "Garder du jus pour la ligne",
-    text: "Préserve ta réserve d’attaque ↗ pour le sprint automatique en mode assisté. « Manuel » te laisse doser l’effort de chaque coureur.",
+    text: "En mode simple, le sprint est automatique. Garde de l’énergie ⚡ et de la réserve d’attaque ↗ pour le final. Passe en « Manuel » pour doser l’effort de chaque coureur.",
   },
 ];
 
@@ -69,7 +69,7 @@ function Walkthrough({ teamId, live }: Props) {
         <strong>{steps[step].title}</strong>
       </div>
       <p>{!live && step === 0
-        ? "En Auto, l’IA gère tes coureurs. Mets l’essai en pause pour choisir ton leader et préparer ta tactique."
+        ? "Touche un dossard. Seule une consigne change la tactique de ce coureur. L’IA gère les autres en Auto. Tu peux mettre l’essai en pause."
         : steps[step].text}</p>
     </div>}
     <div className={css.buttons}>

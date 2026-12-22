@@ -3,9 +3,11 @@
 import { useState, useSyncExternalStore } from "react";
 import { CX_OPENING_TICKS, CX_SECTOR_TICKS, CX_TICKS, CX_TICK_MS, type CxRider, type CxState } from "@/lib/game/cyclocross-types";
 import { cxAbility, cxTerrain, cxSectorIndex, CX_SECTORS } from "@/lib/game/cyclocross-terrain";
-import { cxPlanKey, situation, suggestedLeader, type CxControls, type CxPlan } from "./cyclocross-assist";
+import { cxPlanKey, cxSprintStart, quickOrder, type CxControls } from "./cyclocross-assist";
+import { actions, canProtect, choose, targetsFor, type Choices, type OrderAction } from "./cyclocross-model";
 import { CxActionIcon } from "./cyclocross-action-icon";
 import { CxGuide } from "./cyclocross-guide";
+import { cxTags } from "./cyclocross-scene";
 import css from "./cyclocross-team-plan.module.css";
 
 const subscribe = () => () => {};
@@ -15,132 +17,181 @@ export function savedPlan(key?: string) {
   catch { return null; }
 }
 
-// The race log is immutable before the start. Seed the live room on this
-// tab, without pretending a team order has been sent to the server.
+// The race log is immutable before the start. Only preselect the orders
+// in this tab, and keep each choice tied to the rider, never to a bib slot.
 export function CxStartPlan({ teamId, raceId, own }: { teamId: string; raceId: string; own: CxRider[] }) {
   const key = cxPlanKey(teamId, raceId);
-  const [picked, setPicked] = useState<string>();
+  const [picked, setPicked] = useState<Choices>();
   const [blocked, setBlocked] = useState(false);
   const stored = useSyncExternalStore(subscribe, () => savedPlan(key), () => null);
-  let leaderId = "";
-  try { leaderId = JSON.parse(stored ?? "null")?.plan?.leaderId ?? ""; } catch { /* No preset. */ }
-  function change(id: string) {
+  let choices: Choices = {};
+  try { choices = picked ?? JSON.parse(stored ?? "null")?.choices ?? {}; } catch { /* No preset. */ }
+  function change(id: string, value: string) {
+    const next = quickOrder(choices, id, 0, !value ? null : value === "manage" ? "manage" : "protect",
+      value && value !== "manage" ? value : undefined);
     try {
-      if (id) sessionStorage.setItem(key, JSON.stringify({ plan: { leaderId: id } }));
-      else sessionStorage.removeItem(key);
-      setPicked(id);
+      sessionStorage.setItem(key, JSON.stringify({ manual: false, choices: next }));
+      setPicked(next);
       setBlocked(false);
     } catch { setBlocked(true); }
   }
-  return <div className={css.start}>
-    <label>Plan de départ
-      <select value={own.some(r => r.id === (picked ?? leaderId)) ? picked ?? leaderId : ""}
-        onChange={event => change(event.target.value)}>
-        <option value="">Auto · L’IA gère l’équipe</option>
-        {own.map(r => <option key={r.id} value={r.id}>Protéger · {r.name}</option>)}
+  return <details className={css.start}>
+    <summary>Plan de départ</summary>
+    {own.map((r, i) => <label key={r.id}>
+      <span>{i + 1} · {r.name}</span>
+      <select value={choices[r.id]?.targetId ?? choices[r.id]?.action ?? ""}
+        onChange={event => change(r.id, event.target.value)}>
+        <option value="">Auto</option>
+        <option value="manage">Se placer</option>
+        {own.filter(m => m.id !== r.id).map(m => <option key={m.id} value={m.id}
+          disabled={!canProtect(r.id, m.id, choices) || own.some(q => q.id !== r.id && choices[q.id]?.targetId === m.id) ||
+            own.some(q => choices[q.id]?.targetId === r.id)}>
+          Protéger · {m.name}
+        </option>)}
       </select>
-    </label>
-    <p>{blocked ? "Stockage indisponible. Choisis ton leader dans le direct." :
+    </label>)}
+    <p>{blocked ? "Stockage indisponible. Donne tes consignes en direct." :
       "Garde cette manche ouverte dans cet onglet pour appliquer ton plan au départ. En ton absence, l’IA prend le relais."}</p>
-  </div>;
-}
-
-function hint(state: CxState, plan: CxPlan | null, here: ReturnType<typeof situation>) {
-  const { tick } = state;
-  const { leader, helper, attack, behind, canRespond, canPush, canLaunch, reserve, finishing } = here;
-  const who = (id: string) => state.riders.find(r => r.id === id)?.name;
-  if (leader.attacking) return "Attaque annoncée. Ton coureur part à la fin de ce tronçon.";
-  if (leader.dropping) return "Ton coureur perd le contact. L’effort remonte pour tenter de recoller.";
-  if (plan?.move?.action === "respond") return <>Contre prévu dans la roue de {who(plan.move.targetId)}.</>;
-  if (plan?.move) return <>Attaque prévue à la sortie du prochain tronçon · {CX_SECTORS[cxSectorIndex(tick + CX_SECTOR_TICKS)]}</>;
-  if (finishing) return reserve < 6 ? "Réserve trop basse pour sprinter. Tiens jusqu’à la ligne." :
-    "Le sprint est automatique. Laisse ton coureur jouer le final.";
-  if (plan?.paceUntil) return <>
-    {helper ? <>{who(helper.id)} emmène le groupe.</> : "Ton leader accélère seul."} Fin de l’effort dans {((Math.min(plan.paceUntil, CX_TICKS - CX_SECTOR_TICKS) - tick) * CX_TICK_MS) / 1000} s.
-  </>;
-  if (canRespond && attack) return <>{who(attack.id)} attaque. Contre pour suivre sa roue.</>;
-  if (reserve < 23) return "Garde ta réserve pour la dernière ligne droite.";
-  if (behind && canPush) return "La tête prend de l’avance. Accélère pour tenter de rentrer.";
-  if (tick >= CX_OPENING_TICKS && canLaunch && reserve >= 40) {
-    // The acceleration is resolved on the final tick of the *next* sector.
-    const end = tick - tick % CX_SECTOR_TICKS + 2 * CX_SECTOR_TICKS - 1;
-    const terrain = cxTerrain(state.course, end);
-    const rider = state.riders.find(r => r.id === leader.id)!;
-    if (cxAbility(rider, state.course, terrain).local >= 2) {
-      return <>Terrain favorable pour {rider.name}. Attaque maintenant pour sortir ici · {terrain.label}</>;
-    }
-  }
-  if (plan) return helper ? <>{who(helper.id)} protège ton leader pour économiser son énergie.</> :
-    "Aucun équipier disponible dans le groupe. Ton leader gère son effort.";
-  if (tick < CX_OPENING_TICKS) return "L’IA gère le départ. Choisis ton leader pour le mettre à l’abri.";
-  if (tick >= CX_TICKS - 2 * CX_SECTOR_TICKS) return "Laisse l’IA préparer le sprint ou accélère pour te replacer.";
-  return "L’IA gère l’équipe. Protège ton favori ou attaque sur son terrain.";
+  </details>;
 }
 
 type Props = {
   state: CxState;
   own: CxRider[];
+  rider: CxRider;
   live: boolean;
+  multi: boolean;
   controls: CxControls;
   onChange: (value: CxControls) => void;
   onFocus: (id: string) => void;
 };
 
-export function CxTeamPlan({ state, own, live, controls, onChange, onFocus }: Props) {
-  const { tick } = state;
-  const teamId = own[0].teamId;
-  const manual = "manual" in controls;
-  const plan = manual ? null : controls.plan;
-  const leaderId = plan?.leaderId ?? suggestedLeader(state.course, own).id;
-  const here = situation(state, teamId, leaderId);
-  const { leader, attack, canLaunch, canRespond, finishing, canPush } = here;
-  const move = plan?.move;
-  const counter = move ? move.action === "respond" : !!attack;
-  function setPlan(next: CxPlan) {
-    onChange({ plan: next });
-    onFocus(next.leaderId);
-  }
-  function play() {
-    if (move) setPlan({ leaderId });
-    else if (attack && canRespond) setPlan({ leaderId, move: { tick, action: "respond", targetId: attack.id } });
-    else if (canLaunch) setPlan({ leaderId, move: { tick, action: "attack" } });
-  }
-  return <div className={css.panel} data-manual={manual} role="group" aria-label="Plan d’équipe">
+export function CxTeamPlan({ state, own, rider, live, controls, onChange, onFocus, multi }: Props) {
+  const { manual } = controls;
+  return <div className={css.panel} data-manual={manual} role="group" aria-label="Pilotage des coureurs">
     <div className={css.bar}>
-      <strong>{manual ? "Pilotage manuel" : "Plan d’équipe"}</strong>
-      <button type="button" aria-pressed={manual} onClick={() => onChange(manual ? { plan: null } : { manual: {} })}>
-        {manual ? "Retour en auto" : "Manuel"}
+      <strong>{manual ? "Pilotage manuel" : "Mes coureurs"}</strong>
+      <button type="button" aria-pressed={manual} onClick={() => onChange({ ...controls, manual: !manual })}>
+        {manual ? "Mode simple" : "Manuel"}
       </button>
-      <CxGuide teamId={teamId} live={live} />
+      <CxGuide teamId={rider.teamId} live={live} />
     </div>
-    {manual ? <p>Choisis un coureur ou coche plusieurs noms. L’IA s’occupe des autres.</p> : <>
-      <label className={css.leader}>
-        <span>{plan ? "Leader" : "Leader suggéré"}</span>
-        <select value={leaderId} onChange={event => setPlan({ leaderId: event.target.value })}>
-          {own.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
-        </select>
-        <b>{Math.floor(leader.energy)} % ⚡</b>
-      </label>
-      <div className={css.buttons}>
-        <button type="button" aria-pressed={!plan} onClick={() => onChange({ plan: null })}>
-          <CxActionIcon action="manage" />Auto
-        </button>
-        <button type="button" aria-pressed={!!plan && !plan.paceUntil && !move} onClick={() => setPlan({ leaderId })}>
-          <CxActionIcon action="protect" />Protéger
-        </button>
-        <button type="button" aria-pressed={!!plan?.paceUntil} disabled={!canPush}
-          onClick={() => setPlan({ leaderId, paceUntil: plan?.paceUntil ? undefined : tick + CX_SECTOR_TICKS })}>
-          <CxActionIcon action="pull" />Accélérer
-        </button>
-        <button type="button" className={css.burst} aria-pressed={!!move}
-          disabled={!move && !(counter ? canRespond : canLaunch)} onClick={play}>
-          <CxActionIcon action={finishing ? "sprint" : counter ? "respond" : "attack"} />
-          {move ? "Annuler" : finishing ? "Sprint auto" : counter ? "Contrer" : "Attaquer"}
-        </button>
-      </div>
-      <p className={css.tip} role="status" data-alert={!!leader.dropping || !!attack}>
-        {hint(state, plan, here)}
-      </p>
-    </>}
+    <div role="group" aria-label="Choisir le coureur à piloter" className={css.bibs}>
+      {own.map((r, i) => <button key={r.id} type="button" aria-pressed={!multi && r.id === rider.id}
+        title={r.name} aria-label={"Piloter " + r.name} onClick={() => onFocus(r.id)}>
+        <b style={{ backgroundColor: cxTags[i] }}>{i + 1}</b>
+        <span>{r.name.split(" ").at(-1)}</span>
+      </button>)}
+    </div>
+    {manual ? <p>Choisis un coureur ou coche plusieurs noms pour une consigne groupée.</p> :
+      <QuickActions key={rider.id} state={state} rider={rider} choices={controls.choices}
+        onChange={choices => onChange({ manual, choices })} />}
   </div>;
+}
+
+type TargetAction = "protect" | "follow" | "respond";
+
+function QuickActions({ state, rider, choices, onChange }: {
+  state: CxState; rider: CxRider; choices: Choices; onChange: (choices: Choices) => void;
+}) {
+  const { tick, standings, riders } = state;
+  const { id, teamId } = rider;
+  const pos = standings.find(s => s.id === id)!;
+  const choice = choices[id];
+  const move = choice?.once;
+  const reserve = pos.kick ?? pos.energy;
+  const final = tick >= CX_TICKS - 2 * CX_SECTOR_TICKS;
+  const sprint = tick >= cxSprintStart;
+  const [picking, setPicking] = useState<TargetAction>();
+  const targets = {
+    protect: targetsFor(state, pos, teamId, "protect").filter(m => canProtect(id, m.id, choices) &&
+      !Object.entries(choices).some(([other, c]) => other !== id && c.action === "protect" && c.targetId === m.id)),
+    follow: targetsFor(state, pos, teamId, "follow"),
+    respond: targetsFor(state, pos, teamId, "respond").filter(s => riders.some(r => r.id === s.id && r.teamId !== teamId)),
+  };
+  const who = (target?: string) => riders.find(r => r.id === target)?.name;
+  const activePicker = picking && targets[picking].length && !sprint ? picking : undefined;
+  function apply(action: OrderAction | null, target?: string) {
+    if ((action === "protect" || action === "follow" || action === "respond") && !target &&
+        !(action === "respond" && move?.action === "respond")) {
+      setPicking(picking === action ? undefined : action);
+      return;
+    }
+    setPicking(undefined);
+    if (action === "attack" || action === "respond" || action === "sprint") {
+      const cancel = move?.action === action;
+      onChange(choose(choices, id, tick, action, cancel ? undefined : action === "sprint" ? 100 : action === "respond" ? 90 : 94,
+        cancel ? undefined : target));
+    } else {
+      onChange(quickOrder(choices, id, tick, action, target));
+    }
+  }
+
+  function button(action: OrderAction | null, label: string, blocked = false) {
+    const selected = action === null ? !choice?.action && !move && !choice?.next :
+      action === choice?.action || action === move?.action;
+    const cancel = action && action === move?.action;
+    return <button type="button" aria-pressed={selected} disabled={blocked && !cancel}
+      title={action ? actions[action].hint : "Confier ce coureur à l’IA"}
+      data-burst={action === "attack" || action === "sprint" || action === "respond"}
+      data-picking={!!action && action === activePicker} onClick={() => apply(action)}>
+      <CxActionIcon action={action ?? "auto"} />
+      {cancel ? "Annuler" : label}
+    </button>;
+  }
+
+  function hint() {
+    if (pos.attacking) return "Attaque annoncée. Ton coureur part à la fin de ce tronçon.";
+    if (move?.action === "respond") return <>Contre prévu dans la roue de {who(move.targetId)}.</>;
+    if (move?.action === "attack") return <>Attaque prévue à la sortie du prochain tronçon · {CX_SECTORS[cxSectorIndex(tick + CX_SECTOR_TICKS)]}</>;
+    if (move?.action === "sprint") return "Sprint prévu au prochain instant.";
+    if (pos.dropping) return "Ton coureur perd le contact. Passe en Auto pour tenter de recoller.";
+    if (sprint && !choice?.action) return reserve < 6 ? "Réserve trop basse pour sprinter. Tiens jusqu’à la ligne." :
+      "Le sprint est automatique. Laisse ton coureur jouer le final.";
+    if (choice?.action === "protect" && choice.targetId) return <>Protection de {who(choice.targetId)}</>;
+    if (choice?.action === "follow" && choice.targetId) return <>Dans la roue de {who(choice.targetId)}</>;
+    if (choice?.assistUntil && (choice.action === "solo" || choice.action === "pull")) {
+      return <>{choice.action === "solo" ? "Effort individuel" : "Relais"} · Fin de l’effort dans {(choice.assistUntil - tick) * CX_TICK_MS / 1000} s</>;
+    }
+    if (targets.respond.length && reserve >= 15) return <>{who(targets.respond[0].id)} attaque. Contre pour suivre sa roue.</>;
+    if (reserve < 23) return "Garde ta réserve pour la dernière ligne droite.";
+    if (tick >= CX_OPENING_TICKS && !final) {
+      const end = tick - tick % CX_SECTOR_TICKS + 2 * CX_SECTOR_TICKS - 1;
+      const terrain = cxTerrain(state.course, end);
+      if (reserve >= 40 && cxAbility(rider, state.course, terrain).local >= 2) {
+        return <>Terrain favorable pour {rider.name}. Attaque maintenant pour sortir ici · {terrain.label}</>;
+      }
+    }
+    if (choice?.action) return <>{actions[choice.action].label} · {actions[choice.action].hint}</>;
+    return "Touche un dossard pour changer de coureur. Chacun garde sa consigne.";
+  }
+
+  return <>
+    <div className={css.active} aria-live="polite">
+      <strong>{rider.name}</strong>
+      <b title="Énergie CX">⚡ {Math.floor(pos.energy)} %</b>
+      <b title="Réserve d’attaque">↗ {Math.floor(reserve)} %</b>
+    </div>
+    <div className={css.buttons} role="group" aria-label={"Consignes de " + rider.name}>
+      {button(null, "Auto")}
+      {button("manage", "Se placer", sprint || pos.energy < 1)}
+      {button("pull", "Relayer", sprint || pos.energy < 6)}
+      {button("solo", "Accélérer", sprint || pos.energy < 6)}
+      {button("protect", "Protéger", sprint || !targets.protect.length)}
+      {button("follow", "Suivre", sprint || !targets.follow.length)}
+      {final ? button("sprint", "Sprint", reserve < 6 || (pos.attacking && (tick + 1) % CX_SECTOR_TICKS === 0)) :
+        button("attack", "Attaquer", pos.attacking || pos.dropping || reserve < 23)}
+      {button("respond", "Contrer", !targets.respond.length || pos.attacking || reserve < 15)}
+    </div>
+    {activePicker ? <div className={css.targets}>
+      <strong>{activePicker === "protect" ? "Équipier à protéger" : activePicker === "follow" ? "Roue à suivre" : "Attaquant à contrer"}</strong>
+      {targets[activePicker].length <= 4 ? targets[activePicker].map(t => <button type="button" key={t.id}
+        onClick={() => apply(activePicker, t.id)}>{who(t.id)}</button>) :
+        <select aria-label="Choisir un coureur" value="" onChange={e => apply(activePicker, e.target.value)}>
+          <option value="" disabled>Choisir un coureur</option>
+          {targets[activePicker].map(t => <option key={t.id} value={t.id}>{who(t.id)}</option>)}
+        </select>}
+      <button type="button" onClick={() => setPicking(undefined)}>Fermer</button>
+    </div> : <p className={css.tip} role="status" data-alert={!!pos.dropping || !!targets.respond.length}>{hint()}</p>}
+  </>;
 }

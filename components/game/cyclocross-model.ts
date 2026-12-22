@@ -1,5 +1,5 @@
 import type { CxAction, CxOrders, CxRace, CxStanding, CxState } from "@/lib/game/cyclocross-types";
-import { CX_SECTOR_TICKS, CX_TICKS } from "@/lib/game/cyclocross-types";
+import { CX_SECTOR_TICKS, CX_SPRINT_TICKS, CX_TICKS } from "@/lib/game/cyclocross-types";
 import { cxMaxEffort, cxPoints } from "@/lib/game/cyclocross-engine";
 import { cxSameGroup } from "@/lib/game/cyclocross-groups";
 
@@ -32,6 +32,7 @@ function isInstant(action: CxAction): action is Instant {
 
 interface Choice {
   action: Continuous | null;
+  assistUntil?: number;
   efforts: Partial<Record<OrderAction, number>>;
   targetId?: string;
   lostWheel?: string;
@@ -102,7 +103,13 @@ export function restoreChoices(state: CxState, teamId: string, orders?: CxOrders
         const value = c.efforts?.[action];
         if (validEffort(value)) choices[id].efforts[action] = value;
       }
-      const { once, next } = c;
+      const { once, next, assistUntil } = c;
+      if (c.action && typeof assistUntil === "number" && Number.isInteger(assistUntil) &&
+          assistUntil > 0 && assistUntil < CX_TICKS) {
+        const short = c.action === "pull" || c.action === "solo";
+        choices[id].assistUntil = Math.min(assistUntil, CX_TICKS - CX_SPRINT_TICKS,
+          short ? state.tick + CX_SECTOR_TICKS : CX_TICKS);
+      }
       if (once && instant.includes(once.action) && Number.isInteger(once.tick) && valid(once, state.tick)) {
         choices[id].once = { tick: once.tick, action: once.action, targetId: targetIdOf(once.targetId) };
       }
@@ -141,11 +148,16 @@ export function reconcileChoices(state: CxState, teamId: string, choices: Choice
       next = { ...next, [id]: { ...next[id], next: undefined } };
       if (state.tick < end(queued.tick)) next = choose(next, id, state.tick, queued.action, queued.effort, queued.targetId);
     }
-    const { action, targetId } = next[id];
+    const { action, targetId, assistUntil } = next[id];
+    if (assistUntil && assistUntil <= state.tick) {
+      next = { ...next, [id]: { ...next[id], action: null, targetId: undefined, assistUntil: undefined } };
+      continue;
+    }
     if (action !== "follow" && action !== "protect") continue;
     const targets = targetsFor(state, pos, teamId, action);
     if (targetId ? targets.some(s => s.id === targetId) : targets.length) continue;
     next = choose(next, id, state.tick, "manage");
+    next[id].assistUntil = assistUntil;
     next[id].lostWheel = targetId;
   }
   return next;

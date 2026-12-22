@@ -11,6 +11,7 @@ import { DashboardAssistantBoundary } from "@/components/game/dashboard-assistan
 import { DeferredDashboardValue } from "@/components/game/deferred-dashboard-value";
 import { DashboardEligibleRaces, getOpenEligibleDashboardRaces } from "../../components/game/dashboard-eligible-races";
 import { DashboardInventoryShortcut } from "../../components/game/dashboard-inventory-shortcut";
+import { DashboardCyclocrossShortcut } from "@/components/game/dashboard-cyclocross-shortcut";
 import { CycloStickersShortcut } from "../../components/game/cyclo-stickers-shortcut";
 import { DashboardHalloweenShortcut } from "@/components/game/dashboard-halloween-shortcut";
 import { DashboardDraftShortcut } from "@/components/game/dashboard-draft-shortcut";
@@ -648,9 +649,12 @@ export default async function GamePage() {
             className="grid gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-start"
           >
             <div className="max-w-3xl">
-              <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#278B70]">
-                Bureau du Directeur Sportif
-              </p>
+              <div className="flex items-center justify-between gap-3 sm:justify-start">
+                <p className="text-balance text-xs font-extrabold uppercase tracking-[0.2em] text-[#278B70]">
+                  Bureau du Directeur Sportif
+                </p>
+                <DashboardCyclocrossShortcut userId={user.id} />
+              </div>
 
               <h1 className="mt-2 text-3xl font-black tracking-[-0.04em] sm:mt-4 sm:text-5xl">
                 Bonjour, {displayName}.
