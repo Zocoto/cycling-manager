@@ -10,6 +10,7 @@ import {
   consolidateFederationCalendarEditions,
   consolidateNationalChampionshipEvents,
   getCalendarRaceDisplayName,
+  getCalendarRaceShortName,
   getEditionDayRange,
   getEffectiveSeasonDay,
   getGrandTourCalendarAccent,
@@ -82,6 +83,16 @@ describe("race profile labels", () => {
 });
 
 describe("race calendar importance", () => {
+  it("falls back to the edition name only for renamed standard races from S7", () => {
+    const race = { name: "Tour du Sakura", short_name: "TDS", competition_type: "standard" } as const;
+    expect(getCalendarRaceShortName(6, race, "Sakura Meguri")).toBe("TDS");
+    expect(getCalendarRaceShortName(7, race, "Sakura Meguri")).toBeNull();
+    expect(getCalendarRaceShortName(8, race, race.name)).toBe("TDS");
+    expect(getCalendarRaceShortName(8, {
+      ...race, competition_type: "nations_cup", short_name: "NC",
+    }, "Jeux quadriennaux")).toBe("NC");
+  });
+
   it("préfixe uniquement les Grands Tours et sans doubler le libellé", () => {
     expect(
       getCalendarRaceDisplayName({

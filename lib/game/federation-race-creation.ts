@@ -84,6 +84,21 @@ export type FederationRaceStageBlueprint = {
   segments: FederationRaceSegmentBlueprint[];
 };
 
+export function getFederationRaceTimeTrialError(
+  targetGameYear: number,
+  raceFormat: FederationRaceFormat,
+  stages: readonly Pick<FederationRaceStageBlueprint, "stageType" | "profileType">[],
+): string | null {
+  if (targetGameYear < 7 || raceFormat !== "stage_race") return null;
+  const hasTeamTimeTrial = stages.some(stage => stage.stageType === "team_time_trial");
+  const hasSelectiveStage = stages.some(stage =>
+    stage.stageType === "road" && stage.profileType !== "flat" && stage.profileType !== "sprint",
+  );
+  return hasTeamTimeTrial && !hasSelectiveStage
+    ? "Un tour sans étape en ligne sélective doit utiliser un contre-la-montre individuel plutôt que par équipes."
+    : null;
+}
+
 export type FederationRaceCreationScore = {
   nationRank: number | null;
   rankingPoints: number;

@@ -501,6 +501,17 @@ export function getCalendarRaceDisplayName(
   return `Grand Tour : ${edition.name}`;
 }
 
+/** Compact cards fall back to the edition name when the catalogue abbreviation is obsolete. */
+export function getCalendarRaceShortName(
+  gameYear: number,
+  race: { name: string; short_name: string | null; competition_type: RaceCompetitionType },
+  editionName: string,
+): string | null {
+  return gameYear >= 7 && race.competition_type === "standard" && editionName !== race.name
+    ? null
+    : race.short_name;
+}
+
 export type SeasonCalendarDay = {
   id: string;
   dayNumber: number;

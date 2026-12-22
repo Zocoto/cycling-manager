@@ -18,7 +18,7 @@ function calendarClient(failed = false, gameYear = 6) {
     gameYear,
     editions,
     races: editions.map(e => ({ id: e.race_id, country_id: "country", name: e.display_name,
-      race_format: "classic", slug: e.id, competition_type: "standard" })),
+      race_format: "classic", slug: e.id, competition_type: "standard", short_name: "OLD" })),
     days: [{ id: "day", day_number: 8, calendar_date: "2026-10-15", label: null }],
     categories: [{ id: "category", code: "world", name: "World", prestige_rank: 1 }],
     countries: [{ id: "country", name: "France", iso_alpha2: "FR", continent_code: "EU" }],
@@ -49,7 +49,7 @@ function calendarClient(failed = false, gameYear = 6) {
   const supabase = {
     from: vi.fn(), rpc: vi.fn(query),
   } as unknown as Awaited<ReturnType<typeof createSupabaseServerClient>>;
-  return { supabase, signals };
+  return { supabase, signals, catalog };
 }
 
 describe("dashboard calendar bounded reads", () => {
@@ -63,6 +63,21 @@ describe("dashboard calendar bounded reads", () => {
     expect(mock.supabase.rpc).toHaveBeenCalledTimes(1);
     expect(mock.supabase.from).not.toHaveBeenCalled();
   });
+  it.each([
+    ["S6", 6, "OLD"],
+    ["Saison 7", 7, null],
+    ["S8", 8, null],
+  ] as const)("uses the game year for renamed %s races without another query", async (seasonName, gameYear, shortName) => {
+    const mock = calendarClient(false, gameYear);
+    mock.catalog.editions[0].display_name = "Sakura Meguri";
+    const calendar = await getDashboardRaceCalendar(mock.supabase, { ...calendarOptions, seasonName });
+    expect(calendar.gameYear).toBe(gameYear);
+    expect(calendar.editions[0]).toMatchObject({ name: "Sakura Meguri", shortName });
+    expect(calendar.editions[1].shortName).toBe("OLD");
+    expect(mock.supabase.rpc).toHaveBeenCalledOnce();
+    expect(mock.supabase.from).not.toHaveBeenCalled();
+  });
+
   it("shows the cobbled variant without loading segments or changing the sporting profile", async () => {
     const mock=calendarClient();
     const calendar = await getDashboardRaceCalendar(mock.supabase, calendarOptions);

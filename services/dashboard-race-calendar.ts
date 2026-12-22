@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   DASHBOARD_RACE_HORIZON_DAYS,
+  getCalendarRaceShortName,
   isRaceCategoryCode,
   isRaceDaySlot,
   type RaceCalendarEdition,
@@ -234,7 +235,7 @@ export async function getDashboardRaceCalendar(
         raceId: race.id,
         slug: race.slug,
         name: edition.display_name,
-        shortName: race.short_name,
+        shortName: getCalendarRaceShortName(catalog.gameYear, race, edition.display_name),
         countryName: country.name,
         countryCode: country.iso_alpha2,
         continentCode: country.continent_code,

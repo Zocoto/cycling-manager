@@ -36,6 +36,30 @@ const eligibleState: FederationRaceCreationState = {
 };
 
 describe("FederationRaceCreationPanel", () => {
+  it("uses the target season to block saving a flat team time trial tour without altering homologated projects", () => {
+    const project: NonNullable<FederationRaceCreationState["project"]> = {
+      id: "tour", name: "Tour des plaines", shortName: "TDP", raceFormat: "stage_race",
+      categoryCode: "national", startDay: 12, startSlot: "early", activationGameYear: 7,
+      status: "draft", submittedAt: "2026-12-10T10:00:00Z", voteClosesAt: null, approvedAt: null,
+      decisionError: null, electorateCount: 0, approveVotes: 0, rejectVotes: 0, viewerVote: null,
+      cost: { creationMoney: 1_150_000, creationReputation: 58, annualMaintenance: 375_000 },
+      stages: [
+        { name: "Plaine", stageType: "road", profileType: "flat", segments: [] },
+        { name: "Chrono", stageType: "team_time_trial", profileType: "time_trial", segments: [] },
+      ],
+    };
+    const render = (status: "draft" | "scheduled") => renderToStaticMarkup(
+      <FederationRaceCreationPanel countryCode="BE" gameYear={6}
+        state={{ ...eligibleState, targetGameYear: 7, project: { ...project, status } }} />,
+    );
+    const draft = render("draft");
+    expect(draft).toContain("Un tour sans étape en ligne sélective");
+    expect(draft).toMatch(/<button[^>]*disabled[^>]*>Mettre à jour le brouillon<\/button>/);
+    const scheduled = render("scheduled");
+    expect(scheduled).not.toContain("Un tour sans étape en ligne sélective");
+    expect(scheduled).toContain("Course homologuée · Saison 7");
+  });
+
   it("opens the complete homologation form only when every gate is met", () => {
     const markup = renderToStaticMarkup(
       <FederationRaceCreationPanel

@@ -5,6 +5,7 @@ import {
   getFederationRaceCost,
   getFederationRaceScheduledSlot,
   getFederationRaceStageDistance,
+  getFederationRaceTimeTrialError,
 } from "@/lib/game/federation-race-creation";
 
 describe("federation race creation", () => {
@@ -50,6 +51,28 @@ describe("federation race creation", () => {
         { distanceKm: 42.5, terrainType: "climb", surfaceType: "cobbles", averageGradientPct: 5.5 },
       ],
     })).toBe(117.5);
+  });
+});
+
+describe("team time trials in federation tours", () => {
+  const team = { stageType: "team_time_trial", profileType: "time_trial" } as const;
+  const flat = { stageType: "road", profileType: "flat" } as const;
+  const sprint = { stageType: "road", profileType: "sprint" } as const;
+  const individual = { stageType: "individual_time_trial", profileType: "time_trial" } as const;
+
+  it("rejects a team time trial without a selective road stage from the S7 target season", () => {
+    for (const stages of [[flat, team], [team, sprint], [team, individual], [individual, team, flat, sprint]]) {
+      expect(getFederationRaceTimeTrialError(7, "stage_race", stages)).toBe(
+        "Un tour sans étape en ligne sélective doit utiliser un contre-la-montre individuel plutôt que par équipes.",
+      );
+    }
+    expect(getFederationRaceTimeTrialError(6, "stage_race", [flat, team])).toBeNull();
+    expect(getFederationRaceTimeTrialError(8, "one_day", [team])).toBeNull();
+    expect(getFederationRaceTimeTrialError(8, "stage_race", [flat, individual])).toBeNull();
+  });
+
+  it.each(["hilly", "mountain", "cobbles", "mixed"] as const)("allows a team time trial with a %s road stage", profileType => {
+    expect(getFederationRaceTimeTrialError(8, "stage_race", [flat, team, { stageType: "road", profileType }])).toBeNull();
   });
 });
 

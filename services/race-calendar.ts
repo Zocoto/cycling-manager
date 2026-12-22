@@ -16,6 +16,7 @@ import {
 } from "@/lib/rider-jersey";
 import {
   consolidateNationalChampionshipEvents,
+  getCalendarRaceShortName,
   getEffectiveSeasonDay,
   isRaceCategoryCode,
   isRaceDaySlot,
@@ -2039,7 +2040,7 @@ export async function getActiveSeasonRaceCalendar(
         raceId: race.id,
         slug: race.slug,
         name: edition.display_name,
-        shortName: race.short_name,
+        shortName: getCalendarRaceShortName(season.game_year, race, edition.display_name),
         countryName: country.name,
         countryCode: country.iso_alpha2,
         isNeutralHost: edition.is_neutral_host || undefined,

@@ -17,6 +17,7 @@ import {
   getFederationRaceCost,
   getFederationRaceScheduledSlot,
   getFederationRaceStageDistance,
+  getFederationRaceTimeTrialError,
   type FederationRaceCategoryCode,
   type FederationRaceDaySlot,
   type FederationRaceFormat,
@@ -109,6 +110,7 @@ export function FederationRaceCreationPanel({
       ? state.score.continentalThreshold
       : state.score.threshold;
   const cost = getFederationRaceCost({ categoryCode, stageCount: stages.length });
+  const timeTrialError = getFederationRaceTimeTrialError(state.targetGameYear, raceFormat, stages);
   const scheduleAvailable = startDay >= 2 && (
     state.calendarStatus === "pending" || isScheduleAvailable(state.calendar, startDay, startSlot, stages.length)
   );
@@ -351,6 +353,7 @@ export function FederationRaceCreationPanel({
               ))}
             </div>
 
+            {timeTrialError ? <ActionFeedback status="error" message={timeTrialError} /> : null}
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex flex-wrap gap-3">
                 {raceFormat === "stage_race" && stages.length < 8 ? (
@@ -375,6 +378,7 @@ export function FederationRaceCreationPanel({
                 type="submit"
                 disabled={
                   pending ||
+                  Boolean(timeTrialError) ||
                   state.score.total < selectedCategoryThreshold ||
                   !scheduleAvailable
                 }
@@ -391,10 +395,7 @@ export function FederationRaceCreationPanel({
                         : "Enregistrer le brouillon"}
               </button>
             </div>
-            <ActionFeedback
-              status={actionState.status}
-              message={actionState.message}
-            />
+            {!timeTrialError && <ActionFeedback status={actionState.status} message={actionState.message} />}
           </form>
           {editableProject ? (
             <DraftSubmission
