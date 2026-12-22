@@ -37,10 +37,13 @@ describe("rare colors and new sectors sponsor batch 26", () => {
     }
   });
 
-  it("raises each selected country to four sponsors and the catalog to 640", () => {
-    expect(SPONSORS).toHaveLength(640);
+  it("keeps all ten entries available in the growing catalog", () => {
+    expect(SPONSORS.length).toBeGreaterThanOrEqual(640);
+    for (const { id } of RARE_COLORS_NEW_SECTORS_BATCH_26_SPONSORS) {
+      expect(SPONSORS.filter((sponsor) => sponsor.id === id)).toHaveLength(1);
+    }
     for (const countryCode of EXPECTED_COUNTRIES) {
-      expect(SPONSORS.filter((sponsor) => sponsor.countryCode === countryCode)).toHaveLength(4);
+      expect(SPONSORS.filter((sponsor) => sponsor.countryCode === countryCode).length).toBeGreaterThanOrEqual(4);
     }
   });
 });
