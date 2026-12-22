@@ -93,6 +93,7 @@ type RegionalRaceContextRow = {
 };
 
 type DashboardRaceCalendarCatalog = {
+  gameYear: number;
   editions: EditionRow[];
   races: RaceRow[];
   categories: CategoryRow[];
@@ -141,7 +142,9 @@ export async function getDashboardRaceCalendar(
 
   if (error) throw new Error(`Impossible de charger les courses du bureau : ${error.message}`);
   const catalog = data as unknown as DashboardRaceCalendarCatalog | null;
-  if (!catalog) throw new Error("Le calendrier du bureau est indisponible.");
+  if (!catalog || !Number.isInteger(catalog.gameYear) || catalog.gameYear < 1) {
+    throw new Error("Le calendrier du bureau est indisponible.");
+  }
   const { editions, races, categories, stages, days, countries } = catalog;
   const sponsorObjectiveEditionIds = new Set<string>();
   const secondarySponsorObjectiveEditionIds = new Set<string>();
@@ -274,7 +277,7 @@ export async function getDashboardRaceCalendar(
   return {
     seasonId,
     seasonName,
-    gameYear: new Date().getUTCFullYear(),
+    gameYear: catalog.gameYear,
     startsOn: days[0]?.calendar_date ?? "",
     endsOn: days.at(-1)?.calendar_date ?? "",
     currentDayNumber,

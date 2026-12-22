@@ -28,7 +28,7 @@ try {
     create function public.fixture_id(prefix text, number integer) returns uuid language sql immutable as $function$
       select md5(prefix || number)::uuid
     $function$;
-    create table public.seasons (id uuid primary key, status text);
+    create table public.seasons (id uuid primary key, status text, game_year integer not null);
     create table public.sporting_directors (id uuid primary key, auth_user_id uuid, status text);
     create table public.team_manager_assignments (sporting_director_id uuid, team_id uuid, role text, status text);
     create table public.team_sponsor_contracts (team_id uuid, sponsor_offer_id uuid, role text, status text);
@@ -75,11 +75,11 @@ try {
       select race_edition_id, 'principal'::text from public.get_current_team_sponsor_objective_races()
       union all select public.fixture_id('edition', 1206), 'secondary' where exists (select 1 from public.get_current_team_race_access_context())
     $function$;
-    grant select on public.race_editions, public.races, public.race_categories, public.stages, public.season_days, public.countries to authenticated;
+    grant select on public.race_editions, public.races, public.race_categories, public.stages, public.season_days, public.countries, public.seasons to authenticated;
     alter table public.stages enable row level security;
     create policy readable_stages on public.stages for select to authenticated using (name <> 'Hidden stage');
 
-    insert into public.seasons values (fixture_id('season', 1), 'active'), (fixture_id('season', 2), 'completed');
+    insert into public.seasons values (fixture_id('season', 1), 'active', 7), (fixture_id('season', 2), 'completed', 6);
     insert into public.sporting_directors values (fixture_id('director', 1), fixture_id('manager', 1), 'active');
     insert into public.team_manager_assignments values (fixture_id('director', 1), fixture_id('team', 1), 'general_manager', 'active');
     insert into public.team_sponsor_contracts values (fixture_id('team', 1), fixture_id('offer', 1), 'principal', 'active');
@@ -93,7 +93,8 @@ try {
     insert into public.race_categories values (1,'national','National',1,5,8), (2,'elite','Elite',5,4,5);
     insert into public.season_days
       select n,fixture_id('season',1),n,date '2031-12-01'+(n-1),null from generate_series(1,35) n;
-    insert into public.season_days values (101,fixture_id('season',2),14,'2030-12-14',null);
+    insert into public.season_days
+      select 87+n,fixture_id('season',2),n,date '2030-12-01'+(n-1),null from generate_series(1,28) n;
     insert into public.races
       select fixture_id('race', n),1,'Race '||n,null,'classic','race-'||n,'standard',false,false from generate_series(1,1216) n;
     insert into public.race_editions
@@ -132,12 +133,20 @@ try {
   await db.exec(migration("20261209145000_bound_dashboard_race_calendar_window"));
 
   const full = async () => (await db.query("select public.get_current_dashboard_race_calendar_catalog($1) as catalog", [season])).rows[0].catalog;
-  const window = async (reputation) => (await db.query(
-    "select public.get_current_dashboard_race_calendar_window($1, 10, 4, $2) as catalog", [season, reputation],
+  const window = async (reputation, seasonId = season) => (await db.query(
+    "select public.get_current_dashboard_race_calendar_window($1, 10, 4, $2) as catalog", [seasonId, reputation],
   )).rows[0].catalog;
   await db.exec(`set request.jwt.claim.sub = '${manager}'; set role authenticated`);
+  const before = await window(55);
+  await db.exec("reset role");
+  await db.exec(migration("20261222101000_return_dashboard_calendar_game_year"));
+  await db.exec("set role authenticated");
+  const previous = await window(55, id("season", 2));
+  assert.equal(previous.gameYear, 6);
+  assert.equal(previous.days.length, 28);
   const original = await full();
   const pro = await window(55);
+  assert.deepEqual(pro, { ...before, gameYear: 7 }, "Only the game year is added to the dashboard payload");
   const rookie = await window(20);
   const expectedInWindow = original.editions.filter((edition) => {
     const days = original.stages.filter((stage) => stage.race_edition_id === edition.id && ["early", "late"].includes(stage.day_slot))

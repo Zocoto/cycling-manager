@@ -23,6 +23,27 @@ const calendarSource = readFileSync(
 );
 
 describe("SeasonCalendar", () => {
+  it.each([
+    { gameYear: 6, startsOn: "2026-12-04", endsOn: "2026-12-31", length: 28 },
+    { gameYear: 7, startsOn: "2027-01-01", endsOn: "2027-02-04", length: 35 },
+  ])("affiche les bonnes semaines et journées sur PC et mobile en S$gameYear", ({ gameYear, startsOn, endsOn, length }) => {
+    const calendar: SeasonRaceCalendar = {
+      seasonId: `s${gameYear}`, seasonName: `Saison ${gameYear}`, gameYear, startsOn, endsOn,
+      currentDayNumber: 1, events: [], editions: [],
+      days: Array.from({ length }, (_, index) => ({
+        id: `day-${index + 1}`, dayNumber: index + 1, label: null,
+        calendarDate: new Date(Date.parse(startsOn) + index * 86_400_000).toISOString().slice(0, 10),
+      })),
+    };
+    const markup = renderToStaticMarkup(
+      <SeasonCalendar calendar={calendar} reputationPoints={100} nowIso={`${startsOn}T07:00:00Z`} />,
+    );
+    expect(markup.match(/aria-label="Semaine \d+,/g)).toHaveLength(length / 7);
+    expect(markup.match(/>J\d+<\/h3>/g)).toHaveLength(length);
+    expect(markup).toContain(`>J${length}</h3>`);
+    expect(markup).not.toContain(`>J${length + 1}<`);
+  });
+
   it("highlights only actual Games editions, not the ordinary Nations Cup", () => {
     const edition = { competitionType: "nations_cup", name: "Jeux quadriennaux · Course en ligne" } as RaceCalendarEdition;
     expect(isQuadrennialGamesCalendarEdition(edition)).toBe(true);

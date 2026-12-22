@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { getDashboardRaceCalendar } from "./dashboard-race-calendar";
+import { gameSeasonDayCount } from "@/lib/game/season-clock";
 import { getRaceProfileLabel } from "@/lib/game/race-calendar";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -10,10 +11,11 @@ const calendarOptions = {
   reputationPoints: 23.75,
 };
 
-function calendarClient(failed = false) {
+function calendarClient(failed = false, gameYear = 6) {
   const editions = Array.from({ length: 241 }, (_, i) => ({ id: `edition-${i}`, race_id: `race-${i}`,
     race_category_id: "category", display_name: `Race ${i}`, status: "planned", registration_policy: "open" }));
   const catalog = {
+    gameYear,
     editions,
     races: editions.map(e => ({ id: e.race_id, country_id: "country", name: e.display_name,
       race_format: "classic", slug: e.id, competition_type: "standard" })),
@@ -51,6 +53,16 @@ function calendarClient(failed = false) {
 }
 
 describe("dashboard calendar bounded reads", () => {
+  it.each([[5, 28], [6, 28], [7, 35], [8, 35]])("uses the game year for the S%i day counter (%i days)", async (gameYear, expectedDays) => {
+    const mock = calendarClient(false, gameYear);
+    const calendar = await getDashboardRaceCalendar(mock.supabase, {
+      ...calendarOptions, seasonName: "Saison en cours",
+    });
+    expect(calendar.gameYear).toBe(gameYear);
+    expect(gameSeasonDayCount(calendar.gameYear)).toBe(expectedDays);
+    expect(mock.supabase.rpc).toHaveBeenCalledTimes(1);
+    expect(mock.supabase.from).not.toHaveBeenCalled();
+  });
   it("shows the cobbled variant without loading segments or changing the sporting profile", async () => {
     const mock=calendarClient();
     const calendar = await getDashboardRaceCalendar(mock.supabase, calendarOptions);
