@@ -136,6 +136,18 @@ export function calculateCountryWorldReputationFromUciRank(
   return 2;
 }
 
+export function calculateScoutingReputation(
+  previousSeasonRank: number | null,
+  federationScore: number | null,
+): number {
+  const uci = calculateCountryWorldReputationFromUciRank(previousSeasonRank);
+  if (federationScore === null) return uci;
+
+  const renown = 1 + clamp(federationScore, 0, 1000) * 9 / 1000;
+  const score = previousSeasonRank === null ? renown : renown * 0.6 + uci * 0.4;
+  return Math.round(score * 10) / 10;
+}
+
 export function calculateYouthScoutingQuality({
   scoutLevel,
   durationDays,

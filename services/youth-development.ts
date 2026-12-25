@@ -31,7 +31,7 @@ import {
 } from "@/lib/game/infrastructure";
 import { getInfrastructureSpecializationPowerPercentage } from "@/lib/game/infrastructure-specializations";
 import {
-  calculateCountryWorldReputationFromUciRank,
+  calculateScoutingReputation,
   calculateYouthScoutingQuality,
   calculateYouthSigningCosts,
   chooseYouthArchetype,
@@ -112,6 +112,7 @@ import {
 } from "@/lib/rider-names/generate-rider-identities";
 import { loadNameDrawContexts } from "@/services/recent-generated-names";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { compactDataCache } from "@/lib/performance/compact-data-cache";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { RiderMoraleEvent } from "@/lib/game/rider-morale";
 import { loadTeamRosterCapacitySummary } from "@/services/team-roster-capacity";
@@ -156,12 +157,11 @@ type CountryRow = {
   is_active: boolean;
 };
 
-type CountryUciRankingRow = {
-  season_id: string;
-  season_name: string;
+type CountryReputationRow = {
+  season_name: string | null;
   country_id: string;
-  uci_points: number | string;
   uci_rank: number | string | null;
+  federation_score: number;
 };
 
 type MissionRow = {
@@ -312,6 +312,7 @@ export type YouthCountry = {
   latitude: number;
   longitude: number;
   reputation: number;
+  federationRenown?: number | null;
   reputationSourceSeasonName: string | null;
   uciNationRank: number | null;
   specialty: YouthArchetype;
@@ -742,7 +743,6 @@ async function loadOverview(admin: AdminClient, context: Context) {
   );
 
   const countriesDto = await buildCountryDtos(
-    admin,
     countries,
     facilitiesResult.data ?? [],
     context,
@@ -1261,15 +1261,11 @@ async function loadOverview(admin: AdminClient, context: Context) {
 }
 
 async function buildCountryDtos(
-  admin: AdminClient,
   countries: CountryRow[],
   facilities: Array<{ country_id: string; facility_level: number }>,
   context: Context,
 ) {
-  const rankingRows = await loadPreviousSeasonCountryUciRankings(
-    admin,
-    context.seasonId,
-  );
+  const rankingRows = await getScoutingCountryReputations(context.seasonId);
   const rankingByCountry = new Map(
     rankingRows.map((row) => [row.country_id, row]),
   );
@@ -1282,10 +1278,6 @@ async function buildCountryDtos(
     if (!coordinate) return [];
     const specialties = getCountryYouthSpecialties(country.iso_alpha2);
     const ranking = rankingByCountry.get(country.id);
-    const uciNationRank =
-      ranking?.uci_rank === null || ranking?.uci_rank === undefined
-        ? null
-        : Number(ranking.uci_rank);
     return [
       {
         id: country.id,
@@ -1293,10 +1285,7 @@ async function buildCountryDtos(
         code: country.iso_alpha2,
         latitude: coordinate.latitude,
         longitude: coordinate.longitude,
-        reputation:
-          calculateCountryWorldReputationFromUciRank(uciNationRank),
-        reputationSourceSeasonName: ranking?.season_name ?? null,
-        uciNationRank,
+        ...getCountryReputation(ranking),
         specialty: specialties.primary,
         secondarySpecialty: specialties.secondary,
         specialtyLabel: YOUTH_ARCHETYPE_LABELS[specialties.primary],
@@ -1307,19 +1296,29 @@ async function buildCountryDtos(
   });
 }
 
-async function loadPreviousSeasonCountryUciRankings(
-  admin: AdminClient,
-  currentSeasonId: string,
-): Promise<CountryUciRankingRow[]> {
-  const result = await admin.rpc("get_youth_scouting_country_uci_rankings", {
-    p_current_season_id: currentSeasonId,
-  });
-  assertQuery(
-    result.error,
-    "le classement UCI national de la saison précédente",
-  );
-  return (result.data ?? []) as CountryUciRankingRow[];
+function getCountryReputation(row?: CountryReputationRow) {
+  const uciNationRank = row?.uci_rank == null ? null : Number(row.uci_rank);
+  const federationRenown = row?.federation_score ?? null;
+  return {
+    reputation: calculateScoutingReputation(uciNationRank, federationRenown),
+    reputationSourceSeasonName: row?.season_name ?? null,
+    uciNationRank,
+    federationRenown,
+  };
 }
+
+// Only public country scores are shared. The season ID isolates rollovers.
+const getScoutingCountryReputations = compactDataCache(
+  async (currentSeasonId: string) => {
+    const result = await createSupabaseAdminClient().rpc("get_youth_scouting_country_reputation", {
+      p_current_season_id: currentSeasonId,
+    });
+    assertQuery(result.error, "la renommée des nations pour le scouting");
+    return (result.data ?? []) as CountryReputationRow[];
+  },
+  ["scouting-country-reputation-v1"],
+  { revalidate: 1800 },
+);
 
 async function settleDueScoutingMissions(admin: AdminClient, context: Context) {
   const result = await admin
@@ -1398,7 +1397,7 @@ async function completeMission(admin: AdminClient, mission: MissionRow) {
           efficiency_bonus_percentage: number;
         }>
       >(),
-    loadPreviousSeasonCountryUciRankings(admin, mission.season_id),
+    getScoutingCountryReputations(mission.season_id),
     admin
       .from("national_federation_infrastructures")
       .select("infrastructure_code, level")
@@ -1707,11 +1706,7 @@ async function completeMission(admin: AdminClient, mission: MissionRow) {
   const countryRanking = countryRankings.find(
     (ranking) => ranking.country_id === country.id,
   );
-  const reputation = calculateCountryWorldReputationFromUciRank(
-    countryRanking?.uci_rank === null || countryRanking?.uci_rank === undefined
-      ? null
-      : Number(countryRanking.uci_rank),
-  );
+  const { reputation } = getCountryReputation(countryRanking);
   const scoutingQuality = calculateYouthScoutingQuality({
     scoutLevel: scout.level,
     durationDays: mission.duration_days,

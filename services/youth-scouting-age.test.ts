@@ -4,6 +4,7 @@ import { isYouthScoutingMissionArchived } from "@/lib/game/youth-scouting-histor
 
 const mocks = vi.hoisted(() => ({ createAdmin: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: mocks.createAdmin }));
+vi.mock("@/lib/performance/compact-data-cache", () => ({ compactDataCache: (load: unknown) => load }));
 vi.mock("@/services/team-roster-capacity", () => ({ loadTeamRosterCapacitySummary: vi.fn(async () => ({ commitmentCount: 0, totalLimit: 30, youthReserveSlots: 3 })) }));
 vi.mock("@/services/scouting-visibility", () => ({ getTeamSeasonScoutingVisibility: vi.fn(async () => ({ active: false, activeUntil: null })) }));
 
@@ -53,7 +54,7 @@ function fixture({ gameYear = 4, missingSeason = false, seasonError = false, sta
     };
     return query;
   });
-  const client = { from, rpc: vi.fn(async (name: string) => ({ data: name === "get_youth_scouting_country_uci_rankings" ? [] : 0, error: null })) };
+  const client = { from, rpc: vi.fn(async (name: string) => ({ data: name === "get_youth_scouting_country_reputation" ? [] : 0, error: null })) };
   mocks.createAdmin.mockReturnValue(client);
   return { client: client as unknown as Parameters<typeof getYouthDevelopmentOverview>[0], candidates, seasonQueries };
 }

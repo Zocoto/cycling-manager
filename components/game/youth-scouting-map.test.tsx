@@ -13,6 +13,7 @@ describe("YouthScoutingMap", () => {
         latitude: 46,
         longitude: 2,
         reputation: 8,
+        federationRenown: 700,
         reputationSourceSeasonName: "Saison 1",
         uciNationRank: 8,
         specialty: "rouleur" as const,
@@ -75,7 +76,8 @@ describe("YouthScoutingMap", () => {
             code: "FR",
             latitude: 46,
             longitude: 2,
-            reputation: 8,
+            reputation: 7.6,
+            federationRenown: 700,
             reputationSourceSeasonName: "Saison 1",
             uciNationRank: 8,
             specialty: "rouleur",
@@ -101,9 +103,10 @@ describe("YouthScoutingMap", () => {
     for (const durationDays of [3, 4, 5, 6, 7]) {
       expect(markup).toContain(`<option value="${durationDays}"`);
     }
-    expect(markup).toContain(
-      "Réputation calculée uniquement depuis le classement UCI Saison 1 : 8e.",
-    );
+    expect(markup).toContain("Renommée fédérale · 60 %");
+    expect(markup).toContain("700/1 000");
+    expect(markup).toContain("UCI Saison 1 · 40 %");
+    expect(markup).toContain("#8");
   });
 
   it("désactive les durées qui dépasseraient le J28 et ouvre l’erreur en popup", () => {

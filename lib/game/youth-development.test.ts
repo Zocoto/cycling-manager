@@ -5,6 +5,7 @@ import {
   YOUTH_INITIAL_PROJECTED_OVERALL_MAX,
   YOUTH_RATING_KEYS,
   calculateCountryWorldReputationFromUciRank,
+  calculateScoutingReputation,
   calculateYouthScoutingQuality,
   calculateYouthProjectedOverall,
   calculateYouthSigningCosts,
@@ -211,6 +212,15 @@ describe("youth development", () => {
     expect(calculateCountryWorldReputationFromUciRank(31)).toBe(4);
     expect(calculateCountryWorldReputationFromUciRank(60)).toBe(2);
     expect(calculateCountryWorldReputationFromUciRank(null)).toBe(1);
+  });
+
+  it("weights federation renown and last season's rank, using the available source alone when needed", () => {
+    expect(calculateScoutingReputation(1, 500)).toBe(7.3);
+    expect(calculateScoutingReputation(8, 700)).toBe(7.6);
+    expect(calculateScoutingReputation(null, 500)).toBe(5.5);
+    expect(calculateScoutingReputation(8, null)).toBe(8);
+    expect(calculateScoutingReputation(null, null)).toBe(1);
+    expect(calculateScoutingReputation(1, 1000)).toBe(10);
   });
 
   it("rend les potentiels de deux et trois étoiles rares sans les rendre impossibles", () => {

@@ -11,7 +11,7 @@ export default function ScoutingPreviewPage() {
   const names = new Intl.DisplayNames(["fr"], { type: "region" });
   const countries: YouthCountry[] = Object.entries(COUNTRY_MAP_COORDINATES).map(([code, coordinate]) => ({
     id: `preview-${code}`, code, name: names.of(code) ?? code, ...coordinate,
-    reputation: 7, reputationSourceSeasonName: "Saison 3", uciNationRank: 10,
+    reputation: 7, federationRenown: 600, reputationSourceSeasonName: "Saison 3", uciNationRank: 10,
     specialty: "rouleur", secondarySpecialty: "puncheur", specialtyLabel: "Rouleurs",
     secondarySpecialtyLabel: "Puncheurs", facilityLevel: 1,
   }));
