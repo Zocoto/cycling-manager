@@ -8,7 +8,6 @@ import type {
   FanClubTripAllocation,
   FanClubWholesalePrice,
 } from "@/lib/game/fan-club-management";
-import type { FanClubLiveData } from "@/lib/game/fan-club-pilot";
 import { isFanClubCollectorProductId } from "@/lib/game/fan-club-pilot";
 import {
   applyClubShopWholesaleDiscount,
@@ -69,25 +68,13 @@ type CollectorProductRow = { product_code: string };
 export async function getFanClubManagementState({
   supabase,
   teamId,
-  liveData,
   shopSpecialization,
 }: {
   supabase: ServerClient;
   teamId: string;
-  liveData: FanClubLiveData;
   shopSpecialization: ClubShopSpecialization | null;
 }): Promise<FanClubManagementState> {
   const admin = createSupabaseAdminClient();
-  const profileResult = await admin.from("fan_club_profiles").upsert(
-    {
-      team_id: teamId,
-      supporter_count: liveData.supporterCount,
-      fervor: liveData.fervor,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "team_id" },
-  );
-  assertQuery(profileResult.error, "le profil de production du Fan Club");
 
   const [
     fleetResult,

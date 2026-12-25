@@ -14,6 +14,7 @@ type FanClubProfileRow = {
   team_id: string;
   supporter_count: number;
   fervor: number;
+  car_capacity_bonus: number;
 };
 
 type FanClubTripAllocationRow = {
@@ -56,7 +57,7 @@ export async function loadFanClubRaceBoostDirectory(
       fetchPage: async (chunk, from, to) => {
         const result = await admin
           .from("fan_club_profiles")
-          .select("team_id, supporter_count, fervor")
+          .select("team_id, supporter_count, fervor, car_capacity_bonus")
           .in("team_id", chunk)
           .order("team_id", { ascending: true })
           .range(from, to)
@@ -119,6 +120,7 @@ export async function loadFanClubRaceBoostDirectory(
         calculateFanClubRaceBoost({
           supporterCount: Number(profile?.supporter_count ?? 0),
           fervor: Number(profile?.fervor ?? 0),
+          capacityBonus: Number(profile?.car_capacity_bonus ?? 0),
           allocations,
         }),
       ];

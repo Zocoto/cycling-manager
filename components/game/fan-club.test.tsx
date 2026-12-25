@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import type { FanClubManagementState } from "@/lib/game/fan-club-management";
-import type { FanClubLiveData } from "@/lib/game/fan-club-pilot";
+import { FAN_CLUB_PILOT_RIDERS, type FanClubLiveData } from "@/lib/game/fan-club-pilot";
 import { createTeamProfileTheme } from "@/lib/game/team-profile-theme";
 import type { Sponsor } from "@/types/sponsor";
 
@@ -22,7 +22,6 @@ const LIVE_DATA = {
   teamName: "Équipe test",
   supporterCount: 250,
   fervor: 22,
-  teamReach: 17,
   riders: [],
   races: [],
   supporterBreakdown: {
@@ -31,12 +30,6 @@ const LIVE_DATA = {
     riders: 0,
     recentResults: 0,
     headquartersBonus: 0,
-  },
-  reachBreakdown: {
-    supporters: 17,
-    reputation: 0,
-    leadingRiders: 0,
-    recentResults: 0,
   },
 } satisfies FanClubLiveData;
 
@@ -99,6 +92,66 @@ function renderFanClub(
 }
 
 describe("Fan Club de production", () => {
+  it("affiche les paliers, le prochain objectif et les gains du club", () => {
+    const renderFor = (supporterCount: number) => renderToStaticMarkup(
+      <FanClub headquartersLevel={1} shopLevel={1} data={{ ...LIVE_DATA, supporterCount }}
+        management={MANAGEMENT} sponsorIdentity={null} />,
+    ).replaceAll(/[\u00a0\u202f]/g, " ");
+    const html = renderFor(45980);
+    expect(html).toContain("Palier 3");
+    expect(html).toContain("Encore 24 020 pour atteindre 70 000");
+    expect(html).toContain("Demande en boutique");
+    expect(html).toContain("−9 %");
+    expect(html).toContain("+6 %");
+    expect(html).toContain("Public historique");
+    expect(html).not.toContain("Rayonnement de l’équipe");
+    expect(html).not.toContain("Réputation de l’équipe");
+    expect(renderFor(250)).toContain("Encore 9 750 pour atteindre 10 000");
+    expect(renderFor(230000)).toContain("Dernier palier atteint");
+    expect(renderFor(230000)).not.toContain("Encore ");
+  });
+
+  it("continue de montrer le prestige de carrière au-delà de 100 de popularité", () => {
+    const rider = { ...FAN_CLUB_PILOT_RIDERS[0], popularity: 100,
+      prestige: { points: 112.25, supporters: 166, mediaPoints: 25.25, nextMilestone: 200 } };
+    const html = renderToStaticMarkup(
+      <FanClub headquartersLevel={1} shopLevel={0}
+        data={{ ...LIVE_DATA, riders: [rider] }} management={MANAGEMENT}
+        sponsorIdentity={null} initialTab="riders" />,
+    );
+    expect(html).toContain("Choisir un coureur");
+    expect(html).toContain("Prestige de carrière");
+    expect(html).toContain("112,25");
+    expect(html).toContain("200 pts");
+    expect(html).toContain("+166 supporters");
+    expect(html).toContain("Points médias inclus · 25,25");
+  });
+
+  it("répercute la remise du palier dans la confirmation et la projection financière", () => {
+    const html = renderToStaticMarkup(
+      <FanClub headquartersLevel={1} shopLevel={1}
+        data={{ ...LIVE_DATA, supporterCount: 45000, fervor: 60,
+          races: [{ id: "race", name: "Tour test", timing: "J22", distanceKm: 100 }] }}
+        management={{ ...MANAGEMENT, fleet: { regional: 1 } }}
+        sponsorIdentity={null} initialTab="travel" />,
+    ).replaceAll(/[\u00a0\u202f]/g, " ");
+    expect(html).toContain("Économie sur le trajet");
+    expect(html).toContain("46,80 €");
+    expect(html).toContain("473,20 €");
+    expect(html).toContain('data-financial-expense="473.2"');
+    expect(html).toContain("Soutien du palier");
+    expect(html).toContain("70 MO → 70,40 MO");
+  });
+
+  it("affiche en boutique la hausse de demande incluse dans les prévisions", () => {
+    const html = renderToStaticMarkup(
+      <FanClub headquartersLevel={1} shopLevel={1}
+        data={{ ...LIVE_DATA, supporterCount: 70000 }}
+        management={MANAGEMENT} sponsorIdentity={null} initialTab="store" />,
+    );
+    expect(html).toContain("+8 %</strong> de demande grâce au palier du Fan Club.");
+  });
+
   it("affiche les déplacements internationaux parmi les épreuves du Fan Club sans bonus sportif", () => {
     const markup = renderToStaticMarkup(
       <FanClub headquartersLevel={1} shopLevel={0} data={LIVE_DATA}
@@ -245,7 +298,7 @@ describe("Fan Club de production", () => {
     expect(source).toContain("Multiplicateur de ferveur");
     expect(source).toContain("Bonus sur la course");
     expect(source).toContain("70 MO →");
-    expect(source).toContain("√(supporters mobilisés ÷ 100)");
+    expect(source).toContain("Comment fonctionne le soutien ?");
   });
 
   it("présente les articles comme des produits en vitrine", () => {

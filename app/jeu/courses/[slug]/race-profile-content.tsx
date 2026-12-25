@@ -1822,14 +1822,12 @@ function FanClubRaceBoostCard({
               value={`${formatRaceRating(boost.fervor)} / 100`}
             />
             <DefinitionRowDark
-              label="Multiplicateur"
-              value={`× ${formatRaceRating(boost.fervorMultiplier)}`}
+              label="Soutien du palier"
+              value={`+${boost.levelBonus} %`}
             />
           </dl>
           <p className="mt-4 text-[11px] font-semibold leading-5 text-white/65">
-            Bonus = min(3 ; √(supporters ÷ 100)) × (ferveur ÷ 100). ACC, END
-            et RES reçoivent la moitié de cette valeur ; les autres notes
-            restent inchangées.
+            Le nombre de voyageurs, la ferveur et le palier du Fan Club déterminent le bonus. La note principale gagne jusqu’à 3 points avant les bonus fédéraux. ACC, END et RES gagnent la moitié.
           </p>
         </>
       ) : (

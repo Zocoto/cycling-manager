@@ -1,3 +1,5 @@
+import { getFanClubLevel } from "./fan-club-levels";
+
 export const FAN_CLUB_TRAVEL_SHARE = 0.4;
 export const FAN_CLUB_RACE_RATING_BOOST_CAP = 3;
 
@@ -21,6 +23,7 @@ export type FanClubRaceBoost = {
   mobilizedSupporters: number;
   fervor: number;
   fervorMultiplier: number;
+  levelBonus: number;
   rawRatingBoost: number;
   ratingBoost: number;
   projectedMountainRatingAt70: number;
@@ -43,14 +46,15 @@ type FanClubBoostStageType =
 
 export function getFanClubCarCapacity(
   allocations: ReadonlyArray<FanClubRaceTripAllocation>,
+  capacityBonus = 0,
 ) {
   return allocations.reduce(
     (total, allocation) =>
       total +
       Math.max(0, Math.floor(allocation.carCount)) *
-        (FAN_CLUB_CAR_CAPACITY_BY_MODEL[
+        Math.round((FAN_CLUB_CAR_CAPACITY_BY_MODEL[
           allocation.modelCode as FanClubCarModelCode
-        ] ?? 0),
+        ] ?? 0) * (1 + capacityBonus / 100)),
     0,
   );
 }
@@ -74,16 +78,18 @@ export function calculateFanClubRaceBoost({
   fervor,
   allocations,
   seatCapacity,
+  capacityBonus,
 }: {
   supporterCount: number;
   fervor: number;
   allocations?: ReadonlyArray<FanClubRaceTripAllocation>;
   seatCapacity?: number;
+  capacityBonus?: number;
 }): FanClubRaceBoost {
   const safeSeatCapacity = Math.max(
     0,
     Math.floor(
-      seatCapacity ?? getFanClubCarCapacity(allocations ?? []),
+      seatCapacity ?? getFanClubCarCapacity(allocations ?? [], capacityBonus),
     ),
   );
   const carCount = (allocations ?? []).reduce(
@@ -104,7 +110,11 @@ export function calculateFanClubRaceBoost({
     FAN_CLUB_RACE_RATING_BOOST_CAP,
     Math.sqrt(mobilizedSupporters / 100),
   );
-  const ratingBoost = roundRating(rawRatingBoost * fervorMultiplier);
+  const level = getFanClubLevel(supporterCount);
+  const ratingBoost = roundRating(Math.min(
+    FAN_CLUB_RACE_RATING_BOOST_CAP,
+    rawRatingBoost * fervorMultiplier * (1 + level.raceBonus / 100),
+  ));
 
   return {
     carCount,
@@ -113,6 +123,7 @@ export function calculateFanClubRaceBoost({
     mobilizedSupporters,
     fervor: roundRating(safeFervor),
     fervorMultiplier: roundRating(fervorMultiplier),
+    levelBonus: level.raceBonus,
     rawRatingBoost: roundRating(rawRatingBoost),
     ratingBoost,
     projectedMountainRatingAt70: projectFanClubRaceRating(70, ratingBoost),

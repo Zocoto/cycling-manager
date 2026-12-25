@@ -1,3 +1,4 @@
+import { getFanClubLevel, getFanClubTripCost } from "./fan-club-levels";
 import {
   FAN_CLUB_CAR_CAPACITY_BY_MODEL,
   calculateFanClubRaceBoost,
@@ -22,6 +23,13 @@ export type FanClubPopularityHistoryEntry = {
   category: "result" | "panache" | "loyalty" | "decay";
 };
 
+export type FanClubRiderPrestige = {
+  points: number;
+  mediaPoints: number;
+  supporters: number;
+  nextMilestone: number;
+};
+
 export type FanClubPilotRider = {
   id: string;
   name: string;
@@ -31,6 +39,7 @@ export type FanClubPilotRider = {
   careerSeasons: number;
   seasonsAtClub: number;
   popularity: number;
+  prestige?: FanClubRiderPrestige;
   trend: number;
   status: string;
   currentDriver: string;
@@ -54,23 +63,14 @@ export type FanClubSupporterBreakdown = {
   headquartersBonus: number;
 };
 
-export type FanClubReachBreakdown = {
-  supporters: number;
-  reputation: number;
-  leadingRiders: number;
-  recentResults: number;
-};
-
 export type FanClubLiveData = {
   teamName: string;
   gameYear?: number;
   supporterCount: number;
   fervor: number;
-  teamReach: number;
   riders: ReadonlyArray<FanClubPilotRider>;
   races: ReadonlyArray<FanClubPilotRace>;
   supporterBreakdown: FanClubSupporterBreakdown;
-  reachBreakdown: FanClubReachBreakdown;
   carCapacityBonusPercentage?: number;
   carPurchaseDiscountPercentage?: number;
 };
@@ -132,7 +132,6 @@ export type FanClubTripPreview = {
 
 export const FAN_CLUB_SUPPORTER_COUNT = 12_480;
 export const FAN_CLUB_FERVOR = 74;
-export const FAN_CLUB_TEAM_REACH = 58;
 export const FAN_CLUB_HEADQUARTERS_LEVEL = 2;
 export const FAN_CLUB_SHOP_LEVEL = 1;
 
@@ -665,9 +664,7 @@ export function calculateFanClubTripPreview({
   const occupancyRate =
     seats === 0 ? 0 : Math.round((travelers / seats) * 100);
   const safeDistanceKm = Math.max(0, Math.round(distanceKm));
-  const cost = Math.round(
-    cars * (safeDistanceKm * 2 * model.operatingCostPerKm + 250),
-  );
+  const cost = getFanClubTripCost(cars, safeDistanceKm, model.operatingCostPerKm, supporterCount);
   const raceBoost = calculateFanClubRaceBoost({
     supporterCount,
     fervor,
@@ -785,6 +782,7 @@ export function estimateDailyProductSales({
     Math.max(0, supporterCount) *
     product.baseDailyPurchaseRate *
     fervorFactor *
+    (1 + getFanClubLevel(supporterCount).shopBonus / 100) *
     priceFactor;
 
   return Math.max(0, Math.round(rawDemand));

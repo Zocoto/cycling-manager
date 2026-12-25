@@ -18,6 +18,8 @@ import {
   GameSectionTabButton,
   GameSectionTabs,
 } from "@/components/game/game-section-tabs";
+import { FanClubProgress } from "@/components/game/fan-club-progress";
+import { getFanClubLevel, getFanClubTripCost } from "@/lib/game/fan-club-levels";
 import { SponsorJerseyPreview } from "@/components/game/sponsor-jersey-preview";
 import Link from "@/components/ui/app-link";
 import {
@@ -115,6 +117,7 @@ export function FanClub({
   const [activeTab, setActiveTab] = useState<FanClubPilotTab>(
     initialTab === "store" && shopLevel <= 0 ? "overview" : initialTab,
   );
+  const [selectedRiderId, setSelectedRiderId] = useState("");
   const [feedback, setFeedback] = useState("");
   const [isPending, startTransition] = useTransition();
   const [isLoadingInternationalTrips, startLoadingInternationalTrips] = useTransition();
@@ -158,6 +161,13 @@ export function FanClub({
       startLoadingInternationalTrips(async () => setLoadedInternationalTrips(await loadFanClubInternationalTripsAction()));
     }
   };
+  const openFromOverview = (tab: FanClubPilotTab) => {
+    navigate(tab);
+    // A shortcut can be several screens below the tabs on a phone.
+    const control = document.getElementById(getTabId(tab));
+    control?.focus({ preventScroll: true });
+    control?.closest("nav")?.scrollIntoView({ block: "start" });
+  };
   const execute: ExecuteAction = (action, reloadInternationalTrips) => {
     setFeedback("");
     startTransition(async () => {
@@ -173,9 +183,16 @@ export function FanClub({
   };
 
   return (
-    <div className="mt-7" style={themeStyle}>
+    <div className="mt-4" style={themeStyle}>
+      <FanClubProgress
+        data={data}
+        shopLevel={shopLevel}
+        headquartersLevel={headquartersLevel}
+        stock={management.inventory.reduce((sum, item) => sum + item.quantity, 0)}
+      />
       <GameSectionTabs
         ariaLabel="Rubriques du Fan Club"
+        className="scroll-mt-24 max-sm:grid-cols-2 max-sm:[&>button]:items-center max-sm:[&>button]:px-2.5 max-sm:[&>button]:py-3 max-sm:[&>button:last-child:nth-child(odd)]:col-span-2 max-sm:[&>button>span>span+span]:hidden"
         columns={tabs.length === 4 ? 4 : 3}
         role="tablist"
       >
@@ -192,19 +209,22 @@ export function FanClub({
         ))}
       </GameSectionTabs>
 
-      <div className="pt-6">
+      <div className="pt-4">
         {activeTab === "overview" ? (
           <Panel tab="overview">
             <OverviewPanel
               data={data}
               management={management}
               shopLevel={shopLevel}
-              onNavigate={navigate}
+              onNavigate={openFromOverview}
+              onRider={(id) => { setSelectedRiderId(id); openFromOverview("riders"); }}
             />
           </Panel>
         ) : null}
         {activeTab === "riders" ? (
-          <Panel tab="riders"><RidersPanel riders={data.riders} /></Panel>
+          <Panel tab="riders">
+            <RidersPanel riders={data.riders} selectedRiderId={selectedRiderId} onSelect={setSelectedRiderId} />
+          </Panel>
         ) : null}
         {activeTab === "travel" ? (
           <Panel tab="travel">
@@ -250,169 +270,190 @@ function OverviewPanel({
   management,
   shopLevel,
   onNavigate,
+  onRider,
 }: {
   data: FanClubLiveData;
   management: FanClubManagementState;
   shopLevel: number;
   onNavigate: (tab: FanClubPilotTab) => void;
+  onRider: (riderId: string) => void;
 }) {
-  const totalStock = management.inventory.reduce(
-    (total, item) => total + item.quantity,
-    0,
-  );
-  const availableProducts = getAvailableFanClubProducts(
-    shopLevel,
-    management.eligibleCollectorProductIds,
-  );
-  const stockByProduct = new Map(
-    management.inventory.map((item) => [item.productId, item.quantity]),
-  );
-  const stockSummary = availableProducts
-    .map((product) => `${product.name} : ${stockByProduct.get(product.id) ?? 0}`)
-    .join(" · ");
+  const availableProducts = getAvailableFanClubProducts(shopLevel, management.eligibleCollectorProductIds);
+  const totalCars = Object.values(management.fleet).reduce((total, count) => total + count, 0);
+  const { supporterBreakdown: breakdown } = data;
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.65fr)]">
-      <Surface>
-        <Heading
-          eyebrow="Popularité individuelle"
-          title="Coureurs les plus suivis"
-          action={<TextButton onClick={() => onNavigate("riders")}>Voir l’effectif</TextButton>}
-        />
-        <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-[560px] border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-[var(--fan-line)] text-xs font-black uppercase tracking-[0.1em] text-[var(--fan-muted)]">
-                <th className="px-2 py-3">Coureur</th>
-                <th className="px-2 py-3">Popularité</th>
-                <th className="px-2 py-3">Dernier mouvement</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.riders.slice(0, 5).map((rider) => (
-                <tr key={rider.id} className="border-b border-[var(--fan-line)] last:border-0">
-                  <td className="px-2 py-4"><RiderIdentity rider={rider} /></td>
-                  <td className="px-2 py-4">
-                    <strong className="text-[var(--fan-secondary)]">{rider.popularity} / 100</strong>
-                    <span className={[
-                      "ml-2 text-xs font-black",
-                      rider.trend >= 0 ? "text-[var(--fan-primary)]" : "text-[#B34A42]",
-                    ].join(" ")}>{formatTrend(rider.trend)}</span>
-                  </td>
-                  <td className="px-2 py-4 font-bold text-[var(--fan-muted)]">{rider.currentDriver}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Surface>
-
-      <div className="space-y-6">
+    <div className="space-y-5">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <Surface>
           <Heading
-            eyebrow="Calcul en direct"
-            title="Origine des supporters"
-            detail="L’audience évolue avec la réputation de l’équipe, la popularité de l’effectif et les résultats de la saison."
+            eyebrow="Popularité individuelle"
+            title="Coureurs les plus suivis"
+            action={<TextButton onClick={() => onNavigate("riders")}>Voir l’effectif</TextButton>}
           />
-          <dl className="mt-5 divide-y divide-[var(--fan-line)] text-sm">
-            <AudienceLine label="Socle du Fan Club" value={data.supporterBreakdown.foundation} />
-            <AudienceLine label="Réputation de l’équipe" value={data.supporterBreakdown.reputation} />
-            <AudienceLine label="Popularité des coureurs" value={data.supporterBreakdown.riders} />
-            <AudienceLine label="Résultats de la saison" value={data.supporterBreakdown.recentResults} />
-            {data.supporterBreakdown.specializationBonus ? (
-              <AudienceLine label="Bonus de l’orientation" value={data.supporterBreakdown.specializationBonus} />
-            ) : null}
-            {data.supporterBreakdown.mediaInterventionBonus ? (
-              <AudienceLine label="Interventions média" value={data.supporterBreakdown.mediaInterventionBonus} />
-            ) : null}
-            <AudienceLine label="Bonus du Siège" value={data.supporterBreakdown.headquartersBonus} />
+          <div className="mt-3 divide-y divide-[var(--fan-line)]">
+            {data.riders.slice(0, 5).map((rider) => (
+              <button
+                key={rider.id} type="button" onClick={() => onRider(rider.id)}
+                className="flex w-full items-center justify-between gap-2 rounded-lg py-3 text-left hover:bg-[var(--fan-soft)] sm:px-2"
+              >
+                <RiderIdentity rider={rider} />
+                <span className="min-w-fit text-right text-xs font-bold tabular-nums">
+                  <strong className="block text-base font-black text-[var(--fan-primary)]">
+                    {rider.popularity}<span className="text-xs"> / 100</span>
+                  </strong>
+                  {rider.prestige && <span>Prestige · {rider.prestige.points.toLocaleString("fr-FR")}</span>}
+                </span>
+              </button>
+            ))}
+            {!data.riders.length && <p className="text-sm font-bold">Aucun coureur actif</p>}
+          </div>
+        </Surface>
+        <Surface>
+          <Heading eyebrow="Votre communauté" title="Origine des supporters" />
+          <dl className="mt-3 divide-y divide-[var(--fan-line)] text-sm">
+            <AudienceLine label="Socle du Fan Club" value={breakdown.foundation} />
+            <AudienceLine label="Public historique" value={breakdown.reputation} />
+            <AudienceLine label="Popularité et prestige des coureurs" value={breakdown.riders} />
+            <AudienceLine label="Palmarès de l’équipe" value={breakdown.recentResults} />
+            {!!breakdown.specializationBonus && <AudienceLine label="Bonus de l’orientation" value={breakdown.specializationBonus} />}
+            {!!breakdown.mediaInterventionBonus && <AudienceLine label="Interventions média" value={breakdown.mediaInterventionBonus} />}
+            <AudienceLine label="Bonus du Siège" value={breakdown.headquartersBonus} />
           </dl>
         </Surface>
-        {data.races[0] ? (
-          <DecisionCard
-            eyebrow={`Prochaine course · ${data.races[0].timing}`}
-            title={data.races[0].name}
-            description="Affectez les cars disponibles à cette course ou choisissez une autre épreuve du calendrier."
-            buttonLabel="Gérer les déplacements"
-            onClick={() => onNavigate("travel")}
-          />
-        ) : null}
-        {shopLevel > 0 ? (
-          <DecisionCard
-            eyebrow={`${availableProducts.length} référence${availableProducts.length > 1 ? "s" : ""} disponible${availableProducts.length > 1 ? "s" : ""}`}
-            title={`${totalStock.toLocaleString("fr-FR")} article${totalStock > 1 ? "s" : ""} en stock`}
-            description={stockSummary}
-            buttonLabel="Ouvrir le magasin"
-            onClick={() => onNavigate("store")}
-          />
-        ) : null}
       </div>
+      {(data.races[0] || shopLevel > 0) && (
+        <div className={data.races[0] && shopLevel > 0 ? "grid gap-5 md:grid-cols-2" : undefined}>
+          {data.races[0] && (
+            <DecisionCard
+              eyebrow="Prochaine course"
+              title={data.races[0].name}
+              detail={<>{data.races[0].timing} · {totalCars} {totalCars === 1 ? "car dans le parc" : "cars dans le parc"}</>}
+              buttonLabel="Gérer les déplacements"
+              onClick={() => onNavigate("travel")}
+            />
+          )}
+          {shopLevel > 0 && (
+            <DecisionCard
+              eyebrow="Boutique officielle"
+              title="Stock et prix de vente"
+              detail={<>{availableProducts.length} {availableProducts.length === 1 ? "référence disponible" : "références disponibles"}</>}
+              buttonLabel="Ouvrir le magasin"
+              onClick={() => onNavigate("store")}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function RidersPanel({ riders }: { riders: ReadonlyArray<FanClubPilotRider> }) {
-  const [selectedRiderId, setSelectedRiderId] = useState(riders[0]?.id ?? "");
+function DecisionCard({ eyebrow, title, detail, buttonLabel, onClick }: {
+  eyebrow: string; title: string; detail: React.ReactNode; buttonLabel: string; onClick: () => void;
+}) {
+  return (
+    <aside className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--fan-line)] bg-[var(--fan-soft)] p-4 sm:px-6">
+      <div>
+        <p className="text-xs font-black text-[var(--fan-primary)]">{eyebrow}</p>
+        <h2 className="mt-1 text-lg font-black text-[var(--fan-ink)]">{title}</h2>
+        <p className="mt-1 text-xs font-bold text-[var(--fan-ink)]">{detail}</p>
+      </div>
+      <button type="button" onClick={onClick} className="min-h-11 rounded-xl bg-[var(--fan-primary)] px-4 text-sm font-black text-white">{buttonLabel} →</button>
+    </aside>
+  );
+}
+
+function RidersPanel({ riders, selectedRiderId, onSelect }: {
+  riders: ReadonlyArray<FanClubPilotRider>;
+  selectedRiderId: string;
+  onSelect: (id: string) => void;
+}) {
   const rider = riders.find((candidate) => candidate.id === selectedRiderId) ?? riders[0];
   if (!rider) return <Surface><Heading eyebrow="Effectif" title="Aucun coureur actif" /></Surface>;
-
+  const prestige = rider.prestige;
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,0.72fr)_minmax(360px,1.28fr)]">
-      <Surface>
-        <Heading
-          eyebrow="Effectif"
-          title="Popularité des coureurs"
-          detail="Le score agrège les résultats, le panache, la fidélité et la dynamique actuelle."
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,0.78fr)_minmax(0,1.22fr)]">
+      <div className="min-w-0 lg:hidden">
+        <SelectField
+          label="Choisir un coureur"
+          value={rider.id}
+          onChange={onSelect}
+          options={riders.map((entry) => ({ value: entry.id, label: `${entry.name} · ${entry.popularity} / 100` }))}
         />
-        <div className="mt-5 divide-y divide-[var(--fan-line)]">
-          {riders.map((candidate) => (
-            <button
-              key={candidate.id}
-              type="button"
-              aria-pressed={candidate.id === rider.id}
-              data-site-theme-preserve
-              onClick={() => setSelectedRiderId(candidate.id)}
-              className={[
-                "flex w-full items-center justify-between gap-4 px-2 py-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fan-secondary)]",
-                candidate.id === rider.id ? "bg-[var(--fan-soft)]" : "hover:bg-[var(--fan-surface)]",
-              ].join(" ")}
-            >
-              <RiderIdentity rider={candidate} />
-              <span className="text-right">
-                <strong className="block text-lg text-[var(--fan-secondary)]">{candidate.popularity} / 100</strong>
-                <span className="text-xs font-bold text-[var(--fan-muted)]">{candidate.status}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      </Surface>
+      </div>
+      <div className="hidden lg:block">
+        <Surface>
+          <Heading eyebrow="Effectif" title="Popularité des coureurs" />
+          <div className="mt-4 max-h-[34rem] divide-y divide-[var(--fan-line)] overflow-y-auto">
+            {riders.map((candidate) => (
+              <button
+                key={candidate.id}
+                type="button"
+                aria-pressed={candidate.id === rider.id}
+                data-site-theme-preserve
+                onClick={() => onSelect(candidate.id)}
+                className={[
+                  "flex w-full items-center justify-between gap-3 px-2 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--fan-secondary)]",
+                  candidate.id === rider.id ? "bg-[var(--fan-soft)]" : "hover:bg-[var(--fan-surface)]",
+                ].join(" ")}
+              >
+                <RiderIdentity rider={candidate} />
+                <span className="shrink-0 text-right">
+                  <strong className="block text-base text-[var(--fan-primary)]">{candidate.popularity} / 100</strong>
+                  {candidate.prestige && <span className="text-xs font-bold">Prestige · {candidate.prestige.points.toLocaleString("fr-FR")}</span>}
+                </span>
+              </button>
+            ))}
+          </div>
+        </Surface>
+      </div>
 
       <Surface ariaLive>
-        <div className="flex flex-wrap items-center justify-between gap-5">
-          <div className="flex items-center gap-4">
-            <div className="grid h-20 w-20 place-items-center rounded-full border-[7px] border-[var(--fan-accent)] bg-[var(--fan-primary)] text-2xl font-black text-[var(--fan-accent)]">
-              {rider.popularity}
-            </div>
-            <div>
-              <p className="text-xs font-black uppercase tracking-[0.14em] text-[var(--fan-secondary)]">{rider.status}</p>
-              <h2 className="mt-1 text-2xl font-black text-[var(--fan-ink)]">{rider.name}</h2>
-              <p className="mt-1 text-sm font-bold text-[var(--fan-muted)]">{formatTrend(rider.trend)} · {rider.currentDriver}</p>
-            </div>
+        <div className="flex items-center gap-3 sm:gap-4">
+          <div className="grid size-16 shrink-0 place-items-center rounded-full border-[5px] border-[var(--fan-accent)] bg-[var(--fan-primary)] text-xl font-black text-white sm:size-20 sm:text-2xl">
+            {rider.popularity}
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-black text-[var(--fan-primary)]">Popularité · {rider.status}</p>
+            <h2 className="mt-1 break-words text-xl font-black text-[var(--fan-ink)] sm:text-2xl">{rider.name}</h2>
+            <p className="mt-1 text-xs font-bold text-[var(--fan-ink)] sm:text-sm">{formatTrend(rider.trend)} · {rider.currentDriver}</p>
           </div>
         </div>
-        <div className="mt-7 grid gap-4 sm:grid-cols-2">
+        {prestige && (
+          <section className="mt-5 rounded-2xl bg-[var(--fan-ink)] p-4 text-white">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm font-bold">
+              <h3>Prestige de carrière</h3>
+              <strong className="text-[var(--fan-accent)]">+{prestige.supporters.toLocaleString("fr-FR")} supporters</strong>
+            </div>
+            <p className="mt-3 text-xs font-bold">
+              <strong className="text-2xl font-black">{prestige.points.toLocaleString("fr-FR")}</strong> / {prestige.nextMilestone.toLocaleString("fr-FR")} pts
+            </p>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
+              <div className="h-full rounded-full bg-[var(--fan-accent)]" style={{ width: `${100 * prestige.points / prestige.nextMilestone}%` }} />
+            </div>
+            <p className="mt-2 text-xs font-bold leading-5">Au prochain palier, 20 supporters en plus.</p>
+            <details className="mt-2 text-xs font-semibold leading-5 text-white/90">
+              <summary className="cursor-pointer font-black text-[var(--fan-accent)]">Comment gagner du prestige ?</summary>
+              <p className="mt-2">Le top 20 d’une course, le top 10 d’une étape, les échappées et les points médias rapportent du prestige, même à 100 de popularité.</p>
+              <p className="mt-1">Le prestige se cumule sans limite. Le talent « Coup de pression » utilise la popularité sur 100.</p>
+              <p className="mt-1">Points médias inclus · {prestige.mediaPoints.toLocaleString("fr-FR")}</p>
+            </details>
+          </section>
+        )}
+        <h3 className="mt-5 text-sm font-black text-[var(--fan-ink)]">Détail de la popularité</h3>
+        <div className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
           {rider.factors.map((factor) => (
-            <article key={factor.label} className="rounded-xl border border-[var(--fan-line)] bg-[var(--fan-surface)] p-4">
-              <div className="flex justify-between gap-3 text-xs font-black text-[var(--fan-muted)]">
+            <div key={factor.label}>
+              <div className="flex justify-between gap-3 text-xs font-bold text-[var(--fan-ink)]">
                 <span>{factor.label}</span><span>{factor.value} / {factor.maximum}</span>
               </div>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--fan-soft)]">
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--fan-soft)]">
                 <div className="h-full rounded-full bg-[var(--fan-secondary)]" style={{ width: `${Math.min(100, factor.value / factor.maximum * 100)}%` }} />
               </div>
-            </article>
+            </div>
           ))}
         </div>
-        <div className="mt-6 rounded-xl border border-[var(--fan-line)] bg-[var(--fan-soft)] p-4">
+        <div className="mt-5 rounded-xl border border-[var(--fan-line)] bg-[var(--fan-soft)] p-4">
           <p className="text-xs font-black uppercase tracking-[0.13em] text-[var(--fan-primary)]">Impact d’un départ</p>
           <p className="mt-2 text-sm font-bold leading-6 text-[var(--fan-ink)]">{rider.departureImpact}</p>
         </div>
@@ -497,8 +538,10 @@ function TravelPanel({
     fervor: data.fervor,
     seatCapacity: allocatedSeats + seats,
   });
-  const tripCost = race ? cars * (race.distanceKm * 2 * model.operatingCostPerKm + 250) : 0;
-  const cost = internationalRace ? Math.round(tripCost * 100) / 100 : Math.round(tripCost);
+  const level = getFanClubLevel(data.supporterCount);
+  const carCount = race && availableCars > 0 && travelers > 0 ? cars : 0;
+  const cost = getFanClubTripCost(carCount, race?.distanceKm ?? 0, model.operatingCostPerKm, data.supporterCount);
+  const standardCost = getFanClubTripCost(carCount, race?.distanceKm ?? 0, model.operatingCostPerKm, 0);
 
   return (
     <div className="space-y-6">
@@ -637,6 +680,9 @@ function TravelPanel({
                   label="Multiplicateur de ferveur"
                   value={`${data.fervor} / 100 · × ${formatRaceRating(raceBoost.fervorMultiplier)}`}
                 />
+                {level.raceBonus > 0 && (
+                  <PreviewLine label="Soutien du palier" value={`+${level.raceBonus} %`} />
+                )}
                 <PreviewLine
                   label="Bonus sur la course"
                   value={`+${formatRaceRating(raceBoost.ratingBoost)} note principale`}
@@ -651,19 +697,21 @@ function TravelPanel({
                 />
               </>
             )}
-            <PreviewLine label="Coût du trajet" value={(internationalRace ? decimalEuroFormatter : euroFormatter).format(cost)} />
+            {standardCost > cost && (
+              <PreviewLine label="Économie sur le trajet" value={decimalEuroFormatter.format(standardCost - cost)} />
+            )}
+            <PreviewLine label="Coût du trajet" value={decimalEuroFormatter.format(cost)} />
           </dl>
           {internationalRace ? (
             <p className="mt-4 text-xs font-semibold leading-5 text-white/75">
               Les supporters contribuent aux recettes de la fédération hôte si l’un de vos coureurs prend le départ.
             </p>
           ) : (
-            <p className="mt-4 text-xs font-semibold leading-5 text-white/75">
-              Calcul : √(supporters mobilisés ÷ 100) × (ferveur ÷ 100), avec un
-              plafond de +3,00. Les rendements décroissants préservent
-              l’équilibre sportif. Le bonus complet cible la note principale du
-              profil ; ACC, END et RES en reçoivent la moitié.
-            </p>
+            <details className="mt-4 text-xs font-semibold leading-5 text-white/90">
+              <summary className="cursor-pointer font-black">Comment fonctionne le soutien ?</summary>
+              <p className="mt-2">Le nombre de supporters et la ferveur déterminent le bonus sur la note principale. ACC, END et RES en reçoivent la moitié.</p>
+              <p className="mt-1">Le palier renforce le soutien de {level.raceBonus} %. Le soutien atteint jusqu’à +3 points avant les bonus fédéraux.</p>
+            </details>
           )}
           <button
             type="button"
@@ -728,6 +776,7 @@ function StorePanel({
     shopLevel,
     management.eligibleCollectorProductIds,
   );
+  const { shopBonus } = getFanClubLevel(data.supporterCount);
   const inventoryByProduct = new Map(management.inventory.map((item) => [item.productId, item]));
   const [prices, setPrices] = useState<Record<string, number>>(() => Object.fromEntries(
     products.map((product) => [product.id, inventoryByProduct.get(product.id)?.salePrice ?? product.suggestedSalePrice]),
@@ -770,7 +819,7 @@ function StorePanel({
           <Heading
             eyebrow="Boutique officielle"
             title="Stock et prix de vente"
-            detail="Les ventes sont réglées automatiquement à chaque nouvelle journée de jeu. La taille de la communauté, sa ferveur récente, le prix et une part d’aléatoire déterminent la demande."
+            detail="Les ventes sont automatiques chaque jour. Les prévisions tiennent compte de vos supporters, de la ferveur, du prix et des stocks."
           />
           <div className="flex flex-wrap gap-2">
             <Link
@@ -782,6 +831,11 @@ function StorePanel({
             <button type="button" onClick={() => setPurchaseOpen((open) => !open)} className="min-h-11 rounded-xl bg-[var(--fan-primary)] px-4 text-sm font-black text-white transition hover:bg-[var(--fan-secondary)]">Acheter du stock</button>
           </div>
         </div>
+        {shopBonus > 0 && (
+          <p className="mt-3 text-sm font-bold text-[var(--fan-primary)]">
+            <strong>+{shopBonus} %</strong> de demande grâce au palier du Fan Club. Ce bonus est inclus dans les prévisions.
+          </p>
+        )}
         <section aria-label="Réapprovisionnement automatique" className="mt-5 rounded-2xl border border-[var(--fan-line)] bg-[var(--fan-soft)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="flex min-h-10 cursor-pointer items-center gap-3 text-sm font-black text-[var(--fan-ink)]">
@@ -950,9 +1004,9 @@ function StorePanel({
                     <StoreMetric label="Ventes prévues" value={[Math.min(stock, forecast.low), " à ", Math.min(stock, forecast.high), " / jour"].join("")} />
                   </dl>
                   <div className="mt-4 flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-[var(--fan-line)] bg-[var(--fan-soft)] p-3">
-                    <div className="min-w-0 flex-1">
+                    <div className="w-full min-w-0 sm:w-auto sm:min-w-[12rem] sm:flex-1">
                       <span className="block text-[10px] font-black uppercase tracking-[0.12em] text-[var(--fan-muted)]">Prix en boutique</span>
-                      <span className="mt-2 flex items-center gap-2">
+                      <span className="mt-2 flex flex-wrap items-center gap-2">
                         <input
                           aria-label={"Prix de vente de " + product.name}
                           type="number" min={0.5} max={999} step={0.5} value={price}
@@ -966,7 +1020,7 @@ function StorePanel({
                         >Valider</button>
                       </span>
                     </div>
-                    <div className="text-right"><span className="mb-1 block text-[9px] font-black uppercase tracking-[0.12em] text-[var(--fan-muted)]">Demande</span><DemandBadge assessment={forecast.assessment} /></div>
+                    <div className="flex flex-wrap items-center gap-2 sm:block sm:text-right"><span className="block text-[9px] font-black uppercase tracking-[0.12em] text-[var(--fan-muted)] sm:mb-1">Demande estimée</span><DemandBadge assessment={forecast.assessment} /></div>
                   </div>
                 </div>
               </article>
@@ -1027,7 +1081,7 @@ function TripCard({ trip, mobilizedSupporters }: {
           <span>Supporters prévus</span>{" · "}{mobilizedSupporters.toLocaleString("fr-FR")}
         </p>
       )}
-      <p className="mt-3 text-sm font-black text-[var(--fan-secondary)]">{euroFormatter.format(trip.tripCost)}</p>
+      <p className="mt-3 text-sm font-black text-[var(--fan-secondary)]">{decimalEuroFormatter.format(trip.tripCost)}</p>
     </article>
   );
 }
@@ -1161,25 +1215,22 @@ function PriceCourse({
 }
 
 function Surface({ children, ariaLive = false }: { children: React.ReactNode; ariaLive?: boolean }) {
-  return <section aria-live={ariaLive ? "polite" : undefined} className="rounded-[1.5rem] border border-[var(--fan-line)] bg-white p-5 shadow-[0_14px_36px_var(--fan-shadow)] sm:p-6">{children}</section>;
+  return <section aria-live={ariaLive ? "polite" : undefined} className="min-w-0 rounded-[1.5rem] border border-[var(--fan-line)] bg-white p-4 shadow-[0_14px_36px_var(--fan-shadow)] sm:p-6">{children}</section>;
 }
 function Heading({ eyebrow, title, detail, action }: { eyebrow: string; title: string; detail?: string; action?: React.ReactNode }) {
   return <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-[10px] font-black uppercase tracking-[0.17em] text-[var(--fan-secondary)]">{eyebrow}</p><h2 className="mt-1 text-xl font-black text-[var(--fan-ink)] sm:text-2xl">{title}</h2>{detail ? <p className="mt-2 max-w-3xl text-sm font-semibold leading-6 text-[var(--fan-muted)]">{detail}</p> : null}</div>{action}</div>;
 }
 function RiderIdentity({ rider }: { rider: FanClubPilotRider }) {
-  return <span className="flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--fan-primary)] text-xs font-black text-[var(--fan-accent)]">{rider.initials}</span><span><span className="block font-black text-[var(--fan-ink)]">{rider.name}</span><span className="mt-0.5 block text-xs font-bold text-[var(--fan-muted)]">{rider.role} · {rider.country}</span></span></span>;
+  return <span className="flex min-w-0 items-center gap-2 text-sm sm:gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--fan-primary)] text-xs font-black text-[var(--fan-accent)]">{rider.initials}</span><span className="min-w-0 [overflow-wrap:anywhere]"><span className="block font-black text-[var(--fan-ink)]">{rider.name}</span><span className="mt-0.5 block text-xs font-bold text-[var(--fan-muted)]">{rider.role} · {rider.country}</span></span></span>;
 }
 function AudienceLine({ label, value }: { label: string; value: number }) {
   return <div className="flex items-center justify-between gap-4 py-3"><dt className="font-bold text-[var(--fan-muted)]">{label}</dt><dd className="font-black text-[var(--fan-primary)]">+{value.toLocaleString("fr-FR")}</dd></div>;
-}
-function DecisionCard({ eyebrow, title, description, buttonLabel, onClick }: { eyebrow: string; title: string; description: string; buttonLabel: string; onClick: () => void }) {
-  return <aside className="overflow-hidden rounded-[1.5rem] bg-[linear-gradient(145deg,var(--fan-ink),var(--fan-primary))] p-6 text-white shadow-[0_18px_45px_var(--fan-shadow)]"><p className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--fan-accent)]">{eyebrow}</p><h2 className="mt-3 text-2xl font-black">{title}</h2><p className="mt-3 text-sm font-semibold leading-6 text-white/80">{description}</p><button type="button" onClick={onClick} className="mt-5 min-h-11 rounded-xl bg-[var(--fan-accent)] px-4 text-sm font-black text-[var(--fan-ink)]">{buttonLabel}</button></aside>;
 }
 function TextButton({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
   return <button type="button" onClick={onClick} className="min-h-10 rounded-xl px-2 text-sm font-black text-[var(--fan-primary)]">{children} →</button>;
 }
 function SelectField({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: ReadonlyArray<{ value: string; label: string }> }) {
-  return <label className="block"><span className="text-sm font-black text-[var(--fan-ink)]">{label}</span><select value={value} onChange={(event) => onChange(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[var(--fan-line)] bg-[var(--fan-surface)] px-4 text-sm font-bold text-[var(--fan-ink)] outline-none focus:border-[var(--fan-secondary)] focus:ring-2 focus:ring-[var(--fan-secondary)]">{options.length > 0 ? options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>) : <option value="">Aucun car disponible</option>}</select></label>;
+  return <label className="block min-w-0"><span className="text-sm font-black text-[var(--fan-ink)]">{label}</span><select value={value} onChange={(event) => onChange(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[var(--fan-line)] bg-[var(--fan-surface)] px-4 text-sm font-bold text-[var(--fan-ink)] outline-none focus:border-[var(--fan-secondary)] focus:ring-2 focus:ring-[var(--fan-secondary)]">{options.length > 0 ? options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>) : <option value="">Aucun car disponible</option>}</select></label>;
 }
 function Metric({ label, value }: { label: string; value: string }) {
   return <div><dt className="font-bold text-[var(--fan-muted)]">{label}</dt><dd className="mt-1 font-black text-[var(--fan-ink)]">{value}</dd></div>;

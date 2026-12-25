@@ -40,47 +40,24 @@ class FakeAdminClient {
     return new FakeQuery(this, table);
   }
 
+  readonly calls: string[] = [];
   rpc(name: string) {
-    if (name === "get_active_team_staff_talent_strength") {
-      return Promise.resolve({ data: 0, error: null });
+    this.calls.push(name);
+    if (name === "get_fan_club_daily_facts") {
+      const id="00000000-0000-4000-8000-000000000006";
+      return Promise.resolve({ data: {
+        season:2, day:8, legacy:1000, headquarters:1, community:0, mediaFans:0, mediaFervor:0,
+        riders:[{id, startYear:2, careerYears:[2], national:false, media:0}],
+        events:this.raceRosters.map((row) => [id,2,6,"race_result",2,3,false,false,"Course",null,row.id]),
+      }, error:null });
     }
-    return Promise.resolve({ data: null, error: null });
+    return Promise.resolve({ data:null, error:null });
   }
 
   resolve(table: string, filters: QueryFilter[]): unknown {
-    if (table === "seasons") {
-      return [
-        {
-          id: "00000000-0000-4000-8000-000000000002",
-          game_year: 2,
-          status: "active",
-          current_day_number: 8,
-        },
-      ];
+    if (table === "fan_club_profiles") {
+      return { audience_day:8, audience_season:2, audience_breakdown:{foundation:250, riders:500, reputation:1000, recentResults:0, headquartersBonus:0}, supporter_count:1750, fervor:55, car_capacity_bonus:0 };
     }
-
-    if (table === "sporting_directors") {
-      return { reputation_points: 10, country_id: null };
-    }
-
-    if (table === "team_seasons") {
-      const currentSeasonQuery = filters.some(
-        (filter) => filter.kind === "eq" && filter.column === "id",
-      );
-      return currentSeasonQuery
-        ? {
-            id: "00000000-0000-4000-8000-000000000003",
-            team_id: "00000000-0000-4000-8000-000000000004",
-            season_id: "00000000-0000-4000-8000-000000000002",
-            registration_country_id: null,
-          }
-        : [];
-    }
-
-    if (table === "race_rosters") {
-      return this.raceRosters;
-    }
-
     if (table === "race_registrations") {
       const currentTeamQuery = filters.some(
         (filter) =>
@@ -206,24 +183,24 @@ describe("données du Fan Club", () => {
     });
   });
 
-  it("ignore l’équipe technique absente d’une inscription historique", async () => {
+  it("sépare les résultats hors club du bilan du jour", async () => {
     const admin = new FakeAdminClient();
     mocks.createAdminClient.mockReturnValue(admin);
     const supabase = createSupabaseClient();
 
     const result = await getFanClubLiveData({
       supabase: supabase as never,
-      authUserId: "00000000-0000-4000-8000-000000000001",
-      headquartersLevel: 1,
     });
 
     expect(result?.teamName).toBe("Équipe actuelle");
+    expect(result?.supporterBreakdown.recentResults).toBe(0);
+    expect(result?.riders[0].prestige?.points).toBe(5);
     expect(admin.inFilters.every(({ values }) => !values.includes(null))).toBe(
       true,
     );
   });
 
-  it("découpe les historiques volumineux avant les filtres PostgREST", async () => {
+  it("lit un historique volumineux en un seul appel sans réécrire le bilan du jour", async () => {
     const raceRosters = Array.from({ length: 205 }, (_, index) => ({
       id: `roster-${index}`,
       rider_id: "00000000-0000-4000-8000-000000000006",
@@ -234,15 +211,17 @@ describe("données du Fan Club", () => {
 
     const result = await getFanClubLiveData({
       supabase: createSupabaseClient() as never,
-      authUserId: "00000000-0000-4000-8000-000000000001",
-      headquartersLevel: 1,
     });
 
     const historyFilters = admin.inFilters.filter(
       ({ column }) => column === "race_roster_id",
     );
     expect(result?.teamName).toBe("Équipe actuelle");
-    expect(historyFilters.length).toBeGreaterThan(3);
+    expect(historyFilters).toHaveLength(0);
+    expect(admin.calls.filter(name => name === "get_fan_club_daily_facts")).toHaveLength(1);
+    expect(admin.calls).not.toContain("publish_fan_club_audience");
+    expect(result?.riders[0].prestige?.points).toBeGreaterThan(200);
+    expect(result?.supporterCount).toBe(1750);
     expect(
       historyFilters.every(({ values }) => values.length <= 100),
     ).toBe(true);
@@ -306,8 +285,6 @@ describe("données du Fan Club", () => {
 
     const result = await getFanClubLiveData({
       supabase: createSupabaseClient() as never,
-      authUserId: "00000000-0000-4000-8000-000000000001",
-      headquartersLevel: 1,
     });
 
     expect(result?.races.map(({ id }) => id)).toEqual([

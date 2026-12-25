@@ -1,8 +1,8 @@
 import {
   getPopularityMaturityCap,
   type FanClubPilotRider,
+  type FanClubRiderPrestige,
   type FanClubPopularityHistoryEntry,
-  type FanClubReachBreakdown,
   type FanClubSupporterBreakdown,
 } from "@/lib/game/fan-club-pilot";
 
@@ -38,9 +38,7 @@ export type FanClubRiderPopularityInput = {
 export type FanClubAudience = {
   supporterCount: number;
   fervor: number;
-  teamReach: number;
   breakdown: FanClubSupporterBreakdown;
-  reachBreakdown: FanClubReachBreakdown;
 };
 
 type PopularityFactors = {
@@ -53,27 +51,109 @@ type PopularityFactors = {
   mediaExposure: number;
 };
 
+type ScoringEvent = Pick<FanClubSportingEvent, "kind" | "rank" | "prestigeRank" | "season" | "day">;
+type RiderAudienceInput = Omit<FanClubRiderPopularityInput, "id" | "name" | "initials" | "role" | "country" | "events"> & {
+  events: ReadonlyArray<ScoringEvent>;
+};
+
+// Les gains de carrière suivent le coureur au transfert. La popularité sportive
+// garde son échelle sur 100 pour le talent Coup de pression et les anciens replays.
+function careerPrestige(resultPoints: number, mediaPoints: number): FanClubRiderPrestige {
+  const points = Math.round((resultPoints + mediaPoints) * 100) / 100;
+  let nextMilestone = 25;
+  let supporters = Math.round(10 * Math.sqrt(points));
+  while (points >= nextMilestone) {
+    supporters += 20;
+    nextMilestone *= 2;
+  }
+  return { points, mediaPoints, supporters, nextMilestone };
+}
+
+function seasonTotals() {
+  return { results: 0, wins: 0, majorWin: false, resultsByDay: new Map<number, number>() };
+}
+
+type PopularityTotals = {
+  careerResults: number;
+  majorResults: number;
+  panache: number;
+  season: ReturnType<typeof seasonTotals>;
+};
+
+function emptyTotals(): PopularityTotals {
+  return { careerResults: 0, majorResults: 0, panache: 0, season: seasonTotals() };
+}
+
+function recordEvent(totals: PopularityTotals, event: ScoringEvent, season: number) {
+  if (event.kind === "breakaway") {
+    totals.panache += event.prestigeRank <= 2 ? 2 : 1;
+    return;
+  }
+  const value = recentResultValue(event);
+  totals.careerResults += value;
+  totals.majorResults += majorResultValue(event);
+  if (event.season !== season) return;
+  const current = totals.season;
+  current.results += value;
+  current.resultsByDay.set(event.day, (current.resultsByDay.get(event.day) ?? 0) + value);
+  if (event.kind === "race_result" && event.rank === 1) {
+    current.wins++;
+    if (event.prestigeRank <= 2) current.majorWin = true;
+  }
+}
+
+function scoreAt(
+  input: RiderAudienceInput,
+  totals: PopularityTotals,
+  season: number,
+  day: number,
+) {
+  const current = totals.season;
+  const bonus = (input.communityGrowthBonusPercentage ?? 0) + (input.resultPopularityBonusPercentage ?? 0);
+  const mediaPoints = Number.isFinite(input.mediaPopularityPoints) ? Math.max(0, input.mediaPopularityPoints ?? 0) : 0;
+  let momentum = 0;
+  for (let d = day - 5; d <= day; d++) momentum += current.resultsByDay.get(d) ?? 0;
+  const factors: PopularityFactors = {
+    recentResults: clamp(applyGrowthBonus(current.results, bonus), 0, 25),
+    majorResults: clamp(applyGrowthBonus(totals.majorResults, bonus), 0, 20),
+    panache: clamp(applyGrowthBonus(totals.panache, bonus), 0, 15),
+    loyalty: clamp(countThrough(input.clubSeasons, season) * 5, 0, 25),
+    nationality: input.nationalityMatchesTeam ? 10 : 5,
+    momentum: clamp(applyGrowthBonus(momentum / 3, bonus), 0, 5),
+    mediaExposure: Math.min(15, Math.round(mediaPoints)),
+  };
+  const phenomenalSeason = current.majorWin || current.wins >= 4 || current.results >= 30;
+  const careerSeasonCount = countThrough(input.careerSeasons, season);
+  const popularity = Math.min(sumFactors(factors), getPopularityMaturityCap(careerSeasonCount, phenomenalSeason));
+  return { factors, popularity, phenomenalSeason, careerSeasonCount, mediaPoints };
+}
+
+function isVisible(event: ScoringEvent, input: RiderAudienceInput) {
+  return event.season < input.activeSeason ||
+    (event.season === input.activeSeason && event.day <= input.activeDay);
+}
+
+// Calcul groupé et simulations. Une passe sur les faits bruts, sans tri ni historique.
+export function calculateFanClubRiderAudience(input: RiderAudienceInput) {
+  const totals = emptyTotals();
+  for (const event of input.events) {
+    if (isVisible(event, input)) recordEvent(totals, event, input.activeSeason);
+  }
+  const { popularity, mediaPoints } = scoreAt({
+    ...input,
+    clubSeasons: [...new Set(input.clubSeasons)],
+    careerSeasons: [...new Set(input.careerSeasons)],
+  }, totals, input.activeSeason, input.activeDay);
+  return { popularity, prestige: careerPrestige(totals.careerResults + totals.panache, mediaPoints) };
+}
+
 export function calculateFanClubRiderPopularity(
   input: FanClubRiderPopularityInput,
 ): FanClubPilotRider {
-  const events = [...input.events].sort(compareEvents);
+  const events = input.events.filter(event => isVisible(event, input)).sort(compareEvents);
   const careerSeasons = uniqueSorted(input.careerSeasons);
   const clubSeasons = uniqueSorted(input.clubSeasons);
-  const factors = calculateFactors({
-    ...input,
-    events,
-    careerSeasons,
-    clubSeasons,
-    snapshotSeason: input.activeSeason,
-    snapshotDay: input.activeDay,
-  });
-  const phenomenalSeason = isPhenomenalSeason(events, input.activeSeason);
-  const careerSeasonCount = countThrough(careerSeasons, input.activeSeason);
-  const popularity = Math.min(
-    sumFactors(factors),
-    getPopularityMaturityCap(careerSeasonCount, phenomenalSeason),
-  );
-  const history = buildPopularityHistory({
+  const { factors, popularity, phenomenalSeason, careerSeasonCount, history, prestige } = buildPopularityHistory({
     ...input,
     events,
     careerSeasons,
@@ -90,6 +170,7 @@ export function calculateFanClubRiderPopularity(
     careerSeasons: Math.max(1, careerSeasonCount),
     seasonsAtClub: Math.max(1, countThrough(clubSeasons, input.activeSeason)),
     popularity,
+    prestige,
     trend: latestMovement?.delta ?? 0,
     status: getPopularityStatus(popularity),
     currentDriver:
@@ -109,27 +190,25 @@ export function calculateFanClubRiderPopularity(
   };
 }
 
+type AudienceRider = Pick<FanClubPilotRider, "popularity" | "prestige">;
+type TeamEvent = ScoringEvent & { forCurrentTeam: boolean; homeRace?: boolean };
+
+function riderFollowing(rider: AudienceRider) {
+  return Math.round(Math.pow(Math.max(0, rider.popularity), 1.35) * 3) + (rider.prestige?.supporters ?? 0);
+}
+
 export function calculateFanClubAudience({
-  riders,
-  directorReputation,
-  headquartersLevel,
-  activeSeason,
-  activeDay,
-  events,
-  communityGrowthBonusPercentage = 0,
-  supporterGrowthBonusPercentage = 0,
-  homeVictorySupporterBonusPercentage = 0,
-  fervorGainBonusPercentage = 0,
-  homePodiumFervorGainBonusPercentage = 0,
-  directSupporterBonus = 0,
-  directFervorBonus = 0,
+  riders, legacySupporters, headquartersLevel, activeSeason, activeDay, events,
+  communityGrowthBonusPercentage = 0, supporterGrowthBonusPercentage = 0,
+  homeVictorySupporterBonusPercentage = 0, fervorGainBonusPercentage = 0,
+  homePodiumFervorGainBonusPercentage = 0, directSupporterBonus = 0, directFervorBonus = 0,
 }: {
-  riders: ReadonlyArray<FanClubPilotRider>;
-  directorReputation: number;
+  riders: ReadonlyArray<AudienceRider>;
+  legacySupporters: number;
   headquartersLevel: number;
   activeSeason: number;
   activeDay: number;
-  events: ReadonlyArray<FanClubSportingEvent>;
+  events: ReadonlyArray<TeamEvent>;
   communityGrowthBonusPercentage?: number;
   supporterGrowthBonusPercentage?: number;
   homeVictorySupporterBonusPercentage?: number;
@@ -138,164 +217,64 @@ export function calculateFanClubAudience({
   directSupporterBonus?: number;
   directFervorBonus?: number;
 }): FanClubAudience {
-  const popularities = riders.map((rider) => rider.popularity);
-  const leadingAverage = average(
-    [...popularities].sort((left, right) => right - left).slice(0, 5),
-  );
-  const currentTeamResultValue = events
-    .filter(
-      (event) =>
-        event.forCurrentTeam &&
-        event.season === activeSeason &&
-        event.kind !== "breakaway",
-    )
-    .reduce((total, event) => total + recentResultValue(event), 0);
+  // A result stays with its original club. The rider's own following travels
+  // with them. Each season contributes indefinitely, with diminishing returns.
+  const seasons = new Map<number, number>();
+  let homeWins = 0;
+  let form = 0;
+  for (const event of events) {
+    if (!event.forCurrentTeam || event.kind === "breakaway" || event.season > activeSeason) continue;
+    if (event.season === activeSeason && event.day > activeDay) continue;
+    const value = recentResultValue(event);
+    seasons.set(event.season, (seasons.get(event.season) ?? 0) + value);
+    if (event.season !== activeSeason) continue;
+    if (event.homeRace && event.rank === 1) homeWins += value;
+    const age = activeDay - event.day;
+    if (age >= 7) continue;
+    const home = event.homeRace && event.rank !== null && event.rank <= 3;
+    form += value * (7 - age) / 7 * (home ? percentageMultiplier(homePodiumFervorGainBonusPercentage) : 1);
+  }
   const foundation = 250;
-  const normalizedReputation = Math.max(0, directorReputation);
-  const reputation = Math.round(
-    Math.min(1_000, normalizedReputation) * 40 +
-      Math.max(0, normalizedReputation - 1_000) * 10,
-  );
-  const riderAudience = Math.round(
-    riders.reduce(
-      (total, rider) =>
-        total + Math.pow(Math.max(0, rider.popularity), 1.35) * 3,
-      0,
-    ),
-  );
-  const recentResults = Math.round(
-    Math.min(40, currentTeamResultValue) *
-      45 *
-      percentageMultiplier(communityGrowthBonusPercentage),
-  );
-  const baseSupporterGrowth = reputation + riderAudience + recentResults;
-  const specializationBonus = Math.round(
-    baseSupporterGrowth *
-      (Math.max(0, supporterGrowthBonusPercentage) / 100),
-  );
-  const homeVictorySupporterBonus = Math.round(
-    events
-      .filter(
-        (event) =>
-          event.forCurrentTeam &&
-          event.season === activeSeason &&
-          event.rank === 1 &&
-          event.homeRace === true,
-      )
-      .reduce((total, event) => total + recentResultValue(event) * 45, 0) *
-      (Math.max(0, homeVictorySupporterBonusPercentage) / 100),
-  );
-  const beforeHeadquarters =
-    foundation +
-    baseSupporterGrowth +
-    specializationBonus +
-    homeVictorySupporterBonus +
-    Math.max(0, Math.round(directSupporterBonus));
-  const headquartersBonus = Math.round(
-    beforeHeadquarters * Math.max(0, headquartersLevel - 1) * 0.1,
-  );
-  const supporterCount = Math.max(
-    foundation,
-    beforeHeadquarters + headquartersBonus,
-  );
-  const recentFervorEvents = events
-    .filter(
-      (event) =>
-        event.forCurrentTeam &&
-        event.season === activeSeason &&
-        event.kind !== "breakaway" &&
-        event.day <= activeDay &&
-        activeDay - event.day <= 7,
-    );
-  const getFervorEventValue = (event: FanClubSportingEvent) => {
-    const age = Math.max(0, activeDay - event.day);
-    const recencyWeight = (8 - age) / 8;
-    return recentResultValue(event) * recencyWeight;
-  };
-  const recentFervorValue = recentFervorEvents.reduce(
-    (total, event) => total + getFervorEventValue(event),
-    0,
-  );
-  const homePodiumFervorValue = recentFervorEvents
-    .filter(
-      (event) =>
-        event.homeRace === true &&
-        event.rank !== null &&
-        event.rank <= 3,
-    )
-    .reduce((total, event) => total + getFervorEventValue(event), 0);
-  const federalHomePodiumFervorBonus =
-    homePodiumFervorValue *
-    (Math.max(0, homePodiumFervorGainBonusPercentage) / 100);
-  const fervor = clamp(
-    Math.round(
-      20 +
-        Math.min(
-          70,
-          (recentFervorValue + federalHomePodiumFervorBonus) * 5,
-        ) *
-          percentageMultiplier(fervorGainBonusPercentage) +
-        Math.max(1, headquartersLevel) * 2 +
-        Math.max(0, directFervorBonus),
-    ),
-    0,
-    100,
-  );
-  const reachBreakdown = {
-    supporters: clamp(
-      Math.round(
-        (Math.log1p(supporterCount) / Math.log1p(100_000)) * 35,
-      ),
-      0,
-      35,
-    ),
-    reputation: clamp(Math.round(Math.max(0, directorReputation) / 4), 0, 25),
-    leadingRiders: clamp(Math.round(leadingAverage / 4), 0, 25),
-    recentResults: clamp(
-      Math.round((Math.min(40, currentTeamResultValue) / 40) * 15),
-      0,
-      15,
-    ),
-  } satisfies FanClubReachBreakdown;
-  const teamReach = Object.values(reachBreakdown).reduce(
-    (total, value) => total + value,
-    0,
-  );
-
+  const riderAudience = riders.reduce((sum, rider) => sum + riderFollowing(rider), 0);
+  let recentResults = 0;
+  for (const [season, points] of seasons) {
+    const staff = season === activeSeason ? percentageMultiplier(communityGrowthBonusPercentage) : 1;
+    recentResults += Math.round(300 * Math.sqrt(points) * staff);
+  }
+  // Phase out the one-time legacy allowance as clubs earn their own following.
+  // Even during the transition every four new fans raise net audience by one.
+  const reputation = Math.max(0, legacySupporters - Math.floor(recentResults * 0.75));
+  const growth = reputation + riderAudience + recentResults;
+  const specializationBonus = Math.round(growth * Math.max(0, supporterGrowthBonusPercentage) / 100)
+    + Math.round(homeWins * 45 * Math.max(0, homeVictorySupporterBonusPercentage) / 100);
+  const mediaInterventionBonus = Math.max(0, Math.round(directSupporterBonus));
+  const base = foundation + growth + specializationBonus + mediaInterventionBonus;
+  const headquartersBonus = Math.round(base * Math.max(0, headquartersLevel - 1) * 0.1);
+  // A good race still moves the gauge after a string of podiums. The old
+  // linear rule exhausted the whole sporting range after just 14 points.
+  const enthusiasm = 70 * form / (form + 32);
+  const fervor = clamp(Math.round(
+    24 + Math.max(1, headquartersLevel) * 2 +
+    enthusiasm * percentageMultiplier(fervorGainBonusPercentage) + Math.round(Math.max(0, directFervorBonus)),
+  ), 0, 100);
   return {
-    supporterCount,
+    supporterCount: base + headquartersBonus,
     fervor,
-    teamReach,
-    breakdown: {
-      foundation,
-      reputation,
-      riders: riderAudience,
-      recentResults,
-      specializationBonus:
-        specializationBonus + homeVictorySupporterBonus,
-      mediaInterventionBonus: Math.max(
-        0,
-        Math.round(directSupporterBonus),
-      ),
-      headquartersBonus,
-    },
-    reachBreakdown,
+    breakdown: { foundation, reputation, riders: riderAudience, recentResults, specializationBonus,
+      mediaInterventionBonus, headquartersBonus },
   };
 }
 
 export function addRiderDepartureImpact(
   rider: FanClubPilotRider,
-  supporterCount: number,
-  totalPopularity: number,
+  headquartersLevel: number,
+  supporterGrowthBonusPercentage: number,
 ): FanClubPilotRider {
-  const share =
-    totalPopularity > 0 ? rider.popularity / totalPopularity : 0;
-  const atRisk = Math.round(supporterCount * share * 0.35);
-  const fervorLoss = Math.max(1, Math.round(rider.popularity / 14));
-
+  const followers = Math.round(riderFollowing(rider) * percentageMultiplier(supporterGrowthBonusPercentage)
+    * (1 + Math.max(0, headquartersLevel - 1) * 0.1));
   return {
     ...rider,
-    departureImpact: `Environ ${atRisk.toLocaleString("fr-FR")} supporters à risque et −${fervorLoss} point${fervorLoss > 1 ? "s" : ""} de ferveur.`,
+    departureImpact: `Environ ${followers.toLocaleString("fr-FR")} supporters liés à ce coureur.`,
   };
 }
 
@@ -305,7 +284,7 @@ function buildPopularityHistory(
     careerSeasons: number[];
     clubSeasons: number[];
   },
-): FanClubPopularityHistoryEntry[] {
+) {
   const firstSeason = Math.min(
     input.activeSeason,
     input.careerSeasons[0] ?? input.activeSeason,
@@ -313,9 +292,12 @@ function buildPopularityHistory(
   );
   const history: FanClubPopularityHistoryEntry[] = [];
   let previousScore = 0;
+  let nextEvent = 0;
+  const totals = emptyTotals();
 
   for (let season = firstSeason; season <= input.activeSeason; season += 1) {
-    const seasonStartScore = calculateSnapshotScore(input, season, 1, null);
+    totals.season = seasonTotals();
+    const seasonStartScore = scoreAt(input, totals, season, 1).popularity;
     const startDelta = seasonStartScore - previousScore;
     if (startDelta !== 0 || history.length === 0) {
       history.push({
@@ -335,17 +317,10 @@ function buildPopularityHistory(
     }
     previousScore = seasonStartScore;
 
-    const seasonEvents = input.events.filter(
-      (event) => event.season === season,
-    );
-    for (const event of seasonEvents) {
-      if (season === input.activeSeason && event.day > input.activeDay) continue;
-      const scoreAfter = calculateSnapshotScore(
-        input,
-        season,
-        event.day,
-        event.id,
-      );
+    while (input.events[nextEvent]?.season === season) {
+      const event = input.events[nextEvent++];
+      recordEvent(totals, event, season);
+      const scoreAfter = scoreAt(input, totals, season, event.day).popularity;
       const delta = scoreAfter - previousScore;
       history.push({
         id: event.id,
@@ -360,11 +335,8 @@ function buildPopularityHistory(
     }
   }
 
-  const currentScore = calculateSnapshotScore(
-    input,
-    input.activeSeason,
-    input.activeDay,
-  );
+  const score = scoreAt(input, totals, input.activeSeason, input.activeDay);
+  const currentScore = score.popularity;
   if (currentScore !== previousScore) {
     history.push({
       id: `${input.id}:momentum:${input.activeSeason}:${input.activeDay}`,
@@ -377,118 +349,10 @@ function buildPopularityHistory(
     });
   }
 
-  return history.reverse().slice(0, 12);
-}
-
-function calculateSnapshotScore(
-  input: FanClubRiderPopularityInput & {
-    events: FanClubSportingEvent[];
-    careerSeasons: number[];
-    clubSeasons: number[];
-  },
-  snapshotSeason: number,
-  snapshotDay: number,
-  throughEventId?: string | null,
-): number {
-  const visibleEvents = input.events.filter((event) => {
-    if (event.season < snapshotSeason) return true;
-    if (event.season > snapshotSeason) return false;
-    if (event.day < snapshotDay) return true;
-    if (event.day > snapshotDay) return false;
-    if (throughEventId === null) return false;
-    return throughEventId === undefined || event.id <= throughEventId;
-  });
-  const factors = calculateFactors({
-    ...input,
-    events: visibleEvents,
-    snapshotSeason,
-    snapshotDay,
-  });
-  const careerSeasons = countThrough(input.careerSeasons, snapshotSeason);
-  const phenomenalSeason = isPhenomenalSeason(
-    visibleEvents,
-    snapshotSeason,
-  );
-  return Math.min(
-    sumFactors(factors),
-    getPopularityMaturityCap(careerSeasons, phenomenalSeason),
-  );
-}
-
-function calculateFactors({
-  events,
-  clubSeasons,
-  nationalityMatchesTeam,
-  communityGrowthBonusPercentage = 0,
-  mediaPopularityPoints = 0,
-  resultPopularityBonusPercentage = 0,
-  snapshotSeason,
-  snapshotDay,
-}: FanClubRiderPopularityInput & {
-  events: ReadonlyArray<FanClubSportingEvent>;
-  careerSeasons: ReadonlyArray<number>;
-  clubSeasons: ReadonlyArray<number>;
-  snapshotSeason: number;
-  snapshotDay: number;
-}): PopularityFactors {
-  const resultEvents = events.filter((event) => event.kind !== "breakaway");
-  const currentResults = resultEvents.filter(
-    (event) => event.season === snapshotSeason && event.day <= snapshotDay,
-  );
-  const currentMomentum = currentResults.filter(
-    (event) => snapshotDay - event.day <= 5,
-  );
-
   return {
-    recentResults: clamp(
-      applyGrowthBonus(
-        currentResults.reduce(
-          (total, event) => total + recentResultValue(event),
-          0,
-        ),
-        communityGrowthBonusPercentage + resultPopularityBonusPercentage,
-      ),
-      0,
-      25,
-    ),
-    majorResults: clamp(
-      applyGrowthBonus(
-        resultEvents.reduce(
-          (total, event) => total + majorResultValue(event),
-          0,
-        ),
-        communityGrowthBonusPercentage + resultPopularityBonusPercentage,
-      ),
-      0,
-      20,
-    ),
-    panache: clamp(
-      applyGrowthBonus(
-        events
-          .filter((event) => event.kind === "breakaway")
-          .reduce(
-            (total, event) => total + (event.prestigeRank <= 2 ? 2 : 1),
-            0,
-          ),
-        communityGrowthBonusPercentage + resultPopularityBonusPercentage,
-      ),
-      0,
-      15,
-    ),
-    loyalty: clamp(countThrough(clubSeasons, snapshotSeason) * 5, 0, 25),
-    nationality: nationalityMatchesTeam ? 10 : 5,
-    momentum: clamp(
-      applyGrowthBonus(
-        currentMomentum.reduce(
-          (total, event) => total + recentResultValue(event),
-          0,
-        ) / 3,
-        communityGrowthBonusPercentage + resultPopularityBonusPercentage,
-      ),
-      0,
-      5,
-    ),
-    mediaExposure: clamp(Math.round(Math.max(0, mediaPopularityPoints)), 0, 15),
+    ...score,
+    prestige: careerPrestige(totals.careerResults + totals.panache, score.mediaPoints),
+    history: history.slice(-12).reverse(),
   };
 }
 
@@ -500,7 +364,7 @@ function percentageMultiplier(bonusPercentage: number): number {
   return 1 + Math.max(0, bonusPercentage) / 100;
 }
 
-function recentResultValue(event: FanClubSportingEvent): number {
+function recentResultValue(event: ScoringEvent): number {
   const rank = event.rank ?? 999;
   const prestigeBonus = clamp(4 - event.prestigeRank, 0, 3);
   if (event.kind === "race_result") {
@@ -517,7 +381,7 @@ function recentResultValue(event: FanClubSportingEvent): number {
   return 0;
 }
 
-function majorResultValue(event: FanClubSportingEvent): number {
+function majorResultValue(event: ScoringEvent): number {
   const rank = event.rank ?? 999;
   if (event.kind === "race_result") {
     if (rank === 1) return Math.max(2, 6 - event.prestigeRank);
@@ -528,26 +392,6 @@ function majorResultValue(event: FanClubSportingEvent): number {
     return event.prestigeRank <= 2 ? 2 : 1;
   }
   return 0;
-}
-
-function isPhenomenalSeason(
-  events: ReadonlyArray<FanClubSportingEvent>,
-  season: number,
-): boolean {
-  const seasonResults = events.filter(
-    (event) => event.season === season && event.kind !== "breakaway",
-  );
-  const raceWins = seasonResults.filter(
-    (event) => event.kind === "race_result" && event.rank === 1,
-  );
-  return (
-    raceWins.some((event) => event.prestigeRank <= 2) ||
-    raceWins.length >= 4 ||
-    seasonResults.reduce(
-      (total, event) => total + recentResultValue(event),
-      0,
-    ) >= 30
-  );
 }
 
 function sumFactors(factors: PopularityFactors): number {
@@ -579,11 +423,6 @@ function uniqueSorted(values: ReadonlyArray<number>): number[] {
 
 function countThrough(values: ReadonlyArray<number>, season: number): number {
   return values.filter((value) => value <= season).length;
-}
-
-function average(values: ReadonlyArray<number>): number {
-  if (values.length === 0) return 0;
-  return values.reduce((total, value) => total + value, 0) / values.length;
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {

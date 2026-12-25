@@ -22,8 +22,8 @@ describe("bonus de course des supporters", () => {
       availableSupporters: 4_992,
       mobilizedSupporters: 200,
       fervorMultiplier: 0.74,
-      ratingBoost: 1.05,
-      projectedMountainRatingAt70: 71.05,
+      ratingBoost: 1.07,
+      projectedMountainRatingAt70: 71.07,
     });
   });
 

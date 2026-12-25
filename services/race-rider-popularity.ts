@@ -1,6 +1,6 @@
 import "server-only";
 
-import { calculateFanClubRiderPopularity } from "@/lib/game/fan-club-popularity";
+import { calculateFanClubRiderAudience } from "@/lib/game/fan-club-popularity";
 import {
   getFanClubHeadquartersSpecializationEffects,
   isFanClubHeadquartersSpecializationCode,
@@ -178,8 +178,7 @@ export async function loadRaceRiderPopularityDirectory(
       if ((contract?.team_id ?? subject.teamId) !== teamId) continue;
       const starts = contract ? seasonById.get(contract.start_season_id)?.game_year : gameYear;
       const clubSeasons = seasons.filter(season => season.game_year >= (starts ?? gameYear) && season.game_year <= gameYear).map(season => season.game_year);
-      const rider = calculateFanClubRiderPopularity({
-        id: subject.id, name: subject.name, initials: "", role: "", country: "",
+      const rider = calculateFanClubRiderAudience({
         nationalityMatchesTeam: Boolean(context?.registration_country_code) && subject.countryCode?.toUpperCase() === context?.registration_country_code?.toUpperCase(),
         activeSeason: gameYear, activeDay: dayNumber,
         careerSeasons: careerSeasonsByRider.get(subject.id) ?? [gameYear],
