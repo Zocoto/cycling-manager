@@ -1,3 +1,4 @@
+import { GALA_CALENDAR } from "./gala-calendar";
 import nativeProfiles from "./season-five-gala-profiles.json";
 
 export type SeasonFiveGalaProgram = "pro-tour" | "continental";
@@ -32,18 +33,18 @@ function nativeCourse(id: keyof typeof nativeProfiles.courses) {
 }
 
 export const SEASON_FIVE_GALA = {
-  route: "/jeu/gala-saison-5",
-  name: "Le Gala des Lumières",
-  sourceSeason: 5,
+  route: GALA_CALENDAR[5].route,
+  name: GALA_CALENDAR[5].name,
+  sourceSeason: GALA_CALENDAR[5].sourceSeason,
   nextSeason: 6,
-  liveStartsAt: "2026-12-04T17:30:00.000Z",
+  liveStartsAt: GALA_CALENDAR[5].liveAt,
   dateLabel: "Vendredi 4 décembre à 18 h 30 (heure de Paris)",
   minRiders: 7,
   maxRiders: 8,
   maxTeamsPerProgram: 22,
   continentalCap: 75,
   isRegistrationOpen: true,
-  registrationClosesAt: "2026-12-03T17:00:00.000Z",
+  registrationClosesAt: GALA_CALENDAR[5].closesAt,
   registrationDeadlineLabel: "Jeudi 3 décembre à 18 h (heure de Paris)",
   twitchUrl: "https://www.twitch.tv/gouille_tw",
   hostAvatar: "/images/gala/gouille-twitch.png",

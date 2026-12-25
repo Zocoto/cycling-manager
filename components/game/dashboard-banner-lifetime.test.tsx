@@ -17,9 +17,9 @@ vi.mock("react", async (importOriginal) => ({
   },
 }));
 
-import { DraftBannerLifetime } from "./draft-banner-lifetime";
+import { DashboardBannerLifetime } from "./dashboard-banner-lifetime";
 
-describe("draft banner expiry without polling or requests", () => {
+describe("dashboard banner expiry without polling or requests", () => {
   let cleanup: (() => void) | undefined;
   const midnight = Date.parse("2026-11-07T00:00:00+01:00");
 
@@ -39,7 +39,7 @@ describe("draft banner expiry without polling or requests", () => {
   });
 
   it("keeps the server snapshot stable and hides the banner at exactly midnight with one timer", () => {
-    expect(DraftBannerLifetime({ expiresAt: midnight, children: "Draft" })).toBe("Draft");
+    expect(DashboardBannerLifetime({ expiresAt: midnight, children: "Draft" })).toBe("Draft");
     expect(runtime.serverSnapshot!()).toBe(true);
     const changed = vi.fn();
     cleanup = runtime.subscribe!(changed);
@@ -50,13 +50,26 @@ describe("draft banner expiry without polling or requests", () => {
     vi.advanceTimersByTime(1);
     expect(changed).toHaveBeenCalledOnce();
     expect(runtime.snapshot!()).toBe(false);
-    expect(DraftBannerLifetime({ expiresAt: midnight, children: "Draft" })).toBeNull();
+    expect(DashboardBannerLifetime({ expiresAt: midnight, children: "Draft" })).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("waits for the actual expiry when the window exceeds the browser timer limit", () => {
+    const delay = 28 * 86_400_000;
+    DashboardBannerLifetime({ expiresAt: Date.now() + delay, children: "Gala" });
+    const changed = vi.fn();
+    cleanup = runtime.subscribe!(changed);
+    vi.advanceTimersByTime(delay - 1);
+    expect(changed).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(changed).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("checks expiry when a suspended tab becomes visible without polling", () => {
-    DraftBannerLifetime({ expiresAt: midnight, children: "Draft" });
+    DashboardBannerLifetime({ expiresAt: midnight, children: "Draft" });
     const changed = vi.fn();
     cleanup = runtime.subscribe!(changed);
     document.dispatchEvent(new Event("visibilitychange"));
@@ -73,7 +86,7 @@ describe("draft banner expiry without polling or requests", () => {
   });
 
   it("cleans up its timer and visibility listener when unmounted", () => {
-    DraftBannerLifetime({ expiresAt: midnight, children: "Draft" });
+    DashboardBannerLifetime({ expiresAt: midnight, children: "Draft" });
     const changed = vi.fn();
     cleanup = runtime.subscribe!(changed);
     cleanup();

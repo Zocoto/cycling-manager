@@ -1,11 +1,12 @@
+import { GALA_CALENDAR } from "./gala-calendar";
 import { GALA_S6_PROGRAM } from "./season-six-gala-program";
 
 export const GALA_S6 = {
-  sourceSeason: 6,
+  sourceSeason: GALA_CALENDAR[6].sourceSeason,
   jerseySeason: 7,
   timeZone: "Europe/Paris",
-  closesAt: "2026-12-31T17:00:00.000Z",
-  liveAt: "2027-01-01T17:00:00.000Z",
+  closesAt: GALA_CALENDAR[6].closesAt,
+  liveAt: GALA_CALENDAR[6].liveAt,
   twitchUrl: "https://www.twitch.tv/gouille_tw",
   categories: ["Pro Tour", "Continental"],
   continentalCap: 75,
@@ -15,8 +16,8 @@ export const GALA_S6 = {
 
 export const SEASON_SIX_GALA = {
   ...GALA_S6,
-  route: "/jeu/gala-saison-6",
-  name: "Le Gala du Nouvel An 2027",
+  route: GALA_CALENDAR[6].route,
+  name: GALA_CALENDAR[6].name,
   nextSeason: GALA_S6.jerseySeason,
   liveStartsAt: GALA_S6.liveAt,
   dateLabel: "Vendredi 1er janvier 2027 à 18 h (heure de Paris)",
@@ -53,9 +54,3 @@ export const GALA_S6_COURSES = GALA_S6.categories.flatMap((division) =>
   })
 );
 export type SeasonSixGalaCourse = (typeof GALA_S6_COURSES)[number];
-
-export function getSeasonSixGalaInvitation(now: number) {
-  if (now >= Date.parse("2027-01-02T00:00:00+01:00")) return null;
-  return SEASON_SIX_GALA.isRegistrationOpen && now < Date.parse(GALA_S6.closesAt)
-    ? "open" : "closed";
-}

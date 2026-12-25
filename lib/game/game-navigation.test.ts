@@ -2,7 +2,7 @@ import {existsSync,readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {describe,expect,it} from "vitest";
 import {
-  NAVIGATION_GROUPS_FR,NAVIGATION_GROUPS_EN,NAVIGATION_EVENTS_FR,
+  NAVIGATION_GROUPS_FR,NAVIGATION_GROUPS_EN,getGameNavigationEvents,
   getGameNavigationGroups,getActiveGameNavigationGroupId,getActiveGameNavigationHref,
 } from "./game-navigation";
 import {getMobileMoreNavigationGroups} from "./mobile-navigation";
@@ -23,7 +23,17 @@ describe("shared management navigation",()=>{
     expect(hrefs).not.toContain("/jeu/gala-saison-4");
     expect(hrefs).not.toContain("/jeu/album");
     expect(hrefs.join(" ")).not.toMatch(/administration|simulateur|export-pcm|suivi-joueurs|apercus/);
-    expect(NAVIGATION_EVENTS_FR).toContainEqual(["Le Gala des Lumières","/jeu/gala-saison-5"]);
+  });
+  it.each([
+    ["fr", "Le Gala des Lumières", "Le Gala du Nouvel An 2027"],
+    ["en", "The Gala of Lights", "New Year’s Gala 2027"],
+  ])("n’affiche qu’un gala sans évincer les autres événements (%s)", (locale, oldName, newName) => {
+    const events = (date: string) => getGameNavigationEvents(locale, new Date(date));
+    const gala = (date: string) => events(date).filter(([, href]) => href.startsWith("/jeu/gala-"));
+    expect(gala("2026-12-19T22:59:59.999Z")).toEqual([[oldName, "/jeu/gala-saison-5"]]);
+    expect(gala("2026-12-19T23:00:00Z")).toEqual([[newName, "/jeu/gala-saison-6"]]);
+    expect(events("2026-12-25T12:00:00Z").map(([,href]) => href)).toEqual(["/jeu/noel", "/jeu/gala-saison-6"]);
+    expect(events("2027-01-01T23:00:00Z")).toEqual([[newName, "/jeu/gala-saison-6"]]);
   });
   it.each(["fr", "en"])("keeps CX out of ordinary menus in %s", locale => {
     const privateRaceLink={href:"/jeu/cyclocross",fr:"Cyclo-cross",en:"Cyclocross"};

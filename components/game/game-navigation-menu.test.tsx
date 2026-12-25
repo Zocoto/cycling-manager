@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach,describe, expect, it,vi } from "vitest";
+import { afterEach,beforeEach,describe, expect, it,vi } from "vitest";
 import {NAVIGATION_GROUPS_FR} from "@/lib/game/game-navigation";
 const navigationState=vi.hoisted(()=>({locale:"fr",pathname:"/jeu"}));
 vi.mock("next/navigation",()=>({usePathname:()=>navigationState.pathname}));
@@ -12,6 +12,7 @@ import { GameNavigationMenu } from "./game-navigation-menu";
 import { PLAYER_TRACKING_ADMIN_EMAIL } from "@/lib/game/player-tracking-access";
 
 describe("GameNavigationMenu", () => {
+  afterEach(() => vi.useRealTimers());
   it("retire les anciens galas du menu du jeu", () => {
     const markup = renderToStaticMarkup(<GameNavigationMenu viewerEmail="membre@example.com" />);
     expect(markup).not.toContain('href="/jeu/gala-fin-de-saison"');
@@ -76,9 +77,11 @@ describe("GameNavigationMenu", () => {
     for(const href of ["/jeu/preparation-course","/jeu/materiel/equiper","/jeu/materiel/laboratoire","/jeu/championnats-nationaux"])expect(markup).toContain(`href="${href}"`);
   });
   it("keeps the current gala separate from permanent management",()=>{
+    vi.useFakeTimers().setSystemTime(new Date("2026-12-25T12:00:00Z"));
     const markup=renderToStaticMarkup(<GameNavigationMenu/>);
     expect(markup).toContain('href="/jeu/gala-saison-6"');
-    expect(markup).toContain('href="/jeu/gala-saison-5"');
+    expect(markup).not.toContain('href="/jeu/gala-saison-5"');
+    expect(markup).not.toContain("Le Gala des Lumières");
     expect(markup).toContain("Événements");
     expect(markup).not.toContain('href="/jeu/album"');
   });

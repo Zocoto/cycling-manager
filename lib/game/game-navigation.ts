@@ -1,3 +1,4 @@
+import { getCurrentGala } from "@/lib/game/gala-calendar";
 import { CHRISTMAS_EVENT_HREF, isChristmasEventOpen } from "@/lib/game/christmas-event";
 
 export type GameNavigationGroupId = "team" | "races" | "equipment" | "club" | "federation" | "community";
@@ -79,20 +80,14 @@ export const NAVIGATION_GROUPS_EN: ReadonlyArray<GameNavigationGroup> = [
   ]},
 ];
 
-export const NAVIGATION_EVENTS_FR: ReadonlyArray<GameNavigationLink> = [
-  ["Le Gala du Nouvel An 2027","/jeu/gala-saison-6"],
-  ["Le Gala des Lumières","/jeu/gala-saison-5"],
-];
-export const NAVIGATION_EVENTS_EN: ReadonlyArray<GameNavigationLink> = [
-  ["New Year’s Gala 2027","/jeu/gala-saison-6"],
-  ["The Gala of Lights","/jeu/gala-saison-5"],
-];
-
 export function getGameNavigationEvents(locale = "fr", now = new Date()): ReadonlyArray<GameNavigationLink> {
-  const events = locale === "en" ? NAVIGATION_EVENTS_EN : NAVIGATION_EVENTS_FR;
-  return isChristmasEventOpen(now)
-    ? [[locale === "en" ? "Christmas in the peloton" : "Le Noël du Peloton", CHRISTMAS_EVENT_HREF], ...events]
-    : events;
+  const events: GameNavigationLink[] = [];
+  if (isChristmasEventOpen(now)) {
+    events.push([locale === "en" ? "Christmas in the peloton" : "Le Noël du Peloton", CHRISTMAS_EVENT_HREF]);
+  }
+  const gala = getCurrentGala(now.getTime());
+  if (gala) events.push([locale === "en" ? gala.englishName : gala.name, gala.route]);
+  return events;
 }
 
 export function getGameNavigationGroups({locale="fr",federationCountryCode,showJerseyWorkshop=false,privateRaceLink}: {

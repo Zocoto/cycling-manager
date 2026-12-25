@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
-import { SEASON_SIX_GALA } from "@/lib/game/season-six-gala";
+import { getCurrentGala } from "@/lib/game/gala-calendar";
+
+export const dynamic = "force-dynamic";
 
 export default function CurrentGalaRedirect() {
-  redirect(`${SEASON_SIX_GALA.route}#inscriptions-gala-s6`);
+  const gala = getCurrentGala(Date.now());
+  redirect(gala ? `${gala.route}#inscriptions-gala-s${gala.sourceSeason}` : "/jeu");
 }

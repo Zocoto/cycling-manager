@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ redirect: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
@@ -7,7 +7,17 @@ import SeasonFinaleGalaRedirect from "./page";
 import GalaRegistrationRedirect from "../inscriptions-gala/page";
 
 describe("former Gala routes", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    mocks.redirect.mockClear();
+  });
+  it("keeps the previous edition until the next public launch", () => {
+    vi.useFakeTimers().setSystemTime(new Date("2026-12-19T22:59:59.999Z"));
+    SeasonFinaleGalaRedirect();
+    expect(mocks.redirect).toHaveBeenCalledWith("/jeu/gala-saison-5");
+  });
   it("opens the current gala and the registration section from their respective links", () => {
+    vi.useFakeTimers().setSystemTime(new Date("2026-12-19T23:00:00Z"));
     SeasonFinaleGalaRedirect();
     GalaRegistrationRedirect();
     expect(mocks.redirect.mock.calls).toEqual([

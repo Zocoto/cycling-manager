@@ -4,10 +4,17 @@ import { useCallback, useSyncExternalStore, type ReactNode } from "react";
 
 const getServerSnapshot = () => true;
 
-export function DraftBannerLifetime({ expiresAt, children }: { expiresAt: number; children: ReactNode }) {
+export function DashboardBannerLifetime({ expiresAt, children }: { expiresAt: number; children: ReactNode }) {
   const getSnapshot = useCallback(() => Date.now() < expiresAt, [expiresAt]);
   const subscribe = useCallback((onChange: () => void) => {
-    const timer = window.setTimeout(onChange, Math.max(0, expiresAt - Date.now()));
+    // A long registration window can exceed the browser's maximum timeout.
+    let timer: number;
+    function scheduleExpiry() {
+      const remaining = expiresAt - Date.now();
+      if (remaining <= 0) onChange();
+      else timer = window.setTimeout(scheduleExpiry, Math.min(remaining, 2_147_483_647));
+    }
+    scheduleExpiry();
     function checkWhenVisible() {
       if (!document.hidden && Date.now() >= expiresAt) onChange();
     }

@@ -1,12 +1,6 @@
 import Image from "next/image";
-import { SEASON_SIX_GALA as GALA_S6, getSeasonSixGalaInvitation } from "@/lib/game/season-six-gala";
+import { SEASON_SIX_GALA as GALA_S6 } from "@/lib/game/season-six-gala";
 import styles from "./dashboard-season-six-gala.module.css";
-
-export function GalaDashboardShortcut({ now }: { now: number }) {
-  const state = getSeasonSixGalaInvitation(now);
-  if (!state) return null;
-  return <div className="mt-4"><DashboardSeasonSixGala programHref={GALA_S6.route} action={state} /></div>;
-}
 
 export function DashboardSeasonSixGala({ programHref, action = "preview" }: {
   programHref: string;

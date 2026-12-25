@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DashboardSeasonSixGala, GalaDashboardShortcut } from "./dashboard-season-six-gala";
+import { GalaDashboardShortcut } from "./dashboard-gala-shortcut";
+import { DashboardSeasonSixGala } from "./dashboard-season-six-gala";
 import { SeasonSixGalaPreview } from "./season-six-gala-preview";
 import { GALA_S6, GALA_S6_COURSES } from "@/lib/game/season-six-gala";
 import { GALA_S6_PROGRAM } from "@/lib/game/season-six-gala-program";
@@ -9,11 +10,18 @@ import GALA_S6_PROFILES from "@/lib/game/season-six-gala-profiles.json";
 describe("Gala du Nouvel An", () => {
   it("affiche les inscriptions puis le programme et retire la tuile après le direct", () => {
     const render = (now: string) => renderToStaticMarkup(<GalaDashboardShortcut now={Date.parse(now)} />);
+    const previous = render("2026-12-04T22:59:59.999Z");
+    expect(previous).toContain('href="/jeu/gala-saison-5"');
+    expect(previous).not.toContain("2027");
+    expect(render("2026-12-04T23:00:00Z")).toBe("");
+    expect(render("2026-12-19T22:59:59.999Z")).toBe("");
+    expect(render("2026-12-19T23:00:00Z")).toContain('href="/jeu/gala-saison-6"');
     const active = render("2026-12-31T16:59:59Z");
     expect(active).toContain('href="/jeu/gala-saison-6"');
     expect(active).toContain("Inscrire mon équipe");
     expect(render(GALA_S6.closesAt)).toContain("Inscriptions closes");
     expect(render(GALA_S6.liveAt)).toContain("Voir les courses");
+    expect(render("2027-01-01T22:59:59.999Z")).toContain("Voir les courses");
     expect(render("2027-01-01T23:00:00Z")).toBe("");
   });
 

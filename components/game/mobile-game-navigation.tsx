@@ -372,10 +372,10 @@ export function MobileGameNavigation({
               </details>
             ))}
 
-            <section aria-label={isEnglish?"Events":"Événements"} className="space-y-2 rounded-xl border border-[#F2C94C]/20 bg-[#F2C94C]/5 p-3">
+            {events.length > 0 && <section aria-label={isEnglish?"Events":"Événements"} className="space-y-2 rounded-xl border border-[#F2C94C]/20 bg-[#F2C94C]/5 p-3">
               <h2 className="text-[10px] font-black uppercase tracking-wider text-[#FFE58A]">{isEnglish?"Events":"Événements"}</h2>
               {events.map(([label,href])=><Link key={href} href={href} prefetchOnIntent showPendingIndicator={false} data-mobile-more-destination={href} onNavigate={()=>closePanel()} className="flex min-h-10 items-center justify-between gap-2 text-xs font-bold text-[#FFFDF4]">{label}<span aria-hidden="true">↗</span></Link>)}
-            </section>
+            </section>}
 
             {showPlayerTracking ? (
               <Link

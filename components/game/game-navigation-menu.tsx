@@ -74,10 +74,10 @@ export function GameNavigationMenu({viewerEmail,federationCountryCode,showJersey
           })}</div>
         </section>)}
       </nav>
-      <div className="flex flex-wrap items-center gap-2 border-t border-[#78947D]/30 px-5 py-3">
+      {events.length > 0 && <div className="flex flex-wrap items-center gap-2 border-t border-[#78947D]/30 px-5 py-3">
         <span className="mr-1 text-[10px] font-black uppercase tracking-wider text-[#9BE0CA]">{english?"Events":"Événements"}</span>
         {events.map(([label,href])=><Link key={href} href={href} prefetchOnIntent showPendingIndicator={false} onNavigate={closeMenu} className="rounded-lg border border-[#F2C94C]/25 bg-[#F2C94C]/8 px-3 py-2 text-xs font-bold text-[#FFE58A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C94C]">{label} ↗</Link>)}
-      </div>
+      </div>}
       {showPrivateAdmin?<div className="space-y-2 border-t border-[#78947D]/30 bg-[#071A17] p-3 sm:px-5">
         <p className="text-[10px] font-black uppercase tracking-wider text-[#9BE0CA]">Administration</p>
         <div className="flex flex-wrap gap-2">
