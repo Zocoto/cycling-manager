@@ -106,6 +106,7 @@ import {
 } from "./race-dynamics";
 import {
   evolveRacePursuitState,
+  getLateChaseClosingSeconds,
   getPelotonBreakawayReleaseChance,
   getRacePursuitTargetPressure,
   INITIAL_RACE_PURSUIT_STATE,
@@ -2407,6 +2408,7 @@ function canTriggerRaceTacticalDoctrine({
   }
 
   if (doctrine === "breakaway_control") {
+    if (input.teamStrategies?.some(s => s.teamId === briefing.teamId && s.chasePolicy === "never")) return false;
     return [...plannedBreakawayIds].some(
       (riderId) => states.get(riderId)?.rider.teamId !== briefing.teamId,
     );
@@ -2687,7 +2689,7 @@ function simulateRoadStage(
       cobblesExecutionCommentaryPublished = true;
     }
     const incidents: RaceIncident[] = [];
-    const strategyAttackLaunched = attemptPlannedStrategyAttacks({
+    const newBreakawayLead = attemptPlannedStrategyAttacks({
       orders: attackPlan.strategyAttackOrders.filter(
         (order) => order.segmentNumber === segment.segmentNumber,
       ),
@@ -2704,12 +2706,7 @@ function simulateRoadStage(
       commentary,
       recordPersonalityEvent,
     });
-    if (
-      strategyAttackLaunched &&
-      getStatesInGroup(states, "breakaway").length > 0
-    ) {
-      breakawayGapSeconds = Math.max(7, breakawayGapSeconds);
-    }
+    if (newBreakawayLead > 0) breakawayGapSeconds = newBreakawayLead;
     const raceProgress = clamp(completedDistanceKm / totalDistanceKm, 0, 1);
     const segmentEndProgress = clamp(
       (completedDistanceKm + segment.distanceKm) / totalDistanceKm,
@@ -2768,12 +2765,14 @@ function simulateRoadStage(
         }
 
         if (delayedAttackers.length > 0) {
-          if (!hasLeadingBreakaway) {
-            breakawayGapSeconds = Math.max(
-              breakawayGapSeconds,
-              Math.round(14 + random() * 18),
-            );
-          }
+          // The sector clock below only adds the CHANGE in the gap. Credit
+          // the initial move once, just as for a DS-planned attack. A counter
+          // behind an existing escape must still bridge the remaining gap.
+          const initiative = hasLeadingBreakaway
+            ? clamp(breakawayGapSeconds * 0.4, 0, 15)
+            : Math.round(14 + random() * 18);
+          for (const state of delayedAttackers) state.elapsedTimeSeconds -= initiative;
+          if (!hasLeadingBreakaway) breakawayGapSeconds = initiative;
           commentary.push(
             formatRiderList(delayedAttackers) +
               " ont gardé des réserves et passent à l’attaque à " +
@@ -2863,8 +2862,9 @@ function simulateRoadStage(
       input.profileType,
       hillyClimbLoad,
     );
+    const ridersAhead = [...breakaway, ...secondaryBreakaway, ...chase];
     const breakawayThreat = getBreakawayThreat({
-      breakaway: [...breakaway, ...secondaryBreakaway, ...chase],
+      breakaway: ridersAhead,
       peloton,
       segments: input.segments,
       fieldSize: input.riders.length,
@@ -2874,14 +2874,13 @@ function simulateRoadStage(
     });
     const breakawayGeneralClassificationThreat =
       getBreakawayGeneralClassificationThreat(
-        [...breakaway, ...secondaryBreakaway, ...chase].map(
-          (state) => state.rider.id,
-        ),
+        ridersAhead.map((state) => state.rider.id),
         input.generalClassification,
         breakawayGapSeconds,
       );
     const strategyChaseModifier = getStrategyChaseModifier({
       states,
+      explicitControlTeamIds,
       teamStrategies: input.teamStrategies ?? [],
       breakawayThreat,
       raceProgress,
@@ -2895,8 +2894,14 @@ function simulateRoadStage(
       generalClassificationLeaderId,
       likelyMassSprint,
     });
+    // A team with a rider up the road leaves the chase to its rivals,
+    // unless the director explicitly ordered control.
+    const chaseTeams = new Set(controllingTeamIds);
+    for (const { rider } of ridersAhead) {
+      if (!explicitControlTeamIds.has(rider.teamId)) chaseTeams.delete(rider.teamId);
+    }
     const pelotonChaseCapacity = clamp(
-      getPelotonChaseCapacity(peloton, segment, controllingTeamIds) *
+      getPelotonChaseCapacity(peloton, segment, chaseTeams) *
         tacticalChaseMultiplier,
       0.08,
       1,
@@ -3031,13 +3036,13 @@ function simulateRoadStage(
         );
     const pelotonChaseWorkers = selectActivePelotonChaseWorkers({
       peloton,
-      controllingTeamIds,
+      controllingTeamIds: chaseTeams,
       segment,
       chasePressure,
     });
     const selectiveTempoWorkers = selectSelectiveTeamTempoWorkers({
       peloton,
-      controllingTeamIds,
+      controllingTeamIds: chaseTeams,
       protectedRiderIds: strategyContext.protectedRiderIds,
       segment,
       segmentIndex,
@@ -3056,9 +3061,12 @@ function simulateRoadStage(
     );
     // A concession changes the peloton's real pace rather than gifting seconds
     // to the escape. Selective stages still keep the pace required for the GC.
+    // Sheltered riders are not relays. A depleted rotation loses up to
+    // one percent of pace while chasing, without slowing a grouped field.
+    const thinRotation = 1 - clamp(activePelotonWorkers.length / 8, 0, 1);
     const pelotonConservationFactor = pelotonHasGivenUp
       ? 1 + (1 - generalClassificationStageInterest) * 0.08
-      : 1;
+      : breakaway.length > 0 ? 1 + thinRotation * chasePressure * 0.01 : 1;
     const pelotonSeconds =
       getGroupSegmentTime(
         fieldPaceStates,
@@ -3245,12 +3253,15 @@ function simulateRoadStage(
             breakawayGapCeiling,
           );
         } else {
-          const chaseClosingSeconds =
-            (tickRaceProgress - 0.58) *
-            (likelyMassSprint ? 115 : 72) *
-            (1 - breakawayChaseResistance) *
-            clamp(1 - breakawayMomentum * 0.82, 0.18, 1) *
-            tickShare;
+          const chaseClosingSeconds = getLateChaseClosingSeconds({
+            raceProgress: tickRaceProgress,
+            distanceKm: tick.distanceKm,
+            likelyMassSprint,
+            resistance: breakawayChaseResistance,
+            momentum: breakawayMomentum,
+            chasePressure,
+            workers: pelotonChaseWorkers.length,
+          });
           breakawayGapSeconds = clamp(
             naturalGap - chaseClosingSeconds,
             -30,
@@ -4327,6 +4338,7 @@ function simulateRoadStage(
     input.segments,
     input.profileType,
     roadFinishMode,
+    `${input.id}:${input.seed}:sprint-position`,
     random,
     attrition,
     finalCommentary,
@@ -5587,7 +5599,7 @@ function attemptPlannedStrategyAttacks({
   commentary: string[];
   recordPersonalityEvent: (event: RacePersonalityEvent) => void;
 }) {
-  if (orders.length === 0) return false;
+  if (orders.length === 0) return 0;
 
   const strategiesByTeamId = new Map(
     teamStrategies.map((strategy) => [strategy.teamId, strategy]),
@@ -5653,12 +5665,22 @@ function attemptPlannedStrategyAttacks({
     );
   }
 
-  if (successfulAttackers.length === 0) return false;
+  if (successfulAttackers.length === 0) return 0;
 
-  const hasLeadingBreakaway = getStatesInGroup(states, "breakaway").length > 0;
-  const initiativeSeconds =
+  const leaders = getStatesInGroup(states, "breakaway");
+  const hasLeadingBreakaway = leaders.length > 0;
+  const attackSeconds =
     ({ measured: 8, strong: 13, all_in: 18 }[strongestIntensity] ?? 8) +
     random() * 12;
+  // An order can bridge to the front, not skip over it before the sector starts.
+  const initiativeSeconds = hasLeadingBreakaway
+    ? clamp(
+        Math.min(...successfulAttackers.map(state => state.elapsedTimeSeconds)) -
+          Math.min(...leaders.map(state => state.elapsedTimeSeconds)),
+        0,
+        attackSeconds,
+      )
+    : attackSeconds;
 
   for (const state of successfulAttackers) {
     state.group = hasLeadingBreakaway ? "chase" : "breakaway";
@@ -5688,7 +5710,8 @@ function attemptPlannedStrategyAttacks({
       " km de l’arrivée.",
   );
 
-  return true;
+  // A chase does not change the lead of the existing escape.
+  return hasLeadingBreakaway ? 0 : initiativeSeconds;
 }
 
 function followAttackAsOpportunist({
@@ -6236,7 +6259,14 @@ function getGroupSegmentTime(
     group === "peloton"
       ? Math.min(0.095, Math.log2(states.length + 1) * 0.018)
       : Math.min(0.055, Math.log2(states.length + 1) * 0.013);
-  const chaseBonus = group === "peloton" ? chasePressure * 0.055 : 0.018;
+  // Only riders actually setting the pace can use their breakaway skill.
+  // Tired riders lose this edge. The local terrain remains decisive.
+  const chaseBonus = group === "peloton"
+    ? chasePressure * 0.055
+    : 0.018 + average(paceSetters.map(state =>
+        clamp((state.rider.ratings.breakaway - 60) / 30, 0, 1) *
+        clamp((state.energy - 15) / 30, 0, 1),
+      )) * 0.012;
   const fatiguePenalty = Math.max(0, 30 - paceSettersEnergy) * 0.0035;
   const largeBreakawayPacePenalty =
     group === "breakaway"
@@ -10236,6 +10266,7 @@ function getRoadFinishScores(
   segments: RaceStageSegment[],
   profileType: RaceProfileType,
   finishMode: RoadFinishMode,
+  positioningSeed: string,
   random: () => number,
   attrition: number,
   commentary: string[],
@@ -10247,7 +10278,7 @@ function getRoadFinishScores(
   const reducedSprintFinish = finishMode === "reduced_sprint";
   const compactSprintFinish = massSprintFinish || reducedSprintFinish;
   const sprintPositioning = compactSprintFinish
-    ? getSprintFinishPositioning(states, finishGroups, teamStrategies, commentary)
+    ? getSprintFinishPositioning(states, finishGroups, teamStrategies, commentary, positioningSeed)
     : null;
   const longSummitFinishFactor = getLongSummitFinishFactor(segments);
   const cobblesFinishArchetype =
@@ -10956,7 +10987,10 @@ export function applyContestedRoadFinishExecution({
     const random = createSeededRandom(`${seed}:${id}`);
     // The common offset is neutral between contenders. It keeps riders outside
     // the profile window from gaining places because a contender got a bad roll.
-    const timing = (random() + random()) * maximumExecutionBonus / 2;
+    // Timing matters most in a sprint. Keep the same ceiling and eligibility
+    // window, without averaging away a particularly good or poor launch.
+    const timing = (finishMode === "selective" ? (random() + random()) / 2 : random()) *
+      maximumExecutionBonus;
     scores.set(id, score + timing);
   }
 }
@@ -11076,34 +11110,32 @@ function applySuccessfulFinalClimbAttackGap({
       maximumGapSeconds,
     ),
   );
-  if (longSummitFinishFactor > 0) {
-    const attackerGroupIndex = finalRoadGroups.findIndex(group => group.riderIds.includes(attacker.rider.id));
-    if (attackerGroupIndex === -1) return;
-    const attackerGroup = finalRoadGroups[attackerGroupIndex];
-    // A GPM at the end of the final sector has no simulated road after it.
-    // The finish shortcut cannot make an attacker leapfrog a rider from the
-    // same group who had already crossed that checkpoint first.
-    const firstInGroupAtPrime = terminalPrime?.prime.type === "mountain"
-      ? terminalPrime.classification.find(row => attackerGroup.riderIds.includes(row.riderId))
-      : undefined;
-    if (firstInGroupAtPrime && firstInGroupAtPrime.riderId !== attacker.rider.id) return;
-    // A finish adjustment only separates this rider from their own group.
-    // An escape still ahead at the end of the last sector keeps its place.
-    for (const [index, group] of finalRoadGroups.entries()) {
-      const ahead = group.gapToLeaderSeconds - attackerGroup.gapToLeaderSeconds ||
-        index - attackerGroupIndex;
-      if (ahead >= 0) continue;
-      for (const riderId of group.riderIds) {
-        const rider = states.get(riderId);
-        if (!rider) continue;
-        realizedGapSeconds = Math.min(
-          realizedGapSeconds,
-          Math.floor(attacker.elapsedTimeSeconds - rider.elapsedTimeSeconds) - 1,
-        );
-      }
+  const attackerGroupIndex = finalRoadGroups.findIndex(group => group.riderIds.includes(attacker.rider.id));
+  if (attackerGroupIndex === -1) return;
+  const attackerGroup = finalRoadGroups[attackerGroupIndex];
+  // A GPM at the end of the final sector has no simulated road after it.
+  // The finish shortcut cannot make an attacker leapfrog a rider from the
+  // same group who had already crossed that checkpoint first.
+  const firstInGroupAtPrime = terminalPrime?.prime.type === "mountain"
+    ? terminalPrime.classification.find(row => attackerGroup.riderIds.includes(row.riderId))
+    : undefined;
+  if (firstInGroupAtPrime && firstInGroupAtPrime.riderId !== attacker.rider.id) return;
+  // A finish adjustment only separates this rider from their own group.
+  // An escape still ahead at the end of the last sector keeps its place.
+  for (const [index, group] of finalRoadGroups.entries()) {
+    const ahead = group.gapToLeaderSeconds - attackerGroup.gapToLeaderSeconds ||
+      index - attackerGroupIndex;
+    if (ahead >= 0) continue;
+    for (const riderId of group.riderIds) {
+      const rider = states.get(riderId);
+      if (!rider) continue;
+      realizedGapSeconds = Math.min(
+        realizedGapSeconds,
+        Math.floor(attacker.elapsedTimeSeconds - rider.elapsedTimeSeconds) - 1,
+      );
     }
-    if (realizedGapSeconds < 4) return;
   }
+  if (realizedGapSeconds < 4) return;
   attacker.elapsedTimeSeconds = Math.max(
     0,
     attacker.elapsedTimeSeconds - realizedGapSeconds,
@@ -11601,6 +11633,7 @@ function getSprintFinishPositioning(
   groups: readonly RaceGroupSnapshot[],
   teamStrategies: readonly RaceTeamStrategy[],
   commentary: string[],
+  positioningSeed: string,
 ) {
   const adjustmentByRiderId = new Map<string, number>();
   const orderByTeam = new Map(teamStrategies.map((strategy) => [strategy.teamId, strategy.sprintTrainOrder]));
@@ -11659,8 +11692,18 @@ function getSprintFinishPositioning(
     // A front wheel is a finite opportunity. An isolated rider cannot take
     // the same wheel as every other sprinter or receive the full leadout.
     const openWheels = trains.filter((train) => train.usesDedicatedPilots && train.positioning >= 0.75).slice(0, 3);
+    // A sprinter has to get onto a wheel before top speed matters. Work off
+    // the same group, with an independent roll so no incident draws change.
+    const placement = contenders.map(state => {
+      const random = createSeededRandom(`${positioningSeed}:${state.rider.id}`);
+      const acceleration = getExplosiveAccelerationRating(state.rider);
+      const priority = getSprintLaunchRating(state) * 0.72 + acceleration * 0.28 +
+        state.raceDayExecutionBonus * 0.6 + random() * 5;
+      return { state, priority, trafficRoll: random() };
+    });
+    placement.sort((a, b) => b.priority - a.priority || a.state.rider.id.localeCompare(b.state.rider.id));
     let firstBorrowedWheel: { follower: RiderState; target: RiderState } | undefined;
-    for (const sprinter of contenders) {
+    for (const { state: sprinter } of placement) {
       const ownBenefit = adjustmentByRiderId.get(sprinter.rider.id) ?? 0;
       if (ownBenefit >= 0.65) continue;
       const wheelIndex = openWheels.findIndex(({ sprinter: rival }) =>
@@ -11681,6 +11724,23 @@ function getSprintFinishPositioning(
       }
     }
 
+    // In a crowded sprint, even a good train sometimes has to brake and
+    // relaunch. Its delivery protects against getting boxed in. This only
+    // affects placement, never group times, fatigue or the risk of a crash.
+    const traffic = clamp((groupStates.length - 10) / 40, 0, 1) *
+      clamp((sprinterByTeam.size - 2) / 4, 0, 1);
+    let blocked: RiderState | undefined;
+    for (const { state, trafficRoll } of placement) {
+      const benefit = adjustmentByRiderId.get(state.rider.id) ?? 0;
+      const protection = clamp(benefit / 9, 0, 1);
+      const exposure = traffic * (0.32 - 0.14 * protection);
+      if (trafficRoll >= exposure) continue;
+      const response = clamp((getExplosiveAccelerationRating(state.rider) - 60) / 35, 0, 1);
+      const loss = (1 - trafficRoll / exposure) * (6 - response * 1.5);
+      adjustmentByRiderId.set(state.rider.id, benefit - loss);
+      if (loss >= 2 && !blocked) blocked = state;
+    }
+
     if (groupIndex !== 0 || !contenders[0]) continue;
     if (firstBorrowedWheel) {
       commentary.push(
@@ -11692,6 +11752,9 @@ function getSprintFinishPositioning(
       commentary.push(`${contenders[0].rider.name} et ${contenders[1].rider.name} se découvrent pour jouer la victoire.`);
     } else {
       commentary.push(`${contenders[0].rider.name} lance le sprint en position de favori.`);
+    }
+    if (blocked) {
+      commentary.push(`${blocked.rider.name} se retrouve enfermé et doit relancer son sprint.`);
     }
   }
 
@@ -12280,6 +12343,10 @@ export function getRaceObjectiveControllingTeamIds({
   const controllingTeamIds = new Set(baseControllingTeamIds);
 
   for (const strategy of teamStrategies) {
+    if (strategy.chasePolicy === "never") {
+      controllingTeamIds.delete(strategy.teamId);
+      continue;
+    }
     if (strategy.chasePolicy === "always") {
       controllingTeamIds.add(strategy.teamId);
       continue;
@@ -12335,6 +12402,7 @@ function getExplicitPelotonChaseDemand({
   let demand = 0;
 
   for (const strategy of teamStrategies) {
+    if (strategy.chasePolicy === "never") continue;
     const activeTeamStates = [...states.values()].filter(
       (state) =>
         state.rider.teamId === strategy.teamId &&
@@ -12416,6 +12484,7 @@ export function getAutomaticLeaderAttackInterest({
 
 function getStrategyChaseModifier({
   states,
+  explicitControlTeamIds,
   teamStrategies,
   breakawayThreat,
   raceProgress,
@@ -12423,6 +12492,7 @@ function getStrategyChaseModifier({
   likelyMassSprint,
 }: {
   states: Map<string, RiderState>;
+  explicitControlTeamIds: ReadonlySet<string>;
   teamStrategies: RaceTeamStrategy[];
   breakawayThreat: number;
   raceProgress: number;
@@ -12442,6 +12512,7 @@ function getStrategyChaseModifier({
         state.energy >= 12,
     );
     if (activeTeamStates.length === 0) return 0;
+    if (strategy.chasePolicy === "never") return -0.08;
 
     const dangerPacerIsAvailable = activeTeamStates.some(
       (state) =>
@@ -12473,9 +12544,7 @@ function getStrategyChaseModifier({
           ? -0.035
           : 0;
 
-    if (strategy.chasePolicy === "never") {
-      modifier -= 0.08;
-    } else if (strategy.chasePolicy === "always") {
+    if (strategy.chasePolicy === "always") {
       modifier += 0.11;
     } else if (
       strategy.chasePolicy === "dangerous_breakaway" &&
@@ -12492,7 +12561,6 @@ function getStrategyChaseModifier({
 
     if (
       dangerPacerIsAvailable &&
-      strategy.chasePolicy !== "never" &&
       breakawayThreat >= 0.32
     ) {
       modifier += 0.07;
@@ -12522,7 +12590,9 @@ function getStrategyChaseModifier({
       modifier -= 0.035;
     }
 
-    return modifier;
+    return teamRiderIsAhead && !explicitControlTeamIds.has(strategy.teamId)
+      ? Math.min(0, modifier)
+      : modifier;
   });
   const strongestPositive = Math.max(0, ...modifiers);
   const strongestNegative = Math.min(0, ...modifiers);

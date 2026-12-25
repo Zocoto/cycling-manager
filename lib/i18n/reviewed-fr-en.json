@@ -331,6 +331,8 @@
   "Solo": "Solo",
   "Groupe": "Group",
   "{{0}} se prépare à attaquer !": "{{0}} is winding up for an attack!",
+  "{{0}} se retrouve enfermé et doit relancer son sprint.": "{{0}} gets boxed in and has to accelerate again.",
+  "se retrouve enfermé et doit relancer son sprint.": "gets boxed in and has to accelerate again.",
   "{{0}} perd le contact.": "{{0}} loses contact.",
   "{{0}} peine à tenir le rythme.": "{{0}} is struggling to hold the pace.",
   "Cyclocross · Test privé": "Cyclocross · Private test",

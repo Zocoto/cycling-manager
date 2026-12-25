@@ -3,6 +3,7 @@ import {
   createDemoSimulationInput,
 } from "../lib/game/race-simulation-demo";
 import { simulateRaceStage } from "../lib/game/race-simulation";
+import { getStageFavoriteScore } from "../lib/game/race-favorites";
 
 const requestedSample = process.argv
   .find((argument) => argument.startsWith("--samples="))
@@ -14,6 +15,9 @@ const roadScenarios = RACE_DEMO_SCENARIOS.filter(
 
 const rows = roadScenarios.map((scenario) => {
   const winnerCounts = new Map<string, number>();
+  let favoriteWins = 0;
+  let topThreeWins = 0;
+  let outsideTopTenWins = 0;
   let breakawayWins = 0;
   let finishGroups = 0;
   let incidents = 0;
@@ -25,15 +29,23 @@ const rows = roadScenarios.map((scenario) => {
 
   for (let seed = 1; seed <= sampleSize; seed += 1) {
     const input = createDemoSimulationInput(scenario.id, seed);
+    // Rank the start list before the race. Tied ratings share the same rank.
+    const ratings = new Map(input.riders
+      .filter(rider => !input.unavailableRiderIds?.includes(rider.id))
+      .map(rider => [rider.id, getStageFavoriteScore(input, rider)]));
     const simulation = simulateRaceStage(input);
     const winnerId = simulation.results.find((result) => result.rank === 1)
       ?.riderId;
-    if (winnerId) {
-      winnerCounts.set(winnerId, (winnerCounts.get(winnerId) ?? 0) + 1);
-    }
+    if (!winnerId || !ratings.has(winnerId)) throw new Error(`Missing winner for ${scenario.id} / ${seed}`);
+    winnerCounts.set(winnerId, (winnerCounts.get(winnerId) ?? 0) + 1);
+    const winnerScore = ratings.get(winnerId)!;
+    const rank = 1 + [...ratings.values()].filter(score => score > winnerScore).length;
+    if (rank === 1) favoriteWins++;
+    if (rank <= 3) topThreeWins++;
+    if (rank > 10) outsideTopTenWins++;
 
     const finalSnapshot = simulation.timeline.at(-1);
-    if (finalSnapshot?.groups[0]?.type === "breakaway") {
+    if (finalSnapshot?.groups.some(group => group.type === "breakaway" && group.riderIds.includes(winnerId))) {
       breakawayWins += 1;
     }
     finishGroups += finalSnapshot?.groups.length ?? 0;
@@ -63,12 +75,15 @@ const rows = roadScenarios.map((scenario) => {
     ).length;
   }
 
-  const favoriteWinCount = Math.max(0, ...winnerCounts.values());
+  const mostWins = Math.max(0, ...winnerCounts.values());
   return {
     scenario: scenario.id,
     samples: sampleSize,
     uniqueWinners: winnerCounts.size,
-    favoriteWinRatePct: round((favoriteWinCount / sampleSize) * 100),
+    mostFrequentWinnerPct: round((mostWins / sampleSize) * 100),
+    favoriteWinRatePct: round((favoriteWins / sampleSize) * 100),
+    topThreeWinRatePct: round((topThreeWins / sampleSize) * 100),
+    outsideTopTenWinRatePct: round((outsideTopTenWins / sampleSize) * 100),
     breakawayWinRatePct: round((breakawayWins / sampleSize) * 100),
     averageFinishGroups: round(finishGroups / sampleSize),
     averageIncidents: round(incidents / sampleSize),

@@ -39,11 +39,13 @@ describe("sporting group clocks", () => {
     expect(simulateRaceStage(input)).toEqual(simulation);
     const gautam = simulation.resolvedRiders.find((rider) => rider.name === "Gautam Patel")!;
     expect(simulation.results.find((result) => result.riderId === gautam.id))
-      .toMatchObject({ rank: 5, gapToWinnerSeconds: 0, status: "finished" });
+      .toMatchObject({ rank: 3, gapToWinnerSeconds: 0, status: "finished" });
     const formerPhantomPodium = ["Jhony Cabezas", "Clément Abessolo"];
     for (const name of formerPhantomPodium) {
       const rider = simulation.resolvedRiders.find((entry) => entry.name === name)!;
-      expect(simulation.results.find((result) => result.riderId === rider.id)!.rank).toBeGreaterThan(10);
+      const result = simulation.results.find(entry => entry.riderId === rider.id)!;
+      expect(result.rank).toBeGreaterThan(10);
+      expect(result.gapToWinnerSeconds).toBeGreaterThan(0);
     }
     for (const snapshot of simulation.timeline) {
       expect(() => validateRoadSnapshotGroups(snapshot.groups, input.riders.map((r) => r.id))).not.toThrow();

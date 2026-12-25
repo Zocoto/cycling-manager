@@ -142,7 +142,7 @@ export function buildOfficialStageRaceStandings(
 }
 
 export const OFFICIAL_RACE_ENGINE_VERSION =
-  "2026.12-rider-weight-talents-v69";
+  "2026.12-road-race-dynamics-v70";
 
 export type LockedOfficialStageSimulation = {
   stageId: string;

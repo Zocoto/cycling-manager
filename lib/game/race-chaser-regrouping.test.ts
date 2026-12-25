@@ -158,7 +158,7 @@ describe("chronologie affichée d’une chasse après une attaque programmée", 
   });
 
   it("affiche l’avance mesurée d’un chasseur qui reste réellement devant le peloton", () => {
-    const { rider, frame } = simulatePlannedChase("planned-chase-geometry-52");
+    const { rider, frame } = simulatePlannedChase("planned-chase-geometry-10");
     const chaser = frame.groups.find(group => group.riderIds.includes(rider.id))!;
     const field = frame.groups.find(group => group.type === "peloton")!;
     expect(chaser.type).toBe("breakaway");

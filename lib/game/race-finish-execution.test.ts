@@ -20,6 +20,21 @@ const chasers = {
 const profileScores = new Map([["favorite", 82], ["outsider", 77], ["spent", 73]]);
 
 describe("execution in a contested road finish", () => {
+  it("keeps the better sprinter favored while allowing a close rival to time the launch better", () => {
+    let upsets = 0;
+    for (let run = 0; run < 256; run++) {
+      const scores = new Map([["favorite", 82], ["outsider", 80], ["spent", 75], ["strong-chaser", 85]]);
+      applyContestedRoadFinishExecution({
+        scores, leadingGroup, profileScores, finishMode: "mass_sprint", seed: `bunch-${run}`,
+      });
+      if (scores.get("outsider")! > scores.get("favorite")!) upsets++;
+      expect(scores.get("strong-chaser")).toBe(85);
+      expect(scores.get("spent")).toBe(75);
+    }
+    expect(upsets).toBeGreaterThan(12);
+    expect(upsets).toBeLessThan(128);
+  });
+
   it("gives a close contender a chance without changing the race clock", () => {
     const wins = new Set<string>();
     for (let index = 0; index < 60; index += 1) {

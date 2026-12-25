@@ -196,6 +196,26 @@ export function getRacePursuitTargetPressure({
   );
 }
 
+/** Extra closing from organised relays, on top of the actual speed difference.
+ * The old coefficients were seconds per nominal 10 km sector. A row of short
+ * climbs must not multiply that effort, or grant it to a field with no workers. */
+export function getLateChaseClosingSeconds({
+  raceProgress, distanceKm, likelyMassSprint, resistance, momentum, chasePressure, workers,
+}: {
+  raceProgress: number;
+  distanceKm: number;
+  likelyMassSprint: boolean;
+  resistance: number;
+  momentum: number;
+  chasePressure: number;
+  workers: number;
+}) {
+  const relays = clamp(workers / 4, 0, 1);
+  return Math.max(0, raceProgress - 0.58) * (likelyMassSprint ? 115 : 72) *
+    (1 - resistance) * clamp(1 - momentum * 0.82, 0.18, 1) *
+    (distanceKm / 10) * relays * chasePressure;
+}
+
 export function evolveRacePursuitState({
   previousState,
   context,

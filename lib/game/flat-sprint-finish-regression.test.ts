@@ -244,11 +244,10 @@ describe("flat sprint chronology remains scoped to physical road groups", () => 
   });
 });
 
-// Independent pre-elite-curve engine baselines (46f19feaa49), with every native
-// axis capped at 85. These still guard unrelated TT/uphill behavior exactly;
-// the new elite-native tests cover the deliberate changes above that threshold.
-function fingerprintNonElite(input: StageSimulationInput) {
-  const simulation = simulateRaceStage({
+// The three time-trial baselines come from the unmodified v69 (8f212985),
+// including its wear/physiology changes. Road pursuit must not affect them.
+function simulateNonElite(input: StageSimulationInput) {
+  return simulateRaceStage({
     ...input,
     riders: input.riders.map(candidate => ({
       ...candidate,
@@ -256,6 +255,10 @@ function fingerprintNonElite(input: StageSimulationInput) {
         .map(([key, value]) => [key, Math.min(85, value)])) as RiderSimulationInput["ratings"],
     })),
   });
+}
+
+function fingerprintNonElite(input: StageSimulationInput) {
+  const simulation = simulateNonElite(input);
   return createHash("sha256").update(JSON.stringify({
     results: simulation.results,
     timeline: simulation.timeline,
@@ -270,12 +273,12 @@ function fingerprintNonElite(input: StageSimulationInput) {
 describe("unrelated sporting outputs remain exact below elite native thresholds", () => {
   it("preserves the individual time trial exactly", () => {
     expect(fingerprintNonElite(createDemoSimulationInput("chrono-algarve", 41)))
-      .toBe("84b3b1bb04ce82ec1bf6a951503eb6625d19a57c0887fbd7eecdd9d0878b24aa");
+      .toBe("d7a440b5e428b4d280f21f1c0de71ac1e0100464d7cd55e47b6e7342ad2b6c3f");
   });
 
   it.each([
-    ["prologue", "cb3da3ccd54945303d5a33381519e3cbb45cdd630daa8c75b53100c3aaba1503"],
-    ["team_time_trial", "ff0db7949bb7969414472e8ce552fd1b625b7c826b3f511fe212021d0a4f6538"],
+    ["prologue", "4cd1403429fbfd5b0d28e433c8a74a5ba7c698d8863977b282139cff8ada649a"],
+    ["team_time_trial", "618cdc16a425af9470fbacc5d1daba68a8f131979fd5644df2ed2e0fbe9b0e34"],
   ] as const)("preserves %s exactly", (stageType, expected) => {
     const base = createDemoSimulationInput("chrono-algarve", 41);
     const input: StageSimulationInput = {
@@ -301,6 +304,13 @@ describe("unrelated sporting outputs remain exact below elite native thresholds"
         ? { ...segment, terrain: "climb", averageGradientPct: 7 }
         : segment),
     };
-    expect(fingerprintNonElite(input)).toBe("1412609d0015b6d93f17455eaf64a57fcc61baa389d3550a04e118ef98c82a43");
+    // Road splits change with pursuit. Keep the v70 fingerprint and
+    // explicitly check the DS leaders still contest this selective finish.
+    const simulation = simulateNonElite(input);
+    expect(simulation.roadFinishMode).toBe("selective");
+    const leaders = input.riders.filter(rider => rider.role === "leader").map(rider => rider.id);
+    expect(leaders).toHaveLength(4);
+    expect(simulation.results.slice(0, 4).map(row => row.riderId).sort()).toEqual(leaders.sort());
+    expect(fingerprintNonElite(input)).toBe("e45c3bd7e1cdbc2e54a006e95a8ec0acd1a15134a57bcfc63fdc55557a00aa81");
   });
 });

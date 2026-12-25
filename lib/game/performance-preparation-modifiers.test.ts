@@ -27,9 +27,10 @@ function createInput(stageType: SimulationStageType): StageSimulationInput {
       age: 27, form: 88 - index, morale: 75, role,
       ratings: {
         mountain: 69 + teamIndex, hills: 72, flat: 78 - index,
-        // Exercise the 100 ceiling as well as ordinary decimal bonuses.
-        timeTrial: index === 0 ? 98 : 76 - index,
-        cobbles: 71, sprint: index === 0 ? 98 : 80 - index,
+        // A manually raised base stat is equivalent to a temporary one only
+        // below the first native premium. The ceiling is tested separately.
+        timeTrial: index === 0 ? 81 : 76 - index,
+        cobbles: 71, sprint: index === 0 ? 81 : 80 - index,
         acceleration: 79 - index, downhill: 74, endurance: 81 - index,
         resistance: 77, recovery: 75, breakaway: 70, prologue: 78 - index,
       },
@@ -117,6 +118,19 @@ describe.each([
   { name: "live", simulate: simulateRaceStage },
   { name: "results-only", simulate: simulateRaceStageResultsOnly },
 ])("performance preparation modifier composition — $name", ({ simulate }) => {
+  it.each(["road", "individual_time_trial", "prologue", "team_time_trial"] as const)(
+    "caps a prepared 98 at 100 but only awards the premium for the native 98 in %s",
+    (stageType) => {
+      const input = createInput(stageType);
+      const leader = input.riders[0];
+      leader.ratings.timeTrial = leader.ratings.sprint = 98;
+      const prepared = simulate(input).resolvedRiders.find(rider => rider.id === leader.id)!;
+      const native = simulate(manuallyAdjustedInput(input)).resolvedRiders.find(rider => rider.id === leader.id)!;
+      expect(prepared.ratings).toMatchObject({ sprint: 106, timeTrial: 106 });
+      expect(native.ratings).toMatchObject({ sprint: 107.5, timeTrial: 107.5 });
+    },
+  );
+
   it.each(["road", "individual_time_trial", "prologue", "team_time_trial"] as const)(
     "matches exactly the same temporary ratings before all modifiers in %s",
     (stageType) => {

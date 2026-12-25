@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   evolveRacePursuitState,
+  getLateChaseClosingSeconds,
   getPelotonBreakawayReleaseChance,
   getRacePursuitTargetPressure,
   INITIAL_RACE_PURSUIT_STATE,
@@ -42,6 +43,20 @@ const releaseContext: PelotonBreakawayReleaseContext = {
 };
 
 describe("continuous race pursuit dynamics", () => {
+  it("uses distance and actual relays, not the number of sectors, to close a late gap", () => {
+    const chase = {
+      raceProgress: 0.9, distanceKm: 5, likelyMassSprint: true, resistance: 0.3,
+      momentum: 0.2, chasePressure: 0.8, workers: 4,
+    };
+    const full = getLateChaseClosingSeconds(chase);
+    expect(full).toBeGreaterThan(0);
+    expect(getLateChaseClosingSeconds({ ...chase, distanceKm: 2 }) +
+      getLateChaseClosingSeconds({ ...chase, distanceKm: 3 })).toBeCloseTo(full);
+    expect(getLateChaseClosingSeconds({ ...chase, workers: 1 })).toBeLessThan(full);
+    expect(getLateChaseClosingSeconds({ ...chase, workers: 0 })).toBe(0);
+    expect(getLateChaseClosingSeconds({ ...chase, chasePressure: 0 })).toBe(0);
+  });
+
   it("does not jump at the former early and late race thresholds", () => {
     const aroundThirty = [0.299, 0.301].map((raceProgress) =>
       getRacePursuitTargetPressure({ ...baseContext, raceProgress }),

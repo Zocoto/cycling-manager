@@ -21,9 +21,11 @@ function withPersonality(
 }
 
 describe("race personality effects", () => {
+  // Keep the same rider, course and seed in both runs. These seeds place
+  // the neutral rider in range of the relevant move under the v70 clock.
   it.each([
     { personalityKey: "franc_tireur", seed: 1, riderId: "nordika-4", kind: "solo_effort", savesEnergy: true },
-    { personalityKey: "opportuniste", seed: 1, riderId: "lumen-4", kind: "followed_move", savesEnergy: false },
+    { personalityKey: "opportuniste", seed: 3, riderId: "lumen-4", kind: "followed_move", savesEnergy: false },
     { personalityKey: "calculateur", seed: 2, riderId: "nordika-6", kind: "saved_reserves", savesEnergy: true },
   ] as const)("shows the actual race effect of $personalityKey with the same course and seed", ({
     personalityKey, seed, riderId, kind, savesEnergy,
@@ -43,8 +45,8 @@ describe("race personality effects", () => {
     else expect(actualEnergy).toBeLessThan(baselineEnergy);
     if (personalityKey === "opportuniste") {
       const event = changed.personalityEvents?.[0];
-      expect(event).toMatchObject({ targetRiderId: "veloria-6", distanceKm: 111 });
-      const nextFrame = changed.visualTimeline?.find(({ completedDistanceKm }) => completedDistanceKm >= 111);
+      expect(event).toMatchObject({ targetRiderId: "veloria-6", distanceKm: 29 });
+      const nextFrame = changed.visualTimeline?.find(({ completedDistanceKm }) => completedDistanceKm >= 29);
       expect(nextFrame?.groups.some((group) => group.riderIds.includes(riderId) && group.riderIds.includes("veloria-6"))).toBe(true);
     }
   });
@@ -140,14 +142,14 @@ describe("race personality effects", () => {
 
   it("lets Fonceur commit to a valid counterattack at an energy cost", () => {
     const riderId = "veloria-6";
-    const input = createDemoSimulationInput("collines-ardennes", 7);
+    const input = createDemoSimulationInput("collines-ardennes", 37);
     const neutral = simulateRaceStage(input);
     const changed = simulateRaceStage(withPersonality(input, riderId, "fonceur"));
 
-    expect(changed.personalityEvents).toEqual([{ kind: "seized_counterattack", riderId, distanceKm: 141 }]);
+    expect(changed.personalityEvents).toEqual([{ kind: "seized_counterattack", riderId, distanceKm: 81 }]);
     expect(resultFor(changed, riderId).energyAfter).toBeLessThan(resultFor(neutral, riderId).energyAfter);
     const midAttackGroup = (simulation: typeof changed) => simulation.visualTimeline
-      ?.find((frame) => frame.completedDistanceKm >= 141)
+      ?.find((frame) => frame.completedDistanceKm >= 81)
       ?.groups.find(({ riderIds }) => riderIds.includes(riderId))?.type;
     expect(midAttackGroup(neutral)).toBe("peloton");
     expect(["chase", "breakaway"]).toContain(midAttackGroup(changed));
@@ -166,7 +168,7 @@ describe("race personality effects", () => {
 
   it("lets Tenace cut a realistic gap at the expense of remaining energy", () => {
     const riderId = "veloria-6";
-    const input = createDemoSimulationInput("haute-montagne", 1);
+    const input = createDemoSimulationInput("haute-montagne", 10);
     const neutral = simulateRaceStage(input);
     const changed = simulateRaceStage(withPersonality(input, riderId, "tenace"));
 
@@ -177,7 +179,7 @@ describe("race personality effects", () => {
 
   it("lets Prudent avoid an individual crash on a wet technical sector", () => {
     const riderId = "sol-del-sur-1";
-    const demo = createDemoSimulationInput("paves-zelande", 14);
+    const demo = createDemoSimulationInput("paves-zelande", 624);
     const input = {
       ...demo,
       weather: { ...demo.weather!, isWet: true, condition: "rain", rainIntensity: "steady" } as const,

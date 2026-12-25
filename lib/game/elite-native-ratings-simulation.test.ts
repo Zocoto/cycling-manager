@@ -82,6 +82,21 @@ describe("native elite ratings in the real simulation pipeline", () => {
     expect(simulateRaceStageResultsOnly(source).resolvedRiders[0].ratings.mountain).toBe(97);
   });
 
+  it("only amplifies the 90 → 91 step for native climbing ability", () => {
+    for (const simulate of [simulateRaceStage, simulateRaceStageResultsOnly]) {
+      const mountain = (native: number, gear = 0) => {
+        const source = input();
+        source.riders[0].ratings.mountain = native;
+        source.riders[0].equipmentEffects = { ...EMPTY_EQUIPMENT_EFFECTS, ratingBonuses: { mountain: gear } };
+        return simulate(source).resolvedRiders[0].ratings.mountain;
+      };
+      expect(mountain(76) - mountain(75)).toBe(1);
+      expect(mountain(91) - mountain(90)).toBe(1.5);
+      expect(mountain(90, 1) - mountain(90)).toBe(1);
+      expect(mountain(89, 2) - mountain(89, 1)).toBe(1);
+    }
+  });
+
   it("keeps existing preparation ceilings while adding only the native premium", () => {
     const source = input();
     source.gameDayIndex = 10;
