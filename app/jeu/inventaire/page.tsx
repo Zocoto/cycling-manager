@@ -19,6 +19,7 @@ import { InventoryConsumableForm } from "@/components/game/inventory-consumable-
 import { InventoryEquipmentSaleForm } from "@/components/game/inventory-equipment-sale-form";
 import { InventoryEquipmentSalePicker } from "@/components/game/inventory-equipment-sale-picker";
 import { InventoryItemIllustration } from "@/components/game/inventory-item-illustration";
+import { InventoryItemSections } from "@/components/game/inventory-item-sections";
 import { EQUIPMENT_RND_TIME_REWARDS, isEquipmentRndTimeRewardKey } from "@/lib/game/equipment-rnd-rewards";
 import { HalloweenInventoryCard } from "@/components/game/halloween-inventory-card";
 import { ChristmasInventoryCard } from "@/components/game/christmas-inventory-card";
@@ -360,10 +361,12 @@ export default async function InventoryPage({
                 {formatReferenceCount(visibleItems.length)}
               </h2>
             </div>
-            <p className="max-w-xl text-sm font-semibold leading-6 text-[#60756E]">
-              Le nombre disponible tient compte du matériel déjà équipé ou
-              programmé sur un coureur.
-            </p>
+            {category !== "other" ? (
+              <p className="max-w-xl text-sm font-semibold leading-6 text-[#60756E]">
+                Le nombre disponible tient compte du matériel déjà équipé ou
+                programmé sur un coureur.
+              </p>
+            ) : null}
           </div>
 
           {visibleItems.some(item => item.source === "equipment" && (item.resalePrice ?? 0) > 0) ? (
@@ -381,8 +384,8 @@ export default async function InventoryPage({
             </details>
           ) : null}
           {visibleItems.length > 0 ? (
-            <div className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {visibleItems.map((item) => item.source === "christmas" ? (
+            <InventoryItemSections category={category} items={visibleItems}>
+              {(item) => item.source === "christmas" ? (
                 <ChristmasInventoryCard key={item.id} item={item} gameOpen={christmasStock.data?.gameOpen === true} />
               ) : item.source === "halloween" ? (
                 <HalloweenInventoryCard key={item.id} item={item} riders={riders} projects={dailyRewardOverview?.constructionProjects ?? []} revealUntil={overview.scoutingRevealActiveUntil} />
@@ -422,8 +425,8 @@ export default async function InventoryPage({
                     overview.scoutingRevealActiveUntil
                   }
                 />
-              ))}
-            </div>
+              )}
+            </InventoryItemSections>
           ) : (
             <InventoryEmptyState category={category} />
           )}
