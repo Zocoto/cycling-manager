@@ -117,20 +117,20 @@ export function StaffAcademyCard({
       : !educator
         ? "Choisissez un formateur."
         : null;
-  const levelTraining = member && educator
+  const levelTraining = member?.canImproveLevel
     ? calculateStaffAcademyTraining({
         improvementType: "level",
         staffLevel: member.level,
         talentCount: member.talents.length,
-        educatorBonuses: educator.bonuses,
+        educatorBonuses: educator?.bonuses,
       })
     : null;
-  const talentTraining = member && educator
+  const talentTraining = member?.canAddTalent
     ? calculateStaffAcademyTraining({
         improvementType: "talent",
         staffLevel: member.level,
         talentCount: member.talents.length,
-        educatorBonuses: educator.bonuses,
+        educatorBonuses: educator?.bonuses,
       })
     : null;
   const compatibleTalentCount = member?.availableTalentLabels.length ?? 0;
@@ -146,7 +146,7 @@ export function StaffAcademyCard({
         description={
           mode === "construction"
             ? "Construisez puis améliorez l’Académie. Chaque niveau ouvre une place de formation supplémentaire dans la rubrique Staff."
-            : "Les stages sont gratuits et nécessitent un formateur actif. Le staff conserve ses fonctions ; son étoile ou son nouveau bonus s’active à la fin du stage."
+            : "Le tarif dépend des étoiles du membre à former au moment de l’inscription. Il reste en poste pendant le stage et progresse à la fin."
         }
       />
 
@@ -323,6 +323,7 @@ export function StaffAcademyCard({
                   <div key={training.id} className="rounded-2xl border border-[#8B5FA8]/25 bg-[#F6F0FA] p-5">
                     <p className="font-black text-[#183F37]">{training.memberName} · choisissez son nouveau talent</p>
                     <p className="mt-1 text-xs font-semibold text-[#60756E]">Stage terminé · place de formation libérée. Les propositions sont définitives.</p>
+                    <p className="mt-1 text-xs font-bold text-[#183F37]">{formatTrainingCost(training.cost, currency)}</p>
                     <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       {training.talentChoices.map((choice) => (
                         <form key={choice.code} action={chooseStaffAcademyTalentAction} className="rounded-xl bg-white p-4">
@@ -346,7 +347,7 @@ export function StaffAcademyCard({
                 </h4>
                 <div className="mt-3 grid gap-3 lg:grid-cols-2">
                   {academy.activeTrainings.map((training) => (
-                    <ActiveTraining key={training.id} training={training} />
+                    <ActiveTraining key={training.id} training={training} currency={currency} />
                   ))}
                 </div>
               </section>
@@ -431,7 +432,7 @@ export function StaffAcademyCard({
                   </div> : null}
                 </div>
 
-                {member ? <div className="grid gap-4 lg:grid-cols-2">
+                {member ? <div className="grid gap-4 lg:grid-cols-2" key={member.contractId}>
                   <TrainingOption
                     contractId={member.contractId}
                     trainerContractId={educator?.contractId ?? ""}
@@ -443,7 +444,11 @@ export function StaffAcademyCard({
                         : "Niveau maximal atteint"
                     }
                     description="La nouvelle étoile augmente l’efficacité de toutes les compétences actuelles du staff."
-                    durationDays={levelTraining
+                    staffLevel={member.level}
+                    cost={levelTraining?.cost}
+                    balance={balance}
+                    currency={currency}
+                    durationDays={educator && levelTraining
                       ? applyFederalDurationReduction(levelTraining.durationDays, member.federalDurationReductionPercentage)
                       : null}
                     mentorshipReductionDays={levelTraining?.mentorshipReductionDays}
@@ -464,14 +469,14 @@ export function StaffAcademyCard({
                     title={
                       talentChoiceCount > 1
                         ? "Ajouter un talent au choix"
-                        : talentTraining && compatibleTalentCount > 1
+                        : educator && talentTraining && compatibleTalentCount > 1
                           ? "Ajouter un bonus aléatoire"
                           : "Ajouter un talent"
                     }
                     description={
                       compatibleTalentCount === 0
                         ? "Aucun domaine compatible supplémentaire n’est disponible."
-                        : !talentTraining
+                        : !educator
                           ? "Les propositions dépendent du formateur choisi."
                           : talentChoiceCount > 1
                             ? `À la fin du stage, choisissez parmi ${talentChoiceCount} talents proposés.`
@@ -479,7 +484,11 @@ export function StaffAcademyCard({
                               ? "Le seul talent disponible sera attribué à la fin du stage."
                               : `Tirage parmi les domaines manquants : ${member.availableTalentLabels.join(", ")}.`
                     }
-                    durationDays={talentTraining
+                    staffLevel={member.level}
+                    cost={talentTraining?.cost}
+                    balance={balance}
+                    currency={currency}
+                    durationDays={educator && talentTraining
                       ? applyFederalDurationReduction(talentTraining.durationDays, member.federalDurationReductionPercentage)
                       : null}
                     disabledReason={getTrainingBlockReason({
@@ -535,9 +544,7 @@ export function StaffAcademyCard({
                       : training.awardedTalentLabel ?? "Nouveau bonus obtenu"}
                   </p>
                   <p className="mt-2 text-[10px] font-semibold text-[#60756E]">
-                    {training.durationDays} jours · {training.cost > 0
-                      ? formatMoney(training.cost, currency)
-                      : "Stage gratuit"}
+                    {formatTrainingDuration(training.durationDays)} · {formatTrainingCost(training.cost, currency)}
                   </p>
                   {(training.cost > 0 &&
                     training.educatorCostReductionPercentage > 0) ||
@@ -581,6 +588,10 @@ function TrainingOption({
   eyebrow,
   title,
   description,
+  staffLevel,
+  cost,
+  balance,
+  currency,
   durationDays,
   mentorshipReductionDays = 0,
   disabledReason,
@@ -592,19 +603,29 @@ function TrainingOption({
   eyebrow: string;
   title: string;
   description: string;
+  staffLevel: number;
+  cost?: number;
+  balance: number;
+  currency: string;
   durationDays: number | null;
   mentorshipReductionDays?: number;
   disabledReason: string | null;
   buttonLabel: string;
 }) {
+  const remainingBalance = cost === undefined ? null : balance - cost;
+  const insufficient = remainingBalance !== null && remainingBalance < 0;
+  const blockReason = disabledReason ?? (insufficient ? "Trésorerie insuffisante." : null);
   return (
     <form
       action={startStaffAcademyTrainingAction}
+      data-financial-expense={cost}
+      data-financial-label="le stage du staff"
       className="flex flex-col rounded-2xl border border-[#315B3E]/12 bg-[#F6F8F6] p-5"
     >
       <input type="hidden" name="staffContractId" value={contractId} />
       <input type="hidden" name="trainerContractId" value={trainerContractId} />
       <input type="hidden" name="improvementType" value={improvementType} />
+      {cost !== undefined ? <input type="hidden" name="expectedCost" value={cost} /> : null}
       <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#278B70]">
         {eyebrow}
       </p>
@@ -612,24 +633,30 @@ function TrainingOption({
       <p className="mt-2 flex-1 text-xs font-semibold leading-5 text-[#60756E]">
         {description}
       </p>
-      <dl className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-white p-3">
-        <QuoteMetric label="Stage" value="Gratuit" />
-        <QuoteMetric label="Durée" value={durationDays === null ? "—" : formatTrainingDuration(durationDays)} />
-      </dl>
+      {cost !== undefined && remainingBalance !== null ? (
+        <dl aria-live="polite" className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-white p-3">
+          <QuoteMetric label={`Coût · ${staffLevel}★`} value={formatMoney(cost, currency)} />
+          <QuoteMetric label="Durée" value={durationDays === null ? "—" : formatTrainingDuration(durationDays)} />
+          <div className={`col-span-2 flex flex-wrap justify-between gap-1 border-t border-[#315B3E]/10 pt-2 text-xs font-semibold ${insufficient ? "text-[#B54242]" : "text-[#60756E]"}`}>
+            <dt>{insufficient ? "Montant manquant" : "Solde après inscription"}</dt>
+            <dd className="font-black tabular-nums">{formatMoney(Math.abs(remainingBalance), currency)}</dd>
+          </div>
+        </dl>
+      ) : null}
       {mentorshipReductionDays > 0 ? (
         <p className="mt-2 text-[10px] font-bold text-[#8B5FA8]">Mentorat ciblé : {mentorshipReductionDays} jour(s) gagné(s), déjà inclus dans la durée.</p>
       ) : null}
       <div className="mt-4">
         <StaffAcademySubmitButton
-          disabled={Boolean(disabledReason)}
+          disabled={cost === undefined || Boolean(blockReason)}
           pendingLabel="Inscription au stage…"
         >
           {buttonLabel}
         </StaffAcademySubmitButton>
       </div>
-      {disabledReason ? (
+      {blockReason ? (
         <p className="mt-3 text-xs font-bold text-[#B54242]">
-          {disabledReason}
+          {blockReason}
         </p>
       ) : null}
     </form>
@@ -656,7 +683,7 @@ function getTrainingBlockReason({
   return null;
 }
 
-function ActiveTraining({ training }: { training: StaffAcademyTraining }) {
+function ActiveTraining({ training, currency }: { training: StaffAcademyTraining; currency: string }) {
   const trainer = training.trainerName
     ? training.trainerLevel
       ? `${training.trainerName} · ${training.trainerLevel}★`
@@ -681,7 +708,8 @@ function ActiveTraining({ training }: { training: StaffAcademyTraining }) {
           <p className="text-sm font-black tabular-nums">{training.remainingDays}</p>
         </div>
       </div>
-      <dl className="mt-3 grid grid-cols-2 gap-3 border-y border-[#F2C94C]/35 py-3 sm:grid-cols-4">
+      <dl className="mt-3 grid grid-cols-2 gap-3 border-y border-[#F2C94C]/35 py-3 sm:grid-cols-5">
+        <TrainingDetail label="Coût" value={formatTrainingCost(training.cost, currency)} />
         <TrainingDetail label="Formateur" value={trainer} />
         <TrainingDetail label="Début" value={formatTrainingDay(training.startGameYear, training.startDayNumber)} />
         <TrainingDetail label="Fin prévue" value={formatTrainingDay(training.completionGameYear, training.completionDayNumber)} />
@@ -743,6 +771,10 @@ function formatTrainingDuration(days: number) {
   return days === 1 ? "1 jour" : `${days} jours`;
 }
 
+function formatTrainingCost(cost: number, currency: string) {
+  return cost > 0 ? formatMoney(cost, currency) : "Stage gratuit";
+}
+
 function QuoteMetric({ label, value }: { label: string; value: string }) {
   return (
     <div>
@@ -758,7 +790,7 @@ function formatMoney(value: number, currency: string) {
   return new Intl.NumberFormat("fr-FR", {
     style: "currency",
     currency,
-    maximumFractionDigits: 0,
+    maximumFractionDigits: Number.isInteger(value) ? 0 : 2,
   }).format(value);
 }
 

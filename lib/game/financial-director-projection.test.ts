@@ -89,7 +89,18 @@ describe("financial director projection", () => {
     expect(receipt.amount).toBe(40);
   });
 
-  for (const override of [{ amount: "NaN" }, { amount: -1 }, { day_number: 29 }, { day_number: 0 }, { base_amount: "oops" }]) {
+  it("counts a fifth-week academy fee once as staff management without a salary rebate", () => {
+    const course = { ...salary, id: "course", sourceReference: "staff-academy-training:course",
+      status: "posted" as const, dayNumber: 29, amount: -75_000, category: "training" };
+    const result = buildFinancialDirectorProjection([course], [{ ...daily, day_number: 29 }]);
+    expect(result.effects.map(effect => effect.effect)).toEqual(["daily_income"]);
+    expect(buildFinanceExpenseAnalysis([course, ...result.transactions])).toMatchObject({
+      postedAmount: 75_000, salaryAmount: 0,
+      breakdown: [{ key: "staff_management", amount: 75_000, transactionCount: 1 }],
+    });
+  });
+
+  for (const override of [{ amount: "NaN" }, { amount: -1 }, { day_number: 36 }, { day_number: 0 }, { base_amount: "oops" }]) {
     it(`rejects malformed estimates ${JSON.stringify(override)}`, () => {
       expect(() => buildFinancialDirectorProjection([], [{ ...savings, ...override }])).toThrow("Projection du directeur financier invalide");
     });

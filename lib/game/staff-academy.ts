@@ -2,6 +2,12 @@ export const STAFF_ACADEMY_UNLOCK_DIRECTOR_LEVEL = 10;
 export const STAFF_ACADEMY_MAX_LEVEL = 5;
 export const STAFF_ACADEMY_MAX_TALENT_LINES = 3;
 
+// Price at enrollment, indexed by the trainee's starting level. The database
+// checks the displayed quote against the locked staff record before billing.
+export const STAFF_ACADEMY_TRAINING_FEES: readonly number[] = [
+  10_000, 20_000, 40_000, 75_000, 100_000,
+];
+
 export function getStaffAcademyTalentCapacity(role: string, level: number): number {
   return role === "financial_director"
     ? Math.min(STAFF_ACADEMY_MAX_TALENT_LINES, Math.max(1, Math.floor(Number.isFinite(level) ? level : 1)))
@@ -83,7 +89,7 @@ export function calculateStaffAcademyTraining({
   talentCount: number;
   educatorBonuses?: StaffAcademyEducatorBonuses;
 }) {
-  const safeLevel = Math.min(5, Math.max(1, Math.floor(staffLevel)));
+  const safeLevel = Math.min(5, Math.max(1, Math.floor(Number.isFinite(staffLevel) ? staffLevel : 1)));
   const safeTalentCount = Math.min(
     STAFF_ACADEMY_MAX_TALENT_LINES,
     Math.max(0, Math.floor(talentCount)),
@@ -121,7 +127,7 @@ export function calculateStaffAcademyTraining({
   );
 
   return {
-    cost: 0,
+    cost: STAFF_ACADEMY_TRAINING_FEES[safeLevel - 1],
     durationDays,
     mentorshipReductionDays: percentageDuration - durationDays,
     talentChoiceCount: improvementType === "talent"

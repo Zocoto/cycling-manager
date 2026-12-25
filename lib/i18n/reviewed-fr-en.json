@@ -1,4 +1,13 @@
 {
+  "Choisissez un membre du staff et un formateur actif pour gagner une étoile ou apprendre un talent. Le coût dépend des étoiles du membre formé avant le stage. Un passage de 4 à 5 étoiles coûte par exemple 75 000 €, débités à l’inscription. Le membre reste en poste et progresse à la fin du stage. Chaque niveau de l’Académie ouvre une place supplémentaire, jusqu’à cinq. La durée dépend du niveau, du type de stage et des bonus du formateur.": "Choose a staff member and an active educator to gain a star or learn a talent. The fee depends on the trainee’s star rating before the course. For example, going from 4 to 5 stars costs €75,000, charged at enrollment. The trainee stays on duty and improves when the course ends. Each Academy level adds one training slot, up to five. Course length depends on the trainee’s level, the course type and the educator’s bonuses.",
+  "Coût ·": "Fee ·",
+  "Coût · {{0}}★": "Fee · {{0}}★",
+  "Le formateur accompagne le staff à l’Académie des métiers. Gagner une étoile ou apprendre un talent coûte 10 000, 20 000, 40 000, 75 000 ou 100 000 € selon les 1 à 5 étoiles du membre formé au début du stage. Le coût est débité à l’inscription.": "The educator trains staff at the Skills Academy. Gaining a star or learning a talent costs €10,000, €20,000, €40,000, €75,000 or €100,000 for trainees starting at 1 to 5 stars respectively. The fee is charged at enrollment.",
+  "le stage du staff": "the staff training course",
+  "Le stage est payé et lancé. Le membre du staff reste actif pendant sa formation.": "The course fee has been paid and training has started. The staff member remains on duty during training.",
+  "Le tarif dépend des étoiles du membre à former au moment de l’inscription. Il reste en poste pendant le stage et progresse à la fin.": "The fee depends on the trainee’s star rating at enrollment. They remain on duty and improve when the course ends.",
+  "Le tarif du stage a changé. Actualisez la page avant de confirmer.": "The course fee has changed. Refresh the page before confirming.",
+  "Solde après inscription": "Balance after enrollment",
   "Bulletins blancs ·": "Blank ballots ·",
   "Candidatures fédérales ouvertes": "Federation nominations are open",
   "Ce scrutin est invalide.": "This election is invalid.",

@@ -8,7 +8,7 @@ import {
   isTeamInfrastructureCode,
 } from "@/lib/game/infrastructure";
 import { isInfrastructureSpecializationChoice } from "@/lib/game/infrastructure-specializations";
-import { isStaffAcademyImprovementType } from "@/lib/game/staff-academy";
+import { isStaffAcademyImprovementType, STAFF_ACADEMY_TRAINING_FEES } from "@/lib/game/staff-academy";
 import { isStaffTalentCode } from "@/lib/game/staff-talents";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -131,6 +131,7 @@ export async function startStaffAcademyTrainingAction(formData: FormData) {
   const staffContractId = readValue(formData, "staffContractId");
   const trainerContractId = readValue(formData, "trainerContractId");
   const improvementType = readValue(formData, "improvementType");
+  const expectedCost = Number(readValue(formData, "expectedCost"));
 
   if (!isUuid(staffContractId)) {
     redirectStaffTrainingWithMessage("erreur", "Le membre du staff sélectionné est invalide.");
@@ -141,6 +142,9 @@ export async function startStaffAcademyTrainingAction(formData: FormData) {
   if (!isStaffAcademyImprovementType(improvementType)) {
     redirectStaffTrainingWithMessage("erreur", "Le type de stage est invalide.");
   }
+  if (!STAFF_ACADEMY_TRAINING_FEES.includes(expectedCost)) {
+    redirectStaffTrainingWithMessage("erreur", "Le tarif du stage a changé. Actualisez la page avant de confirmer.");
+  }
 
   const supabase = await authenticatedClient();
   const result = await supabase.rpc(
@@ -149,6 +153,7 @@ export async function startStaffAcademyTrainingAction(formData: FormData) {
       p_staff_contract_id: staffContractId,
       p_improvement_type: improvementType,
       p_educator_contract_id: trainerContractId,
+      p_expected_cost: expectedCost,
     },
   );
   if (result.error) {
@@ -159,7 +164,7 @@ export async function startStaffAcademyTrainingAction(formData: FormData) {
   revalidatePath("/jeu/staff");
   redirectStaffTrainingWithMessage(
     "succes",
-    "Le stage est lancé. Le membre du staff reste pleinement opérationnel jusqu’à l’activation de son amélioration.",
+    "Le stage est payé et lancé. Le membre du staff reste actif pendant sa formation.",
   );
 }
 

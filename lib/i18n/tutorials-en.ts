@@ -615,7 +615,7 @@ export const ENGLISH_TUTORIAL_COPY: Readonly<Record<string, TutorialCopy>> = {
       "staff-academy": {
         title: "The Skills Academy develops staff",
         content:
-          "This high-level building sends staff or coaches on free courses to add a star or available talent line. An active staff educator is required. The new bonus arrives at course end while existing effects remain active.\n\nEach Academy level adds a simultaneous course, up to five; duration rises with member level and improvement complexity. Building construction and upgrades still cost money.",
+          "Choose a staff member and an active educator to gain a star or learn a talent. The fee depends on the trainee’s star rating before the course. For example, going from 4 to 5 stars costs €75,000, charged at enrollment.\n\nThe trainee stays on duty and improves when the course ends. Each Academy level adds one training slot, up to five. Course length depends on the trainee’s level, the course type and the educator’s bonuses.",
       },
       "international-school-effect": {
         title: "Schools improve youth from their country",

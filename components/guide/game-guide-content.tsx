@@ -221,7 +221,7 @@ const staffRoles = [
   },
   {
     title: "Formateur",
-    text: "Optimise les stages de l’Académie des métiers consacrés à la progression du staff.",
+    text: "Le formateur accompagne le staff à l’Académie des métiers. Gagner une étoile ou apprendre un talent coûte 10 000, 20 000, 40 000, 75 000 ou 100 000 € selon les 1 à 5 étoiles du membre formé au début du stage. Le coût est débité à l’inscription.",
   },
 ] as const;
 

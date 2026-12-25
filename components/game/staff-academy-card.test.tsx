@@ -52,10 +52,10 @@ function academy(educators = 1): StaffAcademyOverview {
   };
 }
 
-function render(value = academy(), mode: "training" | "complete" = "training") {
+function render(value = academy(), mode: "training" | "complete" = "training", balance = 101_000) {
   return renderToStaticMarkup(createElement(StaffAcademyCard, {
     academy: value, architects: [], activeProjects: [], directorLevel: 20,
-    balance: -402_000, currency: "EUR", mode,
+    balance, currency: "EUR", mode,
   }));
 }
 
@@ -79,18 +79,53 @@ function completedTraining(overrides: Partial<StaffAcademyTraining> = {}): Staff
   };
 }
 
-describe("free staff academy courses", () => {
-  it("offers both free courses with a negative cash balance, without financial confirmation", () => {
-    const forms = trainingForms(render());
+describe("staff academy course pricing", () => {
+  it.each([[1, 10_000], [2, 20_000], [3, 40_000], [4, 75_000], [5, 100_000]])(
+    "quotes and submits the trainee's starting level %i for either available course",
+    (level, cost) => {
+      const value = academy();
+      value.members[0].level = level;
+      value.members[0].canImproveLevel = level < 5;
+      const forms = trainingForms(render(value, "training", cost + 1_231));
+      expect(forms).toHaveLength(2);
+      if (level === 5) {
+        expect(forms[0]).toContain("Niveau maximal atteint");
+        expect(forms[0]).toContain('disabled=""');
+        expect(forms[0]).not.toContain('name="expectedCost"');
+      }
+      for (const form of forms.slice(level === 5 ? 1 : 0)) {
+        expect(form).not.toContain("Gratuit");
+        expect(form).toContain(`Coût · ${level}★`);
+        expect(form.replace(/\s/g, "")).toContain(`${cost}€`);
+        expect(form).toContain("Durée");
+        expect(form).toContain("Solde après inscription");
+        expect(form.replace(/\s/g, "")).toContain("1231€");
+        expect(form).not.toContain('disabled=""');
+        expect(form).toContain(`data-financial-expense="${cost}"`);
+        expect(form).toContain('data-financial-label="le stage du staff"');
+        expect(form).toContain(`name="expectedCost" value="${cost}"`);
+        expect(form).toContain('name="staffContractId" value="contract-1"');
+        expect(form).toContain('name="trainerContractId" value="educator-contract"');
+      }
+    },
+  );
+
+  it.each([-402_000, 0, 9_999.99])("blocks either course when cash is %f", balance => {
+    const forms = trainingForms(render(academy(), "training", balance));
     expect(forms).toHaveLength(2);
     for (const form of forms) {
-      expect(form).toContain("Gratuit");
-      expect(form).toContain("Durée");
+      expect(form).toContain('disabled=""');
+      expect(form).toContain("Trésorerie insuffisante.");
+      expect(form).toContain("Montant manquant");
+      if (balance === 9_999.99) expect(form.replace(/\s/g, "")).toContain("0,01€");
+    }
+  });
+
+  it("allows the exact fee without overdrawing", () => {
+    for (const form of trainingForms(render(academy(), "training", 10_000))) {
       expect(form).not.toContain('disabled=""');
-      expect(form).not.toContain("data-financial-expense");
       expect(form).not.toContain("Trésorerie insuffisante");
-      expect(form).toContain('name="staffContractId" value="contract-1"');
-      expect(form).toContain('name="trainerContractId" value="educator-contract"');
+      expect(form.replace(/\s/g, "")).toContain(">0€<");
     }
   });
 
@@ -120,7 +155,7 @@ describe("free staff academy courses", () => {
     for (const form of trainingForms(html)) expect(form).not.toContain('disabled=""');
   });
 
-  it("preserves historical paid courses and labels new courses as free", () => {
+  it("preserves the original cost of paid and free completed courses", () => {
     const value = academy();
     const historic = completedTraining({
       cost: 525_000,
@@ -137,7 +172,7 @@ describe("free staff academy courses", () => {
     const value = academy();
     value.pendingTalentChoices = [completedTraining({
       id: "pending", improvementType: "talent", improvementLabel: "Nouveau talent",
-      durationDays: 6, completionDayNumber: 10, status: "active",
+      durationDays: 6, completionDayNumber: 10, status: "active", cost: 75_000,
       educatorTalentChoiceCount: 2,
       talentChoices: [
         {code: "mechanic_wheel_efficiency",label: "Roues",description: "Bonus roues"},
@@ -151,6 +186,8 @@ describe("free staff academy courses", () => {
     expect(html).toContain('name="talentCode" value="mechanic_wheel_efficiency"');
     expect(html).toContain('name="talentCode" value="mechanic_frame_efficiency"');
     expect(html.match(/Choisir ce talent/g)).toHaveLength(2);
+    expect(html.replace(/\s/g, "")).toContain("75000€");
+    expect(html).not.toContain('data-financial-expense="75000"');
     expect(html).toContain("1 emplacement(s) disponible(s)");
   });
 
@@ -171,6 +208,7 @@ describe("free staff academy courses", () => {
     expect(html).toContain("Autre Formateur");
     for (const form of trainingForms(html)) {
       expect(form).toContain('name="trainerContractId" value=""');
+      expect(form).toContain('name="expectedCost" value="10000"');
       expect(form).toContain('disabled=""');
       expect(form).toContain("Choisissez un formateur.");
     }
@@ -190,12 +228,14 @@ describe("free staff academy courses", () => {
       completedTraining({
         id: "new", status: "active", trainerName: "Lou Formateur", trainerLevel: 3,
         startGameYear: 4, startDayNumber: 2, completionDayNumber: 8,
-        durationDays: 6, remainingDays: 3, progressPercentage: 50,
+        durationDays: 6, remainingDays: 3, progressPercentage: 50, cost: 40_000,
       }),
       completedTraining({ status: "active", memberName: "Ancien stagiaire", remainingDays: 2 }),
     ];
     const html = render(value);
     expect(html).toContain("Lou Formateur · 3★");
+    expect(html.replace(/\s/g, "")).toContain("40000€");
+    expect(html).toContain("Stage gratuit");
     expect(html).toContain("Mécanicien");
     expect(html).toContain("S4 · J2");
     expect(html).toContain("S4 · J8");

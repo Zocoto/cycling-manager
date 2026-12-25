@@ -25,7 +25,7 @@ describe("staff academy", () => {
         talentCount: 1,
       }),
     ).toEqual({
-      cost: 0,
+      cost: 10_000,
       durationDays: 5,
       mentorshipReductionDays: 0,
       talentChoiceCount: 1,
@@ -42,7 +42,7 @@ describe("staff academy", () => {
         talentCount: 2,
       }),
     ).toEqual({
-      cost: 0,
+      cost: 100_000,
       durationDays: 20,
       mentorshipReductionDays: 0,
       talentChoiceCount: 1,
@@ -51,7 +51,7 @@ describe("staff academy", () => {
     });
   });
 
-  it("keeps complex courses longer but free", () => {
+  it("charges a four-star trainee at the starting level for a promotion to five", () => {
     const beginner = calculateStaffAcademyTraining({
       improvementType: "level",
       staffLevel: 1,
@@ -63,8 +63,8 @@ describe("staff academy", () => {
       talentCount: 3,
     });
 
-    expect(expert.cost).toBe(0);
-    expect(beginner.cost).toBe(0);
+    expect(expert.cost).toBe(75_000);
+    expect(beginner.cost).toBe(10_000);
     expect(expert.durationDays).toBeGreaterThan(beginner.durationDays);
   });
 
@@ -82,7 +82,7 @@ describe("staff academy", () => {
         },
       }),
     ).toEqual({
-      cost: 0,
+      cost: 100_000,
       durationDays: 13,
       mentorshipReductionDays: 0,
       talentChoiceCount: 1,
@@ -105,7 +105,7 @@ describe("staff academy", () => {
         },
       }),
     ).toEqual({
-      cost: 0,
+      cost: 10_000,
       durationDays: 3,
       mentorshipReductionDays: 0,
       talentChoiceCount: 1,
@@ -114,7 +114,8 @@ describe("staff academy", () => {
     });
   });
 
-  it("never charges for any level or talent course, even with legacy cost bonuses", () => {
+  it("prices both courses by starting stars regardless of talents and legacy educator discounts", () => {
+    const fees = [10_000, 20_000, 40_000, 75_000, 100_000];
     for (const improvementType of ["level", "talent"] as const) {
       for (let staffLevel = 1; staffLevel <= 5; staffLevel++) {
         for (let talentCount = 0; talentCount <= 3; talentCount++) {
@@ -129,7 +130,7 @@ describe("staff academy", () => {
               extraCapacity: 0,
             },
           });
-          expect(course.cost).toBe(0);
+          expect(course.cost).toBe(fees[staffLevel - 1]);
           expect(course.costReductionPercentage).toBe(0);
           expect(course.durationDays).toBeGreaterThanOrEqual(5);
           expect(course.durationDays).toBeLessThanOrEqual(20);

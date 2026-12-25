@@ -64,7 +64,7 @@ export const infrastructureTutorialDefinition = {
       targetId: "infrastructure-staff-academy",
       title: "L’Académie des métiers développe le staff",
       content:
-        "Cette infrastructure de haut niveau permet d’envoyer un membre du staff ou un entraîneur en stage gratuit pour lui ajouter une étoile ou une nouvelle ligne de talent disponible. Un formateur actif dans l’équipe est obligatoire. Le nouveau bonus est attribué à la fin du stage ; jusque-là, la personne continue d’exercer normalement avec ses effets actuels.\n\nChaque niveau de l’Académie ajoute un stage simultané, jusqu’à cinq. La durée augmente avec le niveau du membre et la complexité de l’amélioration. La construction et l’agrandissement du bâtiment restent payants.",
+        "Choisissez un membre du staff et un formateur actif pour gagner une étoile ou apprendre un talent. Le coût dépend des étoiles du membre formé avant le stage. Un passage de 4 à 5 étoiles coûte par exemple 75 000 €, débités à l’inscription.\n\nLe membre reste en poste et progresse à la fin du stage. Chaque niveau de l’Académie ouvre une place supplémentaire, jusqu’à cinq. La durée dépend du niveau, du type de stage et des bonus du formateur.",
       placement: "top",
       highlightPadding: 8,
     },
