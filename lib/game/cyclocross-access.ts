@@ -9,6 +9,7 @@ const pilotAccounts = new Set([
   "58140add-54c6-40af-9528-f823d0051d0f",
   "43d1e4f5-531c-44fb-b253-062fe4deaf9e",
   "f0a586d0-17fc-41e1-8c4c-47726861a05f",
+  "0dab75cb-b42a-4a9c-a222-3b79b3585cf6",
 ]);
 
 export function canAccessCyclocross(userId: string | null | undefined): boolean {

@@ -66,6 +66,11 @@ describe("Cyclocross private server", () => {
     }
   });
 
+  it("allows BelgianSteph by verified account ID only", () => {
+    expect(canAccessCyclocross("0dab75cb-b42a-4a9c-a222-3b79b3585cf6")).toBe(true);
+    expect(canAccessCyclocross("BelgianSteph")).toBe(false);
+  });
+
   it("denies unknown identities before opening the admin client", async () => {
     for (const id of ["", "Sousou", "Gouille", key(8)]) {
       expect(canAccessCyclocross(id)).toBe(false);
