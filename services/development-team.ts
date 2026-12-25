@@ -3,6 +3,7 @@ import "server-only";
 import { parseRiderPersonalityKey, type RiderPersonalityKey } from "@/lib/game/rider-personalities";
 
 import { getPublishedDevelopmentRaces, getSelectedDevelopmentRace } from "@/lib/game/development-result-highlights";
+import { buildTourCheckpoints, type TourCheckpoint } from "@/lib/game/development-tour-standings";
 import type { AmateurJerseyConfig } from "@/lib/amateur-team";
 import { rankNationRidersByMetric } from "@/lib/game/nation-rider-ranking";
 import {
@@ -164,6 +165,8 @@ type StageParticipationRow = Pick<ResultRow,
   "race_edition_id" | "stage_id" | "result_scope" | "rider_name" | "rank"
 > & { academy_rider_id: string };
 
+type StandingsRow = ResultRow & { competitor_key: string };
+
 type ResultRow = {
   id: string;
   race_edition_id: string;
@@ -302,6 +305,7 @@ export type DevelopmentRace = {
 
 export type DevelopmentRaceResult = {
   id: string;
+  checkpoint?: TourCheckpoint;
   raceEditionId: string;
   stageId: string | null;
   scope: ResultRow["result_scope"];
@@ -418,7 +422,7 @@ async function loadJuniorPodiumPortraits(
 ): Promise<NonNullable<DevelopmentTeamOverview["resultRiders"]>> {
   if (!selectedRace) return {};
   const podium = results.filter((row) =>
-    row.raceEditionId === selectedRace.id && row.rank <= 3 && row.academyRiderId,
+    row.raceEditionId === selectedRace.id && (row.rank <= 3 || (row.checkpoint?.rank ?? Infinity) <= 3) && row.academyRiderId,
   );
   const riderIds = unique(podium.flatMap((row) => row.academyRiderId ? [row.academyRiderId] : []));
   if (!riderIds.length) return {};
@@ -597,7 +601,7 @@ export async function getDevelopmentTeamOverview(
   let rosterRows: RosterRow[] = [];
   let registrationRows: RegistrationRow[] = [];
   let selectionRows: SelectionRow[] = [];
-  let resultRows: ResultRow[] = [];
+  let resultRows: StandingsRow[] = [];
   let progressionRows: PodiumProgressionRow[] = [];
 
   const publishedRaceDayStageIds = new Set<string>();
@@ -652,19 +656,19 @@ export async function getDevelopmentTeamOverview(
       .filter((edition) => edition.status === "completed")
       .map((edition) => edition.id);
     const [raceResults, progressionResult, stageProgressionResult] = await Promise.all([
-      collectChunkedPaginatedRows<ResultRow, { message: string }, string>({
+      collectChunkedPaginatedRows<StandingsRow, { message: string }, string>({
         values: visibleEditionIds,
         fetchPage: async (editionIdChunk, from, to) => {
           const result = await admin
             .from("development_race_results")
-            .select("id, race_edition_id, stage_id, result_scope, academy_rider_id, development_team_id, rider_name, team_name, country_code, rank, elapsed_time_seconds, gap_to_winner_seconds, points")
+            .select("id, race_edition_id, stage_id, result_scope, competitor_key, academy_rider_id, development_team_id, rider_name, team_name, country_code, rank, elapsed_time_seconds, gap_to_winner_seconds, points")
             .in("race_edition_id", editionIdChunk)
             .order("race_edition_id", { ascending: true })
             .order("result_scope", { ascending: true })
             .order("rank", { ascending: true })
             .order("id", { ascending: true })
             .range(from, to)
-            .returns<ResultRow[]>();
+            .returns<StandingsRow[]>();
           return { data: result.data, error: result.error };
         },
       }),
@@ -831,14 +835,19 @@ export async function getDevelopmentTeamOverview(
       ),
     ),
   );
+  const selectedRace = results.length
+    ? getSelectedDevelopmentRace(getPublishedDevelopmentRaces(races, results), initialRaceSlug)
+    : undefined;
+  if (selectedRace?.raceFormat === "stage_race") {
+    const checkpoints = buildTourCheckpoints(selectedRace, resultRows);
+    for (const result of results) {
+      const checkpoint = checkpoints.get(result.id);
+      if (checkpoint) result.checkpoint = checkpoint;
+    }
+  }
   const [resultRiders, previousWinningRiderIds] = view === "resultats" && results.length
     ? await Promise.all([
-        loadJuniorPodiumPortraits(
-          admin,
-          context.gameYear,
-          getSelectedDevelopmentRace(getPublishedDevelopmentRaces(races, results), initialRaceSlug),
-          results,
-        ),
+        loadJuniorPodiumPortraits(admin, context.gameYear, selectedRace, results),
         loadPreviousJuniorWinners(admin, roster, context.seasonId),
       ])
     : [undefined, undefined];

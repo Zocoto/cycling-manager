@@ -58,7 +58,8 @@ describe("daily Development Team stage results", () => {
       'if (view === "resultats" && visibleEditions.length)',
     );
     expect(service).toContain("publishedStageCount:");
-    expect(panel).toContain("boards.map");
+    expect(panel).toContain("stages.map");
+    expect(panel).toContain("Général au temps");
     expect(panel).toContain(
       "Le classement général final sera publié après la dernière étape.",
     );

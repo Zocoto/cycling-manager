@@ -49,10 +49,12 @@ export function DevelopmentResults({
   return (
     <section id="dev-results" className="scroll-mt-24 space-y-4">
       <DevelopmentResultBoard
-        key={`${race.id}:${defaultBoard.stage?.id ?? "general"}`}
+        key={`${race.id}:${defaultBoard.stage?.id ?? "general"}:${boards.length}`}
         raceSlug={race.slug}
         calendarHref={`/jeu/centre-de-formation?onglet=development&dev=calendrier&semaine=${week}#dev-race-${race.id}`}
         tour={race.raceFormat === "stage_race"}
+        pointsScale={race.pointsScale}
+        lastStageNumber={Math.max(0, ...race.stages.map(stage => stage.number))}
         federation={race.selectionMode !== "manual" && race.competitionType !== "open"}
         events={races.map(({ slug, name, startDayNumber, endDayNumber }) => ({
           slug, name, startDayNumber, endDayNumber,

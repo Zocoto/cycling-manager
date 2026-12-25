@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import Link from "@/components/ui/app-link";
-import type { DevelopmentStandings } from "@/lib/game/development-result-highlights";
+import { getInterimStandings, type DevelopmentStandings } from "@/lib/game/development-result-highlights";
 import { createAmateurRiderJersey, createNationalTeamRiderJersey } from "@/lib/rider-jersey";
 import type { DevelopmentRace, DevelopmentTeamOverview } from "@/services/development-team";
 import { DevelopmentPodiumProgressionBadge } from "./development-podium-progression-badge";
@@ -21,27 +21,38 @@ type Presentation = {
 };
 
 export function DevelopmentResultBoard({
-  events, raceSlug, calendarHref, tour, boards, portraits, federation,
+  events, raceSlug, calendarHref, tour, lastStageNumber, pointsScale, boards, portraits, federation,
 }: Presentation & {
   events: Pick<DevelopmentRace, "slug" | "name" | "startDayNumber" | "endDayNumber">[];
   raceSlug: string;
   calendarHref: string;
   tour: boolean;
+  lastStageNumber: number;
+  pointsScale: DevelopmentRace["pointsScale"];
   boards: DevelopmentStandings[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [boardIndex, setBoardIndex] = useState(boards[0].stage ? boards.length - 1 : 0);
+  const official = boards[0].stage ? undefined : boards[0];
+  const stages = boards.filter(board => board.stage);
+  const [stageNumber, setStageNumber] = useState(official ? lastStageNumber : stages.at(-1)!.stage!.number);
+  const [general, setGeneral] = useState(!!official);
   const [showAll, setShowAll] = useState(false);
   const [page, setPage] = useState(0);
-  const board = boards[boardIndex];
+  const stage = stages.find(board => board.stage?.number === stageNumber);
+  const final = stageNumber === lastStageNumber ? official : undefined;
+  const cumulative = final ?? (stage && getInterimStandings(stage));
+  const board = (general ? cumulative : stage) ?? stage ?? official!;
+  const interim = board === cumulative && !final;
+  const gc = tour && board === cumulative;
   const own = board.rows.filter((row) => row.own);
   const best = own[0] ?? board.rows[0];
   const full = showAll || !own.length;
   const offset = page * PAGE_SIZE;
   const rows = full ? board.rows.slice(offset, offset + PAGE_SIZE) : own;
   const podium = board.rows.filter((row) => row.rank <= 3).slice(0, 3);
-  const name = board.stage?.name ?? (tour ? "Classement général final" : "Classement final");
+  const name = interim ? `Général provisoire après l’étape ${stageNumber}`
+    : board.stage?.name ?? (tour ? "Classement général final" : "Classement final");
 
   function chooseRace(slug: string) {
     startTransition(() => {
@@ -72,18 +83,48 @@ export function DevelopmentResultBoard({
 
       <div className="overflow-hidden rounded-2xl border border-[#315B3E]/15 bg-white shadow-sm">
         {tour ? (
-          <div className="flex flex-wrap gap-1 p-1.5" role="group" aria-label="Classements du tour">
-            {boards.map(({ stage }, index) => (
-              <button
-                type="button"
-                key={stage?.id ?? "general"}
-                className={`${tabStyle} flex-1 whitespace-nowrap`}
-                aria-pressed={index === boardIndex}
-                onClick={() => { setBoardIndex(index); setPage(0); }}
-              >
-                {stage ? `Étape ${stage.number}` : "Général"}
-              </button>
-            ))}
+          <div className="space-y-1 p-2">
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Étapes publiées">
+              {stages.map(({ stage: leg }) => leg && (
+                <button key={leg.id} type="button" className={`${tabStyle} flex-1 whitespace-nowrap`}
+                  aria-pressed={leg.number === stageNumber}
+                  onClick={() => { setStageNumber(leg.number); setPage(0); }}>
+                  Étape {leg.number}
+                </button>
+              ))}
+              {official && stages.length > 0 && !stages.some(item => item.stage?.number === lastStageNumber) ? (
+                <button type="button" className={tabStyle} aria-pressed={!!final}
+                  onClick={() => { setStageNumber(lastStageNumber); setGeneral(true); setPage(0); }}>
+                  Général final
+                </button>
+              ) : null}
+            </div>
+            {stage ? (
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F4F7F5] p-1" role="group" aria-label="Classements du tour">
+                <button type="button" className={tabStyle} aria-pressed={!gc}
+                  onClick={() => { setGeneral(false); setPage(0); }}>
+                  Résultat de l’étape
+                </button>
+                <button type="button" className={`${tabStyle} disabled:opacity-50`} aria-pressed={gc} disabled={!cumulative}
+                  onClick={() => { setGeneral(true); setPage(0); }}>
+                  Général au temps
+                </button>
+              </div>
+            ) : null}
+            <p className="px-2 py-1 text-xs font-medium leading-relaxed text-[#41665A]">
+              <strong>Le temps cumulé des étapes détermine le général.</strong>{" "}
+              Les points comptent pour le classement UCI juniors une fois le tour terminé.
+            </p>
+            <details className="px-2 pb-1 text-xs leading-relaxed text-[#41665A]">
+              <summary className="cursor-pointer font-bold text-[#176951]">Comment sont attribués les points UCI ?</summary>
+              <p className="mt-1">Les six premiers de chaque étape gagnent respectivement 6, 5, 4, 3, 2 et 1 points. Le général final rapporte des points supplémentaires selon le barème du tour.</p>
+              {pointsScale === "piccolo" ? (
+                <p className="mt-1">Les 19 premiers du général marquent des points. Le podium rapporte 40, 35 et 30 points.</p>
+              ) : pointsScale === "standard" ? (
+                <p className="mt-1">Les 20 premiers du général marquent des points. Le podium rapporte 30, 25 et 20 points.</p>
+              ) : null}
+              <p className="mt-1">Les gains de progression améliorent les notes du junior. Ils ne modifient ni son temps ni ses points UCI.</p>
+            </details>
           </div>
         ) : null}
         <div className="flex items-center gap-3 bg-gradient-to-br from-[#0B302B] to-[#1B5D46] px-3 py-4 text-white sm:gap-5 sm:px-5" aria-live="polite">
@@ -96,17 +137,17 @@ export function DevelopmentResultBoard({
             </h3>
             <p className="mt-1 text-xs font-semibold text-[#D5EBE1]">
               {board.highlight ?? (own.length ? "Meilleur junior de l’équipe" : "Aucun de vos juniors au classement")}
-              {own.length ? (
+              {own.length && !interim ? (
                 <span className="block"><RaceBrief best={best} own={own} runnerUp={board.rows[1]} /></span>
               ) : null}
             </p>
-          </div>
-          <div className="hidden text-right text-xs font-bold tabular-nums sm:block">
-            <p className="text-lg font-black text-[#F2C94C]">{best.points} pts</p>
-            {formatDifference(best)}
+            <p className="mt-1 flex flex-wrap items-baseline gap-x-3 font-black tabular-nums text-[#F2C94C]">
+              <span className="text-base sm:text-lg">{formatRaceTime(best.elapsedTimeSeconds)}</span>
+              {best.rank > 1 ? <span className="text-xs text-white">{formatDifference(best)}</span> : null}
+            </p>
           </div>
         </div>
-        {tour && boards[0].stage ? (
+        {tour && !official ? (
           <p className="bg-[#F4F7F5] px-4 py-2.5 text-xs font-semibold text-[#526B62]">
             Le classement général final sera publié après la dernière étape.
           </p>
@@ -142,11 +183,11 @@ export function DevelopmentResultBoard({
             <tr>
               <th className="w-9 py-2 text-center sm:w-14" scope="col">Rang</th>
               <th className="px-1" scope="col">Coureur</th>
-              <th className="w-8 text-right sm:w-14" scope="col">Pts</th>
-              <th className="hidden w-28 text-right md:table-cell" scope="col">Temps</th>
-              <th className="w-20 pr-2 text-right sm:w-24 sm:pr-4" scope="col">
-                <span className="md:hidden">Temps</span><span className="hidden md:inline">Écart</span>
+              <th className={`w-[5.75rem] text-right sm:w-28 ${interim ? "pr-3 md:pr-0" : ""}`} scope="col">
+                {gc ? "Cumul" : "Temps"}<span className="block text-[#526B62] md:hidden">Écart</span>
               </th>
+              <th className="hidden w-24 pr-3 text-right md:table-cell" scope="col">Écart</th>
+              {!interim ? <th className="w-11 pr-2 text-right sm:w-20 sm:pr-4" scope="col">Pts UCI</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -159,13 +200,12 @@ export function DevelopmentResultBoard({
                   {full ? <p className="mt-0.5 text-[11px] font-medium text-[#526B62]" data-i18n-skip>{row.teamName}</p> : null}
                   {row.podiumProgression ? <DevelopmentPodiumProgressionBadge progression={row.podiumProgression} /> : null}
                 </td>
-                <td className="text-right font-black text-[#875B0C]">{row.points || "—"}</td>
-                <td className="hidden text-right md:table-cell">{formatRaceTime(row.elapsedTimeSeconds)}</td>
-                <td className="pr-2 text-right text-[11px] sm:pr-4 sm:text-xs">
-                  {row.rank === 1 ? (
-                    <><span className="md:hidden">{formatRaceTime(row.elapsedTimeSeconds)}</span><span className="hidden md:inline">—</span></>
-                  ) : formatDifference(row)}
+                <td className={`text-right text-[11px] font-bold sm:text-xs ${interim ? "pr-3 md:pr-0" : ""}`}>
+                  <span className="whitespace-nowrap">{formatRaceTime(row.elapsedTimeSeconds)}</span>
+                  <span className="block text-[#526B62] md:hidden">{row.rank === 1 ? "—" : formatDifference(row)}</span>
                 </td>
+                <td className="hidden pr-3 text-right md:table-cell">{row.rank === 1 ? "—" : formatDifference(row)}</td>
+                {!interim ? <td className="pr-2 text-right font-bold text-[#875B0C] sm:pr-4">{row.points || "—"}</td> : null}
               </tr>
             ))}
           </tbody>

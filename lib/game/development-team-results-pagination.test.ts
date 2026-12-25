@@ -11,8 +11,9 @@ const developmentTeamService = readFileSync(
 describe("classements Development Team volumineux", () => {
   it("charge tous les résultats sans subir la limite PostgREST de 1 000 lignes", () => {
     expect(developmentTeamService).toContain(
-      "collectChunkedPaginatedRows<ResultRow, { message: string }, string>",
+      "collectChunkedPaginatedRows<StandingsRow, { message: string }, string>",
     );
+    expect(developmentTeamService).toContain("result_scope, competitor_key, academy_rider_id");
     expect(developmentTeamService).toContain("values: visibleEditionIds");
     expect(developmentTeamService).toContain(
       '.in("race_edition_id", editionIdChunk)',

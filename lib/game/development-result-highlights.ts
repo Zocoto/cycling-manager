@@ -41,6 +41,26 @@ export type DevelopmentStandings = {
   highlight: string | null;
 };
 
+// A checkpoint is a view of one published stage, never another rewarded result.
+export function getInterimStandings(stage: DevelopmentStandings): DevelopmentStandings | undefined {
+  if (!stage.stage) return;
+  const ranked = stage.rows.filter(row => row.checkpoint).sort((a, b) => a.checkpoint!.rank - b.checkpoint!.rank);
+  const first = ranked[0]?.checkpoint;
+  if (!first) return;
+  return {
+    stage: stage.stage,
+    highlight: null,
+    rows: ranked.map(row => ({
+      ...row,
+      rank: row.checkpoint!.rank,
+      elapsedTimeSeconds: row.checkpoint!.seconds,
+      gapToWinnerSeconds: row.checkpoint!.seconds - first.seconds,
+      points: 0,
+      podiumProgression: null,
+    })),
+  };
+}
+
 type ResultsOverview = Pick<DevelopmentTeamOverview, "team" | "roster" | "races" | "results" | "previousWinningRiderIds">;
 
 export function getDevelopmentStandings(

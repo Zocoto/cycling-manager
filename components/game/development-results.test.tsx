@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   getDevelopmentStandings,
+  getInterimStandings,
   getPublishedDevelopmentRaces,
   getSelectedDevelopmentRace,
 } from "@/lib/game/development-result-highlights";
@@ -110,6 +111,9 @@ describe("Résultats de l’équipe de développement", () => {
     const open = renderToStaticMarkup(<DevelopmentResults overview={data} initialWeek={3} />);
     expect(open).toContain("Première victoire d’étape de la saison");
     expect(open).toContain("après la dernière étape");
+    expect(open).toContain("Général au temps");
+    expect(open).toContain("Le temps cumulé des étapes détermine le général.");
+    expect(open).toContain("Pts UCI");
     expect(open).toContain("semaine=3#dev-race-releve");
     expect(open).not.toContain("Étape 3");
     data.results.push(result(tour, 11, 3), result(tour, 2));
@@ -118,6 +122,32 @@ describe("Résultats de l’équipe de développement", () => {
     expect(closed).toContain("Classement général final");
     expect(closed).toContain("semaine=4#dev-race-releve");
     expect(closed).not.toContain("après la dernière étape");
+  });
+
+  it("ne reporte ni les gains ni les points de l’étape dans le cumul provisoire", () => {
+    const winner = {
+      ...result(tour, 1, 2), points: 6, checkpoint: { rank: 2, seconds: 14501 },
+      podiumProgression: { rank: 1, stageNumber: 2, profileType: "hilly", primaryRatingKey: "hills", ratingChanges: { hills: 0.1 } },
+    } satisfies DevelopmentRaceResult;
+    const rival = { ...result(tour, 2, 2), academyRiderId: null, checkpoint: { rank: 1, seconds: 14480 } };
+    const [stage] = getDevelopmentStandings(fixture([winner, rival]), tour);
+    const gc = getInterimStandings(stage);
+    expect(gc?.highlight).toBeNull();
+    expect(gc?.rows.map(r => [r.rank, r.elapsedTimeSeconds, r.gapToWinnerSeconds, r.own])).toEqual([
+      [1, 14480, 0, false], [2, 14501, 21, true],
+    ]);
+    expect(gc?.rows.every(r => !r.podiumProgression && !r.points)).toBe(true);
+    expect(stage.rows[0]).toMatchObject({ rank: 1, points: 6, podiumProgression: winner.podiumProgression });
+    expect(getInterimStandings(getDevelopmentStandings(fixture([result(classic, 1)]), classic)[0])).toBeUndefined();
+  });
+
+  it("distingue le barème du Piccolo Giro et celui des autres tours", () => {
+    const data = fixture([result(tour, 3, 1)]);
+    const render = () => renderToStaticMarkup(<DevelopmentResults overview={data} />);
+    expect(render()).toContain("30, 25 et 20 points");
+    data.races = data.races.map(race => ({ ...race, pointsScale: "piccolo" }));
+    expect(render()).toContain("40, 35 et 30 points");
+    expect(render()).not.toContain("30, 25 et 20 points");
   });
 
   it("réserve la première victoire en carrière aux classements finaux vérifiables", () => {
