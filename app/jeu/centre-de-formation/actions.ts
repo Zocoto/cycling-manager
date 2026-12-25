@@ -14,6 +14,30 @@ import { getInteractiveActionErrorMessage } from "@/lib/game/interactive-action-
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const CENTER_PATH = "/jeu/centre-de-formation";
+const SCOUTING_UNCONFIRMED = "Envoi non confirmé. Vérifiez les missions en cours.";
+
+type YouthScoutingRequest = {
+  scoutContractId: string;
+  countryId: string;
+  durationDays: number;
+};
+
+export type YouthScoutingRepeatState = {
+  started: string[];
+  failed: string[];
+  error: string | null;
+};
+
+function dispatchYouthScout(
+  supabase: Awaited<ReturnType<typeof authenticatedClient>>,
+  mission: YouthScoutingRequest,
+) {
+  return supabase.rpc("start_current_team_youth_scouting", {
+    p_scout_contract_id: mission.scoutContractId,
+    p_country_id: mission.countryId,
+    p_duration_days: mission.durationDays,
+  });
+}
 
 export async function startYouthScoutingAction(formData: FormData) {
   const scoutContractId = readValue(formData, "scoutContractId");
@@ -34,11 +58,7 @@ export async function startYouthScoutingAction(formData: FormData) {
     );
   }
   const supabase = await authenticatedClient();
-  const result = await supabase.rpc("start_current_team_youth_scouting", {
-    p_scout_contract_id: scoutContractId,
-    p_country_id: countryId,
-    p_duration_days: durationDays,
-  });
+  const result = await dispatchYouthScout(supabase, { scoutContractId, countryId, durationDays });
   if (result.error) {
     redirectWithMessage(
       "scouting",
@@ -50,6 +70,81 @@ export async function startYouthScoutingAction(formData: FormData) {
   }
   revalidateCenter();
   redirectWithMessage("scouting", "succes", "Le scout est en route. Son rapport sera disponible à la fin de la mission.");
+}
+
+function readScoutingRequests(formData: FormData): YouthScoutingRequest[] | null {
+  const values = formData.getAll("missions");
+  const raw = values[0];
+  if (values.length !== 1 || typeof raw !== "string" || raw.length > 4_000) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0 || parsed.length > 20) return null;
+
+  const missions: YouthScoutingRequest[] = [];
+  const seen = new Set<string>();
+  for (const entry of parsed) {
+    if (!entry || typeof entry !== "object" || Object.keys(entry).length !== 3) return null;
+    const { scoutContractId, countryId, durationDays } = entry;
+    if (
+      typeof scoutContractId !== "string" || !isUuid(scoutContractId) ||
+      typeof countryId !== "string" || !isUuid(countryId) ||
+      !isValidYouthScoutingDuration(durationDays) ||
+      seen.has(scoutContractId.toLowerCase())
+    ) return null;
+    seen.add(scoutContractId.toLowerCase());
+    missions.push({ scoutContractId, countryId, durationDays });
+  }
+  return missions;
+}
+
+function scoutingRepeatError(error: { code: string; message: string }) {
+  if (error.code === "23505" || error.message.includes("déjà en mission")) {
+    return "Ce scout est déjà en mission.";
+  }
+  if (error.message.includes("après la fin de la saison")) {
+    return "Cette mission dépasserait la fin de la saison.";
+  }
+  if (error.message.includes("staff actif") || error.message.includes("pays ne peut pas être scouté")) {
+    return "Ce scout ou ce pays n’est plus disponible.";
+  }
+  return SCOUTING_UNCONFIRMED;
+}
+
+export async function repeatYouthScoutingAction(
+  _previous: YouthScoutingRepeatState,
+  formData: FormData,
+): Promise<YouthScoutingRepeatState> {
+  const missions = readScoutingRequests(formData);
+  if (!missions) {
+    return { started: [], failed: [], error: "Les missions sélectionnées sont invalides." };
+  }
+
+  const supabase = await authenticatedClient();
+  const state: YouthScoutingRepeatState = { started: [], failed: [], error: null };
+  // The same RPC as the map checks availability at dispatch time, including stale tabs.
+  for (const mission of missions) {
+    let message: string;
+    try {
+      const { error } = await dispatchYouthScout(supabase, mission);
+      if (!error) {
+        state.started.push(mission.scoutContractId);
+        continue;
+      }
+      message = scoutingRepeatError(error);
+    } catch {
+      message = SCOUTING_UNCONFIRMED;
+    }
+    state.failed.push(mission.scoutContractId);
+    state.error = state.error && state.error !== message ? SCOUTING_UNCONFIRMED : message;
+  }
+  revalidatePath(CENTER_PATH);
+  revalidatePath("/jeu");
+  return state;
 }
 
 export async function recallYouthScoutingMissionAction(formData: FormData) {

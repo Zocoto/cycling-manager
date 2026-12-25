@@ -30,6 +30,7 @@ import { StaffAdditionalSkills } from "@/components/game/staff-skills";
 import { TransferScoutingReportPanel } from "@/components/game/transfer-scouting-report";
 import { YouthTrainingMiniGame } from "@/components/game/youth-training-mini-game";
 import { YouthScoutingMap } from "@/components/game/youth-scouting-map";
+import { YouthScoutRoster } from "@/components/game/youth-scout-roster";
 import { YouthScoutingRecallButton } from "@/components/game/youth-scouting-recall-button";
 import { YouthCandidateRecruitment } from "@/components/game/youth-candidate-recruitment";
 import {
@@ -39,6 +40,7 @@ import {
 import { TRAINING_DOMAIN_LABELS } from "@/lib/game/training";
 import type { TransferScoutingReport } from "@/lib/game/transfer-scouting";
 import {
+  getYouthScoutingRepeatPlans,
   isYouthScoutingCandidateReviewed,
   isYouthScoutingMissionArchived,
 } from "@/lib/game/youth-scouting-history";
@@ -365,6 +367,24 @@ function ScoutingTab({
   const displayedMissions = showReportHistory
     ? archivedMissions
     : recentMissions;
+  const seasonLength = gameSeasonDayCount(overview.gameYear);
+  const currentByContract = new Map(activeMissions.map((mission) => [
+    mission.scoutContractId,
+    {
+      countryName: mission.countryName,
+      countryCode: mission.countryCode,
+      durationDays: mission.durationDays,
+      reportDay: mission.completesDayNumber,
+      supervision: mission.supervisionBonusPercentage,
+    },
+  ]));
+  const repeatPlans = tutorialDemo ? null : getYouthScoutingRepeatPlans(
+    overview.scouts,
+    completedMissions,
+    overview.currentDayNumber,
+    seasonLength,
+    overview.scoutingSupervision,
+  );
   return (
     <div className="mt-7 space-y-8">
       {overview.scoutingRevealActiveUntil ? (
@@ -382,37 +402,42 @@ function ScoutingTab({
       <section aria-labelledby="scouts-title">
         <SectionHeading
           eyebrow="Cellule de recrutement"
-          title="Vos scouts disponibles"
+          title="Vos scouts"
           id="scouts-title"
           description="Un scout ne peut couvrir qu’une zone à la fois. Son niveau améliore le potentiel et les statistiques initiales des jeunes détectés ; une nationalité commune avec le pays ciblé ajoute 15 % d’efficacité."
         />
         {overview.scouts.length ? (
-          <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            {overview.scouts.map((scout) => (
-              <article
-                key={scout.contractId}
-                className={`rounded-2xl border bg-white p-4 ${scout.activeMissionId ? "border-[#F2C94C]/60" : "border-[#315B3E]/12"}`}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <span
-                    className={`fi fi-${scout.countryCode.toLowerCase()} h-5 w-7 rounded shadow-sm`}
-                  />
-                  <span
-                    className={`rounded-full px-2 py-1 text-[9px] font-black uppercase tracking-[0.12em] ${scout.activeMissionId ? "bg-[#F2C94C]/20 text-[#8A6B16]" : "bg-[#72D4B7]/15 text-[#176951]"}`}
-                  >
-                    {scout.activeMissionId ? "En mission" : "Disponible"}
-                  </span>
-                </div>
-                <h3 className="mt-3 font-black text-[#071A17]">
-                  {scout.firstName} {scout.lastName}
-                </h3>
-                <p className="mt-1 text-xs font-bold text-[#60756E]">
-                  {scout.countryName} · Niveau {scout.level}
-                </p>
-                <StaffAdditionalSkills talents={scout.talents ?? []} heading="Spécialités du scout" emptyLabel="Aucune spécialité supplémentaire." />
-              </article>
-            ))}
-          </div>
+          <YouthScoutRoster
+            key={tutorialDemo ? "tutorial" : "roster"}
+            cards={overview.scouts.map((scout) => ({
+              contractId: scout.contractId,
+              name: `${scout.firstName} ${scout.lastName}`,
+              active: Boolean(scout.activeMissionId),
+              current: tutorialDemo ? undefined : currentByContract.get(scout.contractId),
+              plan: repeatPlans?.get(scout.contractId) ?? null,
+              profile: (
+                <>
+                  <div className="flex items-center justify-between gap-3">
+                    <span
+                      className={`fi fi-${scout.countryCode.toLowerCase()} h-5 w-7 rounded shadow-sm`}
+                    />
+                    <span
+                      className={`rounded-full px-2 py-1 text-[9px] font-black uppercase tracking-[0.12em] ${scout.activeMissionId ? "bg-[#F2C94C]/20 text-[#8A6B16]" : "bg-[#72D4B7]/15 text-[#176951]"}`}
+                    >
+                      {scout.activeMissionId ? "En mission" : "Disponible"}
+                    </span>
+                  </div>
+                  <h3 className="mt-3 font-black text-[#071A17]">
+                    {scout.firstName} {scout.lastName}
+                  </h3>
+                  <p className="mt-1 text-xs font-bold text-[#60756E]">
+                    {scout.countryName} · Niveau {scout.level}
+                  </p>
+                  <StaffAdditionalSkills talents={scout.talents ?? []} heading="Spécialités du scout" emptyLabel="Aucune spécialité supplémentaire." />
+                </>
+              ),
+            }))}
+          />
         ) : (
           <EmptyState
             title="Aucun scout dans votre staff"
@@ -426,7 +451,7 @@ function ScoutingTab({
           countries={overview.countries}
           scouts={overview.scouts}
           currentDayNumber={overview.currentDayNumber}
-          seasonLength={gameSeasonDayCount(overview.gameYear)}
+          seasonLength={seasonLength}
           scoutingSupervision={overview.scoutingSupervision}
           defaultCountryId={defaultCountryId}
           errorMessage={errorMessage}

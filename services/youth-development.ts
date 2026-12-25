@@ -379,6 +379,8 @@ export type YouthCandidate = {
 
 export type YouthMission = {
   id: string;
+  scoutContractId: string;
+  countryId: string | null;
   scoutName: string;
   countryName: string;
   countryCode: string;
@@ -901,6 +903,8 @@ async function loadOverview(admin: AdminClient, context: Context) {
     }
     return {
       id: mission.id,
+      scoutContractId: mission.scout_contract_id,
+      countryId: country?.id ?? null,
       scoutName: scout ? `${scout.firstName} ${scout.lastName}` : "Scout",
       countryName: country?.name ?? "Pays inconnu",
       countryCode: country?.code ?? "--",

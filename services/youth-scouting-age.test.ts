@@ -77,8 +77,10 @@ describe("rapports consultés et laissés dans le scouting", () => {
     const source = structuredClone(candidates);
     const overview = await getYouthDevelopmentOverview(client, "viewer");
     expect(overview?.missions).toHaveLength(2);
-    expect(overview!.missions.map(isYouthScoutingMissionArchived)).toEqual([false, false]);
+    // The second report was explicitly archived, even though its juniors are still available.
+    expect(overview!.missions.map(isYouthScoutingMissionArchived)).toEqual([false, true]);
     for (const mission of overview!.missions) {
+      expect(mission).toMatchObject({ scoutContractId: "scout", countryId: "fr", durationDays: 3 });
       expect(mission.candidates.map(({ age, status }) => ({ age, status }))).toEqual([
         { age: 16, status: "spotted" }, { age: 18, status: "spotted" }, { age: 19, status: "expired" },
       ]);
