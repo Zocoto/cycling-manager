@@ -6,6 +6,7 @@ import { useActionState, type ReactNode } from "react";
 
 import {
   claimFederationPresidencyAction,
+  declineFederationCandidacyAction,
   submitFederationCandidacyAction,
   voteFederationPresidentAction,
 } from "@/app/jeu/federations/governance-actions";
@@ -151,6 +152,7 @@ export function FederationElectionPanel({
 
         {overview.phase === "applications" ? (
           <ApplicationsPhase
+            key={overview.electionId}
             countryCode={countryCode}
             overview={overview}
             state={candidacyState}
@@ -161,6 +163,7 @@ export function FederationElectionPanel({
 
         {overview.phase === "voting" ? (
           <VotingPhase
+            key={overview.electionId}
             countryCode={countryCode}
             overview={overview}
             state={voteState}
@@ -188,6 +191,12 @@ export function FederationElectionPanel({
                   : "pour ce mandat."}`}
           </ElectionNotice>
         ) : null}
+        {(overview.phase === "finalized" || overview.phase === "automatic") &&
+          !hasAppointedPresident && overview.voteCount > 0 && overview.blankVoteCount != null ? (
+          <p className="text-sm font-bold text-[#41665A]">
+            Bulletins blancs · {overview.blankVoteCount}
+          </p>
+        ) : null}
       </div>
     </section>
   );
@@ -206,6 +215,10 @@ function ApplicationsPhase({
   action: (payload: FormData) => void;
   pending: boolean;
 }) {
+  const [declineState, declineAction, declinePending] = useActionState(
+    declineFederationCandidacyAction,
+    initialFederationGovernanceActionState,
+  );
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(360px,1.1fr)]">
       <div>
@@ -225,48 +238,72 @@ function ApplicationsPhase({
         </div>
       </div>
 
-      <form action={action} className="rounded-2xl border border-[#315B3E]/12 bg-[#F8FBF9] p-5">
-        <input type="hidden" name="countryCode" value={countryCode} />
-        <p className="text-xs font-black uppercase tracking-[0.14em] text-[var(--federation-secondary)]">
-          {overview.viewerCandidateId
-            ? "Mettre à jour votre candidature"
-            : "Présenter votre candidature"}
-        </p>
-        <p className="mt-2 text-sm font-semibold leading-6 text-[#60756E]">
-          Votre profession de foi est publique et restera attachée à ce scrutin.
-          Votre équipe doit conserver cette nationalité pendant tout le mandat.
-        </p>
-        <textarea
-          name="manifesto"
-          required
-          minLength={40}
-          maxLength={800}
-          disabled={!overview.canApply || pending}
-          placeholder="Présentez en quelques lignes votre projet pour la fédération…"
-          className="mt-4 min-h-40 w-full resize-y rounded-xl border border-[#315B3E]/18 bg-white p-4 text-sm font-semibold leading-6 text-[#183F37] outline-none focus:border-[var(--federation-secondary)] disabled:cursor-not-allowed disabled:bg-[#EEF3F1]"
-        />
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs font-bold text-[#60756E]">
-            40 à 800 caractères · {overview.electionType === "exceptional"
-              ? formatExceptionalDeadline(overview.applicationsCloseAt)
-              : `clôture J${getSeasonNegotiationStartDay(overview.termStartGameYear - 1) + 3}`}
-          </span>
-          <button
-            type="submit"
-            disabled={!overview.canApply || pending}
-            className="min-h-11 rounded-xl bg-[var(--federation-primary)] px-5 text-sm font-black text-white disabled:cursor-not-allowed disabled:bg-[#9AA9A3]"
-          >
-            {pending ? "Enregistrement…" : overview.viewerCandidateId ? "Mettre à jour" : "Déposer"}
-          </button>
-        </div>
-        {!overview.viewerIsEligible ? (
-          <ActionFeedback status="error" message="Votre équipe ne figure pas sur la liste électorale arrêtée à l’ouverture des candidatures." />
-        ) : overview.candidacyBlockReason ? (
-          <ActionFeedback status="error" message={overview.candidacyBlockReason} />
-        ) : (
-          <ActionFeedback status={state.status} message={state.message} />
-        )}
-      </form>
+      <div className={`rounded-2xl border border-[#315B3E]/12 bg-[#F8FBF9] p-5 ${overview.canApply ? "order-first xl:order-last" : ""}`}>
+        {overview.canApply && !overview.viewerCandidateId && overview.electionId ? (
+          <div className="mb-5 border-b border-[#315B3E]/15 pb-4">
+            {overview.viewerDeclinedCandidacy ? (
+              <p role="status" className="text-sm font-black text-[#176951]">
+                Le rappel de candidature est désactivé pour ce scrutin.
+              </p>
+            ) : (
+              <form action={declineAction}>
+                <input type="hidden" name="countryCode" value={countryCode} />
+                <input type="hidden" name="electionId" value={overview.electionId} />
+                <button type="submit" disabled={declinePending || pending}
+                  className="min-h-11 rounded-xl border border-[#315B3E]/25 bg-white px-4 py-2 text-sm font-bold text-[#183F37] hover:bg-[#EEF3F1] disabled:opacity-60">
+                  {declinePending ? "Enregistrement…" : "Je ne souhaite pas me présenter"}
+                </button>
+                <ActionFeedback status={declineState.status} message={declineState.message} />
+              </form>
+            )}
+            <p className="mt-2 text-xs font-semibold leading-5 text-[#526B62]">
+              Vous pouvez changer d’avis jusqu’à la clôture des candidatures. Votre droit de vote reste inchangé.
+            </p>
+          </div>
+        ) : null}
+        <form action={action}>
+          <input type="hidden" name="countryCode" value={countryCode} />
+          <p className="text-xs font-black uppercase tracking-[0.14em] text-[var(--federation-secondary)]">
+            {overview.viewerCandidateId
+              ? "Mettre à jour votre candidature"
+              : "Présenter votre candidature"}
+          </p>
+          <p className="mt-2 text-sm font-semibold leading-6 text-[#60756E]">
+            Votre profession de foi est publique et restera attachée à ce scrutin.
+            Votre équipe doit conserver cette nationalité pendant tout le mandat.
+          </p>
+          <textarea
+            name="manifesto"
+            required
+            minLength={40}
+            maxLength={800}
+            disabled={!overview.canApply || pending || declinePending}
+            placeholder="Présentez en quelques lignes votre projet pour la fédération…"
+            className="mt-4 min-h-40 w-full resize-y rounded-xl border border-[#315B3E]/18 bg-white p-4 text-sm font-semibold leading-6 text-[#183F37] outline-none focus:border-[var(--federation-secondary)] disabled:cursor-not-allowed disabled:bg-[#EEF3F1]"
+          />
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-bold text-[#60756E]">
+              40 à 800 caractères · {overview.electionType === "exceptional"
+                ? formatExceptionalDeadline(overview.applicationsCloseAt)
+                : `clôture J${getSeasonNegotiationStartDay(overview.termStartGameYear - 1) + 3}`}
+            </span>
+            <button
+              type="submit"
+              disabled={!overview.canApply || pending || declinePending}
+              className="min-h-11 rounded-xl bg-[var(--federation-primary)] px-5 text-sm font-black text-white disabled:cursor-not-allowed disabled:bg-[#9AA9A3]"
+            >
+              {pending ? "Enregistrement…" : overview.viewerCandidateId ? "Mettre à jour" : "Déposer"}
+            </button>
+          </div>
+          {!overview.viewerIsEligible ? (
+            <ActionFeedback status="error" message="Votre équipe ne figure pas sur la liste électorale arrêtée à l’ouverture des candidatures." />
+          ) : overview.candidacyBlockReason ? (
+            <ActionFeedback status="error" message={overview.candidacyBlockReason} />
+          ) : (
+            <ActionFeedback status={state.status} message={state.message} />
+          )}
+        </form>
+      </div>
     </div>
   );
 }
@@ -284,6 +321,7 @@ function VotingPhase({
   action: (payload: FormData) => void;
   pending: boolean;
 }) {
+  const disabled = !overview.canVote || !overview.electionId || pending;
   if (overview.candidates.length === 0) {
     return (
       <ElectionNotice tone="neutral">
@@ -296,31 +334,19 @@ function VotingPhase({
   }
 
   return (
-    <form action={action}>
+    <form action={action} key={overview.viewerVotedCandidateId ?? (overview.viewerVotedBlank ? "blank" : "new")}>
       <input type="hidden" name="countryCode" value={countryCode} />
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h3 className="text-2xl font-black text-[#183F37]">
-            Choisir le prochain président
-          </h3>
-          <p className="mt-2 text-sm font-semibold text-[#60756E]">
-            Le choix reste secret jusqu’à la clôture. Vous pouvez le modifier
-            {overview.electionType === "exceptional"
-              ? ` ${formatExceptionalDeadline(overview.votingCloseAt)}.`
-              : ` jusqu’à la fin de J${gameSeasonDayCount(overview.termStartGameYear - 1)}.`}
-          </p>
-        </div>
-        <button
-          type="submit"
-          disabled={!overview.canVote || pending}
-          className="min-h-11 rounded-xl bg-[var(--federation-primary)] px-5 text-sm font-black text-white disabled:cursor-not-allowed disabled:bg-[#9AA9A3]"
-        >
-          {pending
-            ? "Enregistrement…"
-            : overview.viewerVotedCandidateId
-              ? "Modifier mon vote"
-              : "Enregistrer mon vote"}
-        </button>
+      <input type="hidden" name="electionId" value={overview.electionId} />
+      <div>
+        <h3 className="text-2xl font-black text-[#183F37]">
+          Choisir le prochain président
+        </h3>
+        <p className="mt-2 text-sm font-semibold text-[#60756E]">
+          Le choix reste secret jusqu’à la clôture. Vous pouvez le modifier
+          {overview.electionType === "exceptional"
+            ? ` jusqu’à la ${formatExceptionalDeadline(overview.votingCloseAt)}.`
+            : ` jusqu’à la fin de J${gameSeasonDayCount(overview.termStartGameYear - 1)}.`}
+        </p>
       </div>
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
         {overview.candidates.map((candidate) => (
@@ -333,7 +359,7 @@ function VotingPhase({
               name="candidateId"
               value={candidate.id}
               defaultChecked={overview.viewerVotedCandidateId === candidate.id}
-              disabled={!overview.canVote || pending}
+              disabled={disabled}
               required
               className="mt-1 h-5 w-5 shrink-0 accent-[var(--federation-secondary)]"
             />
@@ -350,7 +376,24 @@ function VotingPhase({
             </span>
           </label>
         ))}
+        <label className="flex cursor-pointer gap-4 rounded-2xl border border-[#315B3E]/12 bg-[#F8FBF9] p-5 transition has-checked:border-[var(--federation-secondary)]/55 has-checked:bg-[#E5F4ED]">
+          <input type="radio" name="candidateId" value="blank" required
+            disabled={disabled} defaultChecked={overview.viewerVotedBlank === true && !overview.viewerVotedCandidateId}
+            className="mt-1 h-5 w-5 shrink-0 accent-[var(--federation-secondary)]" />
+          <span>
+            <span className="block font-black text-[#183F37]">Voter blanc</span>
+            <span className="mt-2 block text-sm font-semibold leading-6 text-[#60756E]">
+              Votre bulletin compte dans la participation sans donner de voix à un candidat.
+            </span>
+          </span>
+        </label>
       </div>
+      <button type="submit" disabled={disabled}
+        className="mt-5 min-h-11 w-full rounded-xl bg-[var(--federation-primary)] px-5 text-sm font-black text-white disabled:cursor-not-allowed disabled:bg-[#9AA9A3] sm:w-auto">
+        {pending ? "Enregistrement…" : overview.viewerVotedCandidateId || overview.viewerVotedBlank
+          ? "Modifier mon vote"
+          : "Enregistrer mon vote"}
+      </button>
       {!overview.viewerIsEligible ? (
         <ActionFeedback status="error" message="Votre équipe ne dispose pas d’une voix sur ce scrutin." />
       ) : (

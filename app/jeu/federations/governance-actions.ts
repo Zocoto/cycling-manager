@@ -19,6 +19,8 @@ export type FederationGovernanceActionState = {
 const countryCodeSchema = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/);
 const manifestoSchema = z.string().trim().min(40).max(800);
 const candidateIdSchema = z.string().uuid();
+const electionIdSchema = z.string().uuid();
+const ballotChoiceSchema = z.tuple([z.union([candidateIdSchema, z.literal("blank")])]);
 const hostingEventTypeSchema = z.enum([
   "world_championship_pro",
   "continental_championship_pro",
@@ -154,6 +156,12 @@ const raceBlueprintSchema = z
     }
   });
 
+function refreshFederationElection(countryCode: string) {
+  revalidatePath(`/jeu/federations/${countryCode.toLowerCase()}`);
+  revalidatePath("/jeu");
+  refresh();
+}
+
 export async function claimFederationPresidencyAction(
   _previousState: FederationGovernanceActionState,
   formData: FormData,
@@ -178,9 +186,8 @@ export async function claimFederationPresidencyAction(
     }
     return { status: "error", message: result.error.message || "L’élection n’a pas pu être ouverte." };
   }
-  revalidatePath(`/jeu/federations/${countryCode.data.toLowerCase()}`);
   revalidatePath(`/jeu/nations/${countryCode.data.toLowerCase()}`);
-  refresh();
+  refreshFederationElection(countryCode.data);
   return { status: "success", message: "Le scrutin est ouvert : 24 heures de candidatures, puis 48 heures de vote. Consultez les candidatures et pensez à voter." };
 }
 
@@ -224,8 +231,7 @@ export async function submitFederationCandidacyAction(
     };
   }
 
-  revalidatePath(`/jeu/federations/${countryCode.data.toLowerCase()}`);
-  refresh();
+  refreshFederationElection(countryCode.data);
   return {
     status: "success",
     message:
@@ -233,14 +239,38 @@ export async function submitFederationCandidacyAction(
   };
 }
 
+export async function declineFederationCandidacyAction(
+  _previousState: FederationGovernanceActionState,
+  formData: FormData,
+): Promise<FederationGovernanceActionState> {
+  const countryCode = countryCodeSchema.safeParse(formData.get("countryCode"));
+  const electionId = electionIdSchema.safeParse(formData.get("electionId"));
+  if (!countryCode.success || !electionId.success) {
+    return { status: "error", message: "Ce scrutin est invalide." };
+  }
+  const supabase = await createSupabaseServerClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) return { status: "error", message: "Votre session a expiré." };
+
+  const result = await supabase.rpc("decline_national_federation_candidacy", {
+    p_election_id: electionId.data,
+  });
+  if (result.error) {
+    return { status: "error", message: result.error.message || "Votre choix n’a pas été enregistré." };
+  }
+  refreshFederationElection(countryCode.data);
+  return { status: "success", message: "Le rappel de candidature est désactivé pour ce scrutin." };
+}
+
 export async function voteFederationPresidentAction(
   _previousState: FederationGovernanceActionState,
   formData: FormData,
 ): Promise<FederationGovernanceActionState> {
   const countryCode = countryCodeSchema.safeParse(formData.get("countryCode"));
-  const candidateId = candidateIdSchema.safeParse(formData.get("candidateId"));
-  if (!countryCode.success || !candidateId.success) {
-    return { status: "error", message: "Sélectionnez une candidature valide." };
+  const electionId = electionIdSchema.safeParse(formData.get("electionId"));
+  const choice = ballotChoiceSchema.safeParse(formData.getAll("candidateId"));
+  if (!countryCode.success || !electionId.success || !choice.success) {
+    return { status: "error", message: "Choisissez un candidat ou le vote blanc." };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -252,9 +282,12 @@ export async function voteFederationPresidentAction(
     return { status: "error", message: "Votre session a expiré." };
   }
 
-  const result = await supabase.rpc("vote_national_federation_president", {
-    p_country_code: countryCode.data,
-    p_candidate_id: candidateId.data,
+  const [candidate] = choice.data;
+  const blank = candidate === "blank";
+  const result = await supabase.rpc("cast_national_federation_ballot", {
+    p_election_id: electionId.data,
+    p_candidate_id: blank ? null : candidate,
+    p_blank: blank,
   });
   if (result.error) {
     console.error("Échec de vote fédéral :", {
@@ -267,12 +300,12 @@ export async function voteFederationPresidentAction(
     };
   }
 
-  revalidatePath(`/jeu/federations/${countryCode.data.toLowerCase()}`);
-  revalidatePath("/jeu");
+  refreshFederationElection(countryCode.data);
   return {
     status: "success",
-    message:
-      "Votre voix est enregistrée. Vous pouvez la modifier jusqu’à la clôture du scrutin.",
+    message: blank
+      ? "Votre vote blanc est enregistré. Vous pouvez le modifier jusqu’à la clôture du scrutin."
+      : "Votre voix est enregistrée. Vous pouvez la modifier jusqu’à la clôture du scrutin.",
   };
 }
 

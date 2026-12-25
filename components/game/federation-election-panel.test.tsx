@@ -73,3 +73,71 @@ describe("FederationElectionPanel", () => {
     expect(claimMarkup).toContain("Pensez à voter");
   });
 });
+
+const electionId = "52671bf7-efa4-4d60-891a-be264404a6d9";
+const candidate = {
+  id: "c53997a3-4f41-47df-9d8b-48efafdf6397", directorName: "Dan Martin",
+  teamName: "Test", manifesto: "Mon projet de fédération", isViewer: false, voteCount: null,
+};
+function panel(changes: Partial<FederationGovernanceOverview> = {}) {
+  const overview: FederationGovernanceOverview = {
+    electionId, phase: "applications", electionType: "regular", termStartGameYear: 7,
+    termEndGameYear: 8, applicationsCloseAt: null, votingCloseAt: null,
+    eligibleTeamCount: 6, voteCount: 0, viewerIsEligible: true,
+    viewerCandidateId: null, viewerVotedCandidateId: null, canApply: true,
+    canVote: false, candidacyBlockReason: null, viewerIsPresident: false,
+    presidentName: null, candidates: [candidate], journal: [], ...changes,
+  };
+  return renderToStaticMarkup(<FederationElectionPanel countryCode="FR" overview={overview} />);
+}
+
+describe("Choix du DS pour le scrutin fédéral", () => {
+  it.each([[7, "J21–J24", "J25–J28"], [9, "J28–J31", "J32–J35"]] as const)(
+    "affiche les fenêtres du mandat S%i et un refus indépendant de la profession de foi",
+    (termStartGameYear, applications, votes) => {
+      const markup = panel({ termStartGameYear, termEndGameYear: termStartGameYear + 1 });
+      expect(markup).toContain(applications);
+      expect(markup).toContain(votes);
+      const declineForm = markup.split("</form>").find(form => form.includes("Je ne souhaite pas me présenter"));
+      expect(declineForm).toContain(electionId);
+      expect(declineForm).not.toContain('name="manifesto"');
+      expect(markup).toContain("Déposer");
+    },
+  );
+
+  it("permet de changer d’avis sans redemander une réponse", () => {
+    const declined = panel({ viewerDeclinedCandidacy: true });
+    expect(declined).toContain("Le rappel de candidature est désactivé pour ce scrutin.");
+    expect(declined).not.toContain("Je ne souhaite pas me présenter");
+    expect(declined).toContain("Déposer");
+    for (const hidden of [panel({ viewerCandidateId: candidate.id }), panel({ canApply: false })]) {
+      expect(hidden).not.toContain("Je ne souhaite pas me présenter");
+    }
+  });
+
+  it("distingue un vote blanc explicite, un vote exprimé et une absence de vote", () => {
+    const voting = { phase: "voting" as const, canApply: false, canVote: true, voteCount: 3, blankVoteCount: 2 };
+    const pending = panel(voting);
+    expect(pending).toContain("Voter blanc");
+    expect(pending).toContain("3/6");
+    expect(pending).toContain(electionId);
+    expect(pending).not.toContain("Bulletins blancs");
+    expect(pending).not.toMatch(/<input[^>]* checked=/);
+    expect(pending).toContain("Enregistrer mon vote");
+    const blank = panel({ ...voting, viewerVotedBlank: true });
+    expect(blank).toMatch(/<input(?=[^>]*value="blank")(?=[^>]* checked=)[^>]*>/);
+    expect(blank).toContain("Modifier mon vote");
+    const chosen = panel({ ...voting, viewerVotedCandidateId: candidate.id });
+    expect(chosen).not.toMatch(/<input(?=[^>]*value="blank")(?=[^>]* checked=)[^>]*>/);
+    expect(chosen).toContain("Modifier mon vote");
+    expect(panel({ ...voting, candidates: [] })).not.toContain("Voter blanc");
+    expect(panel({ ...voting, canVote: false, viewerIsEligible: false }))
+      .toMatch(/<input(?=[^>]*value="blank")(?=[^>]* disabled=)[^>]*>/);
+  });
+
+  it.each(["finalized", "automatic"] as const)("affiche les blancs après clôture (%s)", (phase) => {
+    const markup = panel({ phase, voteCount: 3, blankVoteCount: 2 });
+    expect(markup).toContain("Bulletins blancs · 2");
+    expect(markup).not.toContain("Voter blanc");
+  });
+});

@@ -280,22 +280,25 @@ describe("dashboard DS assistant", () => {
     expect(buildDashboardAssistantLines({ ...options, now: new Date("2026-10-19T12:00:00Z") }).alerts[0].id).toBe("negative-cash");
     expect(buildDashboardAssistantLines({ ...options, now: new Date("2026-10-19T19:00:00Z") }).alerts[0].id).toBe("negative-cash");
   });
-  it("links an open federation vote to its panel and hides the alert at the Paris deadline", () => {
+  it.each(["applications", "voting"] as const)("links an open election (%s) to its panel until the Paris deadline", (phase) => {
     const closesAt = "2026-11-10T18:00:00Z";
     const options = {
-      snapshot: { ...snapshot, federationVoteReminder: { countryCode: "BE", closesAt } },
+      snapshot: { ...snapshot, federationVoteReminder: { countryCode: "BE", closesAt, phase } },
       rewardCount: 0,
       cashBalance: 0,
     };
     const before = buildDashboardAssistantLines({ ...options, now: new Date("2026-11-10T17:59:59Z") });
-    expect(before.alerts.slice(0, 5).find(line => line.id === "federation-vote-reminder")).toMatchObject({
+    const applications = phase === "applications";
+    const id = applications ? "federation-candidacy-reminder" : "federation-vote-reminder";
+    expect(before.alerts.slice(0, 5).find(line => line.id === id)).toMatchObject({
       tone: "alert",
-      title: "Vote fédéral ouvert",
+      title: applications ? "Candidatures fédérales ouvertes" : "Vote fédéral ouvert",
+      keepVisible: true,
       detail: expect.stringContaining("19:00"),
       href: "/jeu/federations/be?onglet=governance#election-federale",
     });
     const after = buildDashboardAssistantLines({ ...options, now: new Date(closesAt) });
-    expect(after.alerts.some(line => line.id === "federation-vote-reminder")).toBe(false);
+    expect(after.alerts.some(line => line.id === id)).toBe(false);
   });
 
   it("links the CN reminder to the route picker until the end of J28 in Paris", () => {

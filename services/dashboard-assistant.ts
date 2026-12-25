@@ -697,7 +697,7 @@ function normalizeCountryCode(value: unknown): string | null {
   return countryCode && /^[A-Z]{2}$/.test(countryCode) ? countryCode : null;
 }
 
-function normalizeFederationVoteReminder(value: unknown): DashboardFederationVoteReminder | null {
+function normalizeCountryDeadline(value: unknown) {
   if (!value || typeof value !== "object") return null;
   const reminder = value as Record<string, unknown>;
   const countryCode = normalizeCountryCode(reminder.countryCode);
@@ -707,8 +707,20 @@ function normalizeFederationVoteReminder(value: unknown): DashboardFederationVot
     : null;
 }
 
+function normalizeFederationVoteReminder(value: unknown): DashboardFederationVoteReminder | null {
+  if (!value || typeof value !== "object") return null;
+  // Legacy responses had only a voting deadline. A separate application
+  // deadline prevents older clients from inviting members to vote too early.
+  const { phase = "voting", countryCode, applicationsCloseAt } = value as Record<string, unknown>;
+  if (phase !== "applications" && phase !== "voting") return null;
+  const timing = normalizeCountryDeadline(
+    phase === "applications" ? { countryCode, closesAt: applicationsCloseAt } : value,
+  );
+  return timing ? { ...timing, phase } : null;
+}
+
 function normalizeNationalChampionshipRouteReminder(value: unknown): DashboardNationalChampionshipRouteReminder | null {
-  const timing = normalizeFederationVoteReminder(value);
+  const timing = normalizeCountryDeadline(value);
   if (!timing) return null;
   const { targetGameYear } = value as Record<string, unknown>;
   return typeof targetGameYear === "number" && Number.isSafeInteger(targetGameYear) && targetGameYear > 1

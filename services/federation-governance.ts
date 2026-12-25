@@ -32,6 +32,10 @@ export type FederationJournalEntry = {
 };
 
 export type FederationGovernanceOverview = {
+  electionId?: string;
+  viewerDeclinedCandidacy?: boolean;
+  viewerVotedBlank?: boolean;
+  blankVoteCount?: number | null;
   phase: FederationElectionPhase;
   electionType: FederationElectionType;
   isPresidencyClaim?: boolean;
@@ -79,7 +83,7 @@ type CandidateRow = {
   withdrawn_at: string | null;
 };
 type VoteRow = {
-  candidate_id: string;
+  candidate_id: string | null;
   team_id: string;
   sporting_director_id: string;
 };
@@ -277,17 +281,22 @@ export async function getFederationGovernanceOverview({
     const electorate = electorateResult.data ?? [];
     const candidateRows = candidatesResult.data ?? [];
     const votes = votesResult.data ?? [];
-    const viewerElector = viewerTeamId
-      ? electorate.find((entry) => entry.team_id === viewerTeamId) ?? null
-      : null;
-    const viewerEligibilityResult = viewerElector
-      ? await admin.rpc("is_national_federation_candidate_eligible", {
+    const viewerElector = electorate.find(
+      (entry) => entry.team_id === viewerTeamId && entry.sporting_director_id === viewerDirectorId,
+    );
+    const viewerVote = viewerElector
+      ? votes.find((vote) => vote.team_id === viewerElector.team_id &&
+          vote.sporting_director_id === viewerElector.sporting_director_id)
+      : undefined;
+    const viewerEligibilityResult = viewerElector && election.status === "applications"
+      ? await admin.rpc("get_federation_candidacy_status", {
           p_election_id: election.id,
           p_team_id: viewerElector.team_id,
+          p_sporting_director_id: viewerElector.sporting_director_id,
         })
-      : { data: false, error: null };
+      : { data: null, error: null };
     if (viewerEligibilityResult.error) throw viewerEligibilityResult.error;
-    const viewerCanStand = viewerEligibilityResult.data === true;
+    const viewerCanStand = viewerEligibilityResult.data?.eligible === true;
     const directorIds = [
       ...new Set(candidateRows.map((candidate) => candidate.sporting_director_id)),
     ];
@@ -346,7 +355,11 @@ export async function getFederationGovernanceOverview({
     );
 
     return {
+      electionId: election.id,
       phase: election.status,
+      viewerDeclinedCandidacy: viewerEligibilityResult.data?.declined === true,
+      viewerVotedBlank: viewerVote?.candidate_id === null,
+      blankVoteCount: revealVotes ? votes.filter((vote) => vote.candidate_id === null).length : null,
       electionType: election.election_type,
       isPresidencyClaim: election.is_presidency_claim === true,
       canClaimPresidency,
@@ -360,11 +373,8 @@ export async function getFederationGovernanceOverview({
       viewerCandidateId:
         candidates.find((candidate) => candidate.isViewer)?.id ?? null,
       viewerVotedCandidateId:
-        votes.find(
-          (vote) =>
-            vote.team_id === viewerTeamId &&
-            activeCandidateIds.has(vote.candidate_id),
-        )?.candidate_id ?? null,
+        viewerVote?.candidate_id && activeCandidateIds.has(viewerVote.candidate_id)
+          ? viewerVote.candidate_id : null,
       canApply:
         election.status === "applications" &&
         Boolean(viewerElector) &&
@@ -374,7 +384,7 @@ export async function getFederationGovernanceOverview({
         Boolean(viewerElector) &&
         candidates.length > 0,
       candidacyBlockReason:
-        viewerElector && !viewerCanStand
+        election.status === "applications" && viewerElector && !viewerCanStand
           ? "Votre prochain sponsor principal affiliera votre équipe à une autre fédération pendant ce mandat : vous ne pouvez pas vous présenter."
           : null,
       viewerIsPresident,

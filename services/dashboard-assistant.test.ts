@@ -80,6 +80,7 @@ describe("shop stock alerts", () => {
 describe("first-season dashboard alerts", () => {
   it.each([false, true])("shows advanced alerts only with a completed season of experience (%s)", async (experienced) => {
     const mock = client({
+      federationVoteReminder: { countryCode: "be", phase: "applications", applicationsCloseAt: "2026-11-10T18:00:00Z" },
       developmentTeamSetup: { required: true, currentDayNumber: 3 },
       developmentRaceRegistrationReminder: {
         count: 1,
@@ -101,12 +102,16 @@ describe("first-season dashboard alerts", () => {
 
     const { initial, complete } = getCurrentDashboardAssistantSummaries(mock.supabase, authUserId);
     for (const [snapshot, enriched] of [[await initial, false], [await complete, true]] as const) {
-      const { alerts } = buildDashboardAssistantLines({ snapshot: snapshot!, rewardCount: 0, cashBalance: null });
+      const { alerts } = buildDashboardAssistantLines({
+        snapshot: snapshot!, rewardCount: 0, cashBalance: null, now: new Date("2026-11-10T17:00:00Z"),
+      });
       const ids = alerts.map(({ id }) => id);
       expect(ids.includes("development-team-setup")).toBe(experienced);
       expect(ids.includes("development-race-registration-reminder")).toBe(experienced);
       expect(ids.includes("federation-equipment-selection")).toBe(experienced && enriched);
       expect(ids).toContain("equipment-partner-signature");
+      expect(ids).toContain("federation-candidacy-reminder");
+      expect(ids).not.toContain("federation-vote-reminder");
     }
     expect(from).toHaveBeenCalledExactlyOnceWith("team_manager_assignments");
     expect(query.eq.mock.calls).toEqual([
@@ -181,11 +186,11 @@ describe("dashboard physiotherapist payload", () => {
     expect(mock.from).toHaveBeenCalledTimes(2);
   });
 
-  it("loads an eligible federation vote from the existing first dashboard response", async () => {
+  it.each([undefined, "applications", "voting"])("loads an eligible election (%s) from the existing dashboard response", async (phase) => {
     const closesAt = "2026-11-10T18:00:00+00:00";
-    const mock = client({ federationVoteReminder: { countryCode: "be", closesAt }, items: [] });
+    const mock = client({ federationVoteReminder: { countryCode: "be", phase, ...(phase === "applications" ? { applicationsCloseAt: closesAt } : { closesAt }) }, items: [] });
     const summaries = getCurrentDashboardAssistantSummaries(mock.supabase, authUserId);
-    const federationVoteReminder = { countryCode: "BE", closesAt };
+    const federationVoteReminder = { countryCode: "BE", closesAt, phase: phase ?? "voting" };
     expect(await summaries.initial).toMatchObject({ federationVoteReminder });
     expect(await summaries.complete).toMatchObject({ federationVoteReminder });
     expect(mock.rpc).toHaveBeenCalledTimes(7);
@@ -201,6 +206,8 @@ describe("dashboard physiotherapist payload", () => {
   });
 
   it.each([null, [], {}, { federationVoteReminder: null },
+    { federationVoteReminder: { countryCode: "BE", closesAt: "2026-11-10T18:00:00Z", phase: "finalized" } },
+    { federationVoteReminder: { countryCode: "BE", closesAt: "2026-11-10T18:00:00Z", phase: null } },
     { federationVoteReminder: { countryCode: "../be", closesAt: "2026-11-10T18:00:00Z" } },
     { federationVoteReminder: { countryCode: "BE", closesAt: "invalid" } },
   ])("does not show an election from absent, legacy or malformed payloads (%j)", async payload => {

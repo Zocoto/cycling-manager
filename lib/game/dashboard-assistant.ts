@@ -158,6 +158,7 @@ export type DashboardFormCampReportSummary = {
 export type DashboardFederationVoteReminder = {
   countryCode: string;
   closesAt: string;
+  phase: "applications" | "voting";
 };
 
 export type DashboardNationalChampionshipRouteReminder = {
@@ -226,6 +227,7 @@ const ALERT_PRIORITY = [
   "race-roster-alerts",
   "negative-cash",
   "federation-vote-reminder",
+  "federation-candidacy-reminder",
   "national-championship-route-reminder",
   "halloween-shop-closing",
   "development-race-registration-reminder",
@@ -605,17 +607,21 @@ export function buildDashboardAssistantLines({
     });
   }
 
-  const federationVote = snapshot.federationVoteReminder;
-  const voteClosesAt = federationVote ? Date.parse(federationVote.closesAt) : NaN;
-  if (federationVote && voteClosesAt > now.getTime()) {
-    const deadline = FEDERATION_VOTE_DEADLINE_FORMAT.format(voteClosesAt);
+  const election = snapshot.federationVoteReminder;
+  const electionClosesAt = election ? Date.parse(election.closesAt) : NaN;
+  if (election && electionClosesAt > now.getTime()) {
+    const deadline = FEDERATION_VOTE_DEADLINE_FORMAT.format(electionClosesAt);
+    const applications = election.phase === "applications";
     alerts.push({
-      id: "federation-vote-reminder",
+      id: applications ? "federation-candidacy-reminder" : "federation-vote-reminder",
       tone: "alert",
-      metric: "Vote",
-      title: "Vote fédéral ouvert",
-      detail: `Élection du président · clôture ${deadline}.`,
-      href: `/jeu/federations/${federationVote.countryCode.toLowerCase()}?onglet=governance#election-federale`,
+      metric: applications ? election.countryCode : "Vote",
+      title: applications ? "Candidatures fédérales ouvertes" : "Vote fédéral ouvert",
+      detail: applications
+        ? `Postuler ou décliner avant le ${deadline}.`
+        : `Élection du président · clôture ${deadline}.`,
+      href: `/jeu/federations/${election.countryCode.toLowerCase()}?onglet=governance#election-federale`,
+      keepVisible: true,
     });
   }
 
