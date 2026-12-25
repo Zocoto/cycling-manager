@@ -410,7 +410,8 @@
       "albumEditionId": "cyclo-stickers-s5-s4-final-v1",
       "art": "vignette-renne",
       "delivery": {
-        "kind": "wallet_item"
+        "kind": "collector_booster",
+        "editionId": "cyclo-stickers-s5-s4-final-v1"
       }
     },
     {

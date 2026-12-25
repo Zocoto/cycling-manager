@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const { items, advent } = window.noelCatalogue;
-  const { milestones, normalizeFlightDay, settleFlight, rarity, silverTrade, throwQualities, normalizeThrowQualities } = window.noelRules;
+  const { milestones, throwQualities, normalizeThrowQualities } = window.noelRules;
   const find = (selector, root = document) => root.querySelector(selector);
   const all = (selector, root = document) => [...root.querySelectorAll(selector)];
   const num = value => new Intl.NumberFormat("fr-FR").format(value);
@@ -15,7 +15,6 @@
   const shopGrid = find("#shop-grid");
   const categories = { tout: "Tout", portrait: "Portrait", gestion: "Consommables", collection: "Collection" };
   const slots = { fond: "Fond", chapeau: "Chapeau", tenue: "Tenue", masque: "Masque", lunettes: "Lunettes", cadre: "Cadre" };
-  const rarityLabels = { bronze: "Bronze", silver: "Argent", gold: "Or", holographic: "Hors Série" };
   let state = load(), view = "noel", shopFilter = "tout", toastTimer, currentRunDay = state.day, activeFlight = null;
   let shopNeedsRefresh = false;
   function fresh() { return {state:"loading",day:1,balance:0,quantities:{},deliveredInventory:{},obtained:{},bought:{},equipped:{},runs:{},retryDays:[],deliveries:0,purchasedLights:0,communityLights:0,participants:0,ranking:[],milestones:[],opened:[],log:[],sniperPrepared:false,lastFlight:null}; }
@@ -30,6 +29,9 @@
     const { kind, key, editionId } = item.delivery;
     if (kind === "collector_booster") {
       return { href: `/jeu/album?edition=${encodeURIComponent(editionId)}&onglet=boosters`, label: "Ouvrir mes boosters", tracked: true };
+    }
+    if (item.id === "carnet-eclaireur" || item.id === "hotte-doublons") {
+      return { href: `/jeu/inventaire#${item.id}`, label: "Ouvrir l’inventaire de l’équipe", tracked: true };
     }
     if (kind === "daily_reward" || kind === "inventory_item" || kind === "equipment") {
       return { href: `/jeu/inventaire#${encodeURIComponent(key)}`, label: "Ouvrir l’inventaire de l’équipe", tracked: kind === "daily_reward" };
@@ -213,6 +215,8 @@
     const received = reply.quantity ?? count;
     showShopFeedback(card, shopNeedsRefresh ? "Achat enregistré. Solde à actualiser."
       : received === 1 ? "Achat enregistré." : `Achat enregistré · ${num(received)} exemplaires.`);
+    const destination = linkedInventory(item);
+    if (destination) find("[data-shop-feedback]", card).insertAdjacentHTML("beforeend", linkedInventoryAction(destination, "button-outline"));
   }
 
   function renderInventory() {
@@ -224,10 +228,10 @@
 
   function renderInventoryItem(item) {
     const destination = linkedInventory(item);
-    const count = destination ? deliveredQuantity(item.id) : quantity(item.id);
+    const count = destination && item.delivery.kind !== "wallet_item" ? deliveredQuantity(item.id) : quantity(item.id);
     const deliveredToSharedStock = destination && !destination.tracked && state.obtained[item.id] > 0;
     if (count < 1 && !deliveredToSharedStock) return "";
-    const walletAction = item.slot ? (state.equipped[item.slot] === item.id ? "Retirer" : "Équiper") : item.id === "vignette-renne" ? "Ouvrir" : "Utiliser";
+    const walletAction = item.slot ? (state.equipped[item.slot] === item.id ? "Retirer" : "Équiper") : "Utiliser";
     return `<article class="inventory-card">
       <canvas width="128" height="128" data-art="${esc(item.art)}"></canvas>
       <div><h3>${esc(item.name)}</h3>
@@ -241,32 +245,24 @@
     </article>`;
   }
 
-  async function showUseDialog(item) {
-    if(item.id==="carnet-eclaireur"){await showReconnaissance(item);return;}
-    if(!["lunette-sniper-cadeaux","grelot-repechage","hotte-doublons","vignette-renne"].includes(item.id)){
-      openDialog('<h2 id="dialog-heading">'+esc(item.name)+'</h2><p>'+esc(item.effect)+'</p><p>Cet objet est livré dans l’inventaire de ton équipe.</p><a class="button button-dark" href="/jeu/inventaire" target="_top">Ouvrir l’inventaire de l’équipe</a>');return;
-    }
-    openDialog('<h2 id="dialog-heading">'+esc(item.name)+'</h2><canvas class="reward-art" width="340" height="190" data-art="'+item.art+'"></canvas><p>'+esc(item.effect)+'</p>'+(item.id===sniperItemId||item.id==="grelot-repechage"?'<p>Un exemplaire sera consommé au décollage. Un départ abandonné ne rend pas cet objet.</p>':'')+'<div class="dialog-actions"><button class="button button-dark" data-action="use-item" data-id="'+item.id+'">'+(item.id===sniperItemId||item.id==="grelot-repechage"?"Préparer ma prochaine tournée":"Utiliser")+'</button></div>');
-  }
-
-  async function applyItem(item) {
-    if(!item||quantity(item.id)<1)return;
-    let kind="use",payload={item:item.id};
-    if(item.id===sniperItemId||item.id==="grelot-repechage"){kind="prepare";payload.prepared=true;}
-    if(item.id==="carnet-eclaireur"){
-      const riderIds=all("#reco-riders input:checked").map(input=>input.value);
-      payload={...payload,stageIds:[find("#reco-first")?.value,find("#reco-second")?.value],riderIds,startDayNumber:Number(find("#reco-day")?.value),preparerContractId:find("#reco-preparer")?.value||null};
-      if(!riderIds.length||!payload.stageIds[0]||payload.stageIds[0]===payload.stageIds[1])return notify("Choisis deux étapes différentes et au moins un coureur.");
-    }
-    const reply=await action(kind,payload);
-    if(reply){dialog.close();notify(reply.message??"Objet utilisé.");if(kind==="prepare")window.location.hash="#tournee";}
-  }
-
-
   async function inventoryAction(item) {
     if(!item||quantity(item.id)<1)return;
     if(item.slot){await action("equip",{slot:item.slot,item:state.equipped[item.slot]===item.id?"none":item.id});return;}
-    await showUseDialog(item);
+    if (item.id !== sniperItemId && item.id !== "grelot-repechage") return;
+    openDialog(`<h2 id="dialog-heading">${esc(item.name)}</h2>
+      <canvas class="reward-art" width="340" height="190" data-art="${esc(item.art)}"></canvas>
+      <p>${esc(item.effect)}</p><p>Un exemplaire sera consommé au décollage. Un départ abandonné ne rend pas cet objet.</p>
+      <div class="dialog-actions"><button class="button button-dark" data-action="use-item" data-id="${esc(item.id)}">Préparer ma prochaine tournée</button></div>`);
+  }
+
+  async function applyItem(item) {
+    if (!item || quantity(item.id) < 1 || (item.id !== sniperItemId && item.id !== "grelot-repechage")) return;
+    const reply = await action("prepare", { item: item.id, prepared: true });
+    if (reply) {
+      dialog.close();
+      notify(reply.message ?? "Objet utilisé.");
+      window.location.hash = "#tournee";
+    }
   }
 
   function renderFlight() {
@@ -354,7 +350,7 @@
     }
   }
 
-  let busy=false, context=null;
+  let busy=false;
   function tellFlight(type,payload){frame.contentWindow?.postMessage({type,...payload},window.location.origin);}
   function adopt(snapshot){
     if(!snapshot)return;
@@ -368,7 +364,7 @@
   }
   async function action(kind,payload,reportError=notify){
     if(busy)return null;
-    if(state.state!=="open"&&!["use","equip","abandon","finish"].includes(kind)){reportError("Le village ouvre le 1er décembre à minuit, heure de Paris.");return null;}
+    if(state.state!=="open"&&!["equip","abandon","finish"].includes(kind)){reportError("Le village ouvre le 1er décembre à minuit, heure de Paris.");return null;}
     busy=true;document.body.setAttribute("aria-busy","true");lightShop?.render();
     const id=crypto.randomUUID();
     try{
@@ -402,29 +398,9 @@
     state.lastFlight={...result,day:currentRunDay};
     commit();tellFlight("noel:tournee-bilan",{...result,runId:activeFlight.runId,improved:false});
   }
-  async function showReconnaissance(item){
-    openDialog('<h2 id="dialog-heading">Deux étapes, une sortie</h2><p>Chargement des étapes éligibles…</p>');
-    try{
-      const response=await fetch("/api/christmas?context=reconnaissance",{credentials:"same-origin",cache:"no-store"});
-      const body=await response.json();if(!response.ok)throw Error(body.error??"Préparation indisponible.");
-      context=body.context;
-      const races=(context.races??[]).filter(race=>race.stages.length>=2);
-      if(!races.length){openDialog('<h2 id="dialog-heading">Deux étapes, une sortie</h2><p>Aucun tour inscrit ne propose actuellement deux étapes à reconnaître. Le carnet est conservé.</p>');return;}
-      openDialog('<h2 id="dialog-heading">Deux étapes, une sortie</h2><p>'+esc(item.effect)+'</p><p>Les tarifs, la durée, la forme et la capacité du préparateur habituels s’appliquent. Le carnet ajoute la reconnaissance d’une seconde étape du même tour.</p><label class="target-field">Tour<select id="reco-race">'+races.map(race=>'<option value="'+race.id+'">'+esc(race.name)+'</option>').join("")+'</select></label><label class="target-field">Première étape<select id="reco-first"></select></label><label class="target-field">Deuxième étape<select id="reco-second"></select></label><label class="target-field">Jour de départ<input id="reco-day" type="number" min="'+context.currentDayNumber+'" max="366" value="'+context.currentDayNumber+'"></label><label class="target-field">Préparateur<select id="reco-preparer"><option value="">Sans préparateur</option>'+(context.preparers??[]).map(preparer=>'<option value="'+preparer.id+'">'+esc(preparer.name)+'</option>').join("")+'</select></label><fieldset id="reco-riders"><legend>Coureurs</legend></fieldset><p id="reco-cost"></p><div class="dialog-actions"><button class="button button-dark" data-action="use-item" data-id="'+item.id+'">Valider la préparation</button></div>');
-      updateReconnaissance();
-    }catch(error){notify(error.message);}
-  }
-  function updateReconnaissance(){
-    const race=context?.races?.find(entry=>entry.id===find("#reco-race")?.value);if(!race)return;
-    for(const [index,selector] of ["#reco-first","#reco-second"].entries())find(selector).innerHTML=race.stages.map((stage,i)=>'<option value="'+stage.id+'" '+(i===index?"selected":"")+'>'+esc(stage.label)+'</option>').join("");
-    const eligible=race.riderIds?new Set(race.riderIds):null;
-    find("#reco-riders").innerHTML='<legend>Coureurs</legend>'+(context.riders??[]).filter(rider=>!eligible||eligible.has(rider.id)).map(rider=>'<label><input type="checkbox" value="'+rider.id+'"><span translate="no">'+esc(rider.name)+'</span></label>').join("");
-    find("#reco-cost").textContent=race.price?"Tarif indicatif : "+num(race.price)+" €":"Le coût sera vérifié avant la réservation ; aucune consommation si la préparation est impossible.";
-  }
   const lightShop=window.noelLightsShop?.create({root:find("#light-shop"),snapshot:()=>({balance:state.balance,open:state.state==="open",pending:busy,needsRefresh:shopNeedsRefresh}),buy:(quantity,reportError)=>action("buy-lights",{quantity},reportError)});
   const height=()=>window.parent.postMessage({type:"noel:height",height:Math.ceil(document.body.getBoundingClientRect().height)},window.location.origin);
   new ResizeObserver(height).observe(document.body);
-  document.addEventListener("change",event=>{if(event.target.id==="reco-race")updateReconnaissance();});
   document.addEventListener("click",onAction);
   shopGrid.addEventListener("submit", buy);
   shopGrid.addEventListener("input", event => {

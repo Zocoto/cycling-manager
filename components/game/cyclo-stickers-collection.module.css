@@ -2,12 +2,33 @@
   scroll-margin-top: 7rem;
 }
 
+.rarePack button > div {
+  outline: 3px solid #dcb75d;
+  box-shadow: 0 0 0 5px #7f242d, 6px 9px 14px #4c2b2444;
+}
+
+.rarePack button > span {
+  background: #7f242d;
+  border-color: #7f242d;
+  color: #fff3ce;
+}
+
+.rarePack > p {
+  color: #663322;
+  font-size: .8rem;
+  line-height: 1.5;
+}
+
 .revealedCards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 260px));
   justify-content: center;
   gap: 1rem;
   margin-top: 1rem;
+}
+
+.revealedCards:has(> :only-child) {
+  grid-template-columns: minmax(0, 260px);
 }
 
 .revealedCard {

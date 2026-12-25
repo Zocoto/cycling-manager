@@ -21,6 +21,12 @@ describe("Christmas production catalog", () => {
     expect(getChristmasItem("boussole-polaire")?.delivery).toEqual({kind:"daily_reward",key:"scouting-week-20"});
     expect(CHRISTMAS_ALBUM_EDITION).toBe("cyclo-stickers-s5-s4-final-v1");
     expect(christmasInventoryItemHref("personality-reroll")).toBe("/jeu/inventaire");
+    expect(christmasInventoryItemHref("carnet-eclaireur")).toBe("/jeu/inventaire#carnet-eclaireur");
+    expect(christmasInventoryItemHref("grelot-repechage")).toBe("/jeu/noel#inventaire");
+    for (const id of ["booster-noel", "vignette-renne"]) {
+      expect(getChristmasItem(id)?.delivery).toEqual({kind:"collector_booster",editionId:CHRISTMAS_ALBUM_EDITION});
+      expect(christmasInventoryItemHref(id)).toBe(`/jeu/album?edition=${CHRISTMAS_ALBUM_EDITION}&onglet=boosters`);
+    }
   });
   it("keeps the retired sticker exchange gift usable and in Advent, without selling it", () => {
     expect(getChristmasItem("hotte-doublons")).toMatchObject({
@@ -29,12 +35,11 @@ describe("Christmas production catalog", () => {
     expect(getChristmasItem("hotte-doublons")).not.toHaveProperty("price");
     expect(CHRISTMAS_ITEMS.filter(item => !item.source).map(item => item.id)).not.toContain("hotte-doublons");
     expect(CHRISTMAS_ADVENT[16]).toMatchObject({ kind: "item", itemId: "hotte-doublons" });
-    expect(christmasInventoryItemHref("hotte-doublons")).toBe("/jeu/noel#inventaire");
+    expect(christmasInventoryItemHref("hotte-doublons")).toBe("/jeu/inventaire#hotte-doublons");
     const embedded: Record<string, unknown> = {}; embedded.window = embedded;
     runInNewContext(readFileSync(new URL("../../assets/christmas-production/catalogue.js", import.meta.url), "utf8"), embedded);
     const production = embedded.noelCatalogue as { items: Array<{ id: string }> };
-    expect(JSON.parse(JSON.stringify(production.items.find(item => item.id === "hotte-doublons"))))
-      .toEqual(getChristmasItem("hotte-doublons"));
+    expect(JSON.parse(JSON.stringify(production.items))).toEqual(CHRISTMAS_ITEMS);
   });
   it("keeps the four contributor prizes distinct from common milestones", () => {
     expect(getChristmasItem("cuissard-quatre-saisons")?.effects).toEqual({ignoreWeatherPenalties:true});

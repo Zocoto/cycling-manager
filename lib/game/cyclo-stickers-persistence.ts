@@ -2,6 +2,7 @@ import type { CycloStickersConversionReceipt } from "./cyclo-stickers-conversion
 
 /** JSON contract of the authenticated, transactional album RPCs. */
 export type CycloStickersInventorySource = "login" | "referral" | "edition";
+export type CycloStickersPackCards = [number] | [number, number];
 export type CycloStickersTradeStatus = "pending" | "accepted" | "cancelled" | "declined" | "expired";
 export type CycloStickersTrade = {
   id: string; fromDirectorId: string; fromName: string; toDirectorId: string; toName: string;
@@ -22,7 +23,7 @@ export type CycloStickersPersistentState = {
   }[];
   boosterCount: number;
   totalOpenedCount: number;
-  openedPacks: {id: string; inventorySource: CycloStickersInventorySource; cards: [number, number]}[];
+  openedPacks: {id: string; inventorySource: CycloStickersInventorySource; cards: CycloStickersPackCards}[];
   claimedAchievements: string[];
   acceptedTradeCount: number;
   outgoingOffers: CycloStickersTrade[];
@@ -30,7 +31,7 @@ export type CycloStickersPersistentState = {
   history: CycloStickersTrade[];
 };
 export type CycloStickersMutationResult = {state: CycloStickersPersistentState};
-export type CycloStickersOpenResult = CycloStickersMutationResult & {cards: [number, number]; alreadyOpened: boolean};
+export type CycloStickersOpenResult = CycloStickersMutationResult & {cards: CycloStickersPackCards; alreadyOpened: boolean};
 export type CycloStickersClaimResult = CycloStickersMutationResult & {
   alreadyClaimed: boolean; reward: {cash: number; xp: number; reputation: number};
 };

@@ -153,6 +153,32 @@ it("renders each requested copy on a multi-sticker incoming offer in English", (
   expect(html).not.toContain("Your available spares");
 });
 
+it("distinguishes a single rare Christmas sticker from the two-card boosters", () => {
+  const snapshot = createCycloStickersFinalSnapshot(createFinalCycloStickersSourceFixture());
+  const state = createCycloStickersPersistentStateFixture();
+  const pack = { inventorySource: "login" as const, acquiredAt: "2026-12-25", openedAt: null,
+    collectionSeasonId: state.edition.collectionSeasonId, sourceSeasonId: state.edition.sourceSeasonId };
+  state.boosters = [
+    { ...pack, id: "ordinary", acquisitionSource: "christmas-2026" },
+    { ...pack, id: "rare", acquisitionSource: "christmas-rare" },
+  ];
+  state.boosterCount = 2;
+  const render = () => renderToStaticMarkup(<CycloStickersPersistentAlbum authUserId="test-owner" snapshot={snapshot} initialState={state} initialTab="boosters" />);
+  const closed = render();
+  expect(closed).toContain("1 VIGNETTE RARE");
+  expect(closed).toContain("70 % Argent · 20 % Or · 10 % Hors Série");
+  expect(closed).toContain("Booster du réveillon");
+  expect(closed).toContain("2 VIGNETTES");
+  state.boosters.pop();
+  state.boosterCount = 1;
+  state.openedPacks = [{ id: "rare", inventorySource: "login", cards: [1] }];
+  state.owned = [{ cardNumber: 1, quantity: 1, pasted: false, reserved: 0 }];
+  const opened = render();
+  expect(opened).toContain("Ta vignette rare de Noël");
+  expect(opened).toContain("Coller dans mon album");
+  expect(opened).not.toContain("Les deux vignettes de ton dernier sachet");
+});
+
 it("offers a direct paste after opening and counts a second copy as a duplicate", () => {
   const snapshot = createCycloStickersFinalSnapshot(createFinalCycloStickersSourceFixture());
   const state = createCycloStickersPersistentStateFixture();

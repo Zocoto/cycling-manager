@@ -25,7 +25,7 @@ export type TeamInventoryItem = {
   id: string;
   sourceId: string;
   catalogKey?: string | null;
-  source: "item" | "equipment" | "daily_reward" | "halloween";
+  source: "item" | "equipment" | "daily_reward" | "halloween" | "christmas";
   category: InventoryCategory;
   name: string;
   description: string;

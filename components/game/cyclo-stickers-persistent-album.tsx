@@ -27,6 +27,7 @@ import collection from "./cyclo-stickers-collection.module.css";
 type Mutation = CycloStickersMutation;
 const BOOSTER_SOURCE_LABELS = { login: "Connexion", referral: "Parrainage", edition: "Événement" };
 const BOOSTER_ACQUISITION_LABELS = new Map([
+  ["christmas-2026", "Booster du réveillon"],
   ["gazette", "Cadeau Cyclogazette"],
   ["gala_presenter", "Cadeau de l’animateur du gala"],
   ["global_chat_quiz", "Quizz’o Stratège"],
@@ -211,6 +212,10 @@ export function CycloStickersPersistentAlbum({
     />,
   }} />;
 }
+function isRarePack(pack: CycloStickersPersistentState["boosters"][number]) {
+  return pack.inventorySource === "login" && pack.acquisitionSource === "christmas-rare";
+}
+
 function PersistentBoosters({ snapshot, state, busy, mutate, loginBoosterProgress, otherBoosterCount, onPaste }: {
   snapshot: CollectorAlbumSnapshot;
   state: CycloStickersPersistentState;
@@ -224,7 +229,8 @@ function PersistentBoosters({ snapshot, state, busy, mutate, loginBoosterProgres
   const reveal = useRef<HTMLElement>(null);
   const closed = state.boosters
     .filter(pack => !pack.openedAt)
-    .sort((left, right) => Number(right.acquisitionSource === "gazette") - Number(left.acquisitionSource === "gazette"));
+    .sort((left, right) => Number(isRarePack(right)) - Number(isRarePack(left))
+      || Number(right.acquisitionSource === "gazette") - Number(left.acquisitionSource === "gazette"));
   const latest = state.openedPacks.find(pack => `${pack.inventorySource}:${pack.id}` === openedKey) ?? state.openedPacks[0];
 
   useEffect(() => {
@@ -235,7 +241,9 @@ function PersistentBoosters({ snapshot, state, busy, mutate, loginBoosterProgres
 
   const openPack = async (pack: CycloStickersPersistentState["boosters"][number]) => {
     const rpc = getCycloStickersOpenRpc(state.edition.id, pack.inventorySource, pack.id);
-    const next = await mutate(rpc.rpcName, rpc.args, "Sachet ouvert : deux vignettes ont rejoint ta collection.");
+    const next = await mutate(rpc.rpcName, rpc.args, isRarePack(pack)
+      ? "Une vignette rare a rejoint ta collection."
+      : "Sachet ouvert : deux vignettes ont rejoint ta collection.");
     if (next) {
       setOpenedKey(`${pack.inventorySource}:${pack.id}`);
       notifyCycloStickersBoostersChanged(next.boosterCount + otherBoosterCount > 0);
@@ -243,15 +251,26 @@ function PersistentBoosters({ snapshot, state, busy, mutate, loginBoosterProgres
   };
 
   return <section className={styles.boosterDesk} aria-label="Les sachets de cartes">
-    <header className={styles.sectionHeading}><p>LES SACHETS · COLLECTION S{state.edition.sourceSeason}</p><h2>Deux vignettes à découvrir.</h2><span>Chaque sachet conserve son édition. Les doublons sont possibles.</span></header>
+    <header className={styles.sectionHeading}><p>LES SACHETS · COLLECTION S{state.edition.sourceSeason}</p><h2>Mes boosters</h2><span>Chaque sachet conserve son édition. Les doublons sont possibles.</span></header>
     {loginBoosterProgress ? <WeeklyLoginBoostersPanel progress={loginBoosterProgress} /> : null}
-    <div className={styles.packShelf}>{closed.length ? closed.map((pack, index) => <div className={styles.packOffer} key={`${pack.inventorySource}:${pack.id}`}>
-      <button type="button" className={styles.openPackButton} disabled={busy} aria-label={`Ouvrir le sachet ${index + 1}`} onClick={() => void openPack(pack)}><AlbumBoosterArtwork sourceSeason={snapshot.presentationSeason ?? snapshot.sourceSeason} gamesEdition={snapshot.gamesEdition} additionalRiders={snapshot.cards.filter(card=>!card.kind&&card.number>69).length} /><span>Ouvrir ce sachet ↗</span></button>
-      <p>{BOOSTER_ACQUISITION_LABELS.get(pack.acquisitionSource ?? "") ?? BOOSTER_SOURCE_LABELS[pack.inventorySource]} · 2 vignettes</p>
-    </div>) : <p>Aucun sachet fermé dans cette édition.</p>}</div>
+    <div className={styles.packShelf}>{closed.length ? closed.map((pack, index) => {
+      const rare = isRarePack(pack);
+      return <div className={`${styles.packOffer} ${rare ? collection.rarePack : ""}`} key={`${pack.inventorySource}:${pack.id}`}>
+        <button type="button" className={styles.openPackButton} disabled={busy}
+          aria-label={rare ? `Ouvrir la pochette rare de Noël ${index + 1}` : `Ouvrir le sachet ${index + 1}`}
+          onClick={() => void openPack(pack)}>
+          <AlbumBoosterArtwork sourceSeason={snapshot.presentationSeason ?? snapshot.sourceSeason} gamesEdition={snapshot.gamesEdition}
+            additionalRiders={snapshot.cards.filter(card=>!card.kind&&card.number>69).length} rare={rare} />
+          <span>{rare ? "Ouvrir la pochette rare ↗" : "Ouvrir ce sachet ↗"}</span>
+        </button>
+        {rare
+          ? <p>70 % Argent · 20 % Or · 10 % Hors Série</p>
+          : <p>{BOOSTER_ACQUISITION_LABELS.get(pack.acquisitionSource ?? "") ?? BOOSTER_SOURCE_LABELS[pack.inventorySource]} · 2 vignettes</p>}
+      </div>;
+    }) : <p>Aucun sachet fermé dans cette édition.</p>}</div>
     {latest && (
       <section ref={reveal} tabIndex={-1} className={`${styles.reveal} ${collection.reveal}`} aria-label="Dernier sachet ouvert">
-        <h3>Les deux vignettes de ton dernier sachet</h3>
+        <h3>{latest.cards.length === 1 ? "Ta vignette rare de Noël" : "Les deux vignettes de ton dernier sachet"}</h3>
         <div className={collection.revealedCards}>
           {latest.cards.map((number, index) => {
             const card = snapshot.cards.find(row => row.number === number);
@@ -287,7 +306,7 @@ function PersistentBoosters({ snapshot, state, busy, mutate, loginBoosterProgres
         </div>
       </section>
     )}
-    <details className={styles.odds}><summary>Les chances de cette édition</summary><dl>{Object.entries(state.edition.odds).map(([rarity, odds]) => <div key={rarity}><dt>{rarity === "bronze" ? "Bronze" : rarity === "silver" ? "Argent" : rarity === "gold" ? "Or" : "Vignettes spéciales"}</dt><dd>{odds} %</dd></div>)}</dl></details>
+    <details className={styles.odds}><summary>Les chances des boosters classiques</summary><dl>{Object.entries(state.edition.odds).map(([rarity, odds]) => <div key={rarity}><dt>{rarity === "bronze" ? "Bronze" : rarity === "silver" ? "Argent" : rarity === "gold" ? "Or" : "Vignettes spéciales"}</dt><dd>{odds} %</dd></div>)}</dl></details>
   </section>;
 }
 

@@ -1,5 +1,6 @@
 import type { RiderRatings } from "@/lib/game/rider-profile";
 import type { RiderJerseyAppearance } from "@/lib/rider-jersey";
+import type { CycloStickersPackCards } from "./cyclo-stickers-persistence";
 
 export const ALBUM_PROFILES = [
   { id: "tours", label: "Coureurs de tour", subtitle: "L’art de durer", symbol: "◎" },
@@ -114,7 +115,7 @@ export type AlbumPilotState = {
   pasted: number[];
   pending: AlbumOffer | null;
   history: TradeRecord[];
-  openedPacks: {id: string; cards: [number, number]}[];
+  openedPacks: {id: string; cards: CycloStickersPackCards}[];
   claimedAchievements: string[];
   acceptedTradeCount: number;
 };

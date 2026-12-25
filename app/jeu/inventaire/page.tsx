@@ -21,6 +21,8 @@ import { InventoryEquipmentSalePicker } from "@/components/game/inventory-equipm
 import { InventoryItemIllustration } from "@/components/game/inventory-item-illustration";
 import { EQUIPMENT_RND_TIME_REWARDS, isEquipmentRndTimeRewardKey } from "@/lib/game/equipment-rnd-rewards";
 import { HalloweenInventoryCard } from "@/components/game/halloween-inventory-card";
+import { ChristmasInventoryCard } from "@/components/game/christmas-inventory-card";
+import { christmasToInventoryItems } from "@/lib/game/christmas-inventory";
 import { buildInventoryReturnPath } from "@/lib/game/filtered-page-paths";
 import {
   INVENTORY_CATEGORY_DEFINITIONS,
@@ -102,6 +104,7 @@ export default async function InventoryPage({
   const [
     headerData,
     overview,
+    christmasStock,
     dailyRewardOverview,
     rosterResult,
     equipmentTutorialProgress,
@@ -109,6 +112,7 @@ export default async function InventoryPage({
     await Promise.all([
       getGameHeaderData(supabase, user.id),
       getCurrentTeamInventoryOverview(user.id),
+      supabase.rpc("get_my_christmas_inventory"),
       getCurrentDailyRewardOverview(supabase).catch((error: unknown) => {
         console.error(
           "Impossible de charger les cadeaux dans l’inventaire :",
@@ -154,6 +158,7 @@ export default async function InventoryPage({
   const inventoryItems = groupTeamInventoryItems([
     ...overview.items,
     ...dailyRewardsToInventoryItems(dailyRewardOverview?.inventory ?? []),
+    ...christmasToInventoryItems(christmasStock.data ?? {}),
   ]).sort(
     (left, right) =>
       Number(right.availableQuantity > 0) -
@@ -195,6 +200,19 @@ export default async function InventoryPage({
         <BackToOfficeLink />
         {collectorPreview}
 
+        {christmasStock.data?.packs > 0 && (
+          <Link href="/jeu/album?edition=cyclo-stickers-s5-s4-final-v1&onglet=boosters"
+            className="mt-4 flex items-center justify-between gap-4 rounded-2xl bg-[#193D34] px-5 py-4 font-bold text-white">
+            <span>Boosters de Noël · Cyclo-Stickers</span>
+            <span className="shrink-0 text-[#FFE0A4]">{christmasStock.data.packs} · Ouvrir ↗</span>
+          </Link>
+        )}
+
+        {christmasStock.error ? (
+          <p role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-red-900">
+            Les cadeaux de Noël sont momentanément indisponibles. Rechargez la page.
+          </p>
+        ) : null}
         {successMessage || equipmentConfirmed ? (
           <p className="mt-5 rounded-2xl border border-emerald-300 bg-emerald-50 px-5 py-4 text-sm font-bold text-emerald-900">
             {successMessage || "Le matériel a bien été attribué au coureur."}
@@ -233,7 +251,7 @@ export default async function InventoryPage({
                 Retrouvez au même endroit les objets gagnés par{" "}
                 {overview.teamName} et chaque pièce achetée dans la rubrique
                 Matériel.
-                {" "}Les consommables Halloween sont également conservés ici.
+                {" "}Vous y retrouvez aussi les cadeaux de Noël et les consommables Halloween.
               </p>
             </div>
 
@@ -364,7 +382,9 @@ export default async function InventoryPage({
           ) : null}
           {visibleItems.length > 0 ? (
             <div className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {visibleItems.map((item) => item.source === "halloween" ? (
+              {visibleItems.map((item) => item.source === "christmas" ? (
+                <ChristmasInventoryCard key={item.id} item={item} gameOpen={christmasStock.data?.gameOpen === true} />
+              ) : item.source === "halloween" ? (
                 <HalloweenInventoryCard key={item.id} item={item} riders={riders} projects={dailyRewardOverview?.constructionProjects ?? []} revealUntil={overview.scoutingRevealActiveUntil} />
               ) : (
                 <InventoryItemCard

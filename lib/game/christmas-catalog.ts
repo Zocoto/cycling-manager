@@ -15,6 +15,13 @@ export const CHRISTMAS_CONTRIBUTION_REWARDS = catalog.contributionRewards;
 const byId = new Map(CHRISTMAS_ITEMS.map(item => [item.id, item]));
 export function getChristmasItem(id: string): ChristmasCatalogItem | null { return byId.get(id) ?? null; }
 export function christmasInventoryItemHref(id: string) {
-  return getChristmasItem(id)?.delivery.kind === "inventory_item" || getChristmasItem(id)?.delivery.kind === "daily_reward"
-    ? "/jeu/inventaire" : `/jeu/noel#inventaire`;
+  const delivery = getChristmasItem(id)?.delivery;
+  if (delivery?.kind === "collector_booster") {
+    return `/jeu/album?edition=${encodeURIComponent(delivery.editionId ?? CHRISTMAS_ALBUM_EDITION)}&onglet=boosters`;
+  }
+  if (id === "hotte-doublons" || id === "carnet-eclaireur") return `/jeu/inventaire#${id}`;
+  if (delivery?.kind === "inventory_item" || delivery?.kind === "daily_reward" || delivery?.kind === "equipment") {
+    return "/jeu/inventaire";
+  }
+  return "/jeu/noel#inventaire";
 }
