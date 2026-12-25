@@ -411,21 +411,6 @@ export async function castFederationRaceVoteAction(
   });
 }
 
-export async function cancelFederationRaceAction(
-  _previousState: FederationGovernanceActionState,
-  formData: FormData,
-): Promise<FederationGovernanceActionState> {
-  const result = await runFederationRaceProjectAction({
-    formData,
-    rpcName: "cancel_national_federation_race",
-    pendingMessage:
-      "La course est annulée pour les prochaines saisons. Les frais engagés ne sont pas remboursés.",
-    errorFallback: "La course n’a pas pu être annulée.",
-  });
-  if (result.status === "success") revalidatePath("/jeu/calendrier");
-  return result;
-}
-
 async function runFederationRaceProjectAction({
   formData,
   rpcName,
@@ -436,8 +421,7 @@ async function runFederationRaceProjectAction({
   formData: FormData;
   rpcName:
     | "submit_national_federation_race_vote"
-    | "vote_national_federation_race"
-    | "cancel_national_federation_race";
+    | "vote_national_federation_race";
   extraParameters?: Record<string, string>;
   pendingMessage: string;
   errorFallback: string;
@@ -540,4 +524,46 @@ async function withdrawFederationHostingCandidacyAction(
   revalidatePath(`/jeu/federations/${countryCode.data.toLowerCase()}`);
   refresh();
   return { status: "success", message: "La candidature est retirée. La garantie est de nouveau disponible." };
+}
+
+const raceDecisionSchema = z.discriminatedUnion("intent", [
+  z.object({
+    intent: z.literal("propose"), countryCode: countryCodeSchema,
+    raceId: z.string().uuid(), action: z.enum(["promote", "demote", "retire"]),
+  }),
+  z.object({
+    intent: z.literal("vote"), countryCode: countryCodeSchema,
+    changeId: z.string().uuid(), choice: z.enum(["approve", "reject"]),
+  }),
+]);
+
+export async function manageFederationCourseAction(
+  _previous: FederationGovernanceActionState,
+  formData: FormData,
+): Promise<FederationGovernanceActionState> {
+  const parsed = raceDecisionSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { status: "error", message: "Décision de course invalide." };
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) return { status: "error", message: "Votre session a expiré." };
+
+  const result = input.intent === "propose"
+    ? await supabase.rpc("propose_national_federation_race_change", {
+        p_country_code: input.countryCode, p_race_id: input.raceId, p_action: input.action,
+      })
+    : await supabase.rpc("vote_national_federation_race_change", {
+        p_country_code: input.countryCode, p_change_id: input.changeId, p_choice: input.choice,
+      });
+  if (result.error) {
+    console.error("Décision de course refusée", result.error.code);
+    return {
+      status: "error",
+      message: result.error.code === "P0001" ? result.error.message : "La décision n’a pas pu être enregistrée. Actualisez la page.",
+    };
+  }
+  revalidatePath("/jeu/federations/" + input.countryCode.toLowerCase());
+  revalidatePath("/jeu/calendrier");
+  refresh();
+  return { status: "success", message: input.intent === "vote" ? "Vote enregistré." : "Le scrutin est ouvert pour 24 h." };
 }

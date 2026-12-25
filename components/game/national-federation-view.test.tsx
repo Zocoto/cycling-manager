@@ -256,36 +256,7 @@ describe("NationalFederationView", () => {
           candidates: [],
           journal: [],
         }}
-        raceCreationState={{
-          score: {
-            nationRank: 12,
-            rankingPoints: 29,
-            completedObjectiveCount: 2,
-            objectivePoints: 30,
-            existingRaceCount: 2,
-            calendarPenaltyPerRace: 10,
-            calendarPenalty: 20,
-            total: 39,
-            threshold: 60,
-            continentalThreshold: 60,
-            eligible: false,
-          },
-          officeLevel: 0,
-          viewerIsPresident: false,
-          viewerTeamId: null,
-          canCreate: false,
-          canVote: false,
-          canCancel: false,
-          project: null,
-          managedRaces: [],
-          availableBalance: 0,
-          viewerReputation: 0,
-          targetGameYear: 4,
-          calendar: [],
-          voteDeadline: null,
-          voteWindowOpen: false,
-          calendarStatus: "pending",
-        }}
+        raceCreationState={null}
         selectionState={null}
         treasuryState={null}
         infrastructureState={null}

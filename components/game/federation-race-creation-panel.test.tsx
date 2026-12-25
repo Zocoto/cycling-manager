@@ -2,32 +2,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { FederationRaceCreationPanel } from "@/components/game/federation-race-creation-panel";
+import { createFederationRaceStage } from "@/lib/game/federation-race-creation";
 import type { FederationRaceCreationState } from "@/services/federation-race-creation";
 
+const terms = { existingRaceCount: 1, officeLevel: 1, denseCalendar: false, renown: 609, capacity: 2 };
 const eligibleState: FederationRaceCreationState = {
-  score: {
-    nationRank: 1,
-    rankingPoints: 40,
-    completedObjectiveCount: 4,
-    objectivePoints: 60,
-    existingRaceCount: 4,
-    calendarPenaltyPerRace: 10,
-    calendarPenalty: 40,
-    total: 60,
-    threshold: 60,
-    continentalThreshold: 60,
-    eligible: true,
-  },
+  terms,
   officeLevel: 1,
   viewerIsPresident: true,
   viewerTeamId: "team-1",
   canCreate: true,
   canVote: false,
-  canCancel: true,
   project: null,
-  managedRaces: [],
   availableBalance: 2_000_000,
-  viewerReputation: 250,
   voteDeadline: "2026-09-09T10:00:00.000Z",
   voteWindowOpen: true,
   targetGameYear: 5,
@@ -60,109 +47,64 @@ describe("FederationRaceCreationPanel", () => {
     expect(scheduled).toContain("Course homologuée · Saison 7");
   });
 
-  it("opens the complete homologation form only when every gate is met", () => {
-    const markup = renderToStaticMarkup(
-      <FederationRaceCreationPanel
-        countryCode="BE"
-        gameYear={4}
-        state={eligibleState}
-      />,
-    );
 
-    expect(markup).toContain("Enregistrer le brouillon");
-    expect(markup).toContain('name="name"');
-    expect(markup).toContain('name="shortName"');
+  it("explains the quota, ignores legacy sporting points, and allows an underfunded provisional draft", () => {
+    const markup = renderToStaticMarkup(
+      <FederationRaceCreationPanel countryCode="MA" gameYear={6}
+        state={{ ...eligibleState, availableBalance: 145000 }} />,
+    ).replaceAll(/[\u00a0\u202f]/g, " ");
+    expect(markup).toContain("1 / 2");
+    expect(markup).toContain("146 000 €");
+    expect(markup).toContain("20 000 €");
+    expect(markup).toContain("1 000 €");
+    expect(markup).toContain("Montant manquant");
+    expect(markup).toContain("Fonds insuffisants pour le vote");
+    expect(markup).toContain("brouillon provisoire");
+    expect(markup).toContain("Personnaliser les tronçons");
     expect(markup).toContain('name="blueprint"');
-    expect(markup).toContain("Tour par étapes");
-    expect(markup).toContain("Continentale");
-    expect(markup).toContain("Nationale");
-    expect(markup).toContain("Régionale");
     expect(markup).not.toContain('value="elite"');
     expect(markup).not.toContain('value="world"');
-    expect(markup).toContain("Ajouter un tronçon");
-    expect(markup).toContain("Pente");
-    expect(markup).toContain("Calendrier territorial · Saison 5");
-    expect(markup).toContain("Maintenance annuelle");
-    expect(markup).toContain("Réputation minimale du président");
-    expect(markup).toContain("Solde fédéral libre");
-    expect(markup).toContain("Débitée à partir de la deuxième édition");
-    expect(markup).toContain('min="2"');
-    expect(markup).toContain("09/09/2026 12:00 (heure de Paris)");
-    expect(markup).not.toContain("Le prestige d’organisation ajoute");
-    expect(markup).not.toContain("Comment gagner du prestige d’organisation ?");
+    expect(markup).toContain("Enregistrer le brouillon");
+    expect(markup).toMatch(/<button[^>]*disabled[^>]*>Soumettre au vote pendant 24 h<\/button>/);
+    expect(markup).not.toContain("homologation");
+    expect(markup).not.toContain("Réputation");
   });
 
-  it("shows the organization contribution in the homologation breakdown", () => {
+  it.each([
+    [{ terms: { ...terms, existingRaceCount: 8 } }, "Toutes les places sont occupées"],
+    [{ terms: { ...terms, officeLevel: 0, capacity: 0 } }, "Construisez le Bureau"],
+    [{ voteWindowOpen: false }, "La période d’ouverture des votes est terminée."],
+    [{ viewerIsPresident: false }, "Le président élu prépare la course."],
+    [{ terms: undefined }, "La capacité de création est indisponible."],
+  ] as const)("gives a specific reason and hides the form when unavailable", (change, reason) => {
     const markup = renderToStaticMarkup(
-      <FederationRaceCreationPanel
-        countryCode="BE"
-        gameYear={6}
-        state={{
-          ...eligibleState,
-          targetGameYear: 7,
-          score: {
-            ...eligibleState.score,
-            total: 65,
-            organizationPrestige: 110,
-            organizationPrestigeBonus: 5,
-          },
-        }}
-      />,
+      <FederationRaceCreationPanel countryCode="BE" gameYear={6}
+        state={{ ...eligibleState, ...change, canCreate: false }} />,
     );
-
-    expect(markup).toContain("Prestige d’organisation");
-    expect(markup).toContain("110/200");
-    expect(markup).toContain(">+5<");
-    expect(markup).toContain("1 point par tranche de 20");
-    expect(markup).toContain("Comment gagner du prestige d’organisation ?");
-    expect(markup).toContain("10 points en Élite, 6 en Mondiale et 3 en Continentale");
-    expect(markup).toContain("L’accueil officiel d’une compétition internationale");
-    expect(markup).toContain("la saison en cours et les quatre précédentes");
-  });
-
-  it("shows unmet sporting and operational conditions only", () => {
-    const markup = renderToStaticMarkup(
-      <FederationRaceCreationPanel
-        countryCode="BE"
-        gameYear={6}
-        state={{
-          ...eligibleState,
-          canCreate: false,
-          voteWindowOpen: false,
-          score: { ...eligibleState.score, total: 45, eligible: false },
-        }}
-      />,
-    );
-
-    expect(markup).toContain("Dépôt du projet indisponible");
-    expect(markup).toContain("La période de dépôt est fermée.");
-    expect(markup).toContain("Indice d’homologation de 60 points requis.");
-    expect(markup).not.toContain("Bureau d’organisation de niveau 1 requis.");
-    expect(markup).not.toContain("Ouverture du vote jusqu’au");
-    expect(markup).not.toContain("Saison 4");
-    expect(markup).not.toContain("Président élu connecté");
+    expect(markup).toContain(reason);
     expect(markup).not.toContain("Enregistrer le brouillon");
   });
 
-  it("explains the presidency permission, and lists non-local races without a negative zero", () => {
+  it("keeps the approved route, quote and vote accessible to members, independently of creation rights", () => {
+    const project: NonNullable<FederationRaceCreationState["project"]> = {
+      id: "tour", name: "Tour des plaines", shortName: "TDP", raceFormat: "stage_race",
+      categoryCode: "national", startDay: 12, startSlot: "late", activationGameYear: 7,
+      status: "voting", submittedAt: "2026-12-10T10:00:00Z", voteClosesAt: "2026-12-11T10:00:00Z", approvedAt: null,
+      decisionError: null, electorateCount: 3, approveVotes: 1, rejectVotes: 0, viewerVote: "approve",
+      cost: { creationMoney: 600_000, creationReputation: 0, annualMaintenance: 80_000 },
+      stages: [createFederationRaceStage("flat", "Plaine"), createFederationRaceStage("time_trial", "Chrono")],
+    };
     const markup = renderToStaticMarkup(
-      <FederationRaceCreationPanel
-        countryCode="BE"
-        gameYear={6}
-        state={{
-          ...eligibleState,
-          canCreate: false,
-          viewerIsPresident: false,
-          score: { ...eligibleState.score, existingRaceCount: 0, calendarPenalty: 0 },
-        }}
-      />,
-    );
-
-    expect(markup).toContain("Dépôt réservé à la présidence de la fédération.");
-    expect(markup).toContain("Courses hors niveau local");
-    expect(markup).toContain("0 courses du pays");
-    expect(markup).toContain("Chaque course hors niveau local retire 10 points.");
-    expect(markup).not.toContain("−0");
+      <FederationRaceCreationPanel countryCode="BE" gameYear={6}
+        state={{ ...eligibleState, project, canVote: true, canCreate: false, viewerIsPresident: false }} />,
+    ).replaceAll(/[\u00a0\u202f]/g, " ");
+    expect(markup).toContain("J12 · 18 h");
+    expect(markup).toContain("J13 · 14 h");
+    expect(markup).toContain("600 000 €");
+    expect(markup).toContain("80 000 €");
+    expect(markup).toContain("CLM individuel");
+    expect(markup).toContain("Votre vote · Pour");
+    expect(markup).toContain("Refuser");
     expect(markup).not.toContain("Enregistrer le brouillon");
   });
 
@@ -222,6 +164,6 @@ describe("FederationRaceCreationPanel", () => {
     expect(markup).toContain("165 km");
     expect(markup).not.toContain("Enregistrer le brouillon");
     expect(markup).not.toContain("Ouverture du vote jusqu’au");
-    expect(markup).toContain("Annuler les prochaines éditions");
+    expect(markup).not.toContain("Annuler les prochaines éditions");
   });
 });

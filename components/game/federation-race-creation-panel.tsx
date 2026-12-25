@@ -1,11 +1,8 @@
 "use client";
 
-import { gameSeasonDayCount } from "@/lib/game/season-clock";
-
 import { useActionState, useState } from "react";
 
 import {
-  cancelFederationRaceAction,
   castFederationRaceVoteAction,
   saveFederationRaceDraftAction,
   submitFederationRaceVoteAction,
@@ -13,6 +10,10 @@ import {
 import { initialFederationGovernanceActionState } from "@/lib/game/federation-action-states";
 import {
   FEDERATION_RACE_CATEGORY_OPTIONS,
+  createFederationRaceStage,
+  getFederationRaceAdjustments,
+  getFederationRaceStartOptions,
+  inferFederationRaceProfile,
   FEDERATION_RACE_CREATION_START_GAME_YEAR,
   getFederationRaceCost,
   getFederationRaceScheduledSlot,
@@ -33,7 +34,7 @@ import type {
 } from "@/services/federation-race-creation";
 
 const fieldClassName =
-  "min-h-11 w-full rounded-xl border border-[#315B3E]/18 bg-white px-3 text-sm font-bold text-[#183F37] outline-none transition focus:border-[var(--federation-secondary,#278B70)] disabled:cursor-not-allowed disabled:bg-[#EEF3F1]";
+  "min-h-11 w-full min-w-0 rounded-xl border border-[#315B3E]/18 bg-white px-3 text-sm font-bold text-[#183F37] outline-none transition focus:border-[var(--federation-secondary,#278B70)] disabled:cursor-not-allowed disabled:bg-[#EEF3F1]";
 
 const STAGE_TYPE_OPTIONS: Array<{
   value: FederationRaceStageType;
@@ -49,7 +50,7 @@ const PROFILE_OPTIONS: Array<{
   value: FederationRaceProfileType;
   label: string;
 }> = [
-  { value: "flat", label: "Plaine" },
+  { value: "flat", label: "Sprint" },
   { value: "hilly", label: "Vallonné" },
   { value: "mountain", label: "Montagne" },
   { value: "cobbles", label: "Pavés" },
@@ -66,518 +67,357 @@ const TERRAIN_OPTIONS: Array<{
   { value: "descent", label: "Descente" },
 ];
 
+type Project = NonNullable<FederationRaceCreationState["project"]>;
+const primaryButton = "min-h-11 rounded-xl bg-[#176951] px-4 py-2 text-sm font-black text-white disabled:cursor-not-allowed disabled:bg-[#D8E4DE] disabled:text-[#586F65]";
+const secondaryButton = "min-h-11 rounded-xl border border-[#C5D8CD] bg-white px-4 py-2 text-sm font-black text-[#176951] disabled:opacity-60";
+const card = "min-w-0 rounded-2xl border border-[#DCE7E1] bg-white p-4 sm:p-5";
+const title = "text-lg font-black tracking-tight text-[#183F37]";
+const hint = "text-sm font-semibold leading-relaxed text-[#506B61]";
+const warning = "rounded-xl bg-[#FFF2DF] px-3 py-2 text-sm font-bold text-[#814714]";
+
 export function FederationRaceCreationPanel({
-  countryCode,
-  gameYear,
-  state,
+  countryCode, gameYear, state,
 }: {
   countryCode: string;
   gameYear: number;
   state: FederationRaceCreationState;
 }) {
-  const editableProject =
-    state.project && ["draft", "rejected"].includes(state.project.status)
-      ? state.project
-      : null;
-  const [actionState, action, pending] = useActionState(
-    saveFederationRaceDraftAction,
-    initialFederationGovernanceActionState,
-  );
-  const [submitState, submitAction, submitPending] = useActionState(
-    submitFederationRaceVoteAction,
-    initialFederationGovernanceActionState,
-  );
+  const { project, terms } = state;
+  const taken = terms?.existingRaceCount ?? 0;
+  const capacity = terms?.capacity ?? 0;
+  const inVote = project?.status === "voting";
+  const accepted = project?.status === "scheduled" || project?.status === "active";
   const [voteState, voteAction, votePending] = useActionState(
-    castFederationRaceVoteAction,
-    initialFederationGovernanceActionState,
+    castFederationRaceVoteAction, initialFederationGovernanceActionState,
   );
-  const [cancelState, cancelAction, cancelPending] = useActionState(
-    cancelFederationRaceAction,
-    initialFederationGovernanceActionState,
-  );
-  const [raceFormat, setRaceFormat] =
-    useState<FederationRaceFormat>(editableProject?.raceFormat ?? "one_day");
-  const [categoryCode, setCategoryCode] =
-    useState<FederationRaceCategoryCode>(editableProject?.categoryCode ?? "national");
-  const [startDay, setStartDay] = useState(editableProject?.startDay ?? 12);
-  const [startSlot, setStartSlot] =
-    useState<FederationRaceDaySlot>(editableProject?.startSlot ?? "early");
-  const [stages, setStages] = useState<FederationRaceStageBlueprint[]>(
-    editableProject?.stages.length ? editableProject.stages : [createDefaultStage(1)],
-  );
-  const selectedCategoryThreshold =
-    categoryCode === "continental"
-      ? state.score.continentalThreshold
-      : state.score.threshold;
-  const cost = getFederationRaceCost({ categoryCode, stageCount: stages.length });
-  const timeTrialError = getFederationRaceTimeTrialError(state.targetGameYear, raceFormat, stages);
-  const scheduleAvailable = startDay >= 2 && (
-    state.calendarStatus === "pending" || isScheduleAvailable(state.calendar, startDay, startSlot, stages.length)
-  );
-  const canAfford = Boolean(
-    editableProject &&
-      state.availableBalance >= editableProject.cost.creationMoney &&
-      state.viewerReputation >= editableProject.cost.creationReputation,
-  );
-  const savedScheduleAvailable = Boolean(editableProject && isScheduleAvailable(
-    state.calendar, editableProject.startDay, editableProject.startSlot, editableProject.stages.length,
-  ));
-
-  const setFormat = (format: FederationRaceFormat) => {
-    setRaceFormat(format);
-    setStages((current) => {
-      if (format === "one_day") return [current[0] ?? createDefaultStage(1)];
-      return current.length >= 2
-        ? current
-        : [current[0] ?? createDefaultStage(1), createDefaultStage(2)];
-    });
-  };
+  const locked = !terms ? "La capacité de création est indisponible. Réessayez dans quelques instants."
+    : gameYear < FEDERATION_RACE_CREATION_START_GAME_YEAR ? "La création de courses ouvre en saison 4."
+    : !terms.officeLevel ? "Construisez le Bureau d’organisation pour obtenir deux places hors locales."
+    : taken >= capacity ? "Toutes les places sont occupées. Les courses existantes sont conservées. Un retrait voté libère sa place la saison suivante."
+    : !state.voteWindowOpen ? "La période d’ouverture des votes est terminée."
+    : !state.viewerIsPresident ? "Le président élu prépare la course. Les membres votent ensuite pendant 24 h."
+    : null;
 
   return (
-    <section id="creation-course" className="scroll-mt-24 overflow-hidden rounded-[2rem] border border-[#315B3E]/12 bg-white shadow-[0_16px_45px_rgba(19,60,46,0.07)]">
-      <div className="grid gap-6 bg-[linear-gradient(135deg,var(--federation-primary,#102F2A)_0%,var(--federation-secondary,#176951)_100%)] p-6 text-white sm:p-8 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
-        <div>
-          <p className="text-xs font-black uppercase tracking-[0.18em] text-[#9BE0BC]">
-            Homologation fédérale
-          </p>
-          <h2 className="mt-2 text-3xl font-black sm:text-4xl">
-            Créer une course du pays
-          </h2>
-          <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-[#D6E9E2]">
-            Les clubs de la fédération votent sur le projet. Une fois homologuée,
-            la course rejoint le calendrier de la saison suivante.
-          </p>
-        </div>
-        <div className="flex items-center gap-3 rounded-2xl border border-white/15 bg-white/10 px-5 py-4">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#B8DDCF]">
-              Indice d’homologation
-            </p>
-            <p className="mt-1 text-3xl font-black">
-              {state.score.total}
-              <span className="text-base text-[#B8DDCF]">
-                /{state.score.threshold}
-              </span>
-            </p>
+    <section id="creation-course" className="scroll-mt-24 space-y-4 text-[#183F37]">
+      {inVote || accepted ? (
+        <div className={card}>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className={title}>{project.name}</h2>
+            <span className="rounded-full bg-[#E4F4ED] px-3 py-1 text-xs font-black text-[#176951]">
+              {accepted ? `Course homologuée · Saison ${project.activationGameYear}` : "Vote fédéral en cours"}
+            </span>
           </div>
-          <span
-            className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-[0.1em] ${
-              state.score.eligible
-                ? "bg-[var(--federation-accent,#9BE0BC)] text-[var(--federation-primary,#123F36)]"
-                : "bg-[#F2C94C] text-[#4A3A00]"
-            }`}
-          >
-            {state.score.eligible ? "Seuil atteint" : "À consolider"}
-          </span>
+          <RouteSummary project={project} calendar={state.calendar} />
+          <Budget project={project} balance={state.availableBalance} reserved />
+          {inVote ? (
+            <VotingProject countryCode={countryCode} project={project} canVote={state.canVote}
+              action={voteAction} actionState={voteState} pending={votePending} />
+          ) : (
+            <p className={hint}>Le projet de cette saison a été adopté. La première édition est incluse dans le prix de création.</p>
+          )}
         </div>
-      </div>
+      ) : (
+        <>
+          <div className={card}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className={title}>Créer une course du pays</h2>
+                <p className={hint}>Un seul projet adopté cette saison, pour le calendrier de la saison {state.targetGameYear}.</p>
+              </div>
+              {terms ? (
+                <div className="rounded-xl bg-[#E8F3ED] px-4 py-2 text-sm font-bold">
+                  <strong className="mr-2 text-xl font-black tabular-nums">{taken} / {capacity}</strong>
+                  courses hors locales
+                </div>
+              ) : null}
+            </div>
+            {terms ? (
+              <details className="mt-3 text-xs font-semibold leading-relaxed text-[#49665A]">
+                <summary className="cursor-pointer font-black text-[#176951]">Comment obtenir une place ?</summary>
+                <p className="mt-2">Chaque classique ou tour du pays compte une fois, y compris en Élite et Mondiale. Les locales, championnats et compétitions internationales sont exclus.</p>
+                <p>Bureau d’organisation · niveau {terms.officeLevel}. Deux places au niveau 1, puis une place de plus par niveau.</p>
+                <p>Renommée · {terms.renown}/1 000. Une place supplémentaire à partir de 800.</p>
+                <p>Calendrier territorial · {terms.denseCalendar ? "actif" : "inactif"}. Une place supplémentaire avec cette spécialisation dès le niveau 3.</p>
+              </details>
+            ) : null}
+            {locked ? <p className={`mt-3 ${warning}`}>{locked}</p> : null}
+            {project?.status === "rejected" && (
+              <p className={`mt-3 ${warning}`}>
+                {project.decisionError === "schedule_unavailable" ? "Créneau à revoir" : "Projet refusé"} · {project.approveVotes} pour · {project.rejectVotes} contre. La réservation a été remboursée.
+              </p>
+            )}
+            {project?.status === "cancelled" ? <p className={hint}>Ce projet a été annulé pour cette saison.</p> : null}
+          </div>
+          {state.canCreate && !locked && (!project || ["draft", "rejected"].includes(project.status)) ? (
+            <CreationForm countryCode={countryCode} state={state} />
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}
 
-      <div className="space-y-6 p-6 sm:p-8">
-        <ScoreBreakdown state={state} />
-        {state.viewerIsPresident && state.voteWindowOpen && state.voteDeadline && (!state.project || editableProject) ? (
-          <p className="rounded-xl bg-[#F1F7F4] px-4 py-3 text-sm font-bold text-[#345951]">
-            Ouverture du vote jusqu’au {formatDateTime(state.voteDeadline)} (heure de Paris).
-          </p>
-        ) : null}
-        {state.project?.status === "rejected" && state.project.decisionError === "schedule_unavailable" ? (
-          <p role="status" className="rounded-xl bg-[#FFF9DE] px-4 py-3 text-sm font-bold text-[#65571C]">
-            Le projet a été approuvé, mais son créneau ou sa saison cible n’est plus disponible. La réservation a été remboursée.
-          </p>
-        ) : null}
+function CreationForm({ countryCode, state }: { countryCode: string; state: FederationRaceCreationState }) {
+  const { project, terms, targetGameYear, calendar } = state;
+  const [actionState, action, pending] = useActionState(
+    saveFederationRaceDraftAction, initialFederationGovernanceActionState,
+  );
+  const [submitState, submitAction, submitPending] = useActionState(
+    submitFederationRaceVoteAction, initialFederationGovernanceActionState,
+  );
+  const [name, setName] = useState(project?.name ?? "");
+  const [shortName, setShortName] = useState(project?.shortName ?? "");
+  const [raceFormat, setRaceFormat] = useState<FederationRaceFormat>(project?.raceFormat ?? "one_day");
+  const [categoryCode, setCategoryCode] = useState<FederationRaceCategoryCode>(project?.categoryCode ?? "regional");
+  const [route, setRoute] = useState(() => project?.stages.length ? project.stages : [createFederationRaceStage("hilly", "Étape 1")]);
+  const stages = raceFormat === "one_day" ? route.slice(0, 1) : route;
+  const options = getFederationRaceStartOptions(calendar, stages);
+  const suggested = options.filter(option => !option.reason).sort((a, b) => a.competition - b.competition).slice(0, 3);
+  const [date, setDate] = useState(() => project
+    ? `${project.startDay}-${project.startSlot}` : suggested[0]?.key ?? "2-early");
+  const selected = options.find(option => option.key === date);
+  const startDay = selected?.startDay ?? project?.startDay ?? 2;
+  const startSlot = selected?.startSlot ?? project?.startSlot ?? "early";
+  const scheduleReady = state.calendarStatus === "ready" && !!selected && !selected.reason;
+  const normalized = stages.map(stage => ({ ...stage, name: stage.name.trim() }));
+  const blueprint = { raceFormat, categoryCode, startDay, startSlot, stages: normalized };
+  const draft = { ...blueprint, cost: getFederationRaceCost({ categoryCode, stageCount: stages.length, terms }), activationGameYear: targetGameYear };
+  const issue = getFederationRaceTimeTrialError(targetGameYear, raceFormat, stages);
+  const canSave = !issue && (scheduleReady || state.calendarStatus === "pending") && !pending && !submitPending;
+  const saved = project && project.name === name.trim().replace(/\s+/g, " ") &&
+    project.shortName === shortName.trim().replace(/\s+/g, " ").toUpperCase() &&
+    categoryCode === project.categoryCode && project.raceFormat === raceFormat &&
+    project.startDay === startDay && project.startSlot === startSlot &&
+    sameSteps(project.stages, normalized) &&
+    project.cost.creationMoney === draft.cost.creationMoney && project.cost.creationReputation === 0 &&
+    project.cost.annualMaintenance === draft.cost.annualMaintenance;
+  const affordable = state.availableBalance >= draft.cost.creationMoney;
+  const affordableCategory = FEDERATION_RACE_CATEGORY_OPTIONS.find(option =>
+    getFederationRaceCost({ categoryCode: option.code, stageCount: stages.length, terms }).creationMoney <= state.availableBalance,
+  );
+  const updateStage = (index: number, stage: FederationRaceStageBlueprint) =>
+    setRoute(route.map((item, i) => i === index ? { ...stage, profileType: inferFederationRaceProfile(stage) } : item));
 
-        {state.project?.status === "voting" ? (
-          <VotingProject
-            countryCode={countryCode}
-            project={state.project}
-            canVote={state.canVote}
-            action={voteAction}
-            actionState={voteState}
-            pending={votePending}
-          />
-        ) : state.project && ["scheduled", "active"].includes(state.project.status) ? (
-          <ScheduledProject
-            countryCode={countryCode}
-            project={state.project}
-            canCancel={state.canCancel}
-            action={cancelAction}
-            actionState={cancelState}
-            pending={cancelPending}
-          />
-        ) : state.canCreate ? (
-          <>
-          <form action={action} className="space-y-6">
-            <input type="hidden" name="countryCode" value={countryCode} />
-            <input
-              type="hidden"
-              name="blueprint"
-              value={JSON.stringify({
-                raceFormat,
-                categoryCode,
-                startDay,
-                startSlot,
-                stages,
-              })}
-            />
-
-            <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
-              <Field label="Nom officiel" className="xl:col-span-2">
-                <input
-                  className={fieldClassName}
-                  name="name"
-                  minLength={4}
-                  maxLength={80}
-                  placeholder="Tour des Flandres fédéral"
-                  defaultValue={editableProject?.name ?? ""}
-                  required
-                />
-              </Field>
-              <Field label="Sigle calendrier">
-                <input
-                  className={fieldClassName}
-                  name="shortName"
-                  minLength={2}
-                  maxLength={12}
-                  placeholder="TFF"
-                  defaultValue={editableProject?.shortName ?? ""}
-                  required
-                />
-              </Field>
-              <Field label="Rang de la course">
-                <select
-                  className={fieldClassName}
-                  value={categoryCode}
-                  onChange={(event) =>
-                    setCategoryCode(
-                      event.target.value as FederationRaceCategoryCode,
-                    )
-                  }
-                >
-                  {FEDERATION_RACE_CATEGORY_OPTIONS.map((option) => (
-                    <option key={option.code} value={option.code}>
-                      {option.label}
+  return (
+    <>
+      <form action={action} className="space-y-4">
+        <input type="hidden" name="countryCode" value={countryCode} />
+        <input type="hidden" name="blueprint" value={JSON.stringify(blueprint)} />
+        <div className={card}>
+          <h3 className={title}>1. Dessiner le parcours</h3>
+          <div className="mt-4 grid grid-cols-6 gap-3 xl:grid-cols-[2fr_1fr_1fr_1fr]">
+            <Field label="Nom de la course" className="col-span-4 xl:col-span-1">
+              <input name="name" className={fieldClassName} value={name} onChange={event => setName(event.target.value)} minLength={4} maxLength={80} required />
+            </Field>
+            <Field label="Sigle" className="col-span-2 xl:col-span-1">
+              <input name="shortName" className={fieldClassName} value={shortName} onChange={event => setShortName(event.target.value.toUpperCase())} minLength={2} maxLength={12} required />
+            </Field>
+            <Field label="Catégorie" className="col-span-3 xl:col-span-1">
+              <select className={fieldClassName} value={categoryCode} onChange={event => setCategoryCode(event.target.value as FederationRaceCategoryCode)}>
+                {FEDERATION_RACE_CATEGORY_OPTIONS.slice().reverse().map(option => <option key={option.code} value={option.code}>{option.label}</option>)}
+              </select>
+            </Field>
+            <Field label="Format" className="col-span-3 xl:col-span-1">
+              <select className={fieldClassName} value={raceFormat} onChange={event => {
+                if (event.target.value === "stage_race" && route.length === 1) setRoute([...route, createFederationRaceStage("flat", "Étape 2")]);
+                setRaceFormat(event.target.value as FederationRaceFormat);
+              }}>
+                <option value="one_day">Classique</option>
+                <option value="stage_race">Tour</option>
+              </select>
+            </Field>
+          </div>
+          {stages.map((stage, index) => (
+            <StageEditor key={index} stage={stage} stageIndex={index} startDay={startDay} startSlot={startSlot}
+              canRemove={stages.length > 2} onChange={value => updateStage(index, value)}
+              onRemove={() => setRoute(route.filter((_, i) => i !== index))} />
+          ))}
+          {raceFormat === "stage_race" && stages.length < 8 && (
+            <button type="button" className={`mt-3 ${secondaryButton}`} onClick={() => setRoute([...route, createFederationRaceStage("hilly", `Étape ${route.length + 1}`)])}>
+              + Ajouter une étape
+            </button>
+          )}
+          {issue ? <p role="alert" className={`mt-3 ${warning}`}>{issue}</p> : null}
+        </div>
+        <div className={card}>
+          <h3 className={title}>2. Choisir une date</h3>
+          {state.calendarStatus === "ready" ? (
+            <>
+              <p className={hint}>Départs les moins chargés sur l’ensemble du parcours · heure de Paris.</p>
+              <div className="my-3 grid gap-2 sm:grid-cols-3">
+                {suggested.map(option => (
+                  <button type="button" key={option.key} aria-pressed={option.key === date} onClick={() => setDate(option.key)}
+                    className="min-h-11 rounded-xl border border-[#C6DBD1] px-3 py-2 text-left max-sm:flex max-sm:items-center max-sm:justify-between text-sm font-black aria-pressed:border-[#176951] aria-pressed:bg-[#E4F4ED]">
+                    {describeDate(option.startDay, option.startSlot, calendar)}
+                    <span className="block text-xs font-semibold">{option.competition} autres départs</span>
+                  </button>
+                ))}
+              </div>
+              <Field label="Toutes les dates">
+                <select value={date} className={fieldClassName} onChange={event => setDate(event.target.value)}>
+                  {options.map(option => (
+                    <option key={option.key} value={option.key} disabled={!!option.reason}>
+                      {describeDate(option.startDay, option.startSlot, calendar)} · {option.reason || `${option.competition} autres départs`}
                     </option>
                   ))}
                 </select>
               </Field>
-            </div>
-
-            <NextSeasonCalendar
-              gameYear={state.targetGameYear}
-              calendar={state.calendar}
-              calendarStatus={state.calendarStatus}
-              startDay={startDay}
-              startSlot={startSlot}
-              stageCount={stages.length}
-              onSelectDay={setStartDay}
-            />
-
-            <CostSummary
-              cost={cost}
-              availableBalance={state.availableBalance}
-              reputation={state.viewerReputation}
-            />
-
-            <div className="grid gap-4 rounded-2xl border border-[#315B3E]/12 bg-[#F8FBF9] p-5 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label="Format">
-                <select
-                  className={fieldClassName}
-                  value={raceFormat}
-                  onChange={(event) =>
-                    setFormat(event.target.value as FederationRaceFormat)
-                  }
-                >
-                  <option value="one_day">Classique</option>
-                  <option value="stage_race">Tour par étapes</option>
-                </select>
-              </Field>
-              <Field label="Jour de départ">
-                <input
-                  className={fieldClassName}
-                  type="number"
-                  min={2}
-                  max={gameSeasonDayCount(state.targetGameYear)}
-                  value={startDay}
-                  onChange={(event) => setStartDay(Number(event.target.value))}
-                  required
-                />
-              </Field>
-              <Field label="Vague de départ">
-                <select
-                  className={fieldClassName}
-                  value={startSlot}
-                  onChange={(event) =>
-                    setStartSlot(event.target.value as FederationRaceDaySlot)
-                  }
-                >
-                  <option value="early">14 h</option>
-                  <option value="late">18 h</option>
-                </select>
-              </Field>
-              <div className="rounded-xl bg-[var(--federation-soft,#E5F4ED)] px-4 py-3">
-                <p className="text-[10px] font-black uppercase tracking-[0.12em] text-[var(--federation-secondary,#278B70)]">
-                  Programmation
-                </p>
-                <p className="mt-1 text-sm font-black text-[#183F37]">
-                  {stages.length} étape{stages.length > 1 ? "s" : ""} · fin J
-                  {getFederationRaceScheduledSlot({
-                    startDay,
-                    startSlot,
-                    stageIndex: stages.length - 1,
-                  }).dayNumber}
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              {stages.map((stage, stageIndex) => (
-                <StageEditor
-                  key={stageIndex}
-                  stage={stage}
-                  stageIndex={stageIndex}
-                  startDay={startDay}
-                  startSlot={startSlot}
-                  canRemove={raceFormat === "stage_race" && stages.length > 2}
-                  onChange={(next) =>
-                    setStages((current) =>
-                      current.map((item, index) =>
-                        index === stageIndex ? next : item,
-                      ),
-                    )
-                  }
-                  onRemove={() =>
-                    setStages((current) =>
-                      current.filter((_, index) => index !== stageIndex),
-                    )
-                  }
-                />
-              ))}
-            </div>
-
-            {timeTrialError ? <ActionFeedback status="error" message={timeTrialError} /> : null}
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex flex-wrap gap-3">
-                {raceFormat === "stage_race" && stages.length < 8 ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setStages((current) => [
-                        ...current,
-                        createDefaultStage(current.length + 1),
-                      ])
-                    }
-                    className="min-h-11 rounded-xl border border-[var(--federation-secondary,#176951)]/25 bg-[var(--federation-soft,#E5F4ED)] px-4 text-sm font-black text-[var(--federation-secondary,#176951)]"
-                  >
-                    + Ajouter une étape
-                  </button>
-                ) : null}
-                <p className="self-center text-xs font-bold text-[#60756E]">
-                  8 étapes et 12 tronçons par étape au maximum.
-                </p>
-              </div>
-              <button
-                type="submit"
-                disabled={
-                  pending ||
-                  Boolean(timeTrialError) ||
-                  state.score.total < selectedCategoryThreshold ||
-                  !scheduleAvailable
-                }
-                className="min-h-12 rounded-xl bg-[var(--federation-primary,#123F36)] px-6 text-sm font-black text-white disabled:cursor-not-allowed disabled:bg-[#9AA9A3]"
-              >
-                {pending
-                  ? "Enregistrement…"
-                  : state.score.total < selectedCategoryThreshold
-                    ? `Indice ${selectedCategoryThreshold} requis pour ce rang`
-                    : !scheduleAvailable
-                      ? "Créneau indisponible"
-                      : editableProject
-                        ? "Mettre à jour le brouillon"
-                        : "Enregistrer le brouillon"}
-              </button>
-            </div>
-            {!timeTrialError && <ActionFeedback status={actionState.status} message={actionState.message} />}
-          </form>
-          {editableProject ? (
-            <DraftSubmission
-              countryCode={countryCode}
-              project={editableProject}
-              canAfford={canAfford}
-              scheduleAvailable={savedScheduleAvailable}
-              action={submitAction}
-              actionState={submitState}
-              pending={submitPending}
-            />
+              {!scheduleReady ? <p className={`mt-2 ${warning}`}>Choisissez un autre départ. Chaque étape doit avoir un créneau libre.</p> : null}
+            </>
+          ) : (
+            <p className={warning}>{state.calendarStatus === "pending"
+              ? "Le calendrier est en préparation. Enregistrez un brouillon provisoire, puis vérifiez la date avant le vote."
+              : "Le calendrier est indisponible. Réessayez dans quelques instants."}</p>
+          )}
+        </div>
+        <div className={card}>
+          <h3 className={title}>3. Vérifier le projet</h3>
+          <RouteSummary project={draft} calendar={calendar} />
+          <Budget project={draft} balance={state.availableBalance} terms={terms} />
+          {!affordable && affordableCategory ? (
+            <button type="button" className={secondaryButton} onClick={() => setCategoryCode(affordableCategory.code)}>
+              Passer en {affordableCategory.label} · {formatMoney(getFederationRaceCost({ categoryCode: affordableCategory.code, stageCount: stages.length, terms }).creationMoney)}
+            </button>
           ) : null}
-          </>
-        ) : (
-          <LockedCreationNotice state={state} gameYear={gameYear} />
-        )}
-
-        {state.managedRaces
-          .filter((project) => project.id !== state.project?.id)
-          .map((project) => (
-            <ScheduledProject
-              key={project.id}
-              countryCode={countryCode}
-              project={project}
-              canCancel={state.canCancel}
-              action={cancelAction}
-              actionState={cancelState}
-              pending={cancelPending}
-            />
-          ))}
-      </div>
-    </section>
-  );
-}
-
-function NextSeasonCalendar({
-  gameYear,
-  calendar,
-  calendarStatus,
-  startDay,
-  startSlot,
-  stageCount,
-  onSelectDay,
-}: {
-  gameYear: number;
-  calendar: FederationRaceCalendarDay[];
-  calendarStatus: FederationRaceCreationState["calendarStatus"];
-  startDay: number;
-  startSlot: FederationRaceDaySlot;
-  stageCount: number;
-  onSelectDay: (day: number) => void;
-}) {
-  return (
-    <section className="rounded-2xl border border-[#315B3E]/12 bg-[#F8FBF9] p-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-black uppercase tracking-[0.13em] text-[var(--federation-secondary,#278B70)]">
-            Calendrier territorial · Saison {gameYear}
-          </p>
-          <h3 className="mt-1 text-lg font-black text-[#183F37]">
-            Choisir un créneau cohérent
-          </h3>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button type="submit" className={secondaryButton} disabled={!canSave}>
+              {pending ? "Enregistrement…" : project ? "Mettre à jour le brouillon" : "Enregistrer le brouillon"}
+            </button>
+            <span className={hint}>{saved ? "Brouillon à jour" : "Le brouillon ne réserve aucun fonds."}</span>
+          </div>
+          {actionState.status === "error" ? <ActionFeedback {...actionState} /> : null}
         </div>
-        <p className="text-xs font-bold text-[#60756E]">
-          J1 et journées de championnats réservées · 2 courses maximum par vague
-        </p>
-      </div>
-      {calendarStatus === "ready" ? (
-        <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-7 lg:grid-cols-14">
-          {calendar.map((day) => {
-            const slot = day[startSlot];
-            const selected = day.dayNumber === startDay;
-            const available = isScheduleAvailable(calendar, day.dayNumber, startSlot, stageCount);
-            return (
-              <button
-                key={day.dayNumber}
-                type="button"
-                onClick={() => onSelectDay(day.dayNumber)}
-                disabled={!available}
-                title={day.forbiddenLabel ?? slot.labels.join(" · ")}
-                className={`min-h-16 rounded-xl border px-2 py-2 text-left transition ${
-                  selected
-                    ? "border-[var(--federation-primary,#123F36)] bg-[var(--federation-primary,#123F36)] text-white"
-                    : !available
-                      ? "cursor-not-allowed border-[#C8D0CD] bg-[#E8ECEA] text-[#7D8985]"
-                      : "border-[#315B3E]/12 bg-white text-[#183F37] hover:border-[var(--federation-secondary,#278B70)]"
-                }`}
-              >
-                <span className="block text-xs font-black">J{day.dayNumber}</span>
-                <span className="mt-1 block text-[9px] font-bold leading-3">
-                  {day.forbiddenLabel ??
-                    (slot.existingRaceCount
-                      ? `${slot.existingRaceCount} course${slot.existingRaceCount > 1 ? "s" : ""}`
-                      : slot.unavailable ? "Réservé" : "Libre")}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ) : (
-        <p className="mt-4 rounded-xl bg-white px-4 py-3 text-sm font-bold text-[#60756E]">
-          {calendarStatus === "pending"
-            ? `Le calendrier S${gameYear} est en cours de préparation. Le serveur vérifiera le créneau au moment de l’enregistrement.`
-            : "La disponibilité des créneaux est momentanément inaccessible. Réessayez dans quelques instants."}
-        </p>
-      )}
-      {calendarStatus === "ready" && !isScheduleAvailable(calendar, startDay, startSlot, stageCount) ? (
-        <p role="alert" className="mt-3 text-sm font-black text-[#A23D30]">
-          Au moins une étape tombe sur une journée protégée ou une vague déjà complète.
-        </p>
-      ) : null}
-    </section>
-  );
-}
-
-function CostSummary({
-  cost,
-  availableBalance,
-  reputation,
-}: {
-  cost: ReturnType<typeof getFederationRaceCost>;
-  availableBalance: number;
-  reputation: number;
-}) {
-  return (
-    <section className="grid gap-3 sm:grid-cols-3">
-      <CostCard label="Création ponctuelle" value={formatMoney(cost.creationMoney)} detail={`Solde fédéral libre · ${formatMoney(availableBalance)}`} insufficient={availableBalance < cost.creationMoney} />
-      <CostCard label="Réputation minimale du président" value={formatNumber(cost.creationReputation)} detail={`Réputation actuelle · ${formatNumber(reputation)}`} insufficient={reputation < cost.creationReputation} />
-      <CostCard label="Maintenance annuelle" value={formatMoney(cost.annualMaintenance)} detail="Débitée à partir de la deuxième édition" />
-    </section>
-  );
-}
-
-function CostCard({ label, value, detail, insufficient = false }: { label: string; value: string; detail: string; insufficient?: boolean }) {
-  return (
-    <article className={`rounded-2xl border p-4 ${insufficient ? "border-[#B54A3A]/30 bg-[#FBE9E5]" : "border-[#315B3E]/12 bg-[#F8FBF9]"}`}>
-      <p className="text-[10px] font-black uppercase tracking-[0.11em] text-[#60756E]">{label}</p>
-      <p className="mt-2 text-xl font-black text-[#183F37]">{value}</p>
-      <p className={`mt-1 text-xs font-bold ${insufficient ? "text-[#A23D30]" : "text-[#60756E]"}`}>{detail}</p>
-    </article>
-  );
-}
-
-function DraftSubmission({
-  countryCode,
-  project,
-  canAfford,
-  scheduleAvailable,
-  action,
-  actionState,
-  pending,
-}: {
-  countryCode: string;
-  project: NonNullable<FederationRaceCreationState["project"]>;
-  canAfford: boolean;
-  scheduleAvailable: boolean;
-  action: (payload: FormData) => void;
-  actionState: { status: "idle" | "success" | "error"; message: string };
-  pending: boolean;
-}) {
-  return (
-    <section className="rounded-2xl border border-[#D5AC18]/30 bg-[#FFF9DE] p-5">
-      <p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#806700]">
-        {project.decisionError === "schedule_unavailable" ? "Créneau à revoir" : project.status === "rejected" ? "Projet refusé · brouillon rouvert" : "Brouillon enregistré"}
-      </p>
-      <h3 className="mt-1 text-lg font-black text-[#3F360D]">Dernière validation avant consultation</h3>
-      <p className="mt-2 text-sm font-semibold leading-6 text-[#65571C]">
-        Le vote de 24 h réserve {formatMoney(project.cost.creationMoney)} pour le brouillon enregistré. Cette somme est rendue en cas de refus ou si la programmation devient impossible. La réputation sert de seuil d’accès.
-      </p>
-      <p className="mt-1 text-sm font-semibold leading-6 text-[#65571C]">
-        Maintenance prévue à partir de la deuxième édition · {formatMoney(project.cost.annualMaintenance)} par saison.
-      </p>
-      <form action={action} className="mt-4 flex flex-wrap items-center gap-3">
-        <input type="hidden" name="countryCode" value={countryCode} />
-        <input type="hidden" name="projectId" value={project.id} />
-        <button type="submit" disabled={pending || !canAfford || !scheduleAvailable} className="min-h-11 rounded-xl bg-[#806700] px-5 text-sm font-black text-white disabled:cursor-not-allowed disabled:bg-[#A9A280]">
-          {pending ? "Ouverture du vote…" : !scheduleAvailable ? "Créneau du brouillon indisponible" : canAfford ? "Soumettre au vote pendant 24 h" : "Ressources insuffisantes"}
-        </button>
-        <span className="text-xs font-bold text-[#65571C]">Le président vote automatiquement pour.</span>
       </form>
-      <ActionFeedback status={actionState.status} message={actionState.message} />
-    </section>
+      <form action={submitAction} className={card}>
+        <input type="hidden" name="countryCode" value={countryCode} />
+        <input type="hidden" name="projectId" value={project?.id ?? ""} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button type="submit" className={primaryButton} disabled={!saved || !scheduleReady || !affordable || !canSave}>
+            {submitPending ? "Ouverture du vote…" : "Soumettre au vote pendant 24 h"}
+          </button>
+          {state.voteDeadline && <p className={hint}>Ouverture du vote jusqu’au {formatDateTime(state.voteDeadline)} · Paris</p>}
+        </div>
+        <p className={`mt-2 ${hint}`}>Le vote réserve le prix de création. La fédération est remboursée si le vote échoue ou si la programmation devient impossible. Votre vote favorable est automatique et modifiable.</p>
+        {!saved && project ? <p className={warning}>Enregistrez les modifications avant le vote.</p> : null}
+        <ActionFeedback {...submitState} />
+      </form>
+    </>
+  );
+}
+
+function sameSteps(a: FederationRaceStageBlueprint[], b: FederationRaceStageBlueprint[]) {
+  // jsonb key order differs from the client object order after a server round trip.
+  return a.length === b.length && a.every((stage, i) =>
+    stage.name === b[i].name && stage.stageType === b[i].stageType && stage.profileType === b[i].profileType &&
+    stage.segments.length === b[i].segments.length && stage.segments.every((segment, j) => {
+      const current = b[i].segments[j];
+      return segment.distanceKm === current.distanceKm && segment.surfaceType === current.surfaceType &&
+        segment.terrainType === current.terrainType && segment.averageGradientPct === current.averageGradientPct;
+    }));
+}
+
+function describeDate(day: number, slot: FederationRaceDaySlot, calendar: FederationRaceCalendarDay[]) {
+  const date = calendar.find(item => item.dayNumber === day)?.calendarDate;
+  return `J${day}${date ? " · " + date.slice(5, 10).split("-").reverse().join("/") : ""} · ${slot === "early" ? "14 h" : "18 h"}`;
+}
+
+function RouteSummary({ project, calendar }: {
+  project: Pick<Project, "categoryCode" | "stages" | "startDay" | "startSlot" | "raceFormat">;
+  calendar: FederationRaceCalendarDay[];
+}) {
+  const distance = project.stages.reduce((sum, stage) => sum + getFederationRaceStageDistance(stage), 0);
+  return (
+    <div className="my-3">
+      <p className="text-sm font-black">
+        {project.raceFormat === "one_day" ? "Classique" : "Tour"} · {FEDERATION_RACE_CATEGORY_OPTIONS.find(option => option.code === project.categoryCode)?.label} · {formatDistance(distance)}
+      </p>
+      <ol className={project.stages.length > 1 ? "mt-2 grid gap-2 sm:grid-cols-2" : "mt-2"}>
+        {project.stages.map((stage, stageIndex) => {
+          const slot = getFederationRaceScheduledSlot({ ...project, stageIndex });
+          return (
+            <li key={stageIndex} className="flex items-center justify-between gap-2 rounded-xl bg-[#F3F8F5] p-3 text-xs font-semibold">
+              <div className="min-w-0 wrap-anywhere">
+                <p className="font-black">{describeDate(slot.dayNumber, slot.daySlot, calendar)}</p>
+                {project.stages.length > 1 ? <p>{stage.name}</p> : null}
+                <p>{stageLabel(stage)} · {formatDistance(getFederationRaceStageDistance(stage))}</p>
+              </div>
+              <RouteGraph stage={stage} />
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+function stageLabel(stage: FederationRaceStageBlueprint) {
+  return stage.stageType === "road" ? PROFILE_OPTIONS.find(item => item.value === stage.profileType)?.label
+    : STAGE_TYPE_OPTIONS.find(item => item.value === stage.stageType)?.label;
+}
+
+function RouteGraph({ stage }: { stage: FederationRaceStageBlueprint }) {
+  const distance = getFederationRaceStageDistance(stage);
+  if (!distance) return null;
+  let height = 0;
+  let length = 0;
+  const points = [{ x: 0, height: 0 }];
+  for (const segment of stage.segments) {
+    length += segment.distanceKm;
+    height += segment.distanceKm * segment.averageGradientPct;
+    points.push({ x: 180 * length / distance, height });
+  }
+  const floor = Math.min(...points.map(point => point.height));
+  const span = Math.max(50, ...points.map(point => point.height - floor));
+  const line = points.map(point => `${point.x},${39 - (point.height - floor) * 35 / span}`).join(" ");
+  return (
+    <svg aria-hidden="true" className="h-12 w-28 max-w-[42%] sm:w-40" viewBox="0 0 180 48" preserveAspectRatio="none">
+      <polygon points={`0,47 ${line} 180,47`} fill="#B7DFCD" />
+      <polyline points={line} fill="none" stroke="#176951" strokeWidth="2" />
+      {stage.segments.map((segment, index) => segment.surfaceType === "cobbles" ? (
+        <rect key={index} x={points[index].x} width={points[index + 1].x - points[index].x} y="42" height="5" fill="#9E6700" />
+      ) : null)}
+    </svg>
+  );
+}
+
+function Budget({ project, balance, reserved = false, terms }: {
+  project: Pick<Project, "categoryCode" | "stages" | "cost" | "activationGameYear">;
+  balance: number;
+  reserved?: boolean;
+  terms?: FederationRaceCreationState["terms"];
+}) {
+  const { cost, activationGameYear } = project;
+  const remaining = balance - (reserved ? 0 : cost.creationMoney);
+  const base = getFederationRaceCost({ categoryCode: project.categoryCode, stageCount: project.stages.length });
+  const adjustments = getFederationRaceAdjustments(terms);
+  return (
+    <div className="my-4 space-y-3">
+      <dl className="grid gap-3 rounded-xl bg-[#123F36] p-4 text-sm font-bold text-white sm:grid-cols-3 max-sm:[&>div]:flex max-sm:[&>div]:items-center max-sm:[&>div]:justify-between max-sm:[&>div]:gap-1 max-sm:[&_dd]:mt-0 max-sm:[&_dd]:whitespace-nowrap max-sm:[&_dd]:text-base">
+        <div>
+          <dt>Création · S{activationGameYear} incluse</dt>
+          <dd className="mt-1 text-lg font-black text-[#FFE390]">{formatMoney(cost.creationMoney)}</dd>
+        </div>
+        <div>
+          <dt>{reserved ? "Budget disponible" : remaining < 0 ? "Montant manquant" : "Solde après réservation"}</dt>
+          <dd className="mt-1 text-lg font-black">{formatMoney(reserved ? remaining : Math.abs(remaining))}</dd>
+        </div>
+        <div>
+          <dt>Entretien annuel dès S{activationGameYear + 1}</dt>
+          <dd className="mt-1 text-lg font-black">{formatMoney(cost.annualMaintenance)}</dd>
+        </div>
+      </dl>
+      {!reserved ? (
+        <details className="text-sm font-semibold text-[#506B61]">
+          <summary className="cursor-pointer font-black text-[#176951]">Pourquoi ce prix ?</summary>
+          <p className="mt-2">Tarif de base · {formatMoney(base.creationMoney)}. Renommée −{adjustments.renownDiscount} % · Bureau −{adjustments.officeDiscount} % · Courses existantes +{adjustments.calendarIncrease} %.</p>
+          <p>Les ajustements s’additionnent avant arrondi au millier d’euros. La renommée est fixée au premier enregistrement. L’entretien dépend de la catégorie et du nombre d’étapes.</p>
+          <p>Budget disponible · {formatMoney(balance)}</p>
+        </details>
+      ) : null}
+      {!reserved && remaining < 0 ? <p className={warning}>Fonds insuffisants pour le vote. Vous pouvez conserver ce brouillon.</p>
+        : !reserved && remaining < cost.annualMaintenance ? <p className={warning}>Le solde restant serait inférieur à un an d’entretien.</p> : null}
+    </div>
   );
 }
 
@@ -599,200 +439,18 @@ function VotingProject({
   const cast = project.approveVotes + project.rejectVotes;
   return (
     <article className="rounded-2xl border border-[#4777B8]/25 bg-[#EDF4FC] p-5 sm:p-6">
-      <p className="text-[10px] font-black uppercase tracking-[0.14em] text-[#315F9B]">Vote fédéral en cours</p>
-      <h3 className="mt-2 text-2xl font-black text-[#183F37]">{project.name}</h3>
       <p className="mt-2 text-sm font-semibold text-[#526C87]">
         Clôture {project.voteClosesAt ? formatDateTime(project.voteClosesAt) : "dans 24 h"} · {cast}/{project.electorateCount} voix exprimées · {project.approveVotes} pour · {project.rejectVotes} contre.
       </p>
+      {project.viewerVote ? <p className={hint}>Votre vote · {project.viewerVote === "approve" ? "Pour" : "Contre"}</p> : null}
       {canVote ? (
         <form action={action} className="mt-4 flex flex-wrap gap-3">
           <input type="hidden" name="countryCode" value={countryCode} />
           <input type="hidden" name="projectId" value={project.id} />
-          <button name="choice" value="approve" disabled={pending} className={`min-h-11 rounded-xl px-5 text-sm font-black ${project.viewerVote === "approve" ? "bg-[#176951] text-white" : "border border-[#176951]/25 bg-white text-[#176951]"}`}>Approuver</button>
-          <button name="choice" value="reject" disabled={pending} className={`min-h-11 rounded-xl px-5 text-sm font-black ${project.viewerVote === "reject" ? "bg-[#A23D30] text-white" : "border border-[#A23D30]/25 bg-white text-[#A23D30]"}`}>Refuser</button>
+          <button name="choice" value="approve" aria-pressed={project.viewerVote === "approve"} disabled={pending} className={`min-h-11 rounded-xl px-5 text-sm font-black ${project.viewerVote === "approve" ? "bg-[#176951] text-white" : "border border-[#176951]/25 bg-white text-[#176951]"}`}>Approuver</button>
+          <button name="choice" value="reject" aria-pressed={project.viewerVote === "reject"} disabled={pending} className={`min-h-11 rounded-xl px-5 text-sm font-black ${project.viewerVote === "reject" ? "bg-[#A23D30] text-white" : "border border-[#A23D30]/25 bg-white text-[#A23D30]"}`}>Refuser</button>
         </form>
       ) : null}
-      <ActionFeedback status={actionState.status} message={actionState.message} />
-    </article>
-  );
-}
-
-function ScoreBreakdown({
-  state,
-}: {
-  state: FederationRaceCreationState;
-}) {
-  const { organizationPrestige, organizationPrestigeBonus } = state.score;
-  const hasOrganizationBonus = organizationPrestige !== undefined && organizationPrestigeBonus !== undefined;
-  const items = [
-    {
-      label: "Classement national",
-      value: `+${state.score.rankingPoints}`,
-      detail: state.score.nationRank ? `Rang #${state.score.nationRank}` : "Non classée",
-    },
-    {
-      label: "Objectifs validés",
-      value: `+${state.score.objectivePoints}`,
-      detail: `${state.score.completedObjectiveCount}/5 objectifs`,
-    },
-    {
-      label: "Courses hors niveau local",
-      value: state.score.calendarPenalty ? `−${state.score.calendarPenalty}` : "0",
-      detail: state.score.existingRaceCount === 1
-        ? "1 course du pays"
-        : `${state.score.existingRaceCount} courses du pays`,
-    },
-    ...(hasOrganizationBonus ? [{
-      label: "Prestige d’organisation",
-      value: `+${organizationPrestigeBonus}`,
-      detail: `${organizationPrestige}/200`,
-    }] : []),
-    {
-      label: "Bureau d’organisation",
-      value: `Niv. ${state.officeLevel}`,
-      detail: state.officeLevel >= 1 ? "Prérequis acquis" : "Niveau 1 requis",
-    },
-  ];
-  return (
-    <div>
-      <div className={`grid gap-3 sm:grid-cols-2 ${hasOrganizationBonus ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
-        {items.map((item) => (
-          <article
-            key={item.label}
-            className="rounded-2xl border border-[#315B3E]/12 bg-[#F8FBF9] p-4"
-          >
-            <p className="text-[10px] font-black uppercase tracking-[0.11em] text-[#60756E]">
-              {item.label}
-            </p>
-            <p className="mt-2 text-2xl font-black text-[#183F37]">
-              {item.value}
-            </p>
-            <p className="mt-1 text-xs font-bold text-[var(--federation-secondary,#278B70)]">{item.detail}</p>
-          </article>
-        ))}
-      </div>
-      <p className="mt-3 text-xs font-semibold leading-5 text-[#60756E]">
-        Le classement rapporte jusqu’à 40 points et chaque objectif validé ajoute 15 points.
-        {" "}Chaque course hors niveau local retire {state.score.calendarPenaltyPerRace} points.
-        {hasOrganizationBonus ? <>{" "}Le prestige d’organisation ajoute 1 point par tranche de 20, jusqu’à 10 points.</> : null}
-        {" "}{state.score.threshold === state.score.continentalThreshold
-          ? <>Seuil de {state.score.threshold} points pour les trois rangs.</>
-          : <>Seuil de {state.score.threshold} points pour les rangs régional et national, et de {state.score.continentalThreshold} pour le rang continental.</>}
-        {" "}Une seule homologation par fédération et par saison.
-      </p>
-      {hasOrganizationBonus ? (
-        <details className="mt-3 rounded-xl border border-[#315B3E]/12 bg-[#F8FBF9] px-4 py-3 text-xs leading-5 text-[#45645A]">
-          <summary className="cursor-pointer font-bold text-[#183F37]">Comment gagner du prestige d’organisation ?</summary>
-          <div className="mt-2 space-y-1">
-            <p>Après la fin d’une course du pays, chaque étape terminée rapporte 10 points en Élite, 6 en Mondiale et 3 en Continentale.</p>
-            <p>L’accueil officiel d’une compétition internationale rapporte aussi du prestige. Le gain dépend de l’événement et de la part de ses épreuves menées à terme.</p>
-            <p>Le total cumule la saison en cours et les quatre précédentes, avec un plafond de 200 points.</p>
-          </div>
-        </details>
-      ) : null}
-    </div>
-  );
-}
-
-function LockedCreationNotice({
-  state,
-  gameYear,
-}: {
-  state: FederationRaceCreationState;
-  gameYear: number;
-}) {
-  const unavailableReason = gameYear < FEDERATION_RACE_CREATION_START_GAME_YEAR
-    ? "La création de courses est indisponible pour cette saison."
-    : !state.voteDeadline ? "Les conditions de dépôt sont temporairement indisponibles." : null;
-  const blockers = [
-    state.officeLevel < 1 ? "Bureau d’organisation de niveau 1 requis." : null,
-    state.voteWindowOpen ? null : "La période de dépôt est fermée.",
-    state.score.eligible ? null : `Indice d’homologation de ${state.score.threshold} points requis.`,
-    state.project?.status === "cancelled" ? "Un projet a déjà été engagé cette saison." : null,
-  ].filter((blocker): blocker is string => blocker !== null);
-  return (
-    <div className="rounded-2xl border border-[#D5AC18]/30 bg-[#FFF9DE] p-5">
-      <p className="font-black text-[#4A3A00]">
-        {unavailableReason ?? (state.viewerIsPresident
-          ? "Dépôt du projet indisponible"
-          : "Dépôt réservé à la présidence de la fédération.")}
-      </p>
-      {!unavailableReason && blockers.length > 0 ? (
-        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm font-bold text-[#4A3A00]">
-          {blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
-function ScheduledProject({
-  countryCode,
-  project,
-  canCancel,
-  action,
-  actionState,
-  pending,
-}: {
-  countryCode: string;
-  project: NonNullable<FederationRaceCreationState["project"]>;
-  canCancel: boolean;
-  action: (payload: FormData) => void;
-  actionState: { status: "idle" | "success" | "error"; message: string };
-  pending: boolean;
-}) {
-  const category = FEDERATION_RACE_CATEGORY_OPTIONS.find(
-    (option) => option.code === project.categoryCode,
-  );
-  return (
-    <article className="rounded-2xl border border-[var(--federation-secondary,#278B70)]/35 bg-[var(--federation-soft,#E5F4ED)] p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-[10px] font-black uppercase tracking-[0.14em] text-[var(--federation-secondary,#278B70)]">
-            Course homologuée · Saison {project.activationGameYear}
-          </p>
-          <h3 className="mt-2 text-2xl font-black text-[#183F37]">
-            {project.name} <span className="text-[#60756E]">({project.shortName})</span>
-          </h3>
-          <p className="mt-2 text-sm font-semibold text-[#60756E]">
-            {project.raceFormat === "one_day" ? "Classique" : "Tour"} · {category?.label ?? project.categoryCode} · départ J{project.startDay} à {project.startSlot === "early" ? "14 h" : "18 h"}
-          </p>
-        </div>
-        <span className="rounded-full bg-[var(--federation-secondary,#176951)] px-3 py-1 text-[10px] font-black uppercase tracking-[0.1em] text-white">
-          {project.status === "active" ? "Permanente" : "Programmée"}
-        </span>
-      </div>
-      <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        {project.stages.map((stage, index) => {
-          const slot = getFederationRaceScheduledSlot({
-            startDay: project.startDay,
-            startSlot: project.startSlot,
-            stageIndex: index,
-          });
-          return (
-            <div key={`${stage.name}-${index}`} className="rounded-xl bg-white/75 p-4">
-              <p className="text-xs font-black text-[#183F37]">{stage.name}</p>
-              <p className="mt-1 text-[11px] font-bold text-[#60756E]">
-                J{slot.dayNumber} · {slot.daySlot === "early" ? "14 h" : "18 h"} · {formatDistance(getFederationRaceStageDistance(stage))}
-              </p>
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-[#315B3E]/10 pt-4">
-        <p className="text-xs font-bold text-[#60756E]">
-          Maintenance : {formatMoney(project.cost.annualMaintenance)} par saison. La course est reconduite automatiquement.
-        </p>
-        {canCancel ? (
-          <form action={action}>
-            <input type="hidden" name="countryCode" value={countryCode} />
-            <input type="hidden" name="projectId" value={project.id} />
-            <button type="submit" disabled={pending} className="min-h-10 rounded-xl border border-[#A23D30]/25 bg-white px-4 text-xs font-black text-[#A23D30] disabled:opacity-50">
-              {pending ? "Annulation…" : "Annuler les prochaines éditions"}
-            </button>
-          </form>
-        ) : null}
-      </div>
       <ActionFeedback status={actionState.status} message={actionState.message} />
     </article>
   );
@@ -833,7 +491,7 @@ function StageEditor({
   };
 
   return (
-    <article className="rounded-2xl border border-[#315B3E]/14 bg-[#F8FBF9] p-5">
+    <article className="rounded-2xl border border-[#315B3E]/14 mt-4 bg-[#F8FBF9] p-3 sm:p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-black uppercase tracking-[0.13em] text-[var(--federation-secondary,#278B70)]">
@@ -854,7 +512,25 @@ function StageEditor({
         ) : null}
       </div>
 
-      <div className="mt-4 grid gap-3 lg:grid-cols-3">
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1">
+          {PROFILE_OPTIONS.map(option => (
+            <button type="button" key={option.value} className="min-h-10 rounded-xl border border-[#D4E2DA] bg-white px-3 text-xs font-black text-[#245749] aria-pressed:bg-[#176951] aria-pressed:text-white"
+              aria-pressed={option.value === stage.profileType} onClick={() => {
+                if (option.value === stage.profileType || option.value === "sprint") return;
+                onChange(createFederationRaceStage(option.value, stage.name));
+              }}>
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <RouteGraph stage={stage} />
+      </div>
+      <details className="mt-3">
+        <summary className="cursor-pointer text-sm font-black text-[#176951]">Personnaliser les tronçons</summary>
+        <p className={`mt-2 ${hint}`}>Le profil suit le relief et la surface. Choisir un autre modèle remplace les tronçons.</p>
+        <div className="mt-4 grid grid-cols-2 gap-3">
         <Field label="Nom de l’étape">
           <input
             className={fieldClassName}
@@ -871,16 +547,7 @@ function StageEditor({
             value={stage.stageType}
             onChange={(event) => {
               const stageType = event.target.value as FederationRaceStageType;
-              onChange({
-                ...stage,
-                stageType,
-                profileType:
-                  stageType === "road"
-                    ? stage.profileType === "time_trial"
-                      ? "hilly"
-                      : stage.profileType
-                    : "time_trial",
-              });
+              onChange({ ...stage, stageType });
             }}
           >
             {STAGE_TYPE_OPTIONS.map((option) => (
@@ -890,27 +557,7 @@ function StageEditor({
             ))}
           </select>
         </Field>
-        <Field label="Profil officiel">
-          <select
-            className={fieldClassName}
-            value={stage.profileType}
-            onChange={(event) =>
-              onChange({
-                ...stage,
-                profileType: event.target.value as FederationRaceProfileType,
-              })
-            }
-            disabled={stage.stageType !== "road"}
-          >
-            {PROFILE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
-
+        </div>
       <div className="mt-5 space-y-2">
         <div className="hidden grid-cols-[70px_minmax(92px,1fr)_minmax(100px,1fr)_minmax(100px,1fr)_90px_42px] gap-2 px-2 text-[9px] font-black uppercase tracking-[0.1em] text-[#60756E] lg:grid">
           <span>Tronçon</span><span>Longueur</span><span>Relief</span><span>Surface</span><span>Pente</span><span />
@@ -918,74 +565,86 @@ function StageEditor({
         {stage.segments.map((segment, segmentIndex) => (
           <div
             key={segmentIndex}
-            className="grid gap-2 rounded-xl border border-[#315B3E]/10 bg-white p-3 sm:grid-cols-2 lg:grid-cols-[70px_minmax(92px,1fr)_minmax(100px,1fr)_minmax(100px,1fr)_90px_42px] lg:items-center"
+            className="grid grid-cols-2 gap-2 rounded-xl border border-[#315B3E]/10 bg-white p-3 lg:grid-cols-[70px_minmax(92px,1fr)_minmax(100px,1fr)_minmax(100px,1fr)_90px_42px] lg:items-center"
           >
-            <span className="text-xs font-black text-[var(--federation-secondary,#278B70)]">
+            <span className="self-center text-xs font-black text-[#176951]">
               #{segmentIndex + 1}
             </span>
-            <input
-              aria-label={`Longueur du tronçon ${segmentIndex + 1}`}
-              className={fieldClassName}
-              type="number"
-              min={2}
-              max={250}
-              step={0.1}
-              value={segment.distanceKm}
-              onChange={(event) =>
-                updateSegment(segmentIndex, {
-                  distanceKm: Number(event.target.value),
-                })
-              }
-              required
-            />
-            <select
-              aria-label={`Relief du tronçon ${segmentIndex + 1}`}
-              className={fieldClassName}
-              value={segment.terrainType}
-              onChange={(event) => {
-                const terrainType = event.target.value as FederationRaceTerrainType;
-                updateSegment(segmentIndex, {
-                  terrainType,
-                  averageGradientPct:
-                    terrainType === "flat" ? 0 : terrainType === "climb" ? 4 : -3,
-                });
-              }}
-            >
-              {TERRAIN_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label={`Surface du tronçon ${segmentIndex + 1}`}
-              className={fieldClassName}
-              value={segment.surfaceType}
-              onChange={(event) =>
-                updateSegment(segmentIndex, {
-                  surfaceType: event.target.value as FederationRaceSurfaceType,
-                })
-              }
-            >
-              <option value="asphalt">Asphalte</option>
-              <option value="cobbles">Pavés</option>
-            </select>
-            <input
-              aria-label={`Pente du tronçon ${segmentIndex + 1}`}
-              className={fieldClassName}
-              type="number"
-              min={-30}
-              max={30}
-              step={0.1}
-              value={segment.averageGradientPct}
-              disabled={segment.terrainType === "flat"}
-              onChange={(event) =>
-                updateSegment(segmentIndex, {
-                  averageGradientPct: Number(event.target.value),
-                })
-              }
-              required
-            />
+            <label className="min-w-0">
+              <span className="mb-1 block text-xs font-bold lg:hidden">Longueur (km)</span>
+              <input
+                aria-label={`Longueur du tronçon ${segmentIndex + 1}`}
+                className={fieldClassName}
+                type="number"
+                min={2}
+                max={250}
+                step={0.1}
+                value={segment.distanceKm}
+                onChange={(event) =>
+                  updateSegment(segmentIndex, {
+                    distanceKm: Number(event.target.value),
+                  })
+                }
+                required
+              />
+            </label>
+            <label className="min-w-0">
+              <span className="mb-1 block text-xs font-bold lg:hidden">Relief</span>
+              <select
+                aria-label={`Relief du tronçon ${segmentIndex + 1}`}
+                className={fieldClassName}
+                value={segment.terrainType}
+                onChange={(event) => {
+                  const terrainType = event.target.value as FederationRaceTerrainType;
+                  updateSegment(segmentIndex, {
+                    terrainType,
+                    averageGradientPct:
+                      terrainType === "flat" ? 0 : terrainType === "climb" ? 4 : -3,
+                  });
+                }}
+              >
+                {TERRAIN_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="min-w-0">
+              <span className="mb-1 block text-xs font-bold lg:hidden">Surface</span>
+              <select
+                aria-label={`Surface du tronçon ${segmentIndex + 1}`}
+                className={fieldClassName}
+                value={segment.surfaceType}
+                onChange={(event) =>
+                  updateSegment(segmentIndex, {
+                    surfaceType: event.target.value as FederationRaceSurfaceType,
+                  })
+                }
+              >
+                <option value="asphalt">Asphalte</option>
+                <option value="cobbles">Pavés</option>
+              </select>
+            </label>
+            <label className="min-w-0">
+              <span className="mb-1 block text-xs font-bold lg:hidden">Pente (%)</span>
+              <input
+                aria-label={`Pente du tronçon ${segmentIndex + 1}`}
+                className={fieldClassName}
+                type="number"
+                min={segment.terrainType === "climb" ? 0.1 : -30}
+                max={segment.terrainType === "descent" ? -0.1 : 30}
+                step={0.1}
+                value={segment.averageGradientPct}
+                disabled={segment.terrainType === "flat"}
+                onChange={(event) =>
+                  updateSegment(segmentIndex, {
+                    averageGradientPct: Number(event.target.value),
+                  })
+                }
+                required
+              />
+            </label>
             <button
               type="button"
               aria-label={`Supprimer le tronçon ${segmentIndex + 1}`}
@@ -996,7 +655,7 @@ function StageEditor({
                   segments: stage.segments.filter((_, index) => index !== segmentIndex),
                 })
               }
-              className="h-10 rounded-lg text-lg font-black text-[#B54A3A] disabled:text-[#AAB5B1]"
+              className="h-10 rounded-lg text-lg font-black text-[#B54A3A] disabled:text-[#AAB5B1] max-lg:col-start-2 max-lg:row-start-1 max-lg:w-11 max-lg:justify-self-end"
             >
               ×
             </button>
@@ -1017,6 +676,7 @@ function StageEditor({
           + Ajouter un tronçon
         </button>
       ) : null}
+      </details>
     </article>
   );
 }
@@ -1031,7 +691,7 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className={`block ${className}`}>
+    <label className={`block min-w-0 ${className}`}>
       <span className="mb-2 block text-[10px] font-black uppercase tracking-[0.11em] text-[#60756E]">
         {label}
       </span>
@@ -1062,34 +722,6 @@ function ActionFeedback({
   );
 }
 
-function createDefaultStage(index: number): FederationRaceStageBlueprint {
-  return {
-    name: `Étape ${index}`,
-    stageType: "road",
-    profileType: "hilly",
-    segments: [
-      {
-        distanceKm: 70,
-        terrainType: "flat",
-        surfaceType: "asphalt",
-        averageGradientPct: 0,
-      },
-      {
-        distanceKm: 35,
-        terrainType: "climb",
-        surfaceType: "asphalt",
-        averageGradientPct: 4,
-      },
-      {
-        distanceKm: 45,
-        terrainType: "descent",
-        surfaceType: "asphalt",
-        averageGradientPct: -3,
-      },
-    ],
-  };
-}
-
 function createDefaultSegment(): FederationRaceStageBlueprint["segments"][number] {
   return {
     distanceKm: 20,
@@ -1111,29 +743,10 @@ function formatMoney(amount: number): string {
   }).format(amount);
 }
 
-function formatNumber(amount: number): string {
-  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(amount);
-}
-
 function formatDateTime(value: string): string {
   return new Intl.DateTimeFormat("fr-FR", {
     dateStyle: "short",
     timeStyle: "short",
     timeZone: "Europe/Paris",
   }).format(new Date(value));
-}
-
-function isScheduleAvailable(
-  calendar: FederationRaceCalendarDay[],
-  startDay: number,
-  startSlot: FederationRaceDaySlot,
-  stageCount: number,
-): boolean {
-  if (!calendar.length || startDay < 2 || stageCount < 1) return false;
-  return Array.from({ length: stageCount }, (_, stageIndex) =>
-    getFederationRaceScheduledSlot({ startDay, startSlot, stageIndex }),
-  ).every((schedule) => {
-    const day = calendar.find((item) => item.dayNumber === schedule.dayNumber);
-    return Boolean(day && !day[schedule.daySlot].unavailable);
-  });
 }

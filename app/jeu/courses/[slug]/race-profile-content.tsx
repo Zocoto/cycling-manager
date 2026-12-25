@@ -100,6 +100,7 @@ import { getTeamFanClubRaceBoost } from "@/services/fan-club-race-boost";
 import { ROSTER_ARBITRATION_HREF } from "@/lib/game/roster-arbitration";
 import { getCurrentRosterArbitration } from "@/services/roster-arbitration";
 import { getRiderChampionshipJerseyOverrides } from "@/services/rider-preview-championship-jersey";
+import { redirectToDiscontinuedRaceArchive } from "../discontinued-race";
 
 export type RaceProfilePageProps = {
   params: Promise<{
@@ -161,7 +162,7 @@ export async function RaceProfileContent({
   );
 
   if (!calendar || !edition) {
-    notFound();
+    return redirectToDiscontinuedRaceArchive(supabase, slug);
   }
 
   const restrictedAccessDenied = canTeamAccessRaceCategory({

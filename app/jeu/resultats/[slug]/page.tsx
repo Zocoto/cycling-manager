@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
+import { redirectToDiscontinuedRaceArchive } from "@/app/jeu/courses/discontinued-race";
 import { FederationHostingResultViewMarker } from "@/components/game/federation-hosting-result-view-marker";
 import { GameHeader } from "@/components/game/game-header";
 import { RaceStageProfile } from "@/components/game/race-stage-profile";
@@ -57,7 +58,7 @@ export default async function RaceTourPage({ params }: RaceTourPageProps) {
   );
 
   if (!calendar || !edition) {
-    notFound();
+    return redirectToDiscontinuedRaceArchive(supabase, slug);
   }
 
   const availableStages = [...edition.stages]

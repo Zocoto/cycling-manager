@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  buildFederationRaceCreationScore,
+  createFederationRaceStage,
+  inferFederationRaceProfile,
+  getFederationRaceAdjustments,
+  getFederationRaceStartOptions,
   getFederationRaceCost,
   getFederationRaceScheduledSlot,
   getFederationRaceStageDistance,
@@ -9,23 +12,15 @@ import {
 } from "@/lib/game/federation-race-creation";
 
 describe("federation race creation", () => {
-  it("rewards results and objectives while penalizing a dense home calendar", () => {
-    expect(buildFederationRaceCreationScore({
-      nationRank: 1,
-      completedObjectiveCount: 4,
-      existingRaceCount: 4,
-    })).toMatchObject({
-      rankingPoints: 40,
-      objectivePoints: 60,
-      calendarPenalty: 40,
-      total: 60,
-      eligible: true,
-    });
-    expect(buildFederationRaceCreationScore({
-      nationRank: 25,
-      completedObjectiveCount: 3,
-      existingRaceCount: 2,
-    }).eligible).toBe(false);
+  it("prices calendar density independently of sporting objectives", () => {
+    const terms = { existingRaceCount: 1, capacity: 2, officeLevel: 1, renown: 609, denseCalendar: false };
+    const quote = (existingRaceCount: number) => getFederationRaceCost({
+      categoryCode: "regional", stageCount: 1, terms: { ...terms, existingRaceCount },
+    }).creationMoney;
+    expect(quote(0)).toBe(138_000);
+    expect(quote(1)).toBe(146_000);
+    expect(quote(2)).toBe(153_000);
+    expect(quote(5)).toBe(quote(8));
   });
 
   it("schedules tours through the two daily waves without exceeding J28", () => {
@@ -77,24 +72,53 @@ describe("team time trials in federation tours", () => {
 });
 
 describe("federation race costs", () => {
-  it("makes category the main cost driver", () => {
-    const regional = getFederationRaceCost({ categoryCode: "regional", stageCount: 1 });
-    const national = getFederationRaceCost({ categoryCode: "national", stageCount: 1 });
-    const continental = getFederationRaceCost({ categoryCode: "continental", stageCount: 1 });
+  const terms = { officeLevel: 1, existingRaceCount: 1, capacity: 2, denseCalendar: false, renown: 609 };
 
-    expect(national.creationMoney).toBeGreaterThanOrEqual(regional.creationMoney * 3);
-    expect(continental.creationMoney).toBeGreaterThanOrEqual(national.creationMoney * 3);
-    expect(continental.creationReputation).toBeGreaterThan(national.creationReputation);
-    expect(continental.annualMaintenance).toBeGreaterThan(national.annualMaintenance);
+  it("adds the adjustments before rounding once and charges no personal reputation", () => {
+    expect(getFederationRaceCost({ categoryCode: "regional", stageCount: 1, terms }))
+      .toEqual({ creationMoney: 146_000, creationReputation: 0, annualMaintenance: 20_000 });
+    expect(getFederationRaceCost({ categoryCode: "national", stageCount: 5 }))
+      .toEqual({ creationMoney: 1_050_000, creationReputation: 0, annualMaintenance: 200_000 });
+    expect(getFederationRaceCost({ categoryCode: "continental", stageCount: 8 }))
+      .toEqual({ creationMoney: 4_000_000, creationReputation: 0, annualMaintenance: 640_000 });
   });
 
-  it("adds a meaningful charge for every additional stage", () => {
-    const oneDay = getFederationRaceCost({ categoryCode: "national", stageCount: 1 });
-    const stageRace = getFederationRaceCost({ categoryCode: "national", stageCount: 5 });
+  it("applies the calendar specialization and caps the surcharge at 25%", () => {
+    expect(getFederationRaceAdjustments({ ...terms, existingRaceCount: 12 }).calendarIncrease).toBe(25);
+    for (const officeLevel of [3, 4, 5]) {
+      const quote = getFederationRaceAdjustments({ ...terms, denseCalendar: true, officeLevel });
+      expect(quote.calendarIncrease).toBe(7 - officeLevel);
+      expect(quote.officeDiscount).toBe(2 * officeLevel);
+    }
+  });
+});
 
-    expect(stageRace.creationMoney - oneDay.creationMoney).toBe(1_000_000);
-    expect(stageRace.creationMoney).toBe(1_900_000);
-    expect(stageRace.creationReputation).toBe(82);
-    expect(stageRace.annualMaintenance).toBe(600_000);
+describe("federation race previews", () => {
+  it.each(["flat", "hilly", "mountain", "mixed", "cobbles", "time_trial"] as const)("keeps %s consistent with its segments", type => {
+    const stage = createFederationRaceStage(type, "Étape 1");
+    expect(inferFederationRaceProfile(stage)).toBe(type);
+    expect(stage.segments.length).toBeLessThanOrEqual(12);
+    expect(getFederationRaceStageDistance(stage)).toBeLessThanOrEqual(350);
+    const copy = createFederationRaceStage(type, "Étape 2");
+    expect(copy.segments[0]).not.toBe(stage.segments[0]);
+  });
+
+  it("checks all stages, including protected days, territory, reservations and the last day", () => {
+    const open = { existingRaceCount: 4, unavailable: false };
+    const calendar = [
+      { dayNumber: 17, forbiddenLabel: null, early: open, late: open },
+      { dayNumber: 18, forbiddenLabel: "Pause", early: open, late: open },
+      { dayNumber: 19, forbiddenLabel: null, early: { ...open, countryConflict: "Giro", permitsCobbledClassic: true }, late: { ...open, unavailable: true } },
+      { dayNumber: 20, forbiddenLabel: null, early: open, late: open },
+    ];
+    const flat = createFederationRaceStage("flat", "Plaine");
+    const pav = createFederationRaceStage("cobbles", "Pavés");
+    expect(getFederationRaceStartOptions(calendar, [flat])[1].reason).toBe("");
+    expect(getFederationRaceStartOptions(calendar, [flat, flat])[1].reason).toContain("Pause");
+    expect(getFederationRaceStartOptions(calendar, [flat])[4].reason).toContain("Giro");
+    expect(getFederationRaceStartOptions(calendar, [pav])[4].reason).toBe("");
+    expect(getFederationRaceStartOptions(calendar, [pav, flat])[4].reason).toContain("Giro");
+    expect(getFederationRaceStartOptions(calendar, [flat])[5].reason).toContain("réservé");
+    expect(getFederationRaceStartOptions(calendar, [flat, flat])[7].reason).toContain("Fin de saison");
   });
 });

@@ -413,7 +413,7 @@ describe("federation infrastructures", () => {
       "nationalTechnicalLaboratoryEffects.mechanicalIncidentTimeReductionPercentage",
     );
     expect(raceCalendarService).toContain(
-      "federalTechnicalLaboratory.set(teamSeason.team_id",
+      "federalTechnicalLaboratory.set(teamId",
     );
   });
 });

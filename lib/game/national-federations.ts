@@ -9,6 +9,7 @@ export const NATIONAL_FEDERATION_TABS = [
   "infrastructures",
   "finances",
   "races",
+  "hosting",
   "governance",
   "lounge",
 ] as const;

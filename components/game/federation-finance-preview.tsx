@@ -118,6 +118,7 @@ export function FederationFinancePreview({
   );
   const hasTreasuryAccount = Boolean(treasuryState?.account);
   const settledOpening = treasuryState?.account?.openingBreakdown ?? null;
+  const managedRaces = settledOpening?.managedRaces;
   const openingCarryover = treasuryState?.account?.carryoverBalance ?? 0;
   const availableBalance =
     treasuryState?.account?.balance ?? projection.solidarityEnvelope;
@@ -196,8 +197,17 @@ export function FederationFinancePreview({
             <div className="mt-5 grid grid-cols-2 gap-3">
               <Metric label="Classement UCI" value={`#${openingNationRank}`} />
               <Metric label="Nations Cup" value={`Division ${openingDivision}`} />
-              <Metric label="Jours rémunérés" value={`${openingRaceDays}`} />
-              <Metric label="Partants moyens" value={`${openingAverageStarters}`} />
+              {managedRaces ? (
+                <>
+                  <Metric label="Courses fédérales" value={String(managedRaces.count)} />
+                  <Metric label="Partants moyens" value={String(Math.round(managedRaces.starters / managedRaces.count))} />
+                </>
+              ) : (
+                <>
+                  <Metric label="Jours rémunérés" value={String(openingRaceDays)} />
+                  <Metric label="Partants moyens" value={String(openingAverageStarters)} />
+                </>
+              )}
               <Metric label="Objectifs validés" value={`${objectiveCount}/5`} />
               <Metric label="Palier objectifs" value={formatObjectiveLevel(objectiveLevel)} />
             </div>
@@ -236,7 +246,14 @@ export function FederationFinancePreview({
               {openingRankingBonus > 0 ? (
                 <FinanceLine label="Prime de classement sportif" detail={`Rang UCI des nations #${openingNationRank} en S${sourceGameYear} · barème dégressif S4+`} value={openingRankingBonus} />
               ) : null}
-              <FinanceLine label="Courses du pays" detail={`${openingRaceDays} jours · ${Math.round(openingFillRate * 100)} % de remplissage`} value={openingRaceRevenue} />
+              {managedRaces ? (
+                <FinanceLine
+                  label="Bilan des courses fédérales"
+                  detail="Recettes après entretien, bonus du Bureau inclus"
+                  value={managedRaces.net}
+                />
+              ) : null}
+              <FinanceLine label={managedRaces ? "Autres courses" : "Courses du pays"} detail={`${openingRaceDays} jours · ${Math.round(openingFillRate * 100)} % de remplissage`} value={openingRaceRevenue} />
               <FinanceLine
                 label={`Objectifs fédéraux S${sourceGameYear}`}
                 detail={`${objectiveCount}/5 validés · palier ${formatObjectiveLevel(objectiveLevel)} à +${objectiveBonusPercentage} %`}
@@ -411,6 +428,8 @@ function formatCategory(category: string) {
     opening_grant: "Dotation",
     season_carryover: "Report de solde",
     race_revenue: "Course",
+    race_maintenance: "Entretien",
+    race_creation: "Gestion des courses",
     quadrennial_prize: "Jeux quadriennaux",
     nations_cup_prize: "Nations Cup",
     objective_bonus: "Objectif",
@@ -435,7 +454,17 @@ function Metric({ label, value, small = false }: { label: string; value: string;
 }
 
 function FinanceLine({ label, detail, value }: { label: string; detail: string; value: number }) {
-  return <div className="flex items-center justify-between gap-4 px-4 py-4"><div><dt className="font-black text-[#183F37]">{label}</dt><dd className="mt-1 text-xs font-semibold text-[#60756E]">{detail}</dd></div><dd className="shrink-0 text-sm font-black text-[var(--federation-secondary)]">{money.format(value)}</dd></div>;
+  return (
+    <div className="flex items-center justify-between gap-4 px-4 py-4">
+      <div>
+        <dt className="font-black text-[#183F37]">{label}</dt>
+        <dd className="mt-1 text-xs font-semibold text-[#60756E]">{detail}</dd>
+      </div>
+      <dd className={`shrink-0 text-sm font-black ${value < 0 ? "text-[#9D3E37]" : "text-[var(--federation-secondary)]"}`}>
+        {money.format(value)}
+      </dd>
+    </div>
+  );
 }
 
 function Envelope({ label, value, ratio }: { label: string; value: number; ratio: string }) {

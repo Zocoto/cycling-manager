@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useSyncExternalStore } from "react";
 
 import {
   manageFederationHostingCandidacyAction,
 } from "@/app/jeu/federations/governance-actions";
+import { FederationRaceLedger, RaceDecisionPanel } from "@/components/game/federation-race-ledger";
+import type { FederationRaceManagement } from "@/services/federation-race-management";
 import { FederationRaceCreationPanel } from "@/components/game/federation-race-creation-panel";
 import { NationalChampionshipRoutePanel } from "@/components/game/national-championship-route-panel";
 import { useLocale } from "@/components/i18n/locale-provider";
@@ -50,10 +52,17 @@ const PROFILE_COLORS: Record<RaceProfileType, string> = {
 };
 const PORTFOLIO_CATEGORY_ORDER = [...[...RACE_CATEGORY_CODES].reverse(), null];
 
+function subscribeToSection(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+
 export function FederationCoursesPanel({
   countryCode,
   gameYear,
   state,
+  hostingOnly = false,
+  management = null,
   raceCreationState,
   viewerIsAffiliated = false,
   nationalChampionshipRouteChoice = null,
@@ -61,6 +70,8 @@ export function FederationCoursesPanel({
   countryCode: string;
   gameYear: number;
   state: FederationCoursesState;
+  hostingOnly?: boolean;
+  management?: FederationRaceManagement | null;
   raceCreationState: FederationRaceCreationState | null;
   viewerIsAffiliated?: boolean;
   nationalChampionshipRouteChoice?: NationalChampionshipRouteChoice | null;
@@ -74,15 +85,50 @@ export function FederationCoursesPanel({
     ? null
     : Math.max(0, state.hosting.balance - state.hosting.reservedAmount);
   const dateFormatter = hostingDateFormatters[locale];
+  const hash = useSyncExternalStore(subscribeToSection, () => window.location.hash, () => "");
+
+  if (!hostingOnly) {
+    const sections = [
+      { href: "#courses-du-pays", label: "Gérer les courses" },
+      ...(raceCreationState ? [{ href: "#creation-course", label: "Créer une course" }] : []),
+      ...(nationalChampionshipRouteChoice ? [{ href: "#championnat-national", label: "Championnat national" }] : []),
+    ];
+    const active = sections.find((item) => item.href === hash)?.href ?? sections[0].href;
+    const pendingVotes = management?.decisions?.filter((item) => item.status === "voting").length ?? 0;
+    return (
+      <div className="space-y-4">
+        <nav aria-label="Gestion des courses" className="flex flex-wrap gap-2 text-sm font-bold">
+          {sections.map(({ href, label }) => (
+            <a key={href} href={href} aria-current={active === href ? "location" : undefined}
+              className={`flex min-h-11 items-center gap-2 rounded-xl border border-[#173F36]/15 px-4 transition ${active === href ? "bg-[#173F36] text-white" : "bg-white text-[#173F36] hover:bg-[#E9F6EE]"}`}>
+              {label}
+              {(href === "#courses-du-pays" && pendingVotes > 0) || (href === "#creation-course" && raceCreationState?.project?.status === "voting")
+                ? <span className="rounded-full bg-[#FFE49A] px-2 py-1 text-[10px] font-black uppercase text-[#523907]">Vote en cours</span> : null}
+            </a>
+          ))}
+        </nav>
+        <div id="courses-du-pays" className="scroll-mt-24" hidden={active !== "#courses-du-pays"}>
+          <CountryRacePortfolio state={state} management={management} creation={raceCreationState} gameYear={gameYear} countryCode={countryCode} />
+        </div>
+        {raceCreationState ? (
+          <div hidden={active !== "#creation-course"}>
+            <FederationRaceCreationPanel countryCode={countryCode} gameYear={gameYear} state={raceCreationState} />
+          </div>
+        ) : null}
+        {nationalChampionshipRouteChoice ? (
+          <div hidden={active !== "#championnat-national"}>
+            <NationalChampionshipRoutePanel choice={nationalChampionshipRouteChoice} />
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-7">
       <nav aria-label="Gestion des courses" className="flex flex-wrap gap-2 text-sm font-bold">
         <a href="#accueil-international" className="rounded-xl bg-white px-4 py-2">Accueil international</a>
         <a href="#candidatures-internationales" className="rounded-xl bg-white px-4 py-2">Candidatures déposées</a>
-        {nationalChampionshipRouteChoice ? <a href="#championnat-national" className="rounded-xl bg-white px-4 py-2">Championnat national</a> : null}
-        {raceCreationState ? <a href="#creation-course" className="rounded-xl bg-white px-4 py-2">Créer une course</a> : null}
-        <a href="#courses-du-pays" className="rounded-xl bg-white px-4 py-2">Courses du pays</a>
       </nav>
 
       <section id="accueil-international" className="scroll-mt-24 overflow-hidden rounded-[2rem] border border-[#315B3E]/12 bg-white shadow-[0_16px_45px_rgba(19,60,46,0.07)]">
@@ -228,19 +274,6 @@ export function FederationCoursesPanel({
           {state.hosting.reports.length ? <HostingReports reports={state.hosting.reports} locale={locale} /> : null}
         </div>
       </section>
-
-      <NationalChampionshipRoutePanel choice={nationalChampionshipRouteChoice} />
-      {raceCreationState ? (
-        <FederationRaceCreationPanel
-          countryCode={countryCode}
-          gameYear={gameYear}
-          state={raceCreationState}
-        />
-      ) : null}
-      <div id="courses-du-pays" className="space-y-7 scroll-mt-24">
-        <CountryRacePortfolio state={state} />
-        <RenownPanel state={state} />
-      </div>
     </div>
   );
 }
@@ -339,31 +372,32 @@ function HostingRevenueBreakdown({ economics, breakdown }: {
   );
 }
 
-function RenownPanel({ state }: { state: FederationCoursesState }) {
-  const { breakdown, sourceThroughGameYear } = state.renown;
+export function FederationRenownPanel({ renown }: { renown: FederationCoursesState["renown"] }) {
+  const { breakdown, sourceThroughGameYear } = renown;
   const rebalanced = sourceThroughGameYear >= 6;
   const metrics = [
     { label: "Classements UCI · 10 saisons", value: breakdown.uciHistory, maximum: rebalanced ? 500 : 600 },
     { label: "Palmarès des équipes", value: breakdown.teamLegacy, maximum: rebalanced ? 150 : 180 },
     { label: "Palmarès des coureurs", value: breakdown.riderLegacy, maximum: rebalanced ? 150 : 170 },
-    { label: "Prestige d’organisation · 5 saisons", value: breakdown.hostingLegacy, maximum: rebalanced ? 200 : 100 },
+    { label: "Épreuves accueillies · 5 saisons", value: breakdown.hostingLegacy, maximum: rebalanced ? 200 : 100 },
   ];
   return (
-    <section className="overflow-hidden rounded-[2rem] border border-[var(--federation-secondary)]/30 bg-[linear-gradient(135deg,var(--federation-primary)_0%,var(--federation-secondary)_100%)] p-6 text-white shadow-[0_20px_55px_rgba(19,60,46,0.18)] sm:p-8">
+    <details className="mt-6 overflow-hidden rounded-2xl border border-[#315B3E]/15 bg-white">
+      <summary className="cursor-pointer p-5 font-black text-[#183F37]">Renommée du pays · {renown.score}/1 000 · {renown.label}</summary>
+      <section className="bg-[#173F36] p-5 text-white sm:p-7">
       <div className="grid gap-7 xl:grid-cols-[0.7fr_1.3fr] xl:items-end">
         <div>
           <p className="text-xs font-black uppercase tracking-[0.18em] text-[var(--federation-accent)]">
-            Renommée historique · calcul S{state.renown.sourceThroughGameYear}
+            Renommée historique · calcul S{renown.sourceThroughGameYear}
           </p>
           <div className="mt-3 flex items-end gap-3">
-            <p className="text-6xl font-black">{state.renown.score}</p>
+            <p className="text-6xl font-black">{renown.score}</p>
             <p className="pb-2 text-lg font-black text-[#B8DDCF]">/ 1000</p>
           </div>
-          <p className="mt-2 text-lg font-black text-[#F2C94C]">{state.renown.label}</p>
+          <p className="mt-2 text-lg font-black text-[#F2C94C]">{renown.label}</p>
           <p className="mt-3 max-w-xl text-sm font-semibold leading-6 text-[#D6E9E2]">
             La renommée reflète les résultats du pays, le palmarès de ses équipes et de ses coureurs, et les compétitions accueillies.
-            {" "}Le prestige d’organisation cumule les cinq dernières saisons.
-            {rebalanced ? <>{" "}Il peut aussi ajouter jusqu’à 10 points à l’indice d’homologation d’une nouvelle course.</> : null}
+            {" "}Le palmarès inclut les podiums des championnats nationaux. La renommée réduit le prix de création des courses.
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -371,7 +405,7 @@ function RenownPanel({ state }: { state: FederationCoursesState }) {
             <div key={metric.label} className="rounded-2xl border border-white/15 bg-white/10 p-4">
               <div className="flex items-center justify-between gap-3 text-xs font-black">
                 <span>{metric.label}</span>
-                <span className="text-[var(--federation-accent)]">{metric.value}/{metric.maximum}</span>
+                <span className="text-[#FBE296]">{metric.value}/{metric.maximum}</span>
               </div>
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-black/20">
                 <div
@@ -383,13 +417,26 @@ function RenownPanel({ state }: { state: FederationCoursesState }) {
           ))}
         </div>
       </div>
-    </section>
+      </section>
+    </details>
   );
 }
 
-function CountryRacePortfolio({ state }: { state: FederationCoursesState }) {
+function CountryRacePortfolio({ state, management, creation, gameYear, countryCode }: {
+  state: FederationCoursesState;
+  management: FederationRaceManagement | null;
+  creation: FederationRaceCreationState | null;
+  gameYear: number;
+  countryCode: string;
+}) {
+  const accountByRace = new Map(management?.accounts?.map((row) => [row.race_id, row]));
+  const decisionByRace = new Map(management?.decisions?.map((row) => [row.race_id, row]));
+  const managed = state.portfolio.filter((race) => decisionByRace.has(race.id) || accountByRace.has(race.id))
+    .sort((a, b) => Number(decisionByRace.get(b.id)?.status === "voting") - Number(decisionByRace.get(a.id)?.status === "voting"));
   const racesByCategory = new Map<RaceCategoryCode | null, FederationCountryRace[]>();
   for (const race of state.portfolio) {
+    if (decisionByRace.has(race.id) || accountByRace.has(race.id)) continue;
+    if (!race.editionId && creation?.project?.raceId === race.id) continue;
     const category = race.categoryCode && isRaceCategoryCode(race.categoryCode)
       ? race.categoryCode
       : null;
@@ -399,18 +446,27 @@ function CountryRacePortfolio({ state }: { state: FederationCoursesState }) {
   }
 
   return (
-    <section className="rounded-[2rem] border border-[#315B3E]/12 bg-white p-6 shadow-[0_16px_45px_rgba(19,60,46,0.07)] sm:p-8">
-      <div>
-        <p className="text-xs font-black uppercase tracking-[0.18em] text-[var(--federation-secondary)]">
-          Patrimoine sportif national
-        </p>
-        <h2 className="mt-2 text-3xl font-black text-[#183F37]">Courses du pays</h2>
-        <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-[#60756E]">
-          Dépliez une catégorie pour consulter les profils et les statistiques de ses courses.
-        </p>
-      </div>
-
-      {state.portfolio.length ? (
+    <section className="space-y-5">
+      <FederationRaceLedger management={management} creation={creation} gameYear={gameYear} />
+      {managed.length ? (
+        <ul className="space-y-3">
+          {managed.map((race) => (
+            <li key={race.id} className="rounded-2xl border border-[#315B3E]/15 bg-white p-4 shadow-sm sm:p-5">
+              <RaceDecisionPanel race={race} account={accountByRace.get(race.id)} decision={decisionByRace.get(race.id)}
+                creation={creation} gameYear={gameYear} countryCode={countryCode}>
+                <RaceProfileTags profiles={race.profiles} />
+              </RaceDecisionPanel>
+              <RaceDetails race={race} showLegacy={false} />
+            </li>
+          ))}
+        </ul>
+      ) : management?.decisions ? (
+        <p className="rounded-2xl bg-white p-5 text-sm font-bold text-[#536B63]">Aucune épreuve fédérale à gérer cette saison.</p>
+      ) : null}
+      {racesByCategory.size ? (
+        <div className="rounded-2xl border border-[#315B3E]/15 bg-white p-5">
+          <h3 className="font-black text-[#183F37]">Autres épreuves du pays</h3>
+          <p className="mt-1 text-xs font-semibold leading-5 text-[#536B63]">Les courses locales sont garanties et hors quota. Les épreuves mondiales et élites sont protégées et comptent dans le quota.</p>
         <div className="mt-5 space-y-2">
           {PORTFOLIO_CATEGORY_ORDER.map((category) => {
             const races = racesByCategory.get(category);
@@ -436,22 +492,19 @@ function CountryRacePortfolio({ state }: { state: FederationCoursesState }) {
                   <span aria-hidden="true" className="text-[#536B63] transition-transform group-open:rotate-180">⌄</span>
                 </summary>
                 <ul className="divide-y divide-[#315B3E]/10 border-t border-[#315B3E]/10 px-4">
-                  {races.map((race) => <CountryRaceRow key={race.id} race={race} />)}
+                  {races.map((race) => <CountryRaceRow key={race.id} race={race} showLegacy={gameYear < 7} />)}
                 </ul>
               </details>
             );
           })}
         </div>
-      ) : (
-        <p className="mt-6 rounded-2xl bg-[#F1F5F3] p-5 text-sm font-bold text-[#60756E]">
-          Aucune course active n’est encore rattachée à cette nationalité.
-        </p>
-      )}
+        </div>
+      ) : null}
     </section>
   );
 }
 
-function CountryRaceRow({ race }: { race: FederationCountryRace }) {
+function CountryRaceRow({ race, showLegacy }: { race: FederationCountryRace; showLegacy: boolean }) {
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -466,6 +519,13 @@ function CountryRaceRow({ race }: { race: FederationCountryRace }) {
           Voir la course →
         </Link>
       </div>
+      <RaceDetails race={race} showLegacy={showLegacy} />
+    </li>
+  );
+}
+
+function RaceDetails({ race, showLegacy }: { race: FederationCountryRace; showLegacy: boolean }) {
+  return (
       <details className="mt-2">
         <summary className="cursor-pointer text-xs font-bold leading-6 text-[#536B63]">
           Statistiques de la course
@@ -482,6 +542,7 @@ function CountryRaceRow({ race }: { race: FederationCountryRace }) {
             detail={`${race.activeRiderCount} coureurs · ${race.withdrawnTeamCount} retraits · ${race.rejectedTeamCount} refus`}
           />
         </div>
+        {showLegacy ? <>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2">
           <p className="text-xs font-bold text-[#60756E]">
             {race.returnStatus === "earned" ? "Contribution consolidée au budget S+1" : "Contribution projetée au budget S+1"} · {race.completedStageCount}/{race.totalStageCount} étapes terminées · {race.creditedStageCount} jour{race.creditedStageCount > 1 ? "s" : ""} rémunéré{race.creditedStageCount > 1 ? "s" : ""}
@@ -496,6 +557,7 @@ function CountryRaceRow({ race }: { race: FederationCountryRace }) {
             Crédité dans la renommée fédérale une fois l’épreuve terminée.
           </p>
         ) : null}
+        </> : null}
         <div className="mt-3 border-t border-[#315B3E]/10 pt-3">
           <p className="text-[10px] font-black uppercase tracking-[0.14em] text-[var(--federation-secondary)]">
             Derniers vainqueurs
@@ -526,7 +588,6 @@ function CountryRaceRow({ race }: { race: FederationCountryRace }) {
           )}
         </div>
       </details>
-    </li>
   );
 }
 

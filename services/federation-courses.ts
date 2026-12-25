@@ -265,7 +265,19 @@ const emptyRenown = (gameYear: number): FederationRenownState => ({
   breakdown: { uciHistory: 0, teamLegacy: 0, riderLegacy: 0, hostingLegacy: 0 },
 });
 
+export async function getFederationRenown(countryId: string, gameYear: number) {
+  try {
+    const { data, error } = await createSupabaseAdminClient().rpc("get_national_federation_course_renown", { p_country_id: countryId });
+    if (error) throw error;
+    return parseRenown(data, gameYear).renown;
+  } catch (error) {
+    console.error("Renommée indisponible", error);
+    return null;
+  }
+}
+
 export async function getFederationCoursesState({
+  section,
   countryId,
   seasonId,
   gameYear,
@@ -276,11 +288,13 @@ export async function getFederationCoursesState({
   seasonId: string;
   gameYear: number;
   currentDayNumber: number;
+  section?: "races" | "hosting";
   viewerTeamId: string | null;
 }): Promise<FederationCoursesState> {
   const targetGameYear = gameYear + 1;
   const { applicationCloseDay, decisionDay } = getFederationHostingDates(gameYear);
-  const hostingEvents = getFederationHostingEventsForGameYear(targetGameYear);
+  const hosting = section !== "races";
+  const hostingEvents = hosting ? getFederationHostingEventsForGameYear(targetGameYear) : [];
   const fallback: FederationCoursesState = {
     portfolio: [],
     renown: emptyRenown(gameYear),
@@ -304,22 +318,22 @@ export async function getFederationCoursesState({
     const admin = createSupabaseAdminClient();
     const [countryResult, racesResult, renownResult, accountResult, officeResult, officeSpecializationResult, assignmentResult, termResult] =
       await Promise.all([
-        admin
+        !hosting ? Promise.resolve({ data: null, error: null }) : admin
           .from("countries")
           .select("continent_code")
           .eq("id", countryId)
           .maybeSingle<FederationCountryMetaRow>(),
-        admin
+        section === "hosting" ? Promise.resolve({ data: [] as RaceRow[], error: null }) : admin
           .from("races")
           .select("id, slug, name, short_name, race_format, competition_type")
           .eq("country_id", countryId)
           .eq("status", "active")
           .order("name")
           .returns<RaceRow[]>(),
-        admin.rpc("get_national_federation_course_renown", {
+        !hosting ? Promise.resolve({ data: null, error: null }) : admin.rpc("get_national_federation_course_renown", {
           p_country_id: countryId,
         }),
-        admin
+        !hosting ? Promise.resolve({ data: null, error: null }) : admin
           .rpc("get_national_federation_hosting_budget", {
             p_country_id: countryId, p_season_id: seasonId,
           })
@@ -330,13 +344,13 @@ export async function getFederationCoursesState({
           .eq("country_id", countryId)
           .eq("infrastructure_code", "race_organization_office")
           .maybeSingle<InfrastructureRow>(),
-        admin
+        !hosting ? Promise.resolve({ data: null, error: null }) : admin
           .from("national_federation_infrastructure_specializations")
           .select("active_specialization_code")
           .eq("country_id", countryId)
           .eq("infrastructure_code", "race_organization_office")
           .maybeSingle<InfrastructureSpecializationRow>(),
-        viewerTeamId
+        hosting && viewerTeamId
           ? admin
               .from("team_manager_assignments")
               .select("sporting_director_id")
@@ -345,7 +359,7 @@ export async function getFederationCoursesState({
               .eq("status", "active")
               .maybeSingle<AssignmentRow>()
           : Promise.resolve({ data: null, error: null }),
-        admin
+        !hosting ? Promise.resolve({ data: null, error: null }) : admin
           .from("national_federation_terms")
           .select("president_director_id")
           .eq("country_id", countryId)
@@ -410,7 +424,7 @@ export async function getFederationCoursesState({
               .in("race_edition_id", editionIds)
               .returns<StageRow[]>()
           : Promise.resolve({ data: [] as StageRow[], error: null }),
-        admin
+        !hosting ? Promise.resolve({ data: [] as CandidacyRow[], error: null }) : admin
           .from("national_federation_hosting_candidacies")
               .select(
             "id, country_id, target_game_year, event_type, event_key, hosting_cost, status, economics_manifest, created_at",
@@ -420,19 +434,19 @@ export async function getFederationCoursesState({
           .neq("status", "withdrawn")
           .order("created_at", { ascending: true })
           .returns<CandidacyRow[]>(),
-        admin
+        !hosting ? Promise.resolve({ data: [] as AwardRow[], error: null }) : admin
           .from("national_federation_hosting_awards")
           .select("event_key, event_type, target_game_year, country_id, status, hosting_cost, prestige_gain, actual_gross_revenue, actual_refund, actual_net_return, actual_participation_rate, completed_edition_count, scheduled_edition_count, actual_starter_count, actual_place_count, economics_manifest, economics_breakdown, revenue_window_ends_at")
           .or(`and(target_game_year.eq.${targetGameYear},event_key.in.(${relevantEventKeys.join(",")})),and(target_game_year.gte.${Math.max(1, gameYear - 4)},target_game_year.lte.${gameYear},country_id.eq.${countryId},event_type.neq.nations_cup_junior)`)
           .order("target_game_year", { ascending: false })
           .returns<AwardRow[]>(),
-        admin
+        !hosting ? Promise.resolve({ data: [] as HostingDecisionRow[], error: null }) : admin
           .from("national_federation_hosting_decisions")
           .select("event_key, decision, country_id")
           .eq("target_game_year", targetGameYear)
           .in("event_key", relevantEventKeys)
           .returns<HostingDecisionRow[]>(),
-        admin
+        !hosting ? Promise.resolve({ data: [] as HostingDateRow[], error: null }) : admin
           .from("season_days")
           .select("day_number, calendar_date")
           .eq("season_id", seasonId)
@@ -441,7 +455,7 @@ export async function getFederationCoursesState({
             decisionDay,
           ])
           .returns<HostingDateRow[]>(),
-        targetGameYear >= 6
+        hosting && targetGameYear >= 6
           ? admin.rpc("get_federation_hosting_economics_catalog", { p_continent_code: continentCode })
           : Promise.resolve({ data: [] as HostingCatalogRow[], error: null }),
         loadRacePastWinners(admin, raceIds),

@@ -12,7 +12,8 @@ import {
 import { FederationFinancePreview } from "@/components/game/federation-finance-preview";
 import { FederationElectionPanel } from "@/components/game/federation-election-panel";
 import { FederationEquipmentPreparationPanel } from "@/components/game/federation-equipment-preparation-panel";
-import { FederationCoursesPanel } from "@/components/game/federation-courses-panel";
+import type { FederationRaceManagement } from "@/services/federation-race-management";
+import { FederationCoursesPanel, FederationRenownPanel } from "@/components/game/federation-courses-panel";
 import { FederationInfrastructureCatalog } from "@/components/game/federation-infrastructure-catalog";
 import { FederationLounge } from "@/components/game/federation-lounge";
 import { FederationSelectionWorkbench } from "@/components/game/federation-selection-workbench";
@@ -77,6 +78,8 @@ type NationalFederationViewProps = {
   selectionRiders: FederationSelectionRider[];
   internationalResults: FederationInternationalResults | null;
   governanceOverview: FederationGovernanceOverview | null;
+  management?: FederationRaceManagement | null;
+  renown?: FederationCoursesState["renown"] | null;
   coursesState?: FederationCoursesState | null;
   nationalChampionshipRouteChoice?: NationalChampionshipRouteChoice | null;
   raceCreationState?: FederationRaceCreationState | null;
@@ -137,8 +140,13 @@ const TAB_CONTENT: Array<{
   },
   {
     id: "races",
-    label: "Courses",
-    description: "Patrimoine, accueil et création",
+    label: "Courses du pays",
+    description: "Calendrier, projets et votes",
+  },
+  {
+    id: "hosting",
+    label: "Accueil international",
+    description: "Candidatures et bilans",
   },
   {
     id: "governance",
@@ -168,6 +176,8 @@ export function NationalFederationView({
   governanceOverview,
   coursesState = null,
   nationalChampionshipRouteChoice = null,
+  management = null,
+  renown = null,
   raceCreationState = null,
   selectionState,
   treasuryState,
@@ -282,7 +292,7 @@ export function NationalFederationView({
 
       <GameSectionTabs
         ariaLabel="Rubriques de la fédération"
-        columns={8}
+        columns={9}
         className="mt-7"
       >
         {TAB_CONTENT.map((tab) => (
@@ -298,6 +308,7 @@ export function NationalFederationView({
 
       <div className="mt-7">
         {selectedTab === "overview" ? (
+          <>
           <OverviewPanel
             country={country}
             snapshot={snapshot}
@@ -311,6 +322,8 @@ export function NationalFederationView({
             sponsorCoverage={sponsorCoverage}
             amateurAffiliationState={amateurAffiliationState}
           />
+          {renown ? <FederationRenownPanel renown={renown} /> : null}
+          </>
         ) : selectedTab === "selections" ? (
           <SelectionsPanel
             country={country}
@@ -354,9 +367,11 @@ export function NationalFederationView({
             treasuryState={treasuryState}
             completedObjectiveCount={completedObjectiveCount}
           />
-        ) : selectedTab === "races" ? (
+        ) : selectedTab === "races" || selectedTab === "hosting" ? (
           coursesState ? (
             <FederationCoursesPanel
+              hostingOnly={selectedTab === "hosting"}
+              management={management}
               countryCode={country.code}
               gameYear={snapshot.season.gameYear}
               state={coursesState}

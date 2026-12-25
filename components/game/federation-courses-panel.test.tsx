@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { FederationCoursesPanel } from "@/components/game/federation-courses-panel";
+import { FederationCoursesPanel, FederationRenownPanel } from "@/components/game/federation-courses-panel";
+import type { FederationRaceManagement, RaceDecision } from "@/services/federation-race-management";
+import type { FederationRaceCreationState } from "@/services/federation-race-creation";
 import type { FederationCoursesState, FederationHostingCandidacy } from "@/services/federation-courses";
 
 const state: FederationCoursesState = {
@@ -87,7 +89,7 @@ const state: FederationCoursesState = {
 };
 
 describe("FederationCoursesPanel", () => {
-  it("shows the portfolio, public hosting economics and historical renown", () => {
+  it("separates the national calendar from international bids and country renown", () => {
     const markup = renderToStaticMarkup(
       <FederationCoursesPanel
         countryCode="FR"
@@ -104,11 +106,21 @@ describe("FederationCoursesPanel", () => {
     expect(markup).toContain("Derniers vainqueurs");
     expect(markup).toContain("Jeanne Peloton");
     expect(markup).toContain("60 %");
-    expect(markup).toContain("Nation reconnue");
-    expect(markup).toContain("Classements UCI · 10 saisons");
-    expect(markup).toContain("Prestige d’organisation · 5 saisons");
-    expect(markup).toContain("6/100");
+    expect(markup).not.toContain("Candidater à l’accueil d’une compétition");
+    expect(markup).not.toContain("Nation reconnue");
+    const overview = renderToStaticMarkup(<FederationRenownPanel renown={state.renown} />);
+    expect(overview).toContain("Nation reconnue");
+    expect(overview).toContain("Classements UCI · 10 saisons");
+    expect(overview).toContain("Épreuves accueillies · 5 saisons");
+    expect(overview).toContain("6/100");
     expect(markup).not.toContain("jusqu’à 10 points à l’indice");
+  });
+
+  it("only loads international candidacies in their own section", () => {
+    const markup = renderToStaticMarkup(
+      <FederationCoursesPanel hostingOnly countryCode="FR" gameYear={3} state={state} raceCreationState={null} />,
+    );
+    expect(markup).not.toContain("Tour du pays");
     expect(markup).not.toContain("Nations Cup juniors");
     expect(markup).toContain("Jeux quadriennaux professionnels");
     expect(markup).not.toContain("Nations Cup professionnelle");
@@ -120,19 +132,14 @@ describe("FederationCoursesPanel", () => {
 
   it("shows the new national renown weights from Season 6", () => {
     const markup = renderToStaticMarkup(
-      <FederationCoursesPanel
-        countryCode="FR"
-        gameYear={6}
-        state={{ ...state, renown: { ...state.renown, sourceThroughGameYear: 6 } }}
-        raceCreationState={null}
-      />,
+      <FederationRenownPanel renown={{ ...state.renown, sourceThroughGameYear: 6 }} />,
     );
 
     expect(markup).toContain("260/500");
     expect(markup).toContain("90/150");
     expect(markup).toContain("62/150");
     expect(markup).toContain("6/200");
-    expect(markup).toContain("jusqu’à 10 points à l’indice");
+    expect(markup).not.toContain("jusqu’à 10 points à l’indice");
   });
 
   it("shows submitted bids and the jury calendar to an affiliated member without judging criteria", () => {
@@ -158,7 +165,7 @@ describe("FederationCoursesPanel", () => {
       countryName: "Allemagne",
     };
     const markup = renderToStaticMarkup(
-      <FederationCoursesPanel
+      <FederationCoursesPanel hostingOnly
         countryCode="FR"
         gameYear={3}
         state={{
@@ -238,5 +245,74 @@ describe("FederationCoursesPanel", () => {
     expect(markup).toContain("Plaine / Vallonné ×2");
     expect(markup).toContain("Plaine ×3");
     expect(markup).toContain("Profil détaillé à venir.");
+  });
+});
+
+const creation: FederationRaceCreationState = {
+  viewerIsPresident: true, viewerTeamId: "team", officeLevel: 1,
+  terms: { existingRaceCount: 1, capacity: 2, officeLevel: 1, denseCalendar: false, renown: 609 },
+  availableBalance: 172000, voteWindowOpen: true, voteDeadline: "2026-12-30T11:00:00Z",
+  canCreate: true, canVote: false, project: null, targetGameYear: 7, calendarStatus: "pending", calendar: [],
+};
+
+const decision: RaceDecision = {
+  race_id: "race-1", change_id: null, status: null, action: null, source_category: "national",
+  target_category: null, stage_count: 3, promotion_cost: 120000, vote_closes_at: null,
+  electorate_count: 0, approve_votes: 0, reject_votes: 0, viewer_vote: null, can_vote: false, blocked_reason: null,
+};
+
+function renderPortfolio(change: Partial<RaceDecision>, president = true) {
+  const management: FederationRaceManagement = {
+    decisions: [{ ...decision, ...change }],
+    accounts: [{
+      race_id: "race-1", race_edition_id: "edition-1", category_code: "national", stage_count: 3,
+      starter_count: 80, country_count: 10, starter_target: 80, country_target: 10, office_level: 1,
+      maintenance_cost: 120000, gross_revenue: 126000, net_return: 6000, is_completed: true,
+      first_edition_included: false, is_preview: true,
+    }],
+  };
+  return renderToStaticMarkup(
+    <FederationCoursesPanel state={{ ...state, portfolio: [
+      { ...state.portfolio[0], editionStatus: "completed", categoryCode: "national", totalStageCount: 3 },
+      { ...state.portfolio[0], id: "local", name: "Course de quartier", categoryCode: "local", categoryName: "Locale" },
+    ] }} management={management} countryCode="MA" gameYear={6}
+      raceCreationState={{ ...creation, viewerIsPresident: president, canCreate: president }} />,
+  ).replaceAll(/[\u00a0\u202f]/g, " ");
+}
+
+describe("federation race management", () => {
+  it("shows a next-season decision only for the national race, and distinguishes S6 estimates", () => {
+    const html = renderPortfolio({});
+    expect(html).toContain("Gérer la course · S7");
+    expect(html).toContain("Simulation · +6 000 €");
+    expect(html).toContain("126 000 €");
+    expect(html).toContain("120 000 €");
+    expect(html).toContain("Course de quartier");
+    expect(html.match(/name="raceId"/g)).toHaveLength(1);
+    expect(html).toContain('value="promote"');
+    expect(html).toContain('value="demote"');
+    expect(html).toContain('value="retire"');
+    expect(html).not.toContain('name="changeId"');
+    expect(renderPortfolio({}, false)).not.toContain('name="raceId"');
+  });
+  it("explains an existing commitment before a president can open a vote", () => {
+    const html = renderPortfolio({ blocked_reason: "Objectif sponsor en cours" });
+    expect(html).toContain("Objectif sponsor en cours");
+    expect(html).not.toContain('name="raceId"');
+  });
+  it("shows the promotion price, target season and vote to an eligible member", () => {
+    const html = renderPortfolio({ change_id: "vote", action: "promote", target_category: "continental",
+      status: "voting", vote_closes_at: "2026-12-27T13:00:00Z", can_vote: true, viewer_vote: "approve" }, false);
+    expect(html).toContain("S7 · Continentale");
+    expect(html).toContain("Entretien prévu · 240 000 €");
+    expect(html).toContain("Coût de promotion · 120 000 €");
+    expect(html).toContain('name="changeId" value="vote"');
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).not.toContain('name="raceId"');
+  });
+  it("never promises a free slot after an unsuccessful retirement", () => {
+    const html = renderPortfolio({ change_id: "vote", action: "retire", status: "conflict" }, false);
+    expect(html).toContain("Course maintenue en S7.");
+    expect(html).not.toContain("La course libère une place");
   });
 });

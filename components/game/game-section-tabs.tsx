@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import Link from "@/components/ui/app-link";
 
-type GameSectionTabColumns = 2 | 3 | 4 | 5 | 6 | 7 | 8;
+type GameSectionTabColumns = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
 const COLUMN_CLASSES: Record<GameSectionTabColumns, string> = {
   2: "sm:grid-cols-2",
@@ -12,6 +12,7 @@ const COLUMN_CLASSES: Record<GameSectionTabColumns, string> = {
   6: "sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6",
   7: "sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7",
   8: "sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8",
+  9: "sm:grid-cols-3 2xl:grid-cols-9",
 };
 
 type GameSectionTabsProps = {

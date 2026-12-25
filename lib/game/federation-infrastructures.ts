@@ -175,7 +175,7 @@ export const FEDERATION_INFRASTRUCTURE_DEFINITIONS: FederationInfrastructureDefi
     summary:
       "Professionnalise les courses du pays, augmente leur contribution au budget fédéral et développe son rayonnement international.",
     principle:
-      "Les recettes nationales alimentent le budget de la saison suivante. Les remises d’accueil sont figées au dépôt.",
+      "Deux places hors locales au niveau 1, puis une de plus par niveau. Chaque niveau réduit de 2 % le coût de création.",
     illustration: {
       src: "/images/infrastructure/media-center.webp",
       alt: "Bureau organisant les courses cyclistes du pays",
@@ -184,7 +184,7 @@ export const FEDERATION_INFRASTRUCTURE_DEFINITIONS: FederationInfrastructureDefi
       costs: [900_000, 1_800_000, 3_000_000, 4_600_000, 6_600_000],
       durations: [7, 10, 14, 18, 23],
       effects: [
-        "+5 % sur les recettes nationales et homologation d’une nouvelle course débloquée.",
+        "+5 % sur les recettes nationales et accès à la création de courses.",
         "+10 % sur les recettes nationales alimentant le budget fédéral suivant.",
         "+15 % sur les recettes nationales alimentant le budget fédéral suivant.",
         "+20 % sur ces recettes et −5 % sur les coûts d’accueil internationaux.",

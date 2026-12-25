@@ -17,7 +17,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getGameHeaderData } from "@/services/game-header-data";
 import { getAmateurTeamAffiliationState } from "@/services/amateur-team-affiliation";
 import { getFederationChatOverview } from "@/services/federation-chat";
-import { getFederationCoursesState } from "@/services/federation-courses";
+import { getFederationRaceManagement } from "@/services/federation-race-management";
+import { getFederationCoursesState, getFederationRenown } from "@/services/federation-courses";
 import { getFederationFinanceBaseline } from "@/services/federation-finances";
 import { getFederationEquipmentState } from "@/services/federation-equipment";
 import { getCurrentFederationRacePreparation } from "@/services/federation-race-preparation";
@@ -76,7 +77,6 @@ export default async function FederationPage({
   const selectedTab = parseNationalFederationTab(query.onglet);
   const needsMemberDirectory =
     selectedTab === "overview" ||
-    selectedTab === "races" ||
     selectedTab === "finances";
   const [directory, headerData] = await Promise.all([
     getPublicCountryDirectory(supabase, codePays, {
@@ -131,6 +131,9 @@ export default async function FederationPage({
     internationalResults,
     governanceOverview,
     coursesState,
+    management,
+    renown,
+    federationRaceCreationState,
     nationalChampionshipRouteChoice,
     selectionState,
     treasuryState,
@@ -169,7 +172,6 @@ export default async function FederationPage({
         })
       : Promise.resolve([]),
     selectedTab === "overview" ||
-    selectedTab === "races" ||
     selectedTab === "finances"
       ? getFederationInternationalResults(country.entity_id)
       : Promise.resolve(null),
@@ -182,8 +184,9 @@ export default async function FederationPage({
             : null,
         })
       : Promise.resolve(null),
-    selectedTab === "races"
+    selectedTab === "races" || selectedTab === "hosting"
       ? getFederationCoursesState({
+          section: selectedTab,
           countryId: country.entity_id,
           seasonId: snapshot.season.id,
           gameYear: snapshot.season.gameYear,
@@ -191,6 +194,24 @@ export default async function FederationPage({
           viewerTeamId: snapshot.viewer.isAffiliated
             ? snapshot.viewer.teamId
             : null,
+        })
+      : Promise.resolve(null),
+    selectedTab === "races"
+      ? getFederationRaceManagement({
+          countryId: country.entity_id,
+          seasonId: snapshot.season.id,
+          viewerTeamId: snapshot.viewer.isAffiliated ? snapshot.viewer.teamId : null,
+        })
+      : Promise.resolve(null),
+    selectedTab === "overview"
+      ? getFederationRenown(country.entity_id, snapshot.season.gameYear)
+      : Promise.resolve(null),
+    selectedTab === "races"
+      ? getFederationRaceCreationState({
+          countryId: country.entity_id,
+          seasonId: snapshot.season.id,
+          gameYear: snapshot.season.gameYear,
+          viewerTeamId: snapshot.viewer.isAffiliated ? snapshot.viewer.teamId : null,
         })
       : Promise.resolve(null),
     selectedTab === "races"
@@ -225,7 +246,6 @@ export default async function FederationPage({
         })
       : Promise.resolve(null),
     selectedTab === "overview" ||
-    selectedTab === "races" ||
     selectedTab === "finances"
       ? getFederationObjectiveMetrics({
           countryId: country.entity_id,
@@ -296,20 +316,6 @@ export default async function FederationPage({
         riderUciRank: objectiveMetrics.riderUciRank,
       }).filter((objective) => objective.completed).length
     : 0;
-
-  const federationRaceCreationState =
-    selectedTab === "races"
-      ? await getFederationRaceCreationState({
-          countryId: country.entity_id,
-          seasonId: snapshot.season.id,
-          gameYear: snapshot.season.gameYear,
-          viewerTeamId: snapshot.viewer.isAffiliated
-            ? snapshot.viewer.teamId
-            : null,
-          nationRank: nationRanking?.rank ?? null,
-          completedObjectiveCount: completedFederationObjectiveCount,
-        })
-      : null;
 
   const equipmentState =
     selectedTab === "equipment"
@@ -415,6 +421,8 @@ export default async function FederationPage({
           governanceOverview={governanceOverview}
           coursesState={coursesState}
           nationalChampionshipRouteChoice={nationalChampionshipRouteChoice}
+          management={management}
+          renown={renown}
           raceCreationState={federationRaceCreationState}
           selectionState={selectionState}
           treasuryState={treasuryState}

@@ -26,7 +26,21 @@ const panel = readFileSync(
   "utf8",
 );
 
+const capacityMigration = readFileSync(
+  join(process.cwd(), "supabase/migrations/20261225120500_federation_course_creation_capacity.sql"), "utf8",
+);
+
 describe("federation race workshop", () => {
+  it("replaces only the creation gates and verifies the price before a vote", () => {
+    expect(capacityMigration).toContain("count(distinct race.id)");
+    expect(capacityMigration).toContain("race.competition_type = 'standard' and category.code <> 'local'");
+    expect(capacityMigration).toContain("edition.season_id = p_season_id and edition.status <> 'cancelled'");
+    expect(capacityMigration).toContain("1 + v_level + (v_renown >= 800)::integer + v_dense::integer");
+    expect(capacityMigration).toContain("q.creation_cost = v_project.creation_cost");
+    expect(capacityMigration).toContain("q.annual_maintenance_cost = v_project.annual_maintenance_cost");
+    expect(capacityMigration).toContain("?onglet=races#creation-course");
+    expect(capacityMigration).toContain("from public, anon, authenticated");
+  });
   it("gates one exceptional creation behind S4, the presidency, the office and score", () => {
     expect(migration).toContain("v_season.game_year < 4");
     expect(migration).toContain("term.governance_mode = 'elected'");
@@ -53,7 +67,7 @@ describe("federation race workshop", () => {
     expect(action).toContain("raceBlueprintSchema");
     expect(action).toContain("save_national_federation_race_draft");
     expect(panel).toContain("Créer une course du pays");
-    expect(panel).toContain("Homologation fédérale");
+    expect(panel).toContain("Comment obtenir une place ?");
     expect(panel).toContain("Ajouter un tronçon");
     expect(panel).toContain("Bureau d’organisation");
   });

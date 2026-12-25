@@ -2,6 +2,7 @@ import { QuadrennialChampionPrize } from "@/components/game/quadrennial-champion
 import { isQuadrennialGamesEdition } from "@/lib/game/quadrennial-games";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { redirectToDiscontinuedRaceArchive } from "@/app/jeu/courses/discontinued-race";
 import { after } from "next/server";
 
 import { recordNewcomerReplayStartAction } from "@/app/jeu/welcome-journey-actions";
@@ -97,7 +98,10 @@ export default async function RaceLivePage({
   const stage = edition?.stages.find(
     (candidate) => candidate.stageNumber === parsedStageNumber,
   );
-  if (!calendar || !edition || !stage) notFound();
+  if (!calendar || !edition) {
+    return redirectToDiscontinuedRaceArchive(supabase, slug, parsedStageNumber);
+  }
+  if (!stage) notFound();
 
   const nationalDiscipline = getNationalChampionshipDiscipline(
     edition.competitionType,

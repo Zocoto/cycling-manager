@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
+import { getDiscontinuedRaceYears } from "@/app/jeu/courses/discontinued-race";
 import { GameHeader } from "@/components/game/game-header";
 import Link from "@/components/ui/app-link";
 import { getAuthenticatedUser } from "@/lib/supabase/authenticated-user";
@@ -47,17 +48,17 @@ export default async function HistoricalRacePage({
     getGameHeaderData(supabase, user.id),
     supabase
       .from("races")
-      .select("id")
+      .select("id, status")
       .eq("slug", slug)
-      .maybeSingle<{ id: string }>(),
+      .maybeSingle<{ id: string; status: string }>(),
   ]);
   if (raceResult.error || !raceResult.data) notFound();
 
-  const classification = await getHistoricalRaceClassification({
-    supabase,
-    raceId: raceResult.data.id,
-    gameYear,
-  });
+  const discontinued = raceResult.data.status === "discontinued";
+  const [classification, archiveYears] = await Promise.all([
+    getHistoricalRaceClassification({ supabase, raceId: raceResult.data.id, gameYear }),
+    discontinued ? getDiscontinuedRaceYears(supabase, slug) : [],
+  ]);
   if (!classification) notFound();
 
   return (
@@ -71,10 +72,10 @@ export default async function HistoricalRacePage({
 
       <div className="mx-auto max-w-5xl px-4 py-7 sm:px-8 sm:py-10">
         <Link
-          href={`/jeu/courses/${slug}`}
+          href={discontinued ? "/jeu/resultats" : `/jeu/courses/${slug}`}
           className="inline-flex min-h-10 items-center rounded-xl border border-[#176951]/20 bg-white px-4 text-xs font-black text-[#176951] shadow-sm"
         >
-          ← Retour à l’inscription
+          ← {discontinued ? "Retour aux résultats" : "Retour à l’inscription"}
         </Link>
 
         <header className="mt-6 rounded-[2rem] bg-[#0B302B] px-6 py-7 text-white shadow-[0_24px_60px_rgba(7,38,33,0.18)] sm:px-9">
@@ -90,6 +91,25 @@ export default async function HistoricalRacePage({
               : "Classement final"}{" "}
             · {classification.seasonName}
           </p>
+          {discontinued && (
+            <div className="mt-4 border-t border-white/15 pt-4">
+              <p className="text-sm text-[#C8D7D0]">Cette course a été retirée du calendrier.</p>
+              {archiveYears.length > 1 && (
+                <nav aria-label="Palmarès" className="mt-3 flex flex-wrap gap-2">
+                  {archiveYears.map((year) => (
+                    <Link
+                      key={year}
+                      href={`/jeu/courses/${slug}/historique/${year}`}
+                      aria-current={year === gameYear ? "page" : undefined}
+                      className="inline-flex min-h-11 items-center rounded-xl border border-white/30 px-4 text-sm font-bold hover:bg-white/10 aria-[current=page]:bg-[#72D4B7] aria-[current=page]:text-[#0B302B]"
+                    >
+                      Saison {year}
+                    </Link>
+                  ))}
+                </nav>
+              )}
+            </div>
+          )}
         </header>
 
         <section className="mt-6 overflow-hidden rounded-2xl border border-[#315B3E]/15 bg-white shadow-sm">

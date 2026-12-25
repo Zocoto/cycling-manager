@@ -20,4 +20,13 @@ describe("frozen federation opening breakdown", () => {
     expect(parseOpeningBreakdown(undefined)).toBeNull();
     expect(parseOpeningBreakdown({ nationsCupGrant: 450_000 })).toBeNull();
   });
+
+  it.each([-37_000, 0, 41_000])("keeps the settled race balance %i separate from the grant", (net) => {
+    const opening = parseOpeningBreakdown({
+      ...legacyOpening, raceRevenue: 29_000, managedRaceNet: String(net),
+      managedRaceCount: 2, managedRaceStarters: 134,
+    });
+    expect(opening?.raceRevenue).toBe(29_000);
+    expect(opening?.managedRaces).toEqual({ count: 2, starters: 134, net });
+  });
 });

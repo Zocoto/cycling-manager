@@ -120,6 +120,16 @@ describe("preparation calendar without unused simulation data", () => {
     };
     fixture.client = client();
   });
+  it("excludes a withdrawn federal race from club calendars and the active race page", async () => {
+    fixture.rows.race_editions.find(row => row.id === "tour")!.status = "cancelled";
+    fixture.rows.races.find(row => row.id === "tour")!.status = "discontinued";
+    const calendar = await getActiveSeasonRaceCalendar(fixture.client as Client, now, { includeEngagedRiders: false });
+    expect(calendar?.editions.map(race => race.id)).toContain("classic");
+    expect(calendar?.editions.map(race => race.id)).not.toContain("tour");
+    const withdrawn = await getActiveSeasonRaceCalendar(fixture.client as Client, now, { raceSlug: "tour" });
+    expect(withdrawn?.editions ?? []).toHaveLength(0);
+    expect(fixture.projections.some(({ columns }) => columns.includes("race:races!inner"))).toBe(false);
+  });
   it("applies one double reconnaissance mission to both target stages without extra reads", async () => {
     fixture.rows.stage_reconnaissance_targets.push({ id: "recon", target_stage_id: "tt", bonus_points: 3, status: "completed" });
     const calendar = await getActiveSeasonRaceCalendar(fixture.client as Client, now, { includeEngagedRiders: false });

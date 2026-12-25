@@ -30,6 +30,7 @@ export type FederationTreasuryState = {
       nationsCupBaseGrant: number;
       nationRankingBonus: number;
       raceRevenue: number;
+      managedRaces?: { count: number; starters: number; net: number };
       completedRaceDays: number;
       averageStarters: number;
     } | null;
@@ -214,6 +215,9 @@ export function parseOpeningBreakdown(
   const nationsCupBaseGrant =
     finiteNumber(metadata.nationsCupBaseGrant) ?? nationsCupGrant;
   const raceRevenue = finiteNumber(metadata.raceRevenue);
+  const count = finiteNumber(metadata.managedRaceCount);
+  const starters = finiteNumber(metadata.managedRaceStarters);
+  const net = finiteNumber(metadata.managedRaceNet);
   const completedRaceDays = finiteNumber(metadata.completedRaceDays);
   const averageStarters = finiteNumber(metadata.averageStarters);
   if (
@@ -233,6 +237,9 @@ export function parseOpeningBreakdown(
     nationsCupBaseGrant: nationsCupBaseGrant ?? nationsCupGrant,
     nationRankingBonus,
     raceRevenue,
+    ...(count != null && count > 0 && starters != null && net != null
+      ? { managedRaces: { count, starters, net } }
+      : {}),
     completedRaceDays,
     averageStarters,
   };
