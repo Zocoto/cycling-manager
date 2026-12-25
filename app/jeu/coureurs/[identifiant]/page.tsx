@@ -86,6 +86,8 @@ import { getProfessionalRiderNaturalizationEligibility } from "@/services/rider-
 import { getTeamAmateurIdentity } from "@/services/team-amateur-identity";
 import { getRiderEquipmentManagement } from "@/services/team-equipment";
 import { getRiderTransferManagement } from "@/services/transfer-market";
+import { loadProfileShortlistStatus } from "@/services/transfer-rider-shortlist";
+import { TransferRiderShortlistControl } from "@/components/game/transfer-rider-shortlist-control";
 import { getActiveTeamSponsorIdentity } from "@/services/team-sponsor-identity";
 import {
   isMutualAgreementDismissal,
@@ -197,6 +199,7 @@ export default async function RiderProfilePage({
     );
   }
 
+  const shortlistStatus = loadProfileShortlistStatus(supabase, profile, headerData.teamId);
   const [amateurIdentity, sponsorIdentity, favoriteRaces] = await Promise.all([
     profile.currentTeam
       ? getTeamAmateurIdentity(profile.currentTeam.id)
@@ -556,13 +559,18 @@ export default async function RiderProfilePage({
                   </IdentityBadge>
                 ) : null}
               </div>
-              <div className="mt-5">
-                <RiderComparisonLauncher
-                  riderId={profile.id}
-                  riderName={fullName}
-                  options={comparisonOptions}
-                  tone="dark"
-                />
+              <div className="mt-5 flex flex-wrap items-start gap-2">
+                <div className="min-w-0">
+                  <RiderComparisonLauncher
+                    riderId={profile.id}
+                    riderName={fullName}
+                    options={comparisonOptions}
+                    tone="dark"
+                  />
+                </div>
+                <Suspense fallback={null}>
+                  <RiderProfileShortlist riderId={profile.id} riderName={fullName} status={shortlistStatus} />
+                </Suspense>
               </div>
             </div>
 
@@ -672,6 +680,27 @@ export default async function RiderProfilePage({
         </Suspense>
       </section>
     </main>
+  );
+}
+
+async function RiderProfileShortlist({ riderId, riderName, status }: {
+  riderId: string;
+  riderName: string;
+  status: ReturnType<typeof loadProfileShortlistStatus>;
+}) {
+  const value = await status;
+  if (value === "hidden") return null;
+  if (value === "unavailable") {
+    return <p className="self-center text-xs font-semibold text-white/80">La shortlist est momentanément indisponible.</p>;
+  }
+  return (
+    <TransferRiderShortlistControl
+      riderId={riderId}
+      riderName={riderName}
+      saved={value === "saved"}
+      returnPath={`/jeu/coureurs/${riderId}`}
+      tone="dark"
+    />
   );
 }
 

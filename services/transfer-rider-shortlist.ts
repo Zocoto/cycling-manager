@@ -1,6 +1,37 @@
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
+import type { PublicRiderProfile } from "@/services/public-rider-profile";
 
 const SHORTLIST_PAGE_SIZE = 24;
+
+export async function loadProfileShortlistStatus(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  profile: Pick<PublicRiderProfile, "id" | "status" | "canManage" | "currentTeam">,
+  viewerTeamId: string | null,
+): Promise<"hidden" | "unavailable" | "saved" | "unsaved"> {
+  if (
+    profile.canManage ||
+    (viewerTeamId && profile.currentTeam?.id === viewerTeamId) ||
+    (profile.status !== "active" && profile.status !== "free_agent")
+  ) return "hidden";
+
+  try {
+    // The session client enforces rider_shortlist_select_own. Never use the
+    // admin client that loads the public rider profile for this private flag.
+    const { data, error } = await supabase
+      .from("rider_shortlist")
+      .select("rider_id")
+      .eq("rider_id", profile.id)
+      .maybeSingle();
+    if (error) {
+      console.error("transfer_rider_shortlist_status_failed", error.code);
+      return "unavailable";
+    }
+    return data ? "saved" : "unsaved";
+  } catch {
+    console.error("transfer_rider_shortlist_status_failed");
+    return "unavailable";
+  }
+}
 
 type ShortlistRequest =
   | { view: "search"; riderIds: string[] }

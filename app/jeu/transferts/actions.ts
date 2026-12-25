@@ -36,9 +36,13 @@ export async function loadDirectTransferTradeCandidatesAction(timing: "immediate
 export async function setTransferRiderShortlistAction(formData: FormData) {
   const riderId = readValue(formData, "rider_id");
   const saved = readValue(formData, "saved");
-  const returnPath = sanitizeTransferMarketReturnPath(readValue(formData, "return_path"));
+  const requestedReturnPath = readValue(formData, "return_path");
+  const validRiderId = isUuid(riderId);
+  const returnPath = validRiderId
+    ? resolveTransferOrRiderReturnPath(requestedReturnPath, riderId)
+    : sanitizeTransferMarketReturnPath(requestedReturnPath);
   const errorMessage = "Impossible de modifier votre shortlist. Réessayez dans un instant.";
-  if (!isUuid(riderId) || (saved !== "true" && saved !== "false")) {
+  if (!validRiderId || (saved !== "true" && saved !== "false")) {
     redirectWithMessage(returnPath, "erreur", errorMessage);
   }
 
@@ -52,6 +56,7 @@ export async function setTransferRiderShortlistAction(formData: FormData) {
     redirectWithMessage(returnPath, "erreur", errorMessage);
   }
   revalidatePath("/jeu/transferts");
+  revalidatePath(`/jeu/coureurs/${riderId}`);
 }
 
 export async function placeTransferBidAction(formData: FormData) {

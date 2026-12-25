@@ -44,28 +44,43 @@ beforeEach(() => {
 
 describe("rider shortlist", () => {
   const returnPath = "/jeu/transferts?onglet=libres&pays=FR&page=3&vue=shortlist&pageShortlist=2";
+  const profilePath = `/jeu/coureurs/${target}`;
 
-  it.each([true, false])("applies the requested saved state %s without redirecting", async (saved) => {
-    await setTransferRiderShortlistAction(form({ rider_id: target, saved: String(saved), return_path: returnPath }));
+  it.each([
+    [true, returnPath], [false, returnPath], [true, profilePath], [false, profilePath],
+  ] as const)("applies saved=%s from %s and refreshes both views without redirecting", async (saved, origin) => {
+    await setTransferRiderShortlistAction(form({ rider_id: target, saved: String(saved), return_path: origin }));
 
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("set_rider_shortlist_entry", {
       p_rider_id: target,
       p_saved: saved,
     });
-    expect(mocks.path).toHaveBeenCalledExactlyOnceWith("/jeu/transferts");
+    expect(mocks.path.mock.calls).toEqual([["/jeu/transferts"], [profilePath]]);
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
-  it("preserves both page numbers when the update fails", async () => {
+  it.each([
+    [returnPath, returnPath + "&erreur="],
+    [profilePath, profilePath + "?erreur="],
+    [`/jeu/coureurs/${forged}`, "/jeu/transferts?onglet=quotidiennes&erreur="],
+    [`//example.com${profilePath}`, "/jeu/transferts?onglet=quotidiennes&erreur="],
+  ])("returns errors to the matching profile or filtered market for %s", async (origin, expected) => {
     mocks.rpc.mockResolvedValue({ data: null, error: { code: "P0001" } });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      await expect(setTransferRiderShortlistAction(form({ rider_id: target, saved: "false", return_path: returnPath })))
-        .rejects.toThrow(returnPath + "&erreur=");
+      await expect(setTransferRiderShortlistAction(form({ rider_id: target, saved: "false", return_path: origin })))
+        .rejects.toThrow(expected);
       expect(mocks.path).not.toHaveBeenCalled();
     } finally {
       log.mockRestore();
     }
+  });
+
+  it("rejects malformed rider ids before accepting a profile return path", async () => {
+    await expect(setTransferRiderShortlistAction(form({ rider_id: "bad", saved: "true", return_path: "/jeu/coureurs/bad" })))
+      .rejects.toThrow("/jeu/transferts?onglet=quotidiennes&erreur=");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.path).not.toHaveBeenCalled();
   });
 });
 
