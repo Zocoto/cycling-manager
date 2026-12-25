@@ -15,6 +15,8 @@ import { RiderAvatar } from "@/components/game/rider-avatar";
 import { CyclogazetteJerseyReveal } from "@/components/game/cyclogazette-jersey-reveal";
 import { SportingDirectorAvatar } from "@/components/game/sporting-director-avatar";
 import { CyclogazetteCommunityPanel } from "@/components/game/cyclogazette-community";
+import { CyclogazetteFinish } from "./cyclogazette-finish";
+import { getMediaCenterArticlePlainText } from "@/lib/game/media-center-article";
 import { MediaCenterArticleContent } from "@/components/game/media-center-article-content";
 import { getGrandTourBriefs, type GrandTourBrief } from "@/lib/game/cyclogazette-briefs";
 import {
@@ -28,6 +30,7 @@ import type {
   CyclogazetteCommunity,
   CyclogazetteEdition,
   CyclogazetteFeatureStory,
+  CyclogazetteMediaArticle,
   CyclogazetteNationsCupMovement,
   CyclogazetteNationsCupSpecial,
   CyclogazettePreRacePressConference,
@@ -131,16 +134,27 @@ export function CyclogazetteNewspaper({
     ),
   );
   const frontPageLead = winnerStories[0] ?? lead;
-  const additionalWinners = winnerStories.filter(
-    (winner) => winner.id !== frontPageLead?.id,
-  );
-  // A special cover replaces the usual front page, so all briefs run inside.
-  const frontCount = nationsCupSpecial ? 0 : 2;
+  // Publication freezes the columns in submission order, including for archives.
+  const [coverArticle, ...otherArticles] = mediaArticles;
+  const excerpt = coverArticle ? columnExcerpt(coverArticle) : undefined;
+  const illustratedColumn = !excerpt && coverArticle?.blocks?.some((block) => block.type === "image");
+  const showLead = frontPageLead && !nationsCupSpecial &&
+    (!coverArticle || (frontPageLead.kind === "victory" && !illustratedColumn));
+  const additionalWinners = showLead ? winnerStories.slice(1) : winnerStories;
+  const frontCount = nationsCupSpecial ? 0 : coverArticle && (showLead || illustratedColumn) ? 3 : 2;
   const featuredIds = new Set(winnerStories.map((item) => item.id));
-  if (frontPageLead && !nationsCupSpecial) featuredIds.add(frontPageLead.id);
-  const roadStories = uniqueStories([...raceHighlights, ...raceStories]).filter(
-    (item) => !featuredIds.has(item.id),
-  );
+  if (showLead) featuredIds.add(frontPageLead.id);
+  // A transfer or a race report that previously led the issue moves to its desk.
+  const fallback = coverArticle && lead && lead.kind !== "victory" ? lead : null;
+  const roadStories = uniqueStories([
+    ...(fallback?.kind === "race_recap" ? [fallback] : []),
+    ...raceHighlights,
+    ...raceStories,
+  ]).filter((item) => !featuredIds.has(item.id));
+  const transfers = uniqueStories([
+    ...(fallback && fallback.kind !== "race_recap" ? [fallback] : []),
+    ...mercatoStories,
+  ]).filter((item) => !featuredIds.has(item.id));
   const roadTitle = isEnglish ? "Road warriors" : "Les forçats de la route";
   const marketTitle = isEnglish ? "Transfer notebook" : "Le carnet du mercato";
   const columns = [
@@ -158,7 +172,7 @@ export function CyclogazetteNewspaper({
       eyebrow: isEnglish ? "News in brief" : "Télégrammes",
       heading: marketTitle,
       more: isEnglish ? "More transfers" : "La suite du mercato",
-      stories: uniqueStories(mercatoStories).filter((item) => !featuredIds.has(item.id)),
+      stories: transfers,
     },
   ].filter(({ stories }) => stories.length > 0);
   const gameYear = getCyclogazetteIssueGameYear(edition.issueNumber);
@@ -174,6 +188,7 @@ export function CyclogazetteNewspaper({
     dayNumber: edition.dayNumber,
   });
   const isNationsCupSpecialEdition = Boolean(nationsCupSpecial);
+  const keepSpecialSubtitle = isNationsCupSpecialEdition || isSeasonTwoGalaEdition || Boolean(seasonQuizSection);
   const isSportsDailyEdition =
     isFrenchGrandTourEdition || isSpanishGrandTourEdition;
   const gazetteTheme: CyclogazetteTheme = isSeasonTwoGalaEdition
@@ -365,7 +380,7 @@ export function CyclogazetteNewspaper({
             {stickerHunt}
           </div>
         </div>
-        {edition.subtitle.trim() && (nationsCupSpecial || edition.subtitle.trim() !== frontPageLead?.title.trim()) ? (
+        {edition.subtitle.trim() && (keepSpecialSubtitle || (!coverArticle && edition.subtitle.trim() !== frontPageLead?.title.trim())) ? (
           <p className="border-t border-[var(--gazette-ink)]/40 pt-3 text-center font-serif text-lg font-black italic sm:text-2xl">
             {localizeCyclogazetteText(edition.subtitle, locale)}
           </p>
@@ -404,66 +419,70 @@ export function CyclogazetteNewspaper({
       {seasonQuizSection}
 
       <main className={styles.paper}>
-        {nationsCupSpecial ? (
-          <>
-            <NationsCupFrontPage special={nationsCupSpecial} />
-            {winnerStories.length > 0 ? (
-              <section className="mt-8 border-t-4 border-double border-[var(--gazette-ink)] pt-5">
-                <SectionTitle
-                  eyebrow={isEnglish ? "Five finals" : "Les cinq finales"}
-                  title={
-                    isEnglish
-                      ? "The riders who won their table"
-                      : "Les coureurs vainqueurs de leur table"
-                  }
-                />
-                <div className={styles.results}>
-                  {winnerStories.map((item) => (
-                    <WinnerCard key={item.id} item={item} />
-                  ))}
-                </div>
+        {nationsCupSpecial ? <NationsCupFrontPage special={nationsCupSpecial} /> : null}
+        {!nationsCupSpecial || coverArticle ? (
+          <section
+            aria-label={isEnglish ? "Front page" : "La Une"}
+            className={styles.front}
+          >
+            <div data-gazette-column="lead" className={styles.centre}>
+              {coverArticle ? <MediaColumn article={coverArticle} cover excerpt={excerpt} /> : null}
+              {showLead ? (
+                <LeadStory item={frontPageLead} secondary={Boolean(coverArticle)} />
+              ) : !coverArticle ? <QuietNewsroom /> : null}
+            </div>
+            {frontCount > 0 ? columns.map(({ desk, title, more, stories }) => (
+              <section key={desk} data-gazette-column={desk} className={styles.rail}>
+                <h2>{title}</h2>
+                {stories.slice(0, frontCount).map((item) => (
+                  <NewsBrief key={item.id} item={item} showRaceEvent={desk === "road"} />
+                ))}
+                {stories.length > frontCount ? (
+                  <a href={`#gazette-${desk}`} className={styles.more}>
+                    {more} <span aria-hidden="true">↓</span>
+                  </a>
+                ) : null}
               </section>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <section
-              aria-label={isEnglish ? "Front page" : "La Une"}
-              className={styles.front}
-            >
-              <div data-gazette-column="lead" className={styles.centre}>
-                {frontPageLead ? <LeadStory item={frontPageLead} /> : <QuietNewsroom />}
-              </div>
-              {columns.map(({ desk, title, more, stories }) => (
-                <section key={desk} data-gazette-column={desk} className={styles.rail}>
-                  <h2>{title}</h2>
-                  {stories.slice(0, frontCount).map((item) => (
-                    <NewsBrief key={item.id} item={item} showRaceEvent={desk === "road"} />
-                  ))}
-                  {stories.length > frontCount ? (
-                    <a href={`#gazette-${desk}`} className={styles.more}>
-                      {more} <span aria-hidden="true">↓</span>
-                    </a>
-                  ) : null}
-                </section>
+            )) : null}
+          </section>
+        ) : null}
+
+        {otherArticles.length > 0 ? (
+          <section className={styles.section}>
+            <SectionTitle
+              eyebrow={isEnglish ? "From the peloton" : "Les tribunes du peloton"}
+              title={isEnglish ? "The teams have their say" : "La parole aux équipes"}
+              sportsDaily={isSportsDailyEdition}
+            />
+            <div className={styles.letters}>
+              {otherArticles.map((article) => <MediaColumn key={article.id} article={article} />)}
+            </div>
+          </section>
+        ) : null}
+
+        {additionalWinners.length > 0 ? (
+          <section className={styles.section}>
+            {nationsCupSpecial ? (
+              <SectionTitle
+                eyebrow={isEnglish ? "Five finals" : "Les cinq finales"}
+                title={isEnglish ? "The riders who won their table" : "Les coureurs vainqueurs de leur table"}
+              />
+            ) : (
+              <SectionTitle
+                eyebrow={isEnglish ? "Results" : "Résultats"}
+                title={isEnglish ? "Today's stage winners" : "Les vainqueurs des étapes"}
+                sportsDaily={isSportsDailyEdition}
+              />
+            )}
+            <div className={styles.results}>
+              {additionalWinners.map((item, index) => (
+                index === 0 && !showLead && !nationsCupSpecial
+                  ? <LeadStory key={item.id} item={item} secondary />
+                  : <WinnerCard key={item.id} item={item} />
               ))}
-            </section>
-            {additionalWinners.length > 0 ? (
-              <section className={styles.section}>
-                <SectionTitle
-                  eyebrow={isEnglish ? "Results" : "Résultats"}
-                  title={isEnglish ? "Today's stage winners" : "Les vainqueurs des étapes"}
-                  sportsDaily={isSportsDailyEdition}
-                />
-                <div className={styles.results}>
-                  {additionalWinners.map((item) => (
-                    <WinnerCard key={item.id} item={item} />
-                  ))}
-                </div>
-              </section>
-            ) : null}
-          </>
-        )}
+            </div>
+          </section>
+        ) : null}
 
         {tourSummaries.length > 0 ? (
           <section className="mt-8 border-t-4 border-double border-[var(--gazette-ink)] pt-5">
@@ -478,42 +497,6 @@ export function CyclogazetteNewspaper({
                   key={`${tour.raceName}:${tour.stageLabel}`}
                   tour={tour}
                 />
-              ))}
-            </div>
-          </section>
-        ) : null}
-
-        {mediaArticles.length > 0 ? (
-          <section className="mt-8 border-t-4 border-double border-[var(--gazette-ink)] pt-5">
-            <SectionTitle
-              eyebrow={isEnglish ? "From the peloton" : "Les tribunes du peloton"}
-              title={isEnglish ? "The teams have their say" : "La parole aux équipes"}
-              sportsDaily={isSportsDailyEdition}
-            />
-            <div className={styles.letters}>
-              {mediaArticles.map((article) => (
-                <article
-                  key={article.id}
-                  id={`article-${article.id}`}
-                  className={styles.column} data-formatted={article.blocks?.length ? "true" : undefined}
-                >
-                  <p className="text-[9px] font-black uppercase tracking-[.18em] text-[var(--gazette-accent)]">
-                    {isEnglish ? "Guest column" : "Carte blanche"} · {article.teamName}
-                  </p>
-                  <h3 className="mt-2 font-serif text-2xl font-black leading-6 [overflow-wrap:anywhere]">
-                    {article.title}
-                  </h3>
-                  <MediaCenterArticleContent
-                    blocks={article.blocks}
-                    body={article.body}
-                    className="mt-4 text-base leading-6 text-[var(--gazette-body)]"
-                  />
-                  <p className="mt-4 border-t border-[var(--gazette-rule)]/35 pt-3 text-[9px] font-black uppercase tracking-[.14em] text-[var(--gazette-muted)]">
-                    {isEnglish ? "Column submitted by the SD" : "Tribune proposée par le DS"} · Media Center {isEnglish ? "L" : "N"}
-                    {article.buildingLevel}
-                  </p>
-                  <ArticleReactions kind="media" id={article.id} />
-                </article>
               ))}
             </div>
           </section>
@@ -1495,50 +1478,130 @@ function TourClassificationCard({ tour }: { tour: CyclogazetteTourSummary }) {
   );
 }
 
-function LeadStory({ item }: { item: PublicGameNewsItem }) {
+function columnExcerpt(article: CyclogazetteMediaArticle) {
+  const text = article.blocks?.length ? getMediaCenterArticlePlainText(article.blocks) : article.body;
+  const images = article.blocks?.filter((block) => block.type === "image").length ?? 0;
+  if (text.length <= 420 && text.split("\n").length <= 6 && images <= 1) return;
+
+  // Aim for a complete first paragraph or sentence in the front-page space.
+  const compact = text.trim().replace(/\s+/gu, " ");
+  if (compact.length <= 235) return compact;
+  const intro = compact.slice(0, 235);
+  const end = intro.lastIndexOf(". ");
+  return end > 90 ? intro.slice(0, end + 1) : intro.replace(/\s+\S*$/u, "") + "…";
+}
+
+function MediaColumn({
+  article,
+  cover = false,
+  excerpt,
+}: {
+  article: CyclogazetteMediaArticle;
+  cover?: boolean;
+  excerpt?: string;
+}) {
+  const { locale } = useLocale();
+  const isEnglish = locale === "en";
+  const Title = cover ? "h2" : "h3";
+  const content = (
+    <MediaCenterArticleContent
+      blocks={article.blocks}
+      body={article.body}
+      className={cover ? styles.columnText : "mt-4 text-base leading-6 text-[var(--gazette-body)]"}
+    />
+  );
+  return (
+    <article
+      id={`article-${article.id}`}
+      className={cover ? styles.coverColumn : styles.column}
+      data-formatted={article.blocks?.length ? "true" : undefined}
+    >
+      <p className={cover ? styles.kicker : "text-[9px] font-black uppercase tracking-[.18em] text-[var(--gazette-accent)]"}>
+        {isEnglish ? "Guest column" : "Carte blanche"} · {article.teamName}
+      </p>
+      <Title className={cover ? styles.columnTitle : "mt-2 font-serif text-2xl font-black leading-6"}>
+        {article.title}
+      </Title>
+      {excerpt ? (
+        <details className={styles.continued}>
+          <summary>
+            <span className={styles.excerpt}>{excerpt}</span>
+            <span className={styles.readMore}>{isEnglish ? "Read the full column" : "Lire la tribune en entier"} ↓</span>
+            <span className={styles.readLess}>{isEnglish ? "Show summary" : "Replier la tribune"} ↑</span>
+          </summary>
+          {content}
+        </details>
+      ) : content}
+      <p className="mt-4 border-t border-[var(--gazette-rule)]/35 pt-3 text-[9px] font-black uppercase tracking-[.14em] text-[var(--gazette-muted)]">
+        {isEnglish ? "Column submitted by the SD" : "Tribune proposée par le DS"} · Media Center {isEnglish ? "L" : "N"}
+        {article.buildingLevel}
+      </p>
+      <ArticleReactions kind="media" id={article.id} />
+    </article>
+  );
+}
+
+function LeadStory({ item, secondary }: { item: PublicGameNewsItem; secondary: boolean }) {
   const { locale } = useLocale();
   const isEnglish = locale === "en";
   const localizedItem = localizePublicGameNewsItem(item, locale);
-  const profile = localizedItem.visual?.raceProfile;
-  const team = localizedItem.visual?.team;
-
+  const { person, team, raceProfile } = localizedItem.visual ?? {};
   const victory = item.kind === "victory";
-  return (
-    <article className={styles.lead}>
-      <div className={styles.kicker}>
-        {victory
-          ? isEnglish ? "Front-page winner" : "Vainqueur à la Une"
-          : isEnglish ? "Front page" : "À la Une"}
-      </div>
+  const illustrated = victory && person?.kind === "rider";
+  const heading = (
+    <>
       <StoryLink item={localizedItem} className="group block">
         <h2 className="group-hover:text-[var(--gazette-accent)]">{localizedItem.title}</h2>
       </StoryLink>
       <p className={styles.deck}>{localizedItem.detail}</p>
+    </>
+  );
+
+  return (
+    <article className={secondary ? styles.finishColumn : styles.lead}>
+      <div className={styles.kicker}>
+        {secondary
+          ? isEnglish ? "At the finish" : "Sur la ligne"
+          : victory
+            ? isEnglish ? "Front-page winner" : "Vainqueur à la Une"
+            : isEnglish ? "Front page" : "À la Une"}
+      </div>
+      {secondary ? null : heading}
       <figure>
-        <div className={styles.photograph}>
-          <div className={styles.subject}>
+        {illustrated ? (
+          <CyclogazetteFinish rider={person} team={team} />
+        ) : (
+          <div className={styles.photograph}>
             <NewsPortrait item={localizedItem} large />
             {team ? <WinningTeamJersey team={team} /> : null}
           </div>
-          {profile?.length ? (
+        )}
+        <figcaption className={styles.caption}>
+          {illustrated && team ? (
+            <div className={styles.kit}><WinningTeamJersey team={team} /></div>
+          ) : null}
+          <div className="min-w-0 flex-1">
+            {secondary ? heading : null}
+            <div className={styles.byline}>
+              {team ? (
+                <span>
+                  {victory ? (isEnglish ? "Winning jersey" : "Maillot vainqueur") + " · " : null}
+                  {team.name}
+                </span>
+              ) : null}
+              <span>
+                {formatNewsTime(localizedItem.happenedAt, locale)} · {isEnglish ? "By the newsroom" : "Par la rédaction"}
+              </span>
+            </div>
+            <NewsEntityLinks item={localizedItem} />
+          </div>
+          {raceProfile?.length ? (
             <div aria-hidden="true" className={styles.profile}>
-              <RaceStageProfile segments={profile} compact />
+              <RaceStageProfile segments={raceProfile} compact />
             </div>
           ) : null}
-        </div>
-        <figcaption className={styles.byline}>
-          {team ? (
-            <span>
-              {victory ? (isEnglish ? "Winning jersey" : "Maillot vainqueur") + " · " : null}
-              {team.name}
-            </span>
-          ) : null}
-          <span>
-            {formatNewsTime(localizedItem.happenedAt, locale)} · {isEnglish ? "By the newsroom" : "Par la rédaction"}
-          </span>
         </figcaption>
       </figure>
-      <NewsEntityLinks item={localizedItem} />
       <ArticleReactions id={`race:${item.id}`} />
     </article>
   );

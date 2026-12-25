@@ -520,6 +520,71 @@ describe("CyclogazetteNewspaper", () => {
     expect(markup).not.toContain("Vainqueur à la Une");
   });
 
+  const guestColumn = {
+    id: "guest-1", title: "Les pavés vus de la voiture", teamName: "Veloria",
+    sponsorName: null, buildingLevel: 2, body: "Nous avons reconnu les secteurs pavés de la prochaine classique.",
+  };
+
+  it("donne la Une à la première tribune publiée et conserve chaque victoire une seule fois", () => {
+    const issue = structuredClone(edition);
+    const winner = issue.content.lead!;
+    issue.subtitle = winner.title;
+    issue.content.raceStories = [winner, { ...winner, id: "victory-2", title: "Un autre vainqueur" }];
+    issue.content.mediaArticles = [guestColumn, { ...guestColumn, id: "guest-2", title: "Dans la roue des juniors" }];
+    const html = renderToStaticMarkup(<CyclogazetteNewspaper edition={issue} />);
+    const front = html.indexOf('data-gazette-column="lead"');
+    expect(html.indexOf(guestColumn.title)).toBeGreaterThan(front);
+    expect(html.indexOf(guestColumn.title)).toBeLessThan(html.indexOf(winner.title));
+    expect(html.indexOf("Dans la roue des juniors")).toBeLessThan(html.indexOf("Un autre vainqueur"));
+    for (const unique of ['id="article-guest-1"', 'id="article-guest-2"', winner.title, "Un autre vainqueur", 'data-gazette-finish="sponsored"']) {
+      expect(html.split(unique)).toHaveLength(2);
+    }
+    expect(html).not.toContain("Vainqueur à la Une");
+    expect(html).toContain("Timo Willems lève les bras à l’arrivée");
+    expect(html).toContain('href="/sponsors/veloria/jersey.png"');
+  });
+
+  it.each([null, marketBriefs[0], roadBriefs[0]])("garde la tribune en Une sans victoire, avec ou sans brève", (lead) => {
+    const issue = structuredClone(edition);
+    issue.content.lead = lead;
+    issue.content.raceHighlights = [];
+    issue.content.mediaArticles = [guestColumn];
+    issue.subtitle = guestColumn.title;
+    const html = renderToStaticMarkup(<CyclogazetteNewspaper edition={issue} />);
+    expect(html.split(guestColumn.title)).toHaveLength(2);
+    if (lead) expect(html.split(lead.title)).toHaveLength(2);
+    expect(html).not.toContain("data-gazette-finish");
+    expect(html).not.toContain("Vainqueur à la Une");
+  });
+
+  it("propose un extrait dépliable sans perdre la mise en forme ni les liens des archives", () => {
+    const issue = structuredClone(edition);
+    issue.content.mediaArticles = [{
+      ...guestColumn,
+      body: "Corps de secours à ne pas afficher",
+      blocks: [{ type: "text", font: "serif", content: [
+        { text: guestColumn.body.repeat(12) },
+        { text: "Dernier secteur", bold: true },
+      ] }],
+    }];
+    const html = renderToStaticMarkup(<CyclogazetteNewspaper edition={issue} />);
+    expect(html).toMatch(/id="article-guest-1"[\s\S]*<details[^>]*><summary>[\s\S]*Lire la tribune en entier[\s\S]*<strong>Dernier secteur<\/strong>/);
+    expect(html).not.toContain("Corps de secours");
+  });
+
+  it("affiche l’arrivée en anglais et ne fabrique pas de portrait si le coureur est absent", () => {
+    const html = renderToStaticMarkup(
+      <LocaleProvider initialLocale="en"><CyclogazetteNewspaper edition={edition} /></LocaleProvider>,
+    );
+    expect(html).toContain("Timo Willems raises both arms at the finish");
+    expect(html).toContain("FINISH");
+    const archive = structuredClone(edition);
+    delete archive.content.lead!.visual;
+    const older = renderToStaticMarkup(<CyclogazetteNewspaper edition={archive} />);
+    expect(older).toContain(archive.content.lead!.title);
+    expect(older).not.toContain("data-gazette-finish");
+  });
+
   it("affiche les réactions propres à chaque article et respecte les restrictions du lecteur", () => {
     const articleEdition = {
       ...edition,
@@ -567,7 +632,7 @@ describe("CyclogazetteNewspaper", () => {
     expect(markup).toContain('data-gazette-article-reactions="media:media-1"');
     expect(markup).toContain("Le peloton est prêt.");
     expect(markup).toContain("Tribune du DS");
-    expect(markup.indexOf("Tribune du DS")).toBeGreaterThan(markup.indexOf('data-gazette-column="road"'));
+    expect(markup.indexOf("Tribune du DS")).toBeLessThan(markup.indexOf('data-gazette-column="road"'));
     expect(markup).toContain('disabled="" aria-label="J’adore · 2"');
     expect(markup).not.toMatch(/<a\b[^>]*>(?:(?!<\/a>)[\s\S])*data-gazette-article-reactions=/);
   });
@@ -597,6 +662,8 @@ describe("CyclogazetteNewspaper", () => {
     const markup = renderToStaticMarkup(<CyclogazetteNewspaper edition={illustratedEdition} />);
 
     expect(markup).toContain('id="article-media-illustrated"');
+    expect(markup.indexOf("Notre équipe à l’entraînement")).toBeLessThan(markup.indexOf("Les vainqueurs des étapes"));
+    expect(markup.indexOf('data-gazette-finish="sponsored"')).toBeGreaterThan(markup.indexOf("Les vainqueurs des étapes"));
     expect(markup).toContain('font-family:var(--font-geist-mono), monospace');
     expect(markup).toContain(`<figure class="ml-auto w-full sm:w-3/4"><img alt="Les coureurs au départ"`);
     expect(markup).toContain(`src="${src}"`);

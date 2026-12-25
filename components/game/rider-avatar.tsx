@@ -120,29 +120,7 @@ function renderDetailedRiderAvatarArtwork({
   const hasNationalDesign = !!nationalDesign && !!countryCode
     && (resolvedJersey.status === "national-team" || resolvedJersey.status === "national-champion");
   const fullJersey = presentation === "jersey" && hasNationalDesign;
-  const featureLayout = getRiderAvatarFeatureLayout(design);
-
   const centerX = 48;
-  const faceTop = 20;
-  const faceBottom = featureLayout.faceBottom;
-  const foreheadHalfWidth = design.foreheadWidth / 2;
-  const cheekboneHalfWidth = design.cheekboneWidth / 2;
-  const jawHalfWidth = design.jawWidth / 2;
-  const chinHalfWidth = design.chinWidth / 2;
-  const leftEyeX = centerX - design.eyeSpacing / 2;
-  const rightEyeX = centerX + design.eyeSpacing / 2;
-  const leftEyeY = design.eyeY - design.eyeAsymmetry;
-  const rightEyeY = design.eyeY + design.eyeAsymmetry;
-  const earY = design.eyeY + 5.5;
-  const facePath = [
-    `M ${centerX - foreheadHalfWidth} ${faceTop + 7}`,
-    `C ${centerX - foreheadHalfWidth - 1.2} ${faceTop + 17}, ${centerX - cheekboneHalfWidth - 0.8} ${faceTop + 25}, ${centerX - cheekboneHalfWidth} ${faceTop + 30}`,
-    `C ${centerX - cheekboneHalfWidth + 0.7} ${faceTop + 39}, ${centerX - jawHalfWidth - 1} ${faceBottom - 7}, ${centerX - chinHalfWidth} ${faceBottom - 1.5}`,
-    `Q ${centerX} ${faceBottom + 3}, ${centerX + chinHalfWidth} ${faceBottom - 1.5}`,
-    `C ${centerX + jawHalfWidth + 1} ${faceBottom - 7}, ${centerX + cheekboneHalfWidth - 0.7} ${faceTop + 39}, ${centerX + cheekboneHalfWidth} ${faceTop + 30}`,
-    `C ${centerX + cheekboneHalfWidth + 0.8} ${faceTop + 25}, ${centerX + foreheadHalfWidth + 1.2} ${faceTop + 17}, ${centerX + foreheadHalfWidth} ${faceTop + 7}`,
-    `Q ${centerX} ${faceTop - 3}, ${centerX - foreheadHalfWidth} ${faceTop + 7} Z`,
-  ].join(" ");
   const shouldersPath =
     "M 1 96 C 3 82, 14 76, 34 71 L 39 69 H 57 L 62 71 C 82 76, 93 82, 95 96 Z";
 
@@ -265,41 +243,79 @@ function renderDetailedRiderAvatarArtwork({
           </>
         ) : null}
 
-        {renderEars({ design, centerX, y: earY })}
-
-        <path
-          d={facePath}
-          fill={design.skinTone}
-          stroke={design.skinShadow}
-          strokeWidth="0.8"
-          strokeLinejoin="round"
-        />
-        <path
-          d={`M ${centerX - cheekboneHalfWidth + 1.5} ${faceTop + 31} Q ${centerX - jawHalfWidth} ${faceBottom - 5} ${centerX - chinHalfWidth} ${faceBottom - 1.2}`}
-          fill="none"
-          stroke={design.skinHighlight}
-          strokeWidth="0.9"
-          opacity="0.34"
-        />
-        <path
-          d={`M ${centerX + cheekboneHalfWidth - 1.5} ${faceTop + 31} Q ${centerX + jawHalfWidth} ${faceBottom - 5} ${centerX + chinHalfWidth} ${faceBottom - 1.2}`}
-          fill="none"
-          stroke={design.skinShadow}
-          strokeWidth="0.8"
-          opacity="0.25"
-        />
-
-        {renderHair({ design, faceTop })}
-        {renderBrows({ design, leftEyeX, rightEyeX })}
-        {renderEye({ design, x: leftEyeX, y: leftEyeY, direction: -1 })}
-        {renderEye({ design, x: rightEyeX, y: rightEyeY, direction: 1 })}
-        {renderNose({ design, layout: featureLayout })}
-        {renderFaceMarks({ design })}
-        {renderFacialHair({ design, faceBottom })}
-        {renderMouth({ design, layout: featureLayout })}
-        {renderAgingDetails({ design, faceBottom })}
+        {renderRiderAvatarFace(design)}
       </svg>
   ) };
+}
+
+/** Face only, centred on x=48 in the original 96-unit portrait. */
+export function RiderAvatarFace({ design }: { design: RiderAvatarDesign }) {
+  return renderRiderAvatarFace(design);
+}
+
+// Quiz portraits need plain SVG nodes and fragments, without nested React components.
+function renderRiderAvatarFace(design: RiderAvatarDesign) {
+  const featureLayout = getRiderAvatarFeatureLayout(design);
+
+  const centerX = 48;
+  const faceTop = 20;
+  const faceBottom = featureLayout.faceBottom;
+  const foreheadHalfWidth = design.foreheadWidth / 2;
+  const cheekboneHalfWidth = design.cheekboneWidth / 2;
+  const jawHalfWidth = design.jawWidth / 2;
+  const chinHalfWidth = design.chinWidth / 2;
+  const leftEyeX = centerX - design.eyeSpacing / 2;
+  const rightEyeX = centerX + design.eyeSpacing / 2;
+  const leftEyeY = design.eyeY - design.eyeAsymmetry;
+  const rightEyeY = design.eyeY + design.eyeAsymmetry;
+  const earY = design.eyeY + 5.5;
+  const facePath = [
+    `M ${centerX - foreheadHalfWidth} ${faceTop + 7}`,
+    `C ${centerX - foreheadHalfWidth - 1.2} ${faceTop + 17}, ${centerX - cheekboneHalfWidth - 0.8} ${faceTop + 25}, ${centerX - cheekboneHalfWidth} ${faceTop + 30}`,
+    `C ${centerX - cheekboneHalfWidth + 0.7} ${faceTop + 39}, ${centerX - jawHalfWidth - 1} ${faceBottom - 7}, ${centerX - chinHalfWidth} ${faceBottom - 1.5}`,
+    `Q ${centerX} ${faceBottom + 3}, ${centerX + chinHalfWidth} ${faceBottom - 1.5}`,
+    `C ${centerX + jawHalfWidth + 1} ${faceBottom - 7}, ${centerX + cheekboneHalfWidth - 0.7} ${faceTop + 39}, ${centerX + cheekboneHalfWidth} ${faceTop + 30}`,
+    `C ${centerX + cheekboneHalfWidth + 0.8} ${faceTop + 25}, ${centerX + foreheadHalfWidth + 1.2} ${faceTop + 17}, ${centerX + foreheadHalfWidth} ${faceTop + 7}`,
+    `Q ${centerX} ${faceTop - 3}, ${centerX - foreheadHalfWidth} ${faceTop + 7} Z`,
+  ].join(" ");
+
+  return (
+    <>
+      {renderEars({ design, centerX, y: earY })}
+
+      <path
+        d={facePath}
+        fill={design.skinTone}
+        stroke={design.skinShadow}
+        strokeWidth="0.8"
+        strokeLinejoin="round"
+      />
+      <path
+        d={`M ${centerX - cheekboneHalfWidth + 1.5} ${faceTop + 31} Q ${centerX - jawHalfWidth} ${faceBottom - 5} ${centerX - chinHalfWidth} ${faceBottom - 1.2}`}
+        fill="none"
+        stroke={design.skinHighlight}
+        strokeWidth="0.9"
+        opacity="0.34"
+      />
+      <path
+        d={`M ${centerX + cheekboneHalfWidth - 1.5} ${faceTop + 31} Q ${centerX + jawHalfWidth} ${faceBottom - 5} ${centerX + chinHalfWidth} ${faceBottom - 1.2}`}
+        fill="none"
+        stroke={design.skinShadow}
+        strokeWidth="0.8"
+        opacity="0.25"
+      />
+
+      {renderHair({ design, faceTop })}
+      {renderBrows({ design, leftEyeX, rightEyeX })}
+      {renderEye({ design, x: leftEyeX, y: leftEyeY, direction: -1 })}
+      {renderEye({ design, x: rightEyeX, y: rightEyeY, direction: 1 })}
+      {renderNose({ design, layout: featureLayout })}
+      {renderFaceMarks({ design })}
+      {renderFacialHair({ design, faceBottom })}
+      {renderMouth({ design, layout: featureLayout })}
+      {renderAgingDetails({ design, faceBottom })}
+    </>
+  );
 }
 
 function getChampionshipBorderStyle(
