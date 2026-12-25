@@ -4,14 +4,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CHRISTMAS_AVATAR_ITEMS, christmasAvatarArts, christmasAvatarWardrobe, composeChristmasAvatarKey, parseChristmasAvatarSelection, toggleChristmasAvatarItem } from "./christmas-avatar";
 import { halloweenAvatarArts, originalHalloweenAvatarKey } from "./halloween-avatar";
 import { resolveSportingDirectorAvatar } from "../sporting-director-avatar";
-import { ChristmasAvatarBackground, ChristmasAvatarOverlay } from "@/components/game/christmas-avatar-overlay";
+import { ChristmasAvatarBackground, ChristmasAvatarOutfit, ChristmasAvatarOverlay } from "@/components/game/christmas-avatar-overlay";
 
 describe("Christmas wardrobe persistence and compatibility", () => {
  it("keeps all approved cosmetics distinct and renders each one", () => {
   expect(CHRISTMAS_AVATAR_ITEMS).toEqual(CHRISTMAS_ITEMS.filter(item=>item.category==="portrait").map(({id,name,slot})=>({id,name,slot})));
   expect(CHRISTMAS_AVATAR_ITEMS).toHaveLength(20);
   for (const item of CHRISTMAS_AVATAR_ITEMS) {
-   const markup=renderToStaticMarkup(<svg><ChristmasAvatarBackground arts={[item.id]}/><ChristmasAvatarOverlay arts={[item.id]}/></svg>);
+   const markup=renderToStaticMarkup(<svg><ChristmasAvatarBackground arts={[item.id]}/><ChristmasAvatarOutfit arts={[item.id]}/><ChristmasAvatarOverlay arts={[item.id]}/></svg>);
    expect(markup).toContain(`data-christmas-art="${item.id}"`);
   }
  });

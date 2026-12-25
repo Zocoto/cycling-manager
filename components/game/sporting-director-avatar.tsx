@@ -1,7 +1,7 @@
 import { halloweenAvatarArts } from "@/lib/game/halloween-avatar";
 import { christmasAvatarArts } from "@/lib/game/christmas-avatar";
-import { ChristmasAvatarBackground, ChristmasAvatarOverlay } from "./christmas-avatar-overlay";
-import { HalloweenAvatarBackground, HalloweenAvatarOverlay } from "./halloween-avatar-overlay";
+import { ChristmasAvatarBackground, ChristmasAvatarOutfit, ChristmasAvatarOverlay } from "./christmas-avatar-overlay";
+import { HalloweenAvatarBackground, HalloweenAvatarOutfit, HalloweenAvatarOverlay } from "./halloween-avatar-overlay";
 import {
   ALPHA_TESTER_AVATAR_FRAME_KEY,
   type SportingDirectorAvatarFrameKey,
@@ -149,10 +149,17 @@ export function SportingDirectorAvatar({
         <AvatarEyes avatar={avatar} irisColor={eyes.color} />
         <AvatarNose avatar={avatar} color={skin.shadow} />
         <AvatarMouth avatar={avatar} />
-        <AvatarFacialHair avatar={avatar} color={hair.color} />
+        {/* Collars sit behind the beard. Glasses and face coverings stay in front. */}
+        <CareerAchievementAvatarOutfit outfit={avatar.outfit} />
+        {halloweenArts.length > 0 ? <HalloweenAvatarOutfit arts={halloweenArts} /> : null}
+        {christmasArts.length > 0 ? <ChristmasAvatarOutfit arts={christmasArts} /> : null}
+        {avatar.facialHair !== "none" ? (
+          <g data-avatar-facial-hair={avatar.facialHair}>
+            <AvatarFacialHair avatar={avatar} color={hair.color} />
+          </g>
+        ) : null}
         {!christmasArts.includes("lunettes-givre") ? <AvatarGlasses avatar={avatar} /> : null}
         {avatar.outfit === GALA_MC_AVATAR_OUTFIT_KEY ? <GalaMicrophone /> : null}
-        <CareerAchievementAvatarOutfit outfit={avatar.outfit} />
         <HalloweenAvatarOverlay arts={halloweenArts} />
         <ChristmasAvatarOverlay arts={christmasArts} />
         </svg>

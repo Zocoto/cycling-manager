@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { SportingDirectorAvatar } from "@/components/game/sporting-director-avatar";
+import { CHRISTMAS_AVATAR_ITEMS, composeChristmasAvatarKey } from "@/lib/game/christmas-avatar";
 import {
   AMBULANCIER_AVATAR_OUTFIT_KEY,
   ASSIDU_AVATAR_GLASSES_KEY,
@@ -19,6 +20,40 @@ import {
 } from "@/lib/sporting-director-avatar";
 
 describe("SportingDirectorAvatar", () => {
+  it.each(CHRISTMAS_AVATAR_ITEMS.filter(item => item.slot === "tenue"))(
+    "keeps the beard above $id and below face accessories",
+    ({ id }) => {
+      const base = encodeSportingDirectorAvatar({ ...DEFAULT_SPORTING_DIRECTOR_AVATAR, facialHair: "full" });
+      const avatarKey = composeChristmasAvatarKey(base, [id, "cache-cou-renne", "lunettes-givre"]);
+      const html = renderToStaticMarkup(<SportingDirectorAvatar avatarKey={avatarKey} size="chat" />);
+      const layers = html.split('data-avatar-facial-hair="full"');
+      expect(layers).toHaveLength(2);
+      expect(layers[0]).toContain(`data-christmas-art="${id}"`);
+      expect(layers[1]).not.toContain(`data-christmas-art="${id}"`);
+      expect(layers[1]).toContain('data-christmas-art="cache-cou-renne"');
+      expect(layers[1]).toContain('data-christmas-art="lunettes-givre"');
+    },
+  );
+
+  it.each(["vlad", "vampire", "headless"])("draws the short beard once over career and %s outfits", (art) => {
+    const key = encodeSportingDirectorAvatar({
+      ...DEFAULT_SPORTING_DIRECTOR_AVATAR, outfit: "career-shopkeeper", facialHair: "short",
+    });
+    const html = renderToStaticMarkup(<SportingDirectorAvatar avatarKey={`${key}~halloween~${art}`} size="hero" />);
+    const layers = html.split('data-avatar-facial-hair="short"');
+    expect(layers).toHaveLength(2);
+    expect(layers[0]).toContain('data-avatar-career-outfit="shopkeeper"');
+    expect(layers[0]).toContain(`data-halloween-outfit="${art}"`);
+    expect(layers[1]).toContain(`data-halloween-avatar="${art}"`);
+  });
+
+  it("keeps a clean-shaven portrait clean-shaven when dressed", () => {
+    const base = encodeSportingDirectorAvatar({ ...DEFAULT_SPORTING_DIRECTOR_AVATAR, facialHair: "none" });
+    const html = renderToStaticMarkup(<SportingDirectorAvatar avatarKey={composeChristmasAvatarKey(base, ["tenue-lutin"])} />);
+    expect(html).toContain('data-christmas-art="tenue-lutin"');
+    expect(html).not.toContain("data-avatar-facial-hair");
+  });
+
   it("renders a saved national flag behind the existing portrait and accessories", () => {
     const background = getNationalFlagAvatarBackground("WS");
     expect(background).toBe("flag-ws");
