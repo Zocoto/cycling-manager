@@ -169,6 +169,28 @@ const edition: CyclogazetteEdition = {
   },
 };
 
+const roadBriefs = [
+  "Une bordure piège plusieurs favoris",
+  "Le peloton reprend les échappés",
+  "Un équipier sauve le maillot jaune",
+].map((title, index) => ({
+  ...edition.content.raceHighlights[0],
+  id: `brief-road-${index}`,
+  title,
+}));
+
+const marketBriefs = [
+  "Un sprinteur rejoint Veloria",
+  "Le grimpeur belge prolonge son contrat",
+  "Un jeune rouleur passe professionnel",
+].map((title, index) => ({
+  id: `brief-market-${index}`,
+  kind: "movement" as const,
+  title,
+  detail: "La signature a été annoncée ce matin.",
+  happenedAt: edition.publishedAt,
+}));
+
 const interviewReactions: CyclogazetteInterviewReactionStates = {
   "interview-1": {
     canReact: true,
@@ -202,7 +224,7 @@ describe("CyclogazetteNewspaper", () => {
     const masthead = available.indexOf("</header>");
     const gift = available.indexOf('data-cyclogazette-sticker-gift="available"');
     expect(gift).toBeGreaterThan(masthead);
-    expect(gift).toBeLessThan(available.indexOf("<main"));
+    expect(gift).toBeLessThan(available.indexOf('data-gazette-column="lead"'));
     expect(available).toContain("Récupérer ma pochette");
     expect(available).not.toContain("/jeu/album?onglet=boosters");
 
@@ -245,7 +267,7 @@ describe("CyclogazetteNewspaper", () => {
     );
 
     expect(markup.indexOf("Palmarès de la saison passée")).toBeLessThan(
-      markup.indexOf("Les vainqueurs des étapes"),
+      markup.indexOf('data-gazette-column="lead"'),
     );
   });
 
@@ -267,7 +289,7 @@ describe("CyclogazetteNewspaper", () => {
       markup.indexOf("Le grand quiz de la saison 2"),
     );
     expect(markup.indexOf("Le grand quiz de la saison 2")).toBeLessThan(
-      markup.indexOf("Les vainqueurs des étapes"),
+      markup.indexOf('data-gazette-column="lead"'),
     );
   });
 
@@ -281,6 +303,8 @@ describe("CyclogazetteNewspaper", () => {
           subtitle: "La France remporte la Division 1",
           content: {
             ...edition.content,
+            raceHighlights: roadBriefs,
+            mercatoStories: marketBriefs,
             nationsCupSpecial: {
               illustrationPath:
                 "/images/cyclogazette/nations-cup-special.png",
@@ -339,6 +363,11 @@ describe("CyclogazetteNewspaper", () => {
     expect(markup).toContain("D2 → D1");
     expect(markup).toContain("450 000 €");
     expect(markup).toContain("nations-cup-special.png");
+    const cup = markup.indexOf('data-gazette-nations-cup-frontpage="true"');
+    for (const story of [...roadBriefs, ...marketBriefs]) {
+      expect(markup.indexOf(story.title)).toBeGreaterThan(cup);
+      expect(markup.split(story.title)).toHaveLength(2);
+    }
     expect(markup).toContain("L’Équipier sans tête roule encore dans la nuit");
     expect(markup).toContain('data-gazette-halloween-teaser="true"');
     expect(markup).toContain("#E8751A");
@@ -353,15 +382,17 @@ describe("CyclogazetteNewspaper", () => {
       <CyclogazetteNewspaper edition={edition} />,
     );
 
-    expect(markup).toContain("Les vainqueurs des étapes");
-    expect(markup).toContain("Vainqueur à la Une");
+    expect(markup).toContain('data-gazette-column="lead"');
+    expect(markup).toContain('data-gazette-column="road"');
+    expect(markup).not.toContain('data-gazette-column="market"');
+    expect(markup).not.toContain("Les vainqueurs des étapes");
     expect(markup).toContain("Timo Willems règne sur le Circuit de Mazurie");
     expect(markup).toContain("Maillot vainqueur · Veloria Mobilités");
     expect(markup).toContain("Maillot de Veloria Mobilités");
     expect(markup).toContain("Les forçats de la route");
     expect(markup).toContain("Incident de course");
-    expect(markup).not.toContain("lg:col-span-8");
-    expect(markup).not.toContain("lg:col-span-4");
+    expect(markup).not.toContain('href="#gazette-road"');
+    expect(markup).not.toContain('href="#gazette-market"');
     expect(markup).not.toContain('data-secondary-sponsor-logo="true"');
   });
 
@@ -416,6 +447,8 @@ describe("CyclogazetteNewspaper", () => {
     const frontPageJersey = markup.match(/<div data-gazette-team-jersey="frontpage"[\s\S]*?<\/div>/)?.[0];
     const compactJersey = markup.match(/<div data-gazette-team-jersey="compact"[\s\S]*?<\/div>/)?.[0];
 
+    expect(markup).toContain("Les vainqueurs des étapes");
+    expect(markup.indexOf("Une deuxième victoire")).toBeGreaterThan(markup.indexOf("Les vainqueurs des étapes"));
     expect(markup.match(/data-secondary-sponsor-logo="true"/g)).toHaveLength(2);
     for (const jersey of [frontPageJersey, compactJersey]) {
       expect(jersey).toContain('alt="Maillot de Veloria Mobilités"');
@@ -440,9 +473,51 @@ describe("CyclogazetteNewspaper", () => {
     expect(compactJersey).toContain("drop-shadow-[0_8px_8px_rgba(36,31,24,.25)]");
   });
 
-  it("présente les récits de course dans une grille compacte", () => {
-    const markup = renderToStaticMarkup(<CyclogazetteNewspaper edition={edition} />);
-    expect(markup).toContain("mt-3 grid gap-x-5 sm:grid-cols-2 lg:grid-cols-3");
+  it("présente la Une avant les deux couloirs et réserve les autres brèves aux suites", () => {
+    const issue = structuredClone(edition);
+    issue.content.raceHighlights = roadBriefs;
+    issue.content.mercatoStories = marketBriefs;
+    const markup = renderToStaticMarkup(<CyclogazetteNewspaper edition={issue} />);
+    const lead = markup.indexOf('data-gazette-column="lead"');
+    const road = markup.indexOf('data-gazette-column="road"');
+    const market = markup.indexOf('data-gazette-column="market"');
+    expect(lead).toBeGreaterThan(-1);
+    expect(road).toBeGreaterThan(lead);
+    expect(market).toBeGreaterThan(road);
+    expect(markup.slice(lead, road)).toContain(issue.content.lead!.title);
+
+    const roadFollowUp = markup.indexOf('id="gazette-road"');
+    const marketFollowUp = markup.indexOf('id="gazette-market"');
+    expect(roadFollowUp).toBeGreaterThan(market);
+    expect(marketFollowUp).toBeGreaterThan(market);
+    const roadColumn = markup.slice(road, market);
+    const marketColumn = markup.slice(market, Math.min(roadFollowUp, marketFollowUp));
+    expect(roadColumn).toContain("Les forçats de la route");
+    expect(marketColumn).toContain("Le carnet du mercato");
+    expect(roadColumn).toContain('href="#gazette-road"');
+    expect(marketColumn).toContain('href="#gazette-market"');
+    for (const story of roadBriefs.slice(0, 2)) expect(roadColumn).toContain(story.title);
+    for (const story of marketBriefs.slice(0, 2)) expect(marketColumn).toContain(story.title);
+    expect(markup.slice(roadFollowUp)).toContain("Ceux qui ont animé la course");
+    expect(markup.slice(roadFollowUp)).toContain(roadBriefs[2].title);
+    expect(markup.slice(marketFollowUp)).toContain(marketBriefs[2].title);
+    for (const story of [...roadBriefs, ...marketBriefs]) {
+      expect(markup.split(story.title)).toHaveLength(2);
+    }
+  });
+
+  it.each([roadBriefs[0], marketBriefs[0]])("évite de répéter le sujet de la Une dans son couloir ($kind)", (lead) => {
+    const issue = structuredClone(edition);
+    issue.subtitle = lead.title;
+    issue.content.lead = lead;
+    issue.content.raceHighlights = lead.kind === "race_recap" ? [lead] : [];
+    issue.content.mercatoStories = lead.kind === "movement" ? [lead] : [];
+    const markup = renderToStaticMarkup(<CyclogazetteNewspaper edition={issue} />);
+    expect(markup.split(lead.title)).toHaveLength(2);
+    expect(markup).toContain('data-gazette-column="lead"');
+    expect(markup).not.toContain('data-gazette-column="road"');
+    expect(markup).not.toContain('data-gazette-column="market"');
+    expect(markup).not.toContain("Vainqueur à la Une");
   });
 
   it("affiche les réactions propres à chaque article et respecte les restrictions du lecteur", () => {
@@ -491,8 +566,8 @@ describe("CyclogazetteNewspaper", () => {
     expect(markup).toContain('data-gazette-article-reactions="edition:edition-1:feature:feature-1"');
     expect(markup).toContain('data-gazette-article-reactions="media:media-1"');
     expect(markup).toContain("Le peloton est prêt.");
-    expect(markup.indexOf("Les vainqueurs des étapes")).toBeLessThan(markup.indexOf("Tribune du DS"));
-    expect(markup.indexOf("Tribune du DS")).toBeLessThan(markup.indexOf("Ceux qui ont animé la course"));
+    expect(markup).toContain("Tribune du DS");
+    expect(markup.indexOf("Tribune du DS")).toBeGreaterThan(markup.indexOf('data-gazette-column="road"'));
     expect(markup).toContain('disabled="" aria-label="J’adore · 2"');
     expect(markup).not.toMatch(/<a\b[^>]*>(?:(?!<\/a>)[\s\S])*data-gazette-article-reactions=/);
   });

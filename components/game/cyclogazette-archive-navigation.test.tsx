@@ -39,6 +39,10 @@ describe("CyclogazetteArchiveNavigation", () => {
       />,
     );
 
+    const archiveToggle = markup.match(/<details\b[^>]*>/)?.[0];
+    expect(archiveToggle).toBeDefined();
+    expect(archiveToggle).not.toContain("open=");
+    expect(markup.indexOf("Revenir à la dernière Une")).toBeGreaterThan(markup.lastIndexOf("</details>"));
     expect(markup).toContain("Archives de la Gazette");
     expect(markup).toContain("Saison 2");
     expect(markup).toContain("Jour 4 · N° 32");

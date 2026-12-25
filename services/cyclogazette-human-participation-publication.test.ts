@@ -39,8 +39,8 @@ function fixture(humanIds:string[],{dayNumber=13,gameYear=4,mediaBlocks=null,int
 }
 beforeEach(()=>vi.clearAllMocks());
 describe("Gazette publication scoped to human races",()=>{
- it.each([4,5,8])("prépare les awards puis publie la gazette J28 de la saison %s, y compris avec 22 awards",async(gameYear)=>{
-  const f=fixture([],{gameYear,dayNumber:28});
+ it.each([[4,28],[5,28],[8,35]])("prépare les awards puis publie la gazette de la saison %i à J%i, y compris avec 22 awards",async(gameYear,dayNumber)=>{
+  const f=fixture([],{gameYear,dayNumber});
   expect(await publishCyclogazetteEdition(new Date("2026-10-21T18:01:00Z"))).toMatchObject({status:'published'});
   expect(f.rpc).toHaveBeenCalledWith('prepare_cyclogazette_season_gala',{p_season_id:'season'});
   expect(f.inserted.mock.calls[0][0].title).toContain('Awards de fin de saison');

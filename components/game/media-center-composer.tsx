@@ -61,8 +61,24 @@ export function MediaCenterComposer({
     && bodyLength >= MEDIA_CENTER_MIN_BODY_LENGTH && bodyLength <= MEDIA_CENTER_MAX_BODY_LENGTH;
   const formError = state.error ?? errorMessage;
   return (
-    <section className="mx-auto mb-5 max-w-[1380px] overflow-hidden rounded-[1.7rem] border border-[#315B3E]/15 bg-[#F8FBF9] shadow-[0_16px_44px_rgba(36,31,24,.12)]">
-      <div className="grid lg:grid-cols-[320px_1fr]">
+    <details
+      open={success || Boolean(formError) || undefined}
+      className="group/composer mx-auto mb-2 max-w-[1380px] border-y border-[#8B7956]/50 bg-[#F4EBD2] text-[#241F18]"
+    >
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-2 font-serif text-xs font-bold hover:text-[#A12742] sm:px-4 sm:text-base [&::-webkit-details-marker]:hidden">
+        {isEnglish ? "Media Center" : "Média Center"}
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5 shrink-0 text-[#A12742] group-open/composer:rotate-180">
+          <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" />
+        </svg>
+        <span className="ml-auto text-right font-sans text-[10px] font-bold text-[#A12742] sm:text-xs">
+          {latestArticle?.status === "queued"
+            ? isEnglish ? "Edit before publication" : "Modifier avant publication"
+            : overview.canSubmit ? isEnglish ? "Submit an article" : "Proposer un article"
+            : overview.buildingLevel < 1 ? isEnglish ? "Build the Media Center" : "Construire le Média Center"
+            : null}
+        </span>
+      </summary>
+      <div className="grid bg-[#F8FBF9] lg:grid-cols-[320px_minmax(0,1fr)]">
         <div className="relative min-h-52 overflow-hidden bg-[#071A17]">
           <Image
             src="/images/infrastructure/media-center.webp"
@@ -240,7 +256,7 @@ export function MediaCenterComposer({
           ) : null}
         </div>
       </div>
-    </section>
+    </details>
   );
 }
 

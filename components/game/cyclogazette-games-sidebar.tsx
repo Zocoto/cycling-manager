@@ -654,8 +654,8 @@ function YesterdaySolutions({
         </span>
         <span className="transition group-open:rotate-180">⌄</span>
       </summary>
-      <div className="mt-3 grid grid-cols-[auto_1fr] items-start gap-4">
-        <div className="grid grid-cols-9 border border-[#2E281D] bg-white">
+      <div className="mt-3 flex flex-wrap items-start justify-around gap-4">
+        <div className="grid shrink-0 grid-cols-9 border border-[#2E281D] bg-white">
           {solutions.sudokuRows.join("").split("").map((value, index) => (
             <span
               key={index}
@@ -666,7 +666,7 @@ function YesterdaySolutions({
           ))}
         </div>
         <div
-          className="grid justify-self-end border border-[#2E281D] bg-[#2E281D]"
+          className="grid shrink-0 border border-[#2E281D] bg-[#2E281D]"
           style={{
             gridTemplateColumns: `repeat(${solutions.crosswordRows[0]?.length ?? 1}, 0.875rem)`,
           }}

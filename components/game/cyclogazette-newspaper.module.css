@@ -1,0 +1,334 @@
+.masthead {
+  display: grid;
+  align-items: center;
+  gap: .45rem;
+  padding-top: .7rem;
+  container-type: inline-size;
+}
+
+.masthead > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.masthead h1 {
+  font-size: clamp(1.65rem, 12.1cqi, 4rem);
+  text-wrap: balance;
+}
+
+.masthead:has(+ p) {
+  padding-bottom: .8rem;
+}
+
+.paper {
+  --hairline: 1px solid color-mix(in srgb, var(--gazette-rule) 52%, transparent);
+  padding: 1rem;
+  border-bottom: var(--hairline);
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+
+.front {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.centre {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.lead {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  max-width: 54rem;
+  margin-inline: auto;
+}
+
+.kicker, .rail h2, .byline, .dateline, .more, .reactions summary {
+  font-size: .64rem;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+}
+
+.kicker, .rail h2 {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  color: var(--gazette-accent);
+  letter-spacing: .16em;
+  text-align: center;
+}
+
+.kicker::before, .kicker::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid currentColor;
+}
+
+.lead h2 {
+  margin: .22em 0;
+  font: 900 clamp(2.15rem, 10.6cqi, 4.65rem)/.98 var(--font-serif);
+  letter-spacing: -.05em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.deck {
+  margin: 0 auto 1rem;
+  max-width: 40em;
+  color: var(--gazette-body);
+  font: italic 500 clamp(1.1rem, 4cqi, 1.5rem)/1.22 var(--font-serif);
+  text-wrap: balance;
+  text-align: center;
+}
+
+/* The illustration stays monochrome, leaving the team's actual colours intact. */
+.lead figure {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.photograph {
+  flex: 1;
+  max-height: 23rem;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: clamp(12rem, 46cqi, 18rem);
+  padding: 1.25rem 5%;
+  overflow: hidden;
+  background: #e6decb;
+  border-block: 1px solid var(--gazette-ink);
+}
+
+.photograph::before, .photograph::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.photograph::before {
+  background: url("/images/game-workspace-escape.webp") center 76% / cover;
+  filter: grayscale(1) contrast(1.4);
+  mix-blend-mode: multiply;
+}
+
+.photograph::after {
+  background: radial-gradient(#211c1252 .55px, transparent .85px) 0 0 / 3px 3px;
+  opacity: .5;
+}
+
+.subject {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: .5rem;
+  max-width: 100%;
+}
+
+.profile {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .4;
+}
+
+.byline, .dateline {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .2rem .75rem;
+  color: var(--gazette-muted);
+  font-size: .6rem;
+}
+
+.byline {
+  padding-block: .6rem;
+  border-bottom: var(--hairline);
+}
+
+.byline span:first-child {
+  color: var(--gazette-ink);
+}
+
+.rail {
+  min-width: 0;
+  border-top: 3px solid var(--gazette-ink);
+}
+
+.rail h2 {
+  justify-content: center;
+  padding-block: .55rem;
+  border-bottom: 1px solid var(--gazette-ink);
+  color: var(--gazette-ink);
+}
+
+.brief {
+  padding-block: 1rem;
+  break-inside: avoid;
+}
+
+.rail .brief + .brief {
+  border-top: var(--hairline);
+}
+
+.dateline p {
+  margin: 0;
+  font-size: inherit;
+}
+
+.brief h3 {
+  margin: .35rem 0 .6rem;
+  font: 800 1.4rem/1.04 var(--font-serif);
+  letter-spacing: -.028em;
+  text-wrap: pretty;
+}
+
+.copy {
+  display: flow-root;
+  color: var(--gazette-body);
+  font: 400 1rem/1.36 var(--font-serif);
+  hyphens: auto;
+}
+
+.more {
+  display: block;
+  padding: .6rem 0;
+  color: var(--gazette-accent);
+  border-block: var(--hairline);
+}
+
+.more:hover, .reactions summary:hover {
+  text-decoration: underline;
+  text-underline-offset: .2rem;
+}
+
+.reactions summary {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: .4rem;
+  padding-block: .35rem;
+  color: var(--gazette-muted);
+  cursor: pointer;
+  font-size: .6rem;
+}
+
+.section {
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  border-top: 4px double var(--gazette-ink);
+  scroll-margin-top: 6rem;
+}
+
+.results, .tours, .voices, .briefs, .features, .letters {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.8rem;
+}
+
+.results > article, .tour, .briefs > article, .interview, .story, .spread, .column {
+  min-width: 0;
+  flex: 1 1 19rem;
+  padding-block: 1rem;
+  border-bottom: var(--hairline);
+}
+
+.interview {
+  flex-basis: 23rem;
+}
+
+.tour {
+  flex-basis: 17rem;
+}
+
+.column {
+  flex-basis: 30rem;
+  scroll-margin-top: 6rem;
+}
+
+.column[data-formatted], .spread {
+  flex-basis: 100%;
+}
+
+.column[data-formatted] {
+  margin-inline: auto;
+  max-width: 48rem;
+}
+
+.story {
+  flex-basis: 22rem;
+}
+
+.feature h3 {
+  text-wrap: pretty;
+}
+
+.feature p:nth-child(3), .column:only-child:not([data-formatted]) > div:first-of-type {
+  column-width: 25rem;
+  column-count: 2;
+  column-gap: 2rem;
+  column-rule: var(--hairline);
+}
+
+@media (min-width: 640px) {
+  .masthead {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .masthead h1 {
+    max-width: 66cqi;
+    font-size: min(7.5cqi, 6rem);
+  }
+  .paper {
+    padding: 1.5rem;
+  }
+}
+
+@container (36rem <= width < 52rem) {
+  .front:has(.rail + .rail) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .centre {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The cover adapts to the number of active desks in this issue. */
+@container (min-width: 52rem) {
+  .front {
+    --gutter: clamp(.85rem, 1.55cqi, 1.35rem);
+    display: flex;
+    gap: 0;
+  }
+  .centre {
+    flex: 1;
+  }
+  .rail {
+    flex: 0 0 23%;
+  }
+  .rail[data-gazette-column="road"] {
+    order: -1;
+    margin-right: var(--gutter);
+  }
+  .rail[data-gazette-column="market"] {
+    margin-left: var(--gutter);
+  }
+  .front:has([data-gazette-column="road"]) .centre {
+    border-left: var(--hairline);
+    padding-left: var(--gutter);
+  }
+  .front:has([data-gazette-column="market"]) .centre {
+    border-right: var(--hairline);
+    padding-right: var(--gutter);
+  }
+}

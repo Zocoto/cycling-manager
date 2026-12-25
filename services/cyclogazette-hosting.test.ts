@@ -91,7 +91,7 @@ describe("Gazette hosting announcements", () => {
     const { admin, query } = fixture();
     expect(await loadCyclogazetteHostingStories(admin, {
       gameYear: 12,
-      dayNumber: 21,
+      dayNumber: 28,
       calendarDate: "2027-06-18",
       now: new Date("2027-06-18T18:01:00Z"),
     })).toEqual([]);

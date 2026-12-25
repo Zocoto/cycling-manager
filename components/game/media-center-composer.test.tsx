@@ -20,6 +20,14 @@ const overview: TeamMediaCenterOverview = {
 };
 
 describe("MediaCenterComposer", () => {
+  it("laisse la Une visible à l’ouverture du journal et signale les erreurs de saisie", () => {
+    const render = (errorMessage: string | null) => renderToStaticMarkup(
+      <MediaCenterComposer overview={overview} success={false} errorMessage={errorMessage} />,
+    );
+    expect(render(null)).not.toMatch(/<details[^>]*open=""/);
+    expect(render("Erreur")).toMatch(/<details[^>]*open=""[^>]*><summary/);
+  });
+
   it("rouvre un aperçu du contenu envoyé avec une modification possible avant publication", () => {
     const markup = renderToStaticMarkup(<MediaCenterComposer overview={overview} success errorMessage={null} />);
     expect(markup).toContain("Aperçu de votre dernier article");
