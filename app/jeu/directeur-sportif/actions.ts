@@ -12,6 +12,7 @@ import {
   type AmateurJerseyConfig,
 } from "../../../lib/amateur-team";
 import { generateInitialRiderIdentities } from "../../../lib/rider-names/generate-rider-identities";
+import { loadNameDrawContexts } from "@/services/recent-generated-names";
 import { ALPHA_TESTER_TROPHY_KEY } from "../../../lib/game/trophy-gallery";
 import { getCareerOutfitObjective } from "@/lib/game/prospective-achievements";
 import { GALA_GOLD_TROPHY_KEYS, GALA_MC_TROPHY_KEY } from "@/lib/game/season-five-gala-awards";
@@ -675,10 +676,10 @@ export async function createAmateurTeam(
 
   const { data: selectedCountry, error: countryError } = await supabase
     .from("countries")
-    .select("id")
+    .select("id, iso_alpha2")
     .eq("id", validationResult.data.countryId)
     .eq("is_active", true)
-    .maybeSingle<{ id: string }>();
+    .maybeSingle<{ id: string; iso_alpha2: string }>();
 
   if (countryError || !selectedCountry) {
     return {
@@ -715,7 +716,8 @@ export async function createAmateurTeam(
 
   try {
     riderIdentities = generateInitialRiderIdentities(
-      generationProfile.name_profile_code
+      generationProfile.name_profile_code,
+      (await loadNameDrawContexts([selectedCountry])).get(selectedCountry.id),
     );
   } catch (error) {
     console.error(

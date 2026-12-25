@@ -1,12 +1,22 @@
-# Bibliothèques de noms de coureurs
+# Bibliothèques de noms des coureurs et du staff
 
-Les fichiers JSON alimentent les générations de coureurs côté serveur. Un profil national est préféré dès que les sources et la couverture permettent de le distinguer proprement d'un regroupement régional.
+Le serveur utilise ces listes pour créer les coureurs, les membres du staff et les jeunes repérés. Les changements de bibliothèque s'appliquent uniquement aux nouvelles identités.
 
 ## Couverture mondiale
 
-Le catalogue comprend 71 profils, 16 880 prénoms et 19 384 noms. Il impose un socle de 120 prénoms et 160 noms par bibliothèque, avec un seuil propre à chaque profil aligné sur la profondeur réellement validée du corpus. Les deux pays les plus représentés dans le jeu disposent des catalogues les plus profonds. La France en compte 420 prénoms et 500 noms, et la Belgique 420 prénoms et 431 noms.
+Les 71 profils de base et les 40 compléments nationaux réunissent 13 805 prénoms et 21 166 noms distincts, après dédoublonnage entre pays sans distinction de casse. Chaque profil de base compte au moins 120 prénoms et 160 noms. Chaque complément national contient au moins 100 prénoms et 100 noms.
 
-La profondeur n'est jamais obtenue en ajoutant indistinctement les noms de tous les résidents d'un pays. Comme le tirage du jeu est uniforme, cela surreprésenterait fortement les patronymes très minoritaires. Les ajouts privilégient donc les formes locales attestées et les variantes de romanisation pertinentes. Les systèmes naturellement concentrés, notamment coréen et vietnamien, conservent volontairement un corpus plus compact plutôt que des noms étrangers de remplissage.
+Les ajouts privilégient les formes locales attestées et les variantes de romanisation pertinentes. Certaines listes, notamment en Corée et au Vietnam, restent plus compactes pour tenir compte de la concentration des patronymes.
+
+## Choix des noms
+
+Pour les 40 pays africains dont le profil de base est partagé, le tirage privilégie le complément de `national/africa.json` correspondant au code ISO du pays. Le profil de base sert de réserve. Ce mécanisme complète les 11 profils nationaux africains déjà en place.
+
+Le serveur écarte en priorité les prénoms et les noms des 12 dernières personnes créées dans chaque catégorie du pays (coureurs, staff, jeunes repérés). Il ignore les différences d'accents, d'espaces, de traits d'union et d'apostrophes pour cette comparaison. Si la lecture de l'historique échoue, le tirage reste possible. Des homonymes peuvent réapparaître au fil du temps.
+
+Les nouveaux adversaires juniors virtuels utilisent des échantillons des mêmes listes, avec une rotation par saison. Le script `node scripts/generate-development-virtual-rider-names.mjs --check` vérifie la correspondance avec la migration initiale. Lors d'un prochain enrichissement, créer une nouvelle migration pour actualiser ces échantillons sans modifier les migrations déjà appliquées.
+
+## Profils nationaux de base
 
 Vingt-six profils nationaux ont été séparés des anciens regroupements régionaux :
 
@@ -37,7 +47,7 @@ Les listes ont été normalisées en alphabet latin, dédupliquées et filtrées
 - [Faker](https://github.com/faker-js/faker), données localisées sous licence MIT ;
 - [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing), données CC0 utilisées pour compléter les pays insuffisamment couverts et conserver des graphies attestées ;
 - [Popular names by country](https://github.com/sigpwned/popular-names-by-country-dataset), données CC0 avec codes ISO et formes romanisées ;
-- [Onomaverse — datasets 2026](https://github.com/onomaverse/datasets), données sous licence CC BY 4.0, utilisées seulement quand la couverture et la fréquence permettent de conserver une cohérence nationale. Attribution : Names data from Onomaverse.
+- Names data from [Onomaverse](https://onomaverse.com/datasets), dont la version 2026.10 sous licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Les entrées sélectionnées ont été filtrées, normalisées et dédupliquées.
 
 La convention patronymique éthiopienne et érythréenne a également été vérifiée avec la documentation de l’[Université de Bergen](https://www.uib.no/lle/23168/navn-i-etiopia-og-eritrea).
 

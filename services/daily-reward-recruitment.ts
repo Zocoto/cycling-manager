@@ -21,7 +21,9 @@ import {
 import {
   generateRiderIdentities,
   hasRiderNameLibrary,
+  type NameDrawContext,
 } from "@/lib/rider-names/generate-rider-identities";
+import { loadNameDrawContexts } from "@/services/recent-generated-names";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type GeneratedStaffCandidate = {
@@ -54,10 +56,10 @@ export async function redeemCustomStaffRecruitmentReward({
   const [countryResult, profileResult] = await Promise.all([
     admin
       .from("countries")
-      .select("id, name")
+      .select("id, name, iso_alpha2")
       .eq("id", countryId)
       .eq("is_active", true)
-      .maybeSingle<{ id: string; name: string }>(),
+      .maybeSingle<{ id: string; name: string; iso_alpha2: string }>(),
     admin
       .from("country_rider_generation_profiles")
       .select("name_profile_code")
@@ -88,6 +90,7 @@ export async function redeemCustomStaffRecruitmentReward({
     role,
     countryId,
     profileCode: profileResult.data.name_profile_code,
+    context: (await loadNameDrawContexts([countryResult.data], admin)).get(countryId),
   });
   const result = await admin.rpc("redeem_custom_staff_recruitment_reward", {
     p_auth_user_id: authUserId,
@@ -110,12 +113,14 @@ function generateStaffCandidate({
   role,
   countryId,
   profileCode,
+  context,
 }: {
   role: StaffRole;
   countryId: string;
   profileCode: string;
+  context?: NameDrawContext;
 }): GeneratedStaffCandidate {
-  const identity = generateRiderIdentities(profileCode, 1)[0];
+  const identity = generateRiderIdentities(profileCode, 1, context)[0];
   const level = randomInt(1, 6);
   const trainerSpecialty =
     role === "trainer" || role === "youth_coach"

@@ -20,7 +20,7 @@ describe("generated rider identity boundaries", () => {
     expect(generated.every(identity => isUsableGeneratedName(identity.first_name) && isUsableGeneratedName(identity.last_name))).toBe(true);
     expect(new Set(generated.map(identity => identity.first_name)).size).toBe(count);
     expect(new Set(generated.map(identity => identity.avatar_seed)).size).toBe(count);
-    expect(northAfrica.firstNames).toHaveLength(230);
+    expect(northAfrica.firstNames.length).toBeGreaterThanOrEqual(400);
     expect(northAfrica.firstNames).toContain("Fakhreddine");
     expect(northAfrica.firstNames).not.toContain("Unknown");
   });

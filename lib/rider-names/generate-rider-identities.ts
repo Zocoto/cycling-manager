@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import { isUsableGeneratedName } from "./name-quality.mjs";
+import nationalPools from "../../data/rider-names/national/africa.json";
 
 import afghanistan from "../../data/rider-names/afghanistan.json";
 import andean from "../../data/rider-names/andean.json";
@@ -87,6 +88,13 @@ export type GeneratedRiderIdentity = {
   avatar_seed: string;
 };
 
+export type NameDrawContext = {
+  countryCode: string;
+  recent: Pick<GeneratedRiderIdentity, "first_name" | "last_name">[];
+};
+
+const nationalByCountry = new Map(Object.entries(nationalPools));
+
 const riderNameLibraries = {
   france,
   belgium,
@@ -162,14 +170,16 @@ const riderNameLibraries = {
 } satisfies Record<string, RiderNameLibrary>;
 
 export function generateInitialRiderIdentities(
-  profileCode: string
+  profileCode: string,
+  context?: NameDrawContext,
 ): GeneratedRiderIdentity[] {
-  return generateRiderIdentities(profileCode, INITIAL_RIDER_COUNT);
+  return generateRiderIdentities(profileCode, INITIAL_RIDER_COUNT, context);
 }
 
 export function generateRiderIdentities(
   profileCode: string,
-  count: number
+  count: number,
+  context?: NameDrawContext | (NameDrawContext | undefined)[],
 ): GeneratedRiderIdentity[] {
   const library = getRiderNameLibrary(profileCode);
 
@@ -177,26 +187,34 @@ export function generateRiderIdentities(
     throw new Error("Le nombre d’identités à générer doit être positif.");
   }
 
-  const selectedFirstNames = selectUniqueValues(
-    library.firstNames,
-    count
-  );
-
-  const selectedLastNames = selectUniqueValues(
-    library.lastNames,
-    count
-  );
-
+  if (count > Math.min(library.firstNames.length, library.lastNames.length)) {
+    throw new Error(`Impossible de sélectionner ${count} valeurs distinctes.`);
+  }
+  const usedFirst = new Set<string>();
+  const usedLast = new Set<string>();
   const usedAvatarSeeds = new Set<string>();
-
-  return Array.from(
-    { length: count },
-    (_, index) => ({
-      first_name: selectedFirstNames[index].trim(),
-      last_name: selectedLastNames[index].trim(),
-      avatar_seed: createUniqueAvatarSeed(usedAvatarSeeds),
-    })
-  );
+  const pools = new Map<string, { first: NameChoice[][]; last: NameChoice[][] }>();
+  return Array.from({ length: count }, (_, index) => {
+    const draw = Array.isArray(context) ? context[index] : context;
+    const iso = draw?.countryCode?.toUpperCase() ?? "";
+    let pool = pools.get(iso);
+    if (!pool) {
+      const local = nationalByCountry.get(iso);
+      const national = local?.profileCode === profileCode ? local : undefined;
+      if (national && (!national.firstNames.every(isUsableGeneratedName) || !national.lastNames.every(isUsableGeneratedName))) {
+        throw new Error("La bibliothèque de noms contient une valeur invalide.");
+      }
+      const recent = draw?.recent ?? [];
+      pool = {
+        first: prepareNames(library.firstNames, national?.firstNames, recent.map(row => row.first_name)),
+        last: prepareNames(library.lastNames, national?.lastNames, recent.map(row => row.last_name)),
+      };
+      pools.set(iso, pool);
+    }
+    const first = drawName(pool.first, usedFirst);
+    const last = drawName(pool.last, usedLast, first.key);
+    return { first_name: first.value, last_name: last.value, avatar_seed: createUniqueAvatarSeed(usedAvatarSeeds) };
+  });
 }
 
 export function hasRiderNameLibrary(profileCode: string) {
@@ -243,34 +261,57 @@ function getRiderNameLibrary(
   return library;
 }
 
-function selectUniqueValues(
-  values: readonly string[],
-  count: number
-): string[] {
-  if (values.length < count) {
-    throw new Error(
-      `Impossible de sélectionner ${count} valeurs distinctes.`
-    );
+type NameChoice = { value: string; key: string };
+
+function nameKey(value: string) {
+  return value.normalize("NFKD").replace(/[\p{M}\s'’.-]/gu, "").toLowerCase();
+}
+
+// Keep display spellings, but treat accent/punctuation variants as one name
+// until all other choices are exhausted. The regional pool remains available
+// for unusually large batches or a saturated national pool.
+function prepareNames(base: string[], national: string[] | undefined, recent: string[]) {
+  const avoid = new Set(recent.map(nameKey));
+  const seen = new Set<string>();
+  const fresh: NameChoice[] = [], regional: NameChoice[] = [], repeated: NameChoice[] = [];
+  for (const list of national ? [national, base] : [base]) {
+    for (const name of list) {
+      const value = name.trim();
+      const key = nameKey(value);
+      if (seen.has(key) || avoid.has(key)) repeated.push({ value, key });
+      else if (national && list === base) regional.push({ value, key });
+      else fresh.push({ value, key });
+      seen.add(key);
+    }
   }
+  return [fresh, regional, repeated];
+}
 
-  const shuffledValues = [...values];
-
-  for (let index = 0; index < count; index += 1) {
-    const selectedIndex = randomInt(
-      index,
-      shuffledValues.length
-    );
-
-    [
-      shuffledValues[index],
-      shuffledValues[selectedIndex],
-    ] = [
-      shuffledValues[selectedIndex],
-      shuffledValues[index],
-    ];
+function drawName(pools: NameChoice[][], used: Set<string>, otherKey?: string) {
+  // Only randomize the entries actually drawn. A market wave often needs a
+  // single name per country, even for libraries with hundreds of entries.
+  const deferred: { pool: NameChoice[]; choice: NameChoice }[] = [];
+  for (const pool of pools) {
+    while (pool.length) {
+      const index = randomInt(0, pool.length);
+      const choice = pool[index];
+      pool[index] = pool[pool.length - 1];
+      pool.pop();
+      if (used.has(choice.value)) continue;
+      if (choice.key === otherKey) {
+        deferred.push({ pool, choice });
+        continue;
+      }
+      for (const entry of deferred) entry.pool.push(entry.choice);
+      used.add(choice.value);
+      return choice;
+    }
   }
-
-  return shuffledValues.slice(0, count);
+  const fallback = deferred.shift()?.choice;
+  if (!fallback) throw new Error("La bibliothèque de noms ne contient pas assez d’identités.");
+  for (const entry of deferred) entry.pool.push(entry.choice);
+  used.add(fallback.value);
+  return fallback;
 }
 
 function createUniqueAvatarSeed(

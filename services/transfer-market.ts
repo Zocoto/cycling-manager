@@ -9,6 +9,7 @@ import {
   generateRiderIdentities,
   hasRiderNameLibrary,
 } from "@/lib/rider-names/generate-rider-identities";
+import { loadNameDrawContexts } from "@/services/recent-generated-names";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   calculateMinimumNextBid,
@@ -1498,6 +1499,7 @@ async function ensureTodayDailyMarket(
     random: () => randomInt(0, 1_000_000) / 1_000_000,
   });
   const selectionsByProfile = new Map<string, CountryRow[]>();
+  const contexts = await loadNameDrawContexts([...selectedCountries, ...nationalDayCountries], admin);
   for (const country of selectedCountries) {
     const code = profileByCountry.get(country.id)!;
     selectionsByProfile.set(code, [
@@ -1512,7 +1514,7 @@ async function ensureTodayDailyMarket(
     is_national_day_bonus: boolean;
   }> = [];
   for (const [profileCode, countries] of selectionsByProfile) {
-    const generated = generateRiderIdentities(profileCode, countries.length);
+    const generated = generateRiderIdentities(profileCode, countries.length, countries.map(country => contexts.get(country.id)));
     generated.forEach((identity, index) =>
       identities.push({
         country_id: countries[index]!.id,
@@ -1529,6 +1531,7 @@ async function ensureTodayDailyMarket(
     const generated = generateRiderIdentities(
       profileCode,
       NATIONAL_DAY_BONUS_RIDER_COUNT,
+      contexts.get(nationalDayCountry.id),
     );
     generated.forEach((identity) =>
       identities.push({

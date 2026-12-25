@@ -334,11 +334,17 @@ async function validateCatalog() {
     });
   }
 
-  return {
-    catalog,
-    errors,
-    validatedProfiles,
-  };
+  const countries = await readJsonFile(path.join(namesDirectory, "national", "africa.json"));
+  for (const [iso, country] of Object.entries(countries)) {
+    if (!/^[A-Z]{2}$/.test(iso) || !profileCodes.includes(country.profileCode)) {
+      errors.push(`Pays ou profil régional inconnu pour ${iso}.`);
+    }
+    for (const fieldName of ["firstNames", "lastNames"]) {
+      validateStringList({ values: country[fieldName], fieldName, profileCode: iso, minimumCount: 100, errors });
+    }
+    validateSurnameQuality({ values: country.lastNames, profileCode: iso, errors });
+  }
+  return { catalog, errors, validatedProfiles, countries };
 }
 
 async function main() {
@@ -383,6 +389,9 @@ async function main() {
     );
     console.log(`${totalFirstNames} prénoms disponibles.`);
     console.log(`${totalLastNames} noms disponibles.\n`);
+    const countries = Object.values(result.countries);
+    console.log(`${countries.length} listes nationales complémentaires validées.`);
+    console.log(`${countries.reduce((n, country) => n + country.firstNames.length, 0)} prénoms et ${countries.reduce((n, country) => n + country.lastNames.length, 0)} noms dans ces listes.`);
   } catch (error) {
     console.error("\nImpossible de valider les bibliothèques de noms.\n");
     console.error(error);

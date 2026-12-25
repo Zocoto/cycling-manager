@@ -99,7 +99,7 @@ describe("rider name libraries", () => {
     expect(overlapRatio(finland.lastNames, iceland.lastNames)).toBeLessThan(0.03);
   });
 
-  it("gives France and Belgium the deepest high-volume catalogs", () => {
+  it("preserves the high-volume French and Belgian catalogs", () => {
     expect(france.firstNames).toHaveLength(420);
     expect(france.lastNames).toHaveLength(500);
     expect(belgiumNational.firstNames).toHaveLength(420);

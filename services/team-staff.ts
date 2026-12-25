@@ -7,7 +7,9 @@ import type { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   generateRiderIdentities,
   hasRiderNameLibrary,
+  type NameDrawContext,
 } from "@/lib/rider-names/generate-rider-identities";
+import { loadNameDrawContexts } from "@/services/recent-generated-names";
 import {
   ARCHITECT_SPECIALTIES,
   getStaffNaturalizationSeasonLimit,
@@ -728,6 +730,7 @@ async function generateStaffMarketCandidates(
   const identitiesByCountryId = generateStaffIdentities(
     selectedCountries,
     profileByCountryId,
+    await loadNameDrawContexts(selectedCountries, admin),
   );
   const roles = shuffleCopy(STAFF_DAILY_ROLE_DISTRIBUTION).slice(0, count);
   const candidates = selectedCountries.map((country, index) => {
@@ -772,6 +775,7 @@ async function generateStaffMarketCandidates(
 function generateStaffIdentities(
   countries: CountryRow[],
   profileByCountryId: Map<string, string>,
+  contexts: Map<string, NameDrawContext>,
 ) {
   const countriesByProfile = new Map<string, CountryRow[]>();
   for (const country of countries) {
@@ -791,6 +795,7 @@ function generateStaffIdentities(
     const identities = generateRiderIdentities(
       profileCode,
       profileCountries.length,
+      profileCountries.map(country => contexts.get(country.id)),
     );
     profileCountries.forEach((country, index) => {
       identitiesByCountryId.set(country.id, identities[index]!);

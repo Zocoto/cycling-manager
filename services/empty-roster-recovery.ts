@@ -1,6 +1,7 @@
 import "server-only";
 
 import { generateInitialRiderIdentities } from "@/lib/rider-names/generate-rider-identities";
+import { loadNameDrawContexts } from "@/services/recent-generated-names";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -36,7 +37,8 @@ export async function recoverCurrentEmptyTeamRoster(supabase: SupabaseServerClie
       ? "La relance d’effectif a déjà été utilisée cette saison."
       : "La relance est réservée aux équipes sans coureur sous contrat pour la saison en cours.");
   }
-  const identities = generateInitialRiderIdentities(state.name_profile_code);
+  const contexts = await loadNameDrawContexts([{ id: state.team_country_id, iso_alpha2: state.team_country_iso_alpha2 }]);
+  const identities = generateInitialRiderIdentities(state.name_profile_code, contexts.get(state.team_country_id));
   const { data, error } = await supabase.rpc("recover_current_empty_team_roster", {
     p_rider_identities: identities,
     p_expected_country_id: state.team_country_id,

@@ -23,38 +23,38 @@
     {
       "code": "netherlands",
       "label": "Pays-Bas",
-      "minimumFirstNames": 260,
-      "minimumLastNames": 218
+      "minimumFirstNames": 352,
+      "minimumLastNames": 268
     },
     {
       "code": "italy",
       "label": "Italie",
-      "minimumFirstNames": 300,
-      "minimumLastNames": 340
+      "minimumFirstNames": 371,
+      "minimumLastNames": 425
     },
     {
       "code": "spain",
       "label": "Espagne",
-      "minimumFirstNames": 180,
-      "minimumLastNames": 340
+      "minimumFirstNames": 261,
+      "minimumLastNames": 415
     },
     {
       "code": "portugal",
       "label": "Portugal et espace lusophone",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 248
+      "minimumFirstNames": 258,
+      "minimumLastNames": 292
     },
     {
       "code": "germany",
       "label": "Allemagne et espace germanophone",
-      "minimumFirstNames": 300,
-      "minimumLastNames": 360
+      "minimumFirstNames": 375,
+      "minimumLastNames": 413
     },
     {
       "code": "british_isles",
       "label": "Îles britanniques",
-      "minimumFirstNames": 300,
-      "minimumLastNames": 360
+      "minimumFirstNames": 404,
+      "minimumLastNames": 428
     },
     {
       "code": "nordic",
@@ -65,14 +65,14 @@
     {
       "code": "denmark",
       "label": "Danemark",
-      "minimumFirstNames": 160,
-      "minimumLastNames": 224
+      "minimumFirstNames": 201,
+      "minimumLastNames": 243
     },
     {
       "code": "finland",
       "label": "Finlande",
-      "minimumFirstNames": 150,
-      "minimumLastNames": 187
+      "minimumFirstNames": 192,
+      "minimumLastNames": 243
     },
     {
       "code": "iceland",
@@ -83,103 +83,103 @@
     {
       "code": "norway",
       "label": "Norvège",
-      "minimumFirstNames": 180,
-      "minimumLastNames": 209
+      "minimumFirstNames": 211,
+      "minimumLastNames": 229
     },
     {
       "code": "sweden",
       "label": "Suède",
-      "minimumFirstNames": 135,
-      "minimumLastNames": 210
+      "minimumFirstNames": 219,
+      "minimumLastNames": 246
     },
     {
       "code": "central_europe",
       "label": "Europe centrale",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 320
+      "minimumFirstNames": 316,
+      "minimumLastNames": 368
     },
     {
       "code": "balkans",
       "label": "Balkans",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 320
+      "minimumFirstNames": 283,
+      "minimumLastNames": 351
     },
     {
       "code": "eastern_europe",
       "label": "Europe orientale",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 320
+      "minimumFirstNames": 289,
+      "minimumLastNames": 351
     },
     {
       "code": "greece",
       "label": "Grèce, Chypre et Malte",
-      "minimumFirstNames": 120,
-      "minimumLastNames": 240
+      "minimumFirstNames": 187,
+      "minimumLastNames": 296
     },
     {
       "code": "caucasus",
       "label": "Caucase",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 224
+      "minimumFirstNames": 287,
+      "minimumLastNames": 287
     },
     {
       "code": "turkey",
       "label": "Turquie",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 320
+      "minimumFirstNames": 312,
+      "minimumLastNames": 427
     },
     {
       "code": "north_america",
       "label": "Amérique du Nord anglophone",
-      "minimumFirstNames": 320,
-      "minimumLastNames": 400
+      "minimumFirstNames": 398,
+      "minimumLastNames": 429
     },
     {
       "code": "mexico_central_america",
       "label": "Mexique et Amérique centrale",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 320
+      "minimumFirstNames": 274,
+      "minimumLastNames": 373
     },
     {
       "code": "andean",
       "label": "Région andine",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 320
+      "minimumFirstNames": 291,
+      "minimumLastNames": 378
     },
     {
       "code": "southern_cone",
       "label": "Cône Sud de l’Amérique",
-      "minimumFirstNames": 180,
-      "minimumLastNames": 320
+      "minimumFirstNames": 223,
+      "minimumLastNames": 375
     },
     {
       "code": "brazil",
       "label": "Brésil",
-      "minimumFirstNames": 280,
-      "minimumLastNames": 340
+      "minimumFirstNames": 370,
+      "minimumLastNames": 413
     },
     {
       "code": "caribbean",
       "label": "Caraïbes",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 267
+      "minimumFirstNames": 324,
+      "minimumLastNames": 317
     },
     {
       "code": "japan",
       "label": "Japon",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 247
+      "minimumFirstNames": 300,
+      "minimumLastNames": 296
     },
     {
       "code": "korea",
       "label": "Corée",
-      "minimumFirstNames": 240,
+      "minimumFirstNames": 285,
       "minimumLastNames": 210
     },
     {
       "code": "china",
       "label": "Chine continentale",
-      "minimumFirstNames": 240,
+      "minimumFirstNames": 319,
       "minimumLastNames": 232
     },
     {
@@ -215,8 +215,8 @@
     {
       "code": "philippines",
       "label": "Philippines",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 235
+      "minimumFirstNames": 278,
+      "minimumLastNames": 286
     },
     {
       "code": "malaysia",
@@ -251,20 +251,20 @@
     {
       "code": "india",
       "label": "Inde",
-      "minimumFirstNames": 300,
-      "minimumLastNames": 320
+      "minimumFirstNames": 382,
+      "minimumLastNames": 402
     },
     {
       "code": "pakistan",
       "label": "Pakistan",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 242
+      "minimumFirstNames": 308,
+      "minimumLastNames": 284
     },
     {
       "code": "bangladesh",
       "label": "Bangladesh",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 320
+      "minimumFirstNames": 321,
+      "minimumLastNames": 352
     },
     {
       "code": "nepal",
@@ -287,8 +287,8 @@
     {
       "code": "central_asia",
       "label": "Asie centrale",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 320
+      "minimumFirstNames": 372,
+      "minimumLastNames": 430
     },
     {
       "code": "mongolia",
@@ -299,134 +299,134 @@
     {
       "code": "north_africa",
       "label": "Afrique du Nord",
-      "minimumFirstNames": 230,
-      "minimumLastNames": 193
+      "minimumFirstNames": 433,
+      "minimumLastNames": 493
     },
     {
       "code": "middle_east_arabic",
       "label": "Levant et Mésopotamie arabes",
-      "minimumFirstNames": 205,
-      "minimumLastNames": 165
+      "minimumFirstNames": 244,
+      "minimumLastNames": 226
     },
     {
       "code": "arabian_peninsula",
       "label": "Péninsule Arabique",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 188
+      "minimumFirstNames": 250,
+      "minimumLastNames": 233
     },
     {
       "code": "israel",
       "label": "Israël",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 252
+      "minimumFirstNames": 254,
+      "minimumLastNames": 284
     },
     {
       "code": "iran",
       "label": "Iran",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 300
+      "minimumFirstNames": 261,
+      "minimumLastNames": 343
     },
     {
       "code": "west_africa_francophone",
       "label": "Afrique de l’Ouest francophone (profil régional)",
-      "minimumFirstNames": 260,
-      "minimumLastNames": 260
+      "minimumFirstNames": 431,
+      "minimumLastNames": 471
     },
     {
       "code": "ivory_coast",
       "label": "Côte d’Ivoire",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 220
+      "minimumFirstNames": 325,
+      "minimumLastNames": 307
     },
     {
       "code": "senegal",
       "label": "Sénégal",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 221
+      "minimumFirstNames": 324,
+      "minimumLastNames": 300
     },
     {
       "code": "west_africa_anglophone",
       "label": "Afrique de l’Ouest anglophone (profil régional)",
-      "minimumFirstNames": 260,
-      "minimumLastNames": 340
+      "minimumFirstNames": 428,
+      "minimumLastNames": 483
     },
     {
       "code": "ghana",
       "label": "Ghana",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 256
+      "minimumFirstNames": 356,
+      "minimumLastNames": 387
     },
     {
       "code": "nigeria",
       "label": "Nigeria",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 300
+      "minimumFirstNames": 399,
+      "minimumLastNames": 454
     },
     {
       "code": "central_africa",
       "label": "Afrique centrale (profil régional)",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 240
+      "minimumFirstNames": 377,
+      "minimumLastNames": 396
     },
     {
       "code": "cameroon",
       "label": "Cameroun",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 275
+      "minimumFirstNames": 332,
+      "minimumLastNames": 383
     },
     {
       "code": "east_africa",
       "label": "Afrique de l’Est (profil régional)",
-      "minimumFirstNames": 280,
-      "minimumLastNames": 324
+      "minimumFirstNames": 508,
+      "minimumLastNames": 612
     },
     {
       "code": "ethiopia",
       "label": "Éthiopie",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 240
+      "minimumFirstNames": 421,
+      "minimumLastNames": 421
     },
     {
       "code": "eritrea",
       "label": "Érythrée",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 220
+      "minimumFirstNames": 348,
+      "minimumLastNames": 348
     },
     {
       "code": "kenya",
       "label": "Kenya",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 220
+      "minimumFirstNames": 359,
+      "minimumLastNames": 404
     },
     {
       "code": "somalia",
       "label": "Somalie",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 220
+      "minimumFirstNames": 315,
+      "minimumLastNames": 315
     },
     {
       "code": "southern_africa",
       "label": "Afrique australe (profil régional)",
-      "minimumFirstNames": 280,
-      "minimumLastNames": 360
+      "minimumFirstNames": 642,
+      "minimumLastNames": 629
     },
     {
       "code": "madagascar",
       "label": "Madagascar",
-      "minimumFirstNames": 220,
-      "minimumLastNames": 231
+      "minimumFirstNames": 346,
+      "minimumLastNames": 375
     },
     {
       "code": "south_africa",
       "label": "Afrique du Sud",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 320
+      "minimumFirstNames": 476,
+      "minimumLastNames": 615
     },
     {
       "code": "oceania",
       "label": "Océanie",
-      "minimumFirstNames": 240,
-      "minimumLastNames": 251
+      "minimumFirstNames": 326,
+      "minimumLastNames": 324
     }
   ]
 }

@@ -110,6 +110,7 @@ import {
   generateRiderIdentities,
   hasRiderNameLibrary,
 } from "@/lib/rider-names/generate-rider-identities";
+import { loadNameDrawContexts } from "@/services/recent-generated-names";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { RiderMoraleEvent } from "@/lib/game/rider-morale";
@@ -1700,7 +1701,8 @@ async function completeMission(admin: AdminClient, mission: MissionRow) {
     federalDetectionNetworkEffects.additionalCandidateChance
       ? 1
       : 0);
-  const identities = generateRiderIdentities(profile.name_profile_code, count);
+  const contexts = await loadNameDrawContexts([country], admin);
+  const identities = generateRiderIdentities(profile.name_profile_code, count, contexts.get(country.id));
   const specialties = getCountryYouthSpecialties(country.iso_alpha2);
   const countryRanking = countryRankings.find(
     (ranking) => ranking.country_id === country.id,
