@@ -637,3 +637,138 @@ describe("secondary sponsor calendar resilience", () => {
   });
 
 });
+
+describe("secondary sponsor stature in S7", () => {
+  it("keeps a five-star option for the top five and shares scarce Monuments before settling for ordinary races", async () => {
+    const f = futureFixture(Array.from({ length: 14 }, (_, i) => [String(i + 1)]));
+    f.tables.countries.push({ id: "fr", name: "France", iso_alpha2: "FR" });
+    f.tables.secondary_sponsor_catalog.forEach(row => { row.prestige = 4; });
+    f.tables.secondary_sponsor_catalog.push(libraryRow("aerovia-turbines", "fr-5", "fr", 5));
+    mock.snapshot.mockResolvedValue({
+      teamSportingContext: { currentDivision: "world", projectedDivision: "elite", projectedRank: 5 },
+      teamRiderCandidates: [],
+    });
+    f.tables.race_editions.forEach((row, i) => {
+      row.race_category_id = "elite";
+      f.tables.races[i].is_monument = i < 2;
+    });
+    const result = await getSecondarySponsoringStateForAuthUser("user");
+    if (result?.kind !== "offers") throw Error("Expected offers");
+    expect(result.offers.map(offer => offer.sponsor.prestige).sort()).toEqual([4, 4, 5]);
+    for (const offer of result.offers) {
+      const races = offer.objectives.filter(goal => goal.kind !== "roster_nationality");
+      expect(races.map(goal => goal.raceSlug)).toEqual(expect.arrayContaining(["race-0", "race-1"]));
+      expect(races.every(goal => goal.targetRank <= 5)).toBe(true);
+    }
+  });
+
+  it("matches the projected leader with strong partners and distinct marquee races on La Cumbre's available dates", async () => {
+    // The principal has already ruled out two GTs. The remaining GT overlaps a
+    // shorter tour and several Monuments conflict with other editions.
+    const calendar: [string, number[]][] = [
+      ["classic", [2]], ["gt", [2, 3, 4, 5, 6, 7]], ["tour", [3, 4, 5]],
+      ["classic", [9]], ["tour", [9, 10, 11]], ["classic", [10]],
+      ["tour", [12, 13, 14]], ["classic", [16]], ["monument", [17]],
+      ["classic", [17]], ["monument", [19]], ["monument", [21]],
+      ["tour", [21, 22, 23]], ["monument", [22]], ["monument", [23]],
+      ["classic", [26]], ["classic", [29]], ["monument", [33]],
+    ];
+    const f = futureFixture(calendar.map(([, days]) => days.map(String)));
+    Object.assign(f.tables.sporting_directors[0], { reputation_points: 2_560.5, country_id: "fr" });
+    f.tables.teams[0].home_country_id = "co";
+    f.tables.countries.push(
+      { id: "co", name: "Colombie", iso_alpha2: "CO" }, { id: "fr", name: "France", iso_alpha2: "FR" },
+      { id: "kg", name: "Kirghizistan", iso_alpha2: "KG" }, { id: "am", name: "Arménie", iso_alpha2: "AM" },
+    );
+    f.tables.secondary_sponsor_catalog = [
+      libraryRow("pura-cadencia-test-team", "partner-co", "co", 4),
+      libraryRow("aerovia-turbines", "partner-fr", "fr", 5),
+      libraryRow("kyrgyz-highlands", "partner-kg", "kg", 3),
+      libraryRow("apricot-crown", "partner-am", "am", 5),
+    ];
+    f.state.principalCountryId = "co";
+    mock.affinity.mockResolvedValue({
+      teamCountryCode: "CO", directorCountryCode: "FR", leaderCountryCodes: ["KG", "AM"],
+      rosterMajorityCountryCode: "CO", internationalSchoolAffinities: [], preferredSponsorIds: [],
+    });
+    mock.snapshot.mockResolvedValue({
+      teamSportingContext: { currentDivision: "elite", projectedDivision: "elite", projectedRank: 1 },
+      teamRiderCandidates: [],
+    });
+    calendar.forEach(([kind], i) => {
+      f.tables.race_editions[i].race_category_id = "elite";
+      Object.assign(f.tables.races[i], {
+        race_format: kind === "gt" || kind === "tour" ? "stage_race" : "one_day",
+        is_monument: kind === "monument", is_grand_tour: kind === "gt",
+      });
+    });
+
+    const result = await getSecondarySponsoringStateForAuthUser("user");
+    if (result?.kind !== "offers") throw Error("Expected offers");
+    expect(result.offers.map(offer => offer.sponsor.countryCode).sort()).toEqual(["AM", "CO", "FR"]);
+    const allRaces: string[] = [];
+    let grandTours = 0;
+    for (const offer of result.offers) {
+      expect(offer.sponsor.prestige).toBeGreaterThanOrEqual(4);
+      const occupied: number[] = [];
+      let marquee = 0;
+      for (const goal of offer.objectives) {
+        if (goal.kind === "roster_nationality") continue;
+        expect(goal.categoryCode).toBe("elite");
+        expect(goal.targetRank).toBeLessThanOrEqual(5);
+        const [kind, days] = calendar[f.tables.race_editions.findIndex(row => row.id === goal.raceEditionId)];
+        allRaces.push(goal.raceEditionId);
+        occupied.push(...days);
+        if (kind === "gt" || kind === "monument") marquee++;
+        if (kind === "gt") grandTours++;
+      }
+      expect(marquee).toBeGreaterThanOrEqual(2);
+      expect(new Set(occupied).size).toBe(occupied.length);
+    }
+    expect(grandTours).toBe(1);
+    expect(new Set(allRaces).size).toBe(allRaces.length);
+
+    f.state.failCalendar = true;
+    expect(await getSecondarySponsoringStateForAuthUser("user")).toEqual(result);
+    expect(f.rpcCalls.map(call => call.name)).toEqual(["get_secondary_sponsor_offer_context", "replace_secondary_sponsor_offers"]);
+  });
+
+  it("prefers suitable 3–4 star brands to a 1 star domestic brand and highlights World tours without requiring a wildcard", async () => {
+    const f = futureFixture([
+      ["1"], ["2"], ["3", "4"], ["5","6"], ["7"], ["8"], ["9"], ["10"], ["11"], ["12"], ["13"], ["14"],
+    ]);
+    f.tables.countries.push(
+      { id: "co", name: "Colombie", iso_alpha2: "CO" }, { id: "fr", name: "France", iso_alpha2: "FR" },
+      { id: "kg", name: "Kirghizistan", iso_alpha2: "KG" },
+    );
+    f.tables.secondary_sponsor_catalog = [
+      libraryRow("ardennes-outillage", "partner-be", "be", 1),
+      libraryRow("pura-cadencia-test-team", "partner-co", "co", 4),
+      libraryRow("terroirs-unis", "partner-fr", "fr", 4),
+      libraryRow("kyrgyz-highlands", "partner-kg", "kg", 3),
+    ];
+    mock.affinity.mockResolvedValue({
+      teamCountryCode: "BE", directorCountryCode: "BE", leaderCountryCodes: ["CO", "FR", "KG"],
+      rosterMajorityCountryCode: "BE", internationalSchoolAffinities: [], preferredSponsorIds: [],
+    });
+    mock.snapshot.mockResolvedValue({
+      teamSportingContext: { currentDivision: "elite", projectedDivision: "world", projectedRank: 26 },
+      teamRiderCandidates: [],
+    });
+    f.tables.race_editions.forEach((row, i) => {
+      row.race_category_id = i < 2 ? "elite" : "world";
+      f.tables.races[i].is_monument = i < 2;
+      f.tables.races[i].race_format = i === 2 || i === 3 ? "stage_race" : "one_day";
+    });
+    const result = await getSecondarySponsoringStateForAuthUser("user");
+    if (result?.kind !== "offers") throw Error("Expected offers");
+    expect(result.offers.map(offer => offer.sponsor.prestige).sort()).toEqual([3, 4, 4]);
+    for (const offer of result.offers) {
+      const races = offer.objectives.filter(goal => goal.kind !== "roster_nationality");
+      expect(races.every(goal => goal.categoryCode === "world")).toBe(true);
+      if (offer.sponsor.prestige >= 4) {
+        expect(races.some(goal => goal.raceSlug === "race-2" || goal.raceSlug === "race-3")).toBe(true);
+      }
+    }
+  });
+});

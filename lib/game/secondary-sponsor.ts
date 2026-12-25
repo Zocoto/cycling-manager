@@ -102,15 +102,25 @@ export function getSecondarySponsorTargetRank({
   categoryCode,
   index,
   fundingProfile = 1,
+  topFive = false,
+  isGrandTour = false,
 }: {
   prestige: SponsorPrestige;
   categoryCode: RaceCategoryCode;
   index: number;
   fundingProfile?: SecondarySponsorFundingProfile;
+  topFive?: boolean;
+  isGrandTour?: boolean;
 }): number {
   const categoryAdjustment = categoryCode === "elite" || categoryCode === "world" ? 1 : 0;
   const baseRank = [10, 8, 5, 3, 1][prestige - 1] ?? 10;
-  return Math.max(1, baseRank + categoryAdjustment + (index % 2) + [2, 0, -1][fundingProfile]);
+  const normal = baseRank + categoryAdjustment + (index % 2) + [2, 0, -1][fundingProfile];
+  // A top-five team should have at least one podium target from a five-star
+  // brand, even on a prudent quote. A GT result always means the full GC.
+  const target = topFive && prestige >= 4
+    ? Math.min(normal, 8 - prestige - fundingProfile + (index % 2))
+    : normal;
+  return Math.max(isGrandTour ? 3 : 1, target);
 }
 
 export type SecondarySponsorFundingProfile = 0 | 1 | 2;

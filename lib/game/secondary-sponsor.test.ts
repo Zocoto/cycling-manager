@@ -16,6 +16,18 @@ describe("secondary sponsor", () => {
     expect(getSecondarySponsorEligibleCategoryCodes(5_000)).toEqual(["world","elite"]);
     expect(getSecondarySponsorEligibleCategoryCodes(25_000)).toEqual(["world","elite"]);
   });
+  it("raises expectations for the top five while keeping the full Grand Tour GC realistic", () => {
+    const target = { categoryCode: "elite" as const, topFive: true, index: 0 };
+    for (const fundingProfile of [0, 1, 2] as const) {
+      const four = getSecondarySponsorTargetRank({ ...target, prestige: 4, fundingProfile });
+      const five = getSecondarySponsorTargetRank({ ...target, prestige: 5, fundingProfile });
+      expect(four).toBe(4 - fundingProfile);
+      expect(five).toBe(3 - fundingProfile);
+      expect(getSecondarySponsorTargetRank({ ...target, prestige: 5, fundingProfile, isGrandTour: true })).toBe(3);
+    }
+    expect(getSecondarySponsorTargetRank({ ...target, prestige: 4, fundingProfile: 0, index: 1 })).toBe(5);
+    expect(getSecondarySponsorTargetRank({ ...target, prestige: 4, fundingProfile: 0, index: 1, topFive: false })).toBe(7);
+  });
   it("scales rewards with reputation, category and target difficulty", () => {
     const rank = getSecondarySponsorTargetRank({prestige:5,categoryCode:"elite",index:0});
     const basic = calculateSecondarySponsorObjectiveReward({prestige:5,categoryCode:"elite",targetRank:rank,reputationPoints:1_500});

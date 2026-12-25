@@ -496,30 +496,47 @@ async function ensureAndLoadSecondarySponsorOffers({
     const sportingReputation = Math.max(reputationPoints, level?.division === "elite" ? 10_000 : level?.division === "world" ? 5_000 : reputationPoints);
     const seed = `${directorId}:${teamId}:${targetSeason.id}:v${SECONDARY_SPONSOR_PLAN_VERSION}`;
     const pricingSeed = `${seed}:pricing-v${SECONDARY_SPONSOR_GENERATION_VERSION}`;
+    const eliteEligible = level?.division === "elite";
+    const topFive = eliteEligible && (level.projectedRank ?? Infinity) <= 5;
+    const targetPrestige = eliteEligible ? 5 : sportingReputation >= 5_000 ? 4 : 3;
+    // Apply country affinities within the sporting band. A short catalogue
+    // must still allow three separate proposals.
+    const matched = catalog.filter(brand => Math.abs(brand.prestige - targetPrestige) <= 1);
+    const shortlist = matched.length >= SECONDARY_SPONSOR_OFFER_COUNT ? matched : catalog;
     const countrySlots = selectSecondarySponsorCountryCodes({
-      affinity, seed, availableCountryCodes: catalog.flatMap(sponsor => {
+      affinity, seed, availableCountryCodes: shortlist.flatMap(sponsor => {
         const country = countries.get(sponsor.country_id);
         return country ? [country.iso_alpha2] : [];
       }),
     });
     const selectedIds = new Set<string>();
     const selectedNames = new Set<string>();
-    const targetPrestige = level?.division === "elite" ? 5 : level?.division === "world" ? 4 : 3;
-    const rankedCatalog = [...catalog].sort((first, second) => Math.abs(first.prestige - targetPrestige) - Math.abs(second.prestige - targetPrestige)
+    const rankedCatalog = [...shortlist].sort((first, second) => Math.abs(first.prestige - targetPrestige) - Math.abs(second.prestige - targetPrestige)
       || stableHash(`${seed}:${first.id}`) - stableHash(`${seed}:${second.id}`) || first.id.localeCompare(second.id));
-    const selectedSponsors = countrySlots.map(code => {
+    let hasFiveStar = false;
+    const selectedSponsors = Array.from({ length: SECONDARY_SPONSOR_OFFER_COUNT }, (_, index) => {
+      const code = countrySlots[index];
       const unused = (candidate: CatalogRow) => !selectedIds.has(candidate.source_sponsor_id!) && !selectedNames.has(candidate.name.trim().toLowerCase());
-      const sponsor = rankedCatalog.find(candidate => countries.get(candidate.country_id)?.iso_alpha2.trim().toUpperCase() === code && unused(candidate))
-        ?? rankedCatalog.find(unused);
+      const needsFlagship = topFive && !hasFiveStar && index === SECONDARY_SPONSOR_OFFER_COUNT - 1;
+      const domestic = rankedCatalog.find(candidate => countries.get(candidate.country_id)?.iso_alpha2.trim().toUpperCase() === code && unused(candidate));
+      const flagship = needsFlagship && domestic?.prestige !== 5
+        ? rankedCatalog.find(brand => brand.prestige === 5 && unused(brand))
+        : undefined;
+      const sponsor = flagship ?? domestic ?? rankedCatalog.find(unused);
       if (!sponsor) throw new Error("Le catalogue secondaire ne contient pas trois partenaires distincts adaptés à l’équipe.");
       selectedIds.add(sponsor.source_sponsor_id!);
       selectedNames.add(sponsor.name.trim().toLowerCase());
+      hasFiveStar ||= sponsor.prestige === 5;
       return sponsor;
     });
-    if (selectedSponsors.length !== SECONDARY_SPONSOR_OFFER_COUNT) throw new Error("Le catalogue secondaire est incomplet.");
     const raceCandidates = await loadSecondaryRaceCandidates({ supabase, seasonId: targetSeason.id, reputationPoints, principalDays });
     const fundingProfiles = getSecondarySponsorFundingProfiles(pricingSeed, selectedSponsors.map(sponsor => sponsor.id));
-    const draftProposals = selectedSponsors.map(sponsor => {
+    // Plan the most demanding offer first, then restore the affinity order.
+    // The three alternatives may share a race if the calendar is tight.
+    const featuredFirst = [...selectedSponsors].sort((a, b) => b.prestige - a.prestige
+      || fundingProfiles.get(b.id)! - fundingProfiles.get(a.id)!);
+    const usedEditionIds = new Set<string>();
+    const draftProposals = featuredFirst.map(sponsor => {
       const sponsorCountry = countries.get(sponsor.country_id);
       if (!sponsorCountry) throw new Error("La nationalité d’un partenaire est indisponible.");
       const prestige = toSponsorPrestige(sponsor.prestige);
@@ -530,15 +547,17 @@ async function ensureAndLoadSecondarySponsorOffers({
       const objectiveCount = getSecondarySponsorObjectiveCount(prestige);
       const selectedRaces = selectSecondarySponsorRaces({
         offerId: `${seed}:${sponsor.id}`, raceCandidates, count: objectiveCount - Number(requiredRiderCount > 0),
-        sportingReputation, sponsorCountryId: sponsor.country_id, eliteEligible: level?.division === "elite", requireRaceDays,
+        sportingReputation, sponsorCountryId: sponsor.country_id, eliteEligible, requireRaceDays,
+        prestige, topFive, usedEditionIds,
       });
       if (selectedRaces.length !== objectiveCount - Number(requiredRiderCount > 0)) {
         throw new Error(`Le calendrier ne permet pas de créer ${objectiveCount} objectifs secondaires distincts et adaptés.`);
       }
+      for (const race of selectedRaces) usedEditionIds.add(race.id);
       const rewardWeights: { weight: number; difficulty: number }[] = [];
       const goals: Record<string, unknown>[] = selectedRaces.map((race, index) => {
         const targetRank = getSecondarySponsorTargetRank({ prestige, categoryCode: race.categoryCode, index,
-          fundingProfile: fundingProfiles.get(sponsor.id) });
+          fundingProfile: fundingProfiles.get(sponsor.id), topFive, isGrandTour: race.isGrandTour });
         const reward = calculateSecondarySponsorObjectiveReward({ prestige, categoryCode: race.categoryCode, targetRank, reputationPoints: sportingReputation });
         const difficulty = getSecondarySponsorObjectiveDifficulty({ categoryCode: race.categoryCode, targetRank,
           raceFormat: race.raceFormat, isGrandTour: race.isGrandTour, isMonument: race.isMonument });
@@ -556,6 +575,8 @@ async function ensureAndLoadSecondarySponsorOffers({
       }
       return { secondary_sponsor_id: sponsor.id, objectives: goals, rewardWeights };
     });
+    const order = selectedSponsors.map(brand => brand.id);
+    draftProposals.sort((a, b) => order.indexOf(a.secondary_sponsor_id) - order.indexOf(b.secondary_sponsor_id));
     const rewards = priceSecondarySponsorOffers({ principalBudgetPerSeason: principalBudget, seed: pricingSeed,
       offers: draftProposals.map(offer => ({ id: offer.secondary_sponsor_id, objectives: offer.rewardWeights })) });
     const proposals = draftProposals.map((offer, offerIndex) => ({ secondary_sponsor_id: offer.secondary_sponsor_id,
@@ -921,14 +942,19 @@ async function loadSecondaryRaceCandidates({
 
 function selectSecondarySponsorRaces({
   offerId, raceCandidates, count, sportingReputation, sponsorCountryId, eliteEligible, requireRaceDays,
+  prestige, topFive, usedEditionIds,
 }: {
   offerId: string; raceCandidates: readonly SecondaryRaceCandidate[]; count: number;
   sportingReputation: number; sponsorCountryId: string; eliteEligible: boolean; requireRaceDays: boolean;
+  prestige: Sponsor["prestige"]; topFive: boolean; usedEditionIds: ReadonlySet<string>;
 }): SecondaryRaceCandidate[] {
   const categories = new Set(getSecondarySponsorEligibleCategoryCodes(sportingReputation));
   const categoryRank: Record<RaceCategoryCode, number> = { elite: 3, world: 2, continental: 1, national: 0, regional: -1, local: -2 };
+  const repeated = (race: SecondaryRaceCandidate) =>
+    (eliteEligible || prestige >= 4) && usedEditionIds.has(race.id);
   const compare = (first: SecondaryRaceCandidate, second: SecondaryRaceCandidate) =>
     categoryRank[second.categoryCode] - categoryRank[first.categoryCode]
+      || Number(repeated(first)) - Number(repeated(second))
       || Number(second.countryId === sponsorCountryId) - Number(first.countryId === sponsorCountryId)
       || stableHash(`${offerId}:${first.id}`) - stableHash(`${offerId}:${second.id}`)
       || first.id.localeCompare(second.id);
@@ -936,12 +962,34 @@ function selectSecondarySponsorRaces({
     && (candidate.categoryCode !== "elite" || eliteEligible)).sort(compare);
   const core: SecondaryRaceCandidate[] = [];
   const reserved = new Set<string>();
-  for (const race of ranked) {
-    if (requireRaceDays && !isSponsorRaceAvailable(race, reserved)) continue;
+  const flagshipCount = eliteEligible ? (prestige === 5 || topFive ? 2 : 1) : 0;
+  while (core.length < count) {
+    const available = ranked.filter(race => !core.includes(race)
+      && (!requireRaceDays || isSponsorRaceAvailable(race, reserved)));
+    if (!available.length) break;
+    // Keep the best accessible category and avoid repeating other offers.
+    // Within that tier, select complementary formats before breaking ties
+    // by the sponsor's country and the stable team/season draw.
+    const wantsFlagship = core.filter(race => race.isGrandTour || race.isMonument).length < flagshipCount;
+    const wantsTour = prestige >= 4 && !core.some(race => race.raceFormat === "stage_race" || race.isGrandTour);
+    const flagship = (race: SecondaryRaceCandidate) =>
+      wantsFlagship && (race.isMonument || (race.isGrandTour && wantsTour));
+    const preferredFormat = (race: SecondaryRaceCandidate) => {
+      if (flagship(race)) return prestige === 5 ? race.isGrandTour : race.isMonument;
+      return !race.isGrandTour && !race.isMonument && race.raceFormat === (wantsTour ? "stage_race" : "one_day");
+    };
+    // Sharing a Monument across two alternatives is preferable to dropping
+    // all marquee events from the last offer on a crowded calendar.
+    const race = available.reduce((best, candidate) => {
+      if (candidate.categoryCode !== best.categoryCode) return best;
+      if (flagship(candidate) !== flagship(best)) return flagship(candidate) ? candidate : best;
+      if (repeated(candidate) !== repeated(best)) return best;
+      return preferredFormat(candidate) && !preferredFormat(best) ? candidate : best;
+    });
     core.push(race);
     race.seasonDayIds?.forEach(day => reserved.add(day));
-    if (core.length === count) return core;
   }
+  if (core.length === count) return core;
   const nationals = raceCandidates.filter(candidate => candidate.categoryCode === "national"
     && candidate.countryId === sponsorCountryId).sort(compare);
   if (!requireRaceDays) return core.concat(nationals.slice(0, 1));
