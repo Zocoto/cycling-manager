@@ -256,12 +256,13 @@ const creation: FederationRaceCreationState = {
 };
 
 const decision: RaceDecision = {
+  qualifying_season: 6, world_taken: false, last_start_at: null,
   race_id: "race-1", change_id: null, status: null, action: null, source_category: "national",
   target_category: null, stage_count: 3, promotion_cost: 120000, vote_closes_at: null,
   electorate_count: 0, approve_votes: 0, reject_votes: 0, viewer_vote: null, can_vote: false, blocked_reason: null,
 };
 
-function renderPortfolio(change: Partial<RaceDecision>, president = true) {
+function renderPortfolio(change: Partial<RaceDecision>, president = true, overrides: Partial<FederationRaceCreationState> = {}, completed = true) {
   const management: FederationRaceManagement = {
     decisions: [{ ...decision, ...change }],
     accounts: [{
@@ -273,10 +274,10 @@ function renderPortfolio(change: Partial<RaceDecision>, president = true) {
   };
   return renderToStaticMarkup(
     <FederationCoursesPanel state={{ ...state, portfolio: [
-      { ...state.portfolio[0], editionStatus: "completed", categoryCode: "national", totalStageCount: 3 },
+      { ...state.portfolio[0], editionStatus: completed ? "completed" : "registration_open", categoryCode: change.source_category ?? "national", totalStageCount: change.stage_count ?? 3 },
       { ...state.portfolio[0], id: "local", name: "Course de quartier", categoryCode: "local", categoryName: "Locale" },
     ] }} management={management} countryCode="MA" gameYear={6}
-      raceCreationState={{ ...creation, viewerIsPresident: president, canCreate: president }} />,
+      raceCreationState={{ ...creation, viewerIsPresident: president, canCreate: president, ...overrides }} />,
   ).replaceAll(/[\u00a0\u202f]/g, " ");
 }
 
@@ -294,6 +295,27 @@ describe("federation race management", () => {
     expect(html).toContain('value="retire"');
     expect(html).not.toContain('name="changeId"');
     expect(renderPortfolio({}, false)).not.toContain('name="raceId"');
+  });
+  it("allows the late Botswana regional based on S4 and charges only when the vote opens", () => {
+    const late = { source_category: "regional", qualifying_season: 4, stage_count: 1,
+      promotion_cost: 20000, last_start_at: "2026-12-31T13:00:00Z" } as const;
+    const html = renderPortfolio(late, true, { availableBalance: 28000 }, false);
+    expect(html).toContain("Promotion possible");
+    const unavailable = renderPortfolio({ ...late, qualifying_season: null }, true, { availableBalance: 18000 }, false);
+    expect(unavailable).toContain("Aucune édition terminée à ce niveau entre S4 et S6.");
+    expect(unavailable).toContain("Il intervient après la date limite");
+    expect(unavailable).toContain("Montant manquant · 2 000 €");
+    expect(unavailable).toContain("Coût de promotion · 20 000 €");
+    expect(unavailable).toMatch(/<option value="promote">/);
+  });
+  it("explains why money alone cannot unlock a second World race or enable Elite", () => {
+    const html = renderPortfolio({ source_category: "continental", world_taken: true, promotion_cost: 240000 }, true,
+      { availableBalance: 999999, terms: { ...creation.terms!, liveRenown: 614 } });
+    expect(html).toContain("Bureau niv. 1 · minimum 3");
+    expect(html).toContain("Renommée 614 · minimum 700");
+    expect(html).toContain("Une Mondiale est déjà prévue ou en vote");
+    expect(html).not.toContain("Promotion possible");
+    expect(html).not.toMatch(/<option[^>]*>[^<]*Élite/);
   });
   it("explains an existing commitment before a president can open a vote", () => {
     const html = renderPortfolio({ blocked_reason: "Objectif sponsor en cours" });

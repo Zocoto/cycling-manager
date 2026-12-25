@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 // In memory only. Reuse the workshop and calendar entry points, no Supabase client.
@@ -24,7 +24,7 @@ const settle = () => row("select settle_due_national_federation_race_votes()");
 const due = () => db.exec("update national_federation_race_changes set vote_closes_at=now()-interval '1 minute' where status='voting'");
 const balance = (year = 7) => value("select balance from national_federation_accounts where season_id=$1", [id(year)]);
 const read = (n, team = 101) => row(
-  "select * from get_national_federation_race_changes($1,$2,$3) where race_id=$4", [id(1), id(7), id(team), id(n)],
+  "select * from get_federation_race_promotion_options($1,$2,$3) where race_id=$4", [id(1), id(7), id(team), id(n)],
 );
 const edition = (n, year = 8) => row(`select cat.code, e.status, e.minimum_reputation, e.field_limit,
   e.registration_policy from race_editions e join race_categories cat on cat.id=e.race_category_id
@@ -117,6 +117,18 @@ try {
   await db.exec(definition("20261110120020_finalize_federation_race_workshop","public.settle_due_national_federation_race_votes"));
   await db.exec(definition("20261225120500_federation_course_creation_capacity","private.federation_race_quote"));
   await db.exec(sql("20261225121000_manage_federation_races"));
+  const tierSql = sql(readdirSync("supabase/migrations").find((name) => name.startsWith("20261225130000_")).slice(0,-4));
+  const tierFn = tierSql.match(/create (?:or replace )?function private\.federation_race_tier_requirements\([\s\S]*?\$\$;/i)?.[0];
+  assert.ok(tierFn);
+  await db.exec(tierFn);
+  await db.exec(`
+    create table fixture_terms(office integer, score integer);
+    insert into fixture_terms values (3,700);
+    create function public.get_national_federation_race_creation_terms(uuid,uuid) returns jsonb language sql as $$
+      select jsonb_build_object('officeLevel',office,'liveRenown',score,'renown',950) from public.fixture_terms
+    $$;
+  `);
+  await db.exec(sql("20261225131000_federation_race_promotion_ladder"));
 
   await setupRace(11,"regional",2);
   await setupRace(12,"national");
@@ -135,7 +147,7 @@ try {
   `);
   await provision(8);
 
-  for (const fn of ["cancel_national_federation_race(text,uuid)","get_national_federation_race_changes(uuid,uuid,uuid)"]) {
+  for (const fn of ["cancel_national_federation_race(text,uuid)","get_national_federation_race_changes(uuid,uuid,uuid)","get_federation_race_promotion_options(uuid,uuid,uuid)"]) {
     assert.equal(await value("select has_function_privilege('authenticated',$1,'execute')", [fn]), false);
   }
   assert.equal(await value("select has_table_privilege('authenticated','national_federation_race_changes','update')"), false);
@@ -148,8 +160,18 @@ try {
     await assert.rejects(propose(n,"retire"),/non modifiable/);
   }
   await assert.rejects(propose(11,"demote"), /catégorie/);
-  await assert.rejects(propose(13,"promote"), /catégorie/);
-  await assert.rejects(propose(14,"promote"), /fin de l’édition/);
+  assert.equal((await read(13)).world_taken, true);
+  await assert.rejects(propose(13,"promote"), /mondiale/);
+  await assert.rejects(propose(14,"promote"), /édition terminée/);
+  await db.exec("update fixture_terms set office=0,score=900");
+  await assert.rejects(propose(11,"promote"), /Bureau/);
+  await db.exec("update fixture_terms set office=1,score=399");
+  await assert.rejects(propose(11,"promote"), /renommée/);
+  await db.exec("update fixture_terms set office=1,score=999");
+  await assert.rejects(propose(12,"promote"), /Bureau/);
+  await db.exec("update fixture_terms set office=2,score=549");
+  await assert.rejects(propose(12,"promote"), /renommée/);
+  await db.exec("update fixture_terms set office=2,score=550");
   assert.equal((await read(11)).promotion_cost,40000);
   await assert.rejects(propose(11,"promote"), /Budget disponible/);
   await db.exec("update national_federation_accounts set reserved=10000");
@@ -208,6 +230,70 @@ try {
   assert.equal(await edition(24,9),undefined);
   assert.equal(await edition(14,9),undefined);
   assert.equal((await edition(11,9)).code,"national");
+
+  async function rejectPromotion(n, reason) {
+    await db.exec("savepoint attempt");
+    await assert.rejects(propose(n,"promote"),reason);
+    await db.exec("rollback to savepoint attempt; release savepoint attempt");
+  }
+  // A late race in S7, cancelled in S6, with a completed S5 edition.
+  // An older result and a result in a different category do not qualify.
+  await db.exec("begin");
+  await db.exec(`
+    insert into seasons values ('${id(4)}',4,'completed',28,current_date-70),
+      ('${id(5)}',5,'completed',28,current_date-40),('${id(6)}',6,'completed',28,current_date-20);
+    update race_editions set status='registration_open' where id='${id(25)}';
+    update stages set departure_at=now()+interval '22 days',status='planned' where race_edition_id='${id(25)}';
+    insert into race_editions(race_id,season_id,race_category_id,status)
+      select '${id(25)}',s.id,cat.id,case when s.game_year=6 then 'cancelled' else 'completed' end
+      from seasons s join race_categories cat on cat.code=case when s.game_year=5 then 'regional' else 'national' end
+      where s.game_year between 4 and 6;
+  `);
+  assert.equal((await read(25)).qualifying_season,null);
+  await rejectPromotion(25, /édition terminée/);
+  await db.query("update race_editions set race_category_id=(select id from race_categories where code='national') where season_id=$1",[id(5)]);
+  assert.equal((await read(25)).qualifying_season,5);
+  await propose(25,"promote");
+  await due();
+  await settle();
+  assert.equal((await edition(25)).code,"continental");
+  assert.equal((await edition(25,7)).code,"national");
+  await db.exec("rollback");
+
+  // Competing World bids, price per stage, eligibility and protection of the current race.
+  await db.exec("begin");
+  await db.query("update race_editions set status='cancelled' where race_id=$1 and season_id=$2",[id(19),id(8)]);
+  await db.query("update race_editions set race_category_id=(select id from race_categories where code='continental') where race_id in ($1,$2)",[id(25),id(26)]);
+  assert.equal((await read(25)).world_taken,false);
+  assert.equal((await read(25)).promotion_cost,80000);
+  await rejectPromotion(25, /Bureau/);
+  await db.exec("update fixture_terms set office=3,score=699");
+  await rejectPromotion(25, /renommée/);
+  await db.exec("update fixture_terms set office=3,score=700");
+  await propose(25,"promote");
+  assert.equal(await balance(),740000);
+  assert.equal((await read(26)).world_taken,true);
+  await rejectPromotion(26, /mondiale/);
+  await due();
+  await settle();
+  assert.deepEqual(await edition(25),{ code:"world",status:"registration_open",minimum_reputation:200,field_limit:24,registration_policy:"open" });
+  assert.equal((await edition(25,7)).code,"continental");
+  await rejectPromotion(26, /mondiale/);
+  await db.exec("rollback");
+
+  // A competing entry on the target calendar after the bid refunds once.
+  await db.exec("begin");
+  await db.query("update race_editions set status='cancelled' where race_id=$1 and season_id=$2",[id(19),id(8)]);
+  await db.query("update race_editions set race_category_id=(select id from race_categories where code='continental') where race_id=$1",[id(25)]);
+  await db.exec("update fixture_terms set office=3,score=700");
+  await propose(25,"promote");
+  await db.query("update race_editions set status='planned' where race_id=$1 and season_id=$2",[id(19),id(8)]);
+  await due();
+  await settle();
+  await settle();
+  assert.equal((await read(25)).status,"conflict");
+  assert.equal(await balance(),820000);
+  await db.exec("rollback");
 
   await register(25);
   await db.exec(`

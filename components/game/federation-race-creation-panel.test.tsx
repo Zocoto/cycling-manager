@@ -23,6 +23,33 @@ const eligibleState: FederationRaceCreationState = {
 };
 
 describe("FederationRaceCreationPanel", () => {
+  it.each([
+    [1, 800, "Nationale"],
+    [2, 549, "Nationale"],
+    [2, 399, "Régionale"],
+  ] as const)("keeps a quote for a locked draft at office %s and renown %s but only suggests an eligible category", (officeLevel, liveRenown, alternative) => {
+    const project: NonNullable<FederationRaceCreationState["project"]> = {
+      id: "classic", name: "Course test", shortName: "TEST", raceFormat: "one_day",
+      categoryCode: "continental", startDay: 12, startSlot: "early", activationGameYear: 7,
+      status: "draft", submittedAt: "2026-12-10T10:00:00Z", voteClosesAt: null, approvedAt: null,
+      decisionError: null, electorateCount: 0, approveVotes: 0, rejectVotes: 0, viewerVote: null,
+      cost: { creationMoney: officeLevel === 1 ? 1_164_000 : 1_140_000, creationReputation: 0, annualMaintenance: 80_000 },
+      stages: [createFederationRaceStage("flat", "Route")],
+    };
+    const markup = renderToStaticMarkup(
+      <FederationRaceCreationPanel countryCode="MA" gameYear={6} state={{
+        ...eligibleState, officeLevel, targetGameYear: 7, project, terms: { ...terms, officeLevel, liveRenown },
+      }} />,
+    ).replaceAll(/[\u00a0\u202f]/g, " ");
+    expect(markup).toContain("Devis uniquement");
+    expect(markup).toContain(`Bureau requis · niveau 2 (actuellement ${officeLevel})`);
+    expect(markup).toContain(`Renommée requise · 550 (actuellement ${liveRenown})`);
+    expect(markup).toContain("80 000 €");
+    expect(markup).toContain(`Passer en ${alternative}`);
+    expect(markup).toMatch(/<button[^>]*disabled[^>]*>Mettre à jour le brouillon<\/button>/);
+    expect(markup).toMatch(/<button[^>]*disabled[^>]*>Soumettre au vote pendant 24 h<\/button>/);
+  });
+
   it("uses the target season to block saving a flat team time trial tour without altering homologated projects", () => {
     const project: NonNullable<FederationRaceCreationState["project"]> = {
       id: "tour", name: "Tour des plaines", shortName: "TDP", raceFormat: "stage_race",

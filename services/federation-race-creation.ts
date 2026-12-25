@@ -153,7 +153,9 @@ export async function getFederationRaceCreationState({
     }
 
     const terms = termsResult.data as FederationRaceCreationTerms;
-    if (!terms || !Number.isInteger(terms.capacity) || !Number.isInteger(terms.existingRaceCount)) {
+    if (!terms || !Number.isInteger(terms.capacity) || !Number.isInteger(terms.existingRaceCount) ||
+        !Number.isInteger(terms.officeLevel) || !Number.isInteger(terms.renown) ||
+        (terms.liveRenown !== undefined && !Number.isInteger(terms.liveRenown))) {
       throw new Error("Capacité de création indisponible.");
     }
     const { officeLevel, existingRaceCount, capacity } = terms;

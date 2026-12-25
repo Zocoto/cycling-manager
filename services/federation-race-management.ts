@@ -5,13 +5,18 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export type RaceChangeAction = "promote" | "demote" | "retire";
 
+export type ManagedRaceCategory = FederationRaceCategoryCode | "world";
+
 export type RaceDecision = {
   race_id: string;
   change_id: string | null;
   action: RaceChangeAction | null;
   status: "voting" | "approved" | "rejected" | "conflict" | null;
   source_category: FederationRaceCategoryCode;
-  target_category: FederationRaceCategoryCode | null;
+  target_category: ManagedRaceCategory | null;
+  qualifying_season: number | null;
+  world_taken: boolean;
+  last_start_at: string | null;
   stage_count: number;
   promotion_cost: number;
   vote_closes_at: string | null;
@@ -26,7 +31,7 @@ export type RaceDecision = {
 export type RaceAccounts = {
   race_id: string;
   race_edition_id: string;
-  category_code: FederationRaceCategoryCode;
+  category_code: ManagedRaceCategory;
   stage_count: number;
   starter_count: number;
   country_count: number;
@@ -57,7 +62,7 @@ export async function getFederationRaceManagement({
   const admin = createSupabaseAdminClient();
   const scope = { p_country_id: countryId, p_season_id: seasonId };
   const [decisions, accounts] = await Promise.all([
-    admin.rpc("get_national_federation_race_changes", { ...scope, p_team_id: viewerTeamId }),
+    admin.rpc("get_federation_race_promotion_options", { ...scope, p_team_id: viewerTeamId }),
     admin.rpc("get_federation_race_economics", scope),
   ]);
   if (decisions.error) console.error("Décisions fédérales indisponibles", decisions.error);

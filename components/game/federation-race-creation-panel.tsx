@@ -10,10 +10,12 @@ import {
 import { initialFederationGovernanceActionState } from "@/lib/game/federation-action-states";
 import {
   FEDERATION_RACE_CATEGORY_OPTIONS,
+  FEDERATION_RACE_TIER_REQUIREMENTS,
   createFederationRaceStage,
   getFederationRaceAdjustments,
   getFederationRaceStartOptions,
   inferFederationRaceProfile,
+  meetsFederationRaceCreationTier,
   FEDERATION_RACE_CREATION_START_GAME_YEAR,
   getFederationRaceCost,
   getFederationRaceScheduledSlot,
@@ -137,7 +139,7 @@ export function FederationRaceCreationPanel({
                 <summary className="cursor-pointer font-black text-[#176951]">Comment obtenir une place ?</summary>
                 <p className="mt-2">Chaque classique ou tour du pays compte une fois, y compris en Élite et Mondiale. Les locales, championnats et compétitions internationales sont exclus.</p>
                 <p>Bureau d’organisation · niveau {terms.officeLevel}. Deux places au niveau 1, puis une place de plus par niveau.</p>
-                <p>Renommée · {terms.renown}/1 000. Une place supplémentaire à partir de 800.</p>
+                <p>Renommée · {terms.liveRenown ?? terms.renown}/1 000. Une place supplémentaire à partir de 800.</p>
                 <p>Calendrier territorial · {terms.denseCalendar ? "actif" : "inactif"}. Une place supplémentaire avec cette spécialisation dès le niveau 3.</p>
               </details>
             ) : null}
@@ -184,7 +186,10 @@ function CreationForm({ countryCode, state }: { countryCode: string; state: Fede
   const blueprint = { raceFormat, categoryCode, startDay, startSlot, stages: normalized };
   const draft = { ...blueprint, cost: getFederationRaceCost({ categoryCode, stageCount: stages.length, terms }), activationGameYear: targetGameYear };
   const issue = getFederationRaceTimeTrialError(targetGameYear, raceFormat, stages);
-  const canSave = !issue && (scheduleReady || state.calendarStatus === "pending") && !pending && !submitPending;
+  const tierAllowed = meetsFederationRaceCreationTier(categoryCode, terms);
+  const minimum = FEDERATION_RACE_TIER_REQUIREMENTS[categoryCode];
+  const liveRenown = terms?.liveRenown ?? terms?.renown ?? 0;
+  const canSave = tierAllowed && !issue && (scheduleReady || state.calendarStatus === "pending") && !pending && !submitPending;
   const saved = project && project.name === name.trim().replace(/\s+/g, " ") &&
     project.shortName === shortName.trim().replace(/\s+/g, " ").toUpperCase() &&
     categoryCode === project.categoryCode && project.raceFormat === raceFormat &&
@@ -194,6 +199,7 @@ function CreationForm({ countryCode, state }: { countryCode: string; state: Fede
     project.cost.annualMaintenance === draft.cost.annualMaintenance;
   const affordable = state.availableBalance >= draft.cost.creationMoney;
   const affordableCategory = FEDERATION_RACE_CATEGORY_OPTIONS.find(option =>
+    meetsFederationRaceCreationTier(option.code, terms) &&
     getFederationRaceCost({ categoryCode: option.code, stageCount: stages.length, terms }).creationMoney <= state.availableBalance,
   );
   const updateStage = (index: number, stage: FederationRaceStageBlueprint) =>
@@ -214,7 +220,7 @@ function CreationForm({ countryCode, state }: { countryCode: string; state: Fede
               <input name="shortName" className={fieldClassName} value={shortName} onChange={event => setShortName(event.target.value.toUpperCase())} minLength={2} maxLength={12} required />
             </Field>
             <Field label="Catégorie" className="col-span-3 xl:col-span-1">
-              <select className={fieldClassName} value={categoryCode} onChange={event => setCategoryCode(event.target.value as FederationRaceCategoryCode)}>
+              <select className={fieldClassName} aria-describedby="creation-conditions" value={categoryCode} onChange={event => setCategoryCode(event.target.value as FederationRaceCategoryCode)}>
                 {FEDERATION_RACE_CATEGORY_OPTIONS.slice().reverse().map(option => <option key={option.code} value={option.code}>{option.label}</option>)}
               </select>
             </Field>
@@ -227,6 +233,13 @@ function CreationForm({ countryCode, state }: { countryCode: string; state: Fede
                 <option value="stage_race">Tour</option>
               </select>
             </Field>
+          </div>
+          <div id="creation-conditions" role="status" className={`mt-3 ${tierAllowed ? hint : warning}`}>
+            {!tierAllowed && <p>Devis uniquement. Pour déposer le projet, atteignez les seuils de cette catégorie.</p>}
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              <span>Bureau requis · niveau {minimum.office} (actuellement {state.officeLevel})</span>
+              {minimum.renown > 0 && <span>Renommée requise · {minimum.renown} (actuellement {liveRenown})</span>}
+            </div>
           </div>
           {stages.map((stage, index) => (
             <StageEditor key={index} stage={stage} stageIndex={index} startDay={startDay} startSlot={startSlot}
@@ -275,7 +288,8 @@ function CreationForm({ countryCode, state }: { countryCode: string; state: Fede
           <h3 className={title}>3. Vérifier le projet</h3>
           <RouteSummary project={draft} calendar={calendar} />
           <Budget project={draft} balance={state.availableBalance} terms={terms} />
-          {!affordable && affordableCategory ? (
+          {!tierAllowed && <p className={`mb-3 ${warning}`}>Conditions de catégorie non remplies. Consultez les seuils à l’étape 1.</p>}
+          {(!affordable || !tierAllowed) && affordableCategory ? (
             <button type="button" className={secondaryButton} onClick={() => setCategoryCode(affordableCategory.code)}>
               Passer en {affordableCategory.label} · {formatMoney(getFederationRaceCost({ categoryCode: affordableCategory.code, stageCount: stages.length, terms }).creationMoney)}
             </button>
@@ -299,7 +313,7 @@ function CreationForm({ countryCode, state }: { countryCode: string; state: Fede
           {state.voteDeadline && <p className={hint}>Ouverture du vote jusqu’au {formatDateTime(state.voteDeadline)} · Paris</p>}
         </div>
         <p className={`mt-2 ${hint}`}>Le vote réserve le prix de création. La fédération est remboursée si le vote échoue ou si la programmation devient impossible. Votre vote favorable est automatique et modifiable.</p>
-        {!saved && project ? <p className={warning}>Enregistrez les modifications avant le vote.</p> : null}
+        {tierAllowed && !saved && project ? <p className={warning}>Enregistrez les modifications avant le vote.</p> : null}
         <ActionFeedback {...submitState} />
       </form>
     </>
@@ -411,11 +425,11 @@ function Budget({ project, balance, reserved = false, terms }: {
         <details className="text-sm font-semibold text-[#506B61]">
           <summary className="cursor-pointer font-black text-[#176951]">Pourquoi ce prix ?</summary>
           <p className="mt-2">Tarif de base · {formatMoney(base.creationMoney)}. Renommée −{adjustments.renownDiscount} % · Bureau −{adjustments.officeDiscount} % · Courses existantes +{adjustments.calendarIncrease} %.</p>
-          <p>Les ajustements s’additionnent avant arrondi au millier d’euros. La renommée est fixée au premier enregistrement. L’entretien dépend de la catégorie et du nombre d’étapes.</p>
+          <p>Le prix est arrondi au millier d’euros après ajustements. La remise de renommée est fixée au premier enregistrement. La catégorie et le quota dépendent de la renommée actuelle.</p>
           <p>Budget disponible · {formatMoney(balance)}</p>
         </details>
       ) : null}
-      {!reserved && remaining < 0 ? <p className={warning}>Fonds insuffisants pour le vote. Vous pouvez conserver ce brouillon.</p>
+      {!reserved && remaining < 0 ? <p className={warning}>{meetsFederationRaceCreationTier(project.categoryCode, terms) ? "Fonds insuffisants pour le vote. Vous pouvez conserver ce brouillon." : "Fonds insuffisants pour le vote."}</p>
         : !reserved && remaining < cost.annualMaintenance ? <p className={warning}>Le solde restant serait inférieur à un an d’entretien.</p> : null}
     </div>
   );

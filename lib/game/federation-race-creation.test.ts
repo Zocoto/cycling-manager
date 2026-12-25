@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  FEDERATION_RACE_CATEGORY_OPTIONS,
   createFederationRaceStage,
   inferFederationRaceProfile,
   getFederationRaceAdjustments,
@@ -9,9 +10,27 @@ import {
   getFederationRaceScheduledSlot,
   getFederationRaceStageDistance,
   getFederationRaceTimeTrialError,
+  meetsFederationRaceCreationTier,
 } from "@/lib/game/federation-race-creation";
 
 describe("federation race creation", () => {
+  it("uses current renown and office levels for eligibility, retaining only the original discount", () => {
+    const terms = { existingRaceCount: 1, capacity: 3, officeLevel: 2, renown: 609, denseCalendar: false };
+    const eligible = (officeLevel: number, liveRenown: number) => FEDERATION_RACE_CATEGORY_OPTIONS
+      .filter(({ code }) => meetsFederationRaceCreationTier(code, { ...terms, officeLevel, liveRenown }))
+      .map(({ code }) => code);
+    expect(eligible(0, 1000)).toEqual([]);
+    expect(eligible(1, 0)).toEqual(["regional"]);
+    expect(eligible(2, 399)).toEqual(["regional"]);
+    expect(eligible(1, 400)).toEqual(["national", "regional"]);
+    expect(eligible(1, 1000)).toEqual(["national", "regional"]);
+    expect(eligible(2, 549)).toEqual(["national", "regional"]);
+    expect(eligible(2, 550)).toEqual(["continental", "national", "regional"]);
+    expect(eligible(5, 1000)).toEqual(["continental", "national", "regional"]);
+    expect(meetsFederationRaceCreationTier("regional")).toBe(false);
+    expect(getFederationRaceAdjustments({ ...terms, liveRenown: 399 }).renownDiscount).toBe(6);
+  });
+
   it("prices calendar density independently of sporting objectives", () => {
     const terms = { existingRaceCount: 1, capacity: 2, officeLevel: 1, renown: 609, denseCalendar: false };
     const quote = (existingRaceCount: number) => getFederationRaceCost({

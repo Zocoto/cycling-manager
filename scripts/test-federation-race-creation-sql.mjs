@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { testCreationTiers } from "./test-federation-race-creation-tiers-sql.mjs";
 
 // In memory only. Use the actual workflow functions and the affected parts of
 // the workshop and S7 migrations, without provisioning a remote test season.
@@ -92,7 +93,7 @@ try{
   assert.equal((await terms()).capacity,0);
   await db.exec(`insert into national_federation_infrastructures values(${country},'race_organization_office',1)`);
   assert.deepEqual(await terms(),{existingRaceCount:1,renown:609,denseCalendar:false,officeLevel:1,capacity:2});
-  const save=day=>one(`select public.save_national_federation_race_draft('MA','Course test','TEST','one_day','regional',${day},'early','[{"name":"Route","profileType":"flat","stageType":"road","segments":[{"distanceKm":120,"averageGradientPct":0,"terrainType":"flat","surfaceType":"asphalt"}]}]') as id`);
+  const save=(day,category="regional")=>one(`select public.save_national_federation_race_draft('MA','Course test','TEST','one_day','${category}',${day},'early','[{"name":"Route","profileType":"flat","stageType":"road","segments":[{"distanceKm":120,"averageGradientPct":0,"terrainType":"flat","surfaceType":"asphalt"}]}]') as id`);
   await assert.rejects(save(7), /Une course du même pays/);
   await assert.rejects(save(8),/protected/);
   const project=(await save(10)).id;
@@ -119,6 +120,7 @@ try{
   await assert.rejects(vote(),/brouillon/);
   await assert.rejects(save(10),/engagé/);
   console.log("Federation race creation test passed on synthetic S6 and S7 calendars.");
+  await testCreationTiers({ db, sql, terms, save, vote, budget, one });
 } finally {
   await db.close();
 }

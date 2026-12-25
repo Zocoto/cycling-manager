@@ -6,16 +6,16 @@ import { manageFederationCourseAction } from "@/app/jeu/federations/governance-a
 import { useLocale } from "@/components/i18n/locale-provider";
 import Link from "@/components/ui/app-link";
 import { initialFederationGovernanceActionState } from "@/lib/game/federation-action-states";
-import { getFederationRaceCost, type FederationRaceCategoryCode } from "@/lib/game/federation-race-creation";
+import { getFederationRaceCost, FEDERATION_RACE_TIER_REQUIREMENTS } from "@/lib/game/federation-race-creation";
 import { getIntlLocale } from "@/lib/i18n/config";
 import type { FederationCountryRace } from "@/services/federation-courses";
 import type { FederationRaceCreationState } from "@/services/federation-race-creation";
-import type { FederationRaceManagement, RaceAccounts, RaceChangeAction, RaceDecision } from "@/services/federation-race-management";
+import type { FederationRaceManagement, ManagedRaceCategory, RaceAccounts, RaceChangeAction, RaceDecision } from "@/services/federation-race-management";
 
 const amount = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 const signed = (n: number) => (n > 0 ? "+" : "") + amount.format(n);
-const category = { regional: "Régionale", national: "Nationale", continental: "Continentale" };
-const up = { regional: "national", national: "continental", continental: null } as const;
+const category = { regional: "Régionale", national: "Nationale", continental: "Continentale", world: "Mondiale" };
+const up = { regional: "national", national: "continental", continental: "world" } as const;
 const down = { regional: null, national: "regional", continental: "national" } as const;
 const decisionLabel = { approved: "Adopté", rejected: "Rejeté", conflict: "Non appliqué", voting: "Vote en cours" };
 const primaryButton = "min-h-11 rounded-xl bg-[#176349] px-4 py-2 text-sm font-black text-white hover:bg-[#103F33] disabled:opacity-50";
@@ -77,10 +77,25 @@ export function FederationRaceLedger({ management, creation, gameYear }: Context
           ? <p className="font-bold">Simulation sur les résultats actuels. Le nouveau barème s’applique aux épreuves de S7, avec un premier règlement au début de S8.</p>
           : <p>Les recettes des épreuves terminées, déduction faite de l’entretien, seront réglées à l’ouverture de la saison {gameYear + 1}.</p>}
         <details className="mt-1">
+          <summary className="cursor-pointer font-black">Combien de courses et de quel niveau ?</summary>
+          <p className="mt-2">Le Bureau donne deux places au niveau 1, puis une de plus par niveau. À 800 de renommée, le pays gagne une place. La spécialisation Calendrier territorial en ajoute une dès le niveau 3.</p>
+          <p>Une promotion remplace la catégorie de la course, sans utiliser de place supplémentaire.</p>
+          <ul className="my-2 grid gap-2 sm:grid-cols-3">
+            {(["national","continental","world"] as const).map((tier) => (
+              <li key={tier} className="rounded-lg bg-white px-3 py-2">
+                <strong className="block font-black">{category[tier]}</strong>
+                Bureau niv. {FEDERATION_RACE_TIER_REQUIREMENTS[tier].office} · Renommée {FEDERATION_RACE_TIER_REQUIREMENTS[tier].renown}
+              </li>
+            ))}
+          </ul>
+          <p>La Mondiale est accessible uniquement par promotion si le pays n’en a aucune de prévue ou en vote. Les Mondiales existantes et les Élites sont protégées.</p>
+        </details>
+        <details className="mt-1">
           <summary className="cursor-pointer font-black">Comment une course rapporte-t-elle de l’argent ?</summary>
           <p className="mt-2">Les partants comptent pour 70 % et les pays de leurs équipes pour 30 %. Seul le départ de la première étape compte. Les équipes de détection sont exclues.</p>
           <p>À l’objectif, les recettes couvrent l’entretien. Le Bureau ajoute son bonus. Une faible participation peut entraîner une perte.</p>
           <p>Par étape, l’entretien coûte 20 000 € en régionale, 40 000 € en nationale et 80 000 € en continentale. La première édition d’une création fédérale est incluse.</p>
+          <p>Une course promue en Mondiale coûte 160 000 € par étape à entretenir. Elle vise 160 partants et 20 pays.</p>
         </details>
         {(!accounts || !management?.decisions) && (
           <p className="mt-2 text-[#963C23]" role="status">Une partie des données est indisponible. Actualisez la page avant de prendre une décision.</p>
@@ -135,20 +150,20 @@ export function RaceDecisionPanel({ race, account, decision, children, ...contex
           <Metric label="Entretien">{account.first_edition_included ? "Inclus" : amount.format(account.maintenance_cost)}</Metric>
         </dl>
       )}
-      {decision && <Decision key={decision.change_id ?? race.id} row={decision} completed={race.editionStatus === "completed"} {...context} />}
+      {decision && <Decision key={decision.change_id ?? race.id} row={decision} {...context} />}
     </div>
   );
 }
 
 function ChangeSummary({ target, cost, gameYear, stages }: {
-  target: FederationRaceCategoryCode | null; cost: number; gameYear: number; stages: number;
+  target: ManagedRaceCategory | null; cost: number; gameYear: number; stages: number;
 }) {
   return (
     <div className="my-3 space-y-1 text-sm font-bold">
       {target ? (
         <>
           <p>S{gameYear + 1} · {category[target]} · {stages === 1 ? "Classique" : <>{stages} étapes</>}</p>
-          <p>Entretien prévu · {amount.format(getFederationRaceCost({ categoryCode: target, stageCount: 1 }).annualMaintenance * stages)}</p>
+          <p>Entretien prévu · {amount.format((target === "world" ? 160_000 : getFederationRaceCost({ categoryCode: target, stageCount: 1 }).annualMaintenance) * stages)}</p>
           {cost > 0 && <p>Coût de promotion · {amount.format(cost)}</p>}
         </>
       ) : <p>Retrait du calendrier dès la saison {gameYear + 1}. La course libère une place à partir de cette saison et son palmarès est conservé.</p>}
@@ -156,7 +171,15 @@ function ChangeSummary({ target, cost, gameYear, stages }: {
   );
 }
 
-function Decision({ row, countryCode, gameYear, creation, completed }: RaceContext & { row: RaceDecision; completed: boolean }) {
+function Requirement({ met, children }: { met: boolean; children: ReactNode }) {
+  return (
+    <li className={met ? "text-[#175D47]" : "font-bold text-[#8F331F]"}>
+      <span className="mr-1 font-black">{met ? "✓" : "✗"}</span>{children}
+    </li>
+  );
+}
+
+function Decision({ row, countryCode, gameYear, creation }: RaceContext & { row: RaceDecision }) {
   const { locale } = useLocale();
   const [state, submit, pending] = useActionState(manageFederationCourseAction, initialFederationGovernanceActionState);
   const [choice, setChoice] = useState<RaceChangeAction | "">("");
@@ -198,14 +221,29 @@ function Decision({ row, countryCode, gameYear, creation, completed }: RaceConte
     );
   }
   if (row.blocked_reason) return <p className="mt-3 text-xs font-bold text-[#835414]">{row.blocked_reason}</p>;
-  if (!creation?.viewerIsPresident || !creation.voteWindowOpen) return null;
+  if (!creation?.viewerIsPresident) return null;
+  if (!creation.voteWindowOpen) return <p className="mt-3 text-xs font-bold text-[#835414]">La période d’ouverture des votes est terminée.</p>;
   const higher = up[row.source_category];
   const lower = down[row.source_category];
+  const level = creation.terms?.officeLevel ?? 0;
+  const renown = creation.terms?.liveRenown ?? creation.terms?.renown ?? 0;
+  const minimum = FEDERATION_RACE_TIER_REQUIREMENTS[higher];
+  const qualified = row.qualifying_season != null;
+  const slot = higher !== "world" || row.world_taken === false;
+  const affordable = creation.availableBalance >= row.promotion_cost;
+  const eligible = qualified && slot && affordable && level >= minimum.office && renown >= minimum.renown;
+  const tooLate = row.last_start_at && creation.voteDeadline &&
+    Date.parse(row.last_start_at) >= Date.parse(creation.voteDeadline);
   const cost = choice === "promote" ? row.promotion_cost : 0;
   const target = choice === "promote" ? higher : choice === "demote" ? lower : null;
   return (
     <details className="mt-3 rounded-xl bg-[#EBF5F1] text-sm">
-      <summary className="cursor-pointer p-3 font-black text-[#175D47]">Gérer la course · S{gameYear + 1}</summary>
+      <summary className="cursor-pointer p-3 font-black text-[#175D47]">
+        Gérer la course · S{gameYear + 1}
+        <span className={`ml-2 inline-flex rounded-full px-2 py-1 text-[11px] ${eligible ? "bg-white" : "bg-[#FFF2D0] text-[#7F451A]"}`}>
+          {eligible ? "Promotion possible" : "Voir les conditions de promotion"}
+        </span>
+      </summary>
       <form action={submit} className="px-3 pb-4">
         <input type="hidden" name="countryCode" value={countryCode} />
         <input type="hidden" name="intent" value="propose" />
@@ -214,12 +252,41 @@ function Decision({ row, countryCode, gameYear, creation, completed }: RaceConte
           <select className="mt-1 block min-h-11 w-full rounded-lg border border-[#315B3E]/25 bg-white px-2"
             name="action" value={choice} onChange={(event) => setChoice(event.target.value as typeof choice)} required disabled={pending}>
             <option value="">Conserver la course en l’état</option>
-            {higher && <option value="promote" disabled={!completed}>Promouvoir · {category[higher]}</option>}
+            <option value="promote">Promouvoir · {category[higher]}</option>
             {lower && <option value="demote">Rétrograder · {category[lower]}</option>}
             <option value="retire">Ne pas reconduire</option>
           </select>
         </label>
-        {higher && !completed && <p className="mt-2 text-xs">La promotion sera possible après l’arrivée de la course.</p>}
+        {(choice === "promote" || (!choice && !eligible)) && (
+          <section aria-live="polite" className="mt-3 rounded-xl border border-[#315B3E]/10 bg-white p-3 text-xs font-semibold leading-5">
+            <h4 className="font-black text-[#183F37]">Accès à la catégorie · {category[higher]}</h4>
+            <ul className="mt-1 grid gap-x-4 sm:grid-cols-2">
+              <Requirement met={level >= minimum.office}>Bureau niv. {level} · minimum {minimum.office}</Requirement>
+              <Requirement met={renown >= minimum.renown}>Renommée {renown} · minimum {minimum.renown}</Requirement>
+              <Requirement met={qualified}>
+                {qualified ? <>Édition terminée en S{row.qualifying_season} · {category[row.source_category]}</> :
+                  <>Aucune édition terminée à ce niveau entre S{gameYear - 2} et S{gameYear}.</>}
+              </Requirement>
+              <Requirement met={affordable}>
+                {affordable ? <>Fonds disponibles · {amount.format(creation.availableBalance)}</> :
+                  <>Montant manquant · {amount.format(row.promotion_cost - creation.availableBalance)}</>}
+              </Requirement>
+              {higher === "world" && (
+                <Requirement met={slot}>
+                  {slot ? "Place mondiale disponible" : "Une Mondiale est déjà prévue ou en vote pour cette saison."}
+                </Requirement>
+              )}
+            </ul>
+            {!qualified && row.last_start_at && (
+              <p className="mt-2 text-[#77421C]">
+                Dernier départ · <Deadline instant={row.last_start_at} locale={getIntlLocale(locale)} />.{" "}
+                {tooLate ? "Il intervient après la date limite. La promotion pourra être proposée la saison suivante si la course se termine."
+                  : "La course doit être terminée avant l’ouverture du vote."}
+              </p>
+            )}
+            {!choice && <p className="mt-1 font-bold">Coût de promotion · {amount.format(row.promotion_cost)}</p>}
+          </section>
+        )}
         {choice && (
           <>
             <ChangeSummary target={target} cost={cost} gameYear={gameYear} stages={row.stage_count} />
@@ -227,7 +294,7 @@ function Decision({ row, countryCode, gameYear, creation, completed }: RaceConte
               ? <p className="font-bold text-[#A43229]">Budget disponible insuffisant pour réserver cette promotion.</p>
               : <p>Budget après réservation · {amount.format(creation.availableBalance - cost)}. Remboursement si la promotion échoue.</p>)}
             <p className="my-3 text-xs font-semibold leading-5">Un seul vote par course et par saison. Votre voix est enregistrée pour le projet. Il faut plus de voix pour que de voix contre.</p>
-            <button type="submit" className={primaryButton} disabled={pending || cost > creation.availableBalance}>
+            <button type="submit" className={primaryButton} disabled={pending || (choice === "promote" && !eligible)}>
               {pending ? "Ouverture…" : "Ouvrir le vote · 24 h"}
             </button>
           </>

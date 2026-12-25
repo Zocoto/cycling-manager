@@ -1,5 +1,13 @@
 export const FEDERATION_RACE_CREATION_START_GAME_YEAR = 4;
 
+// World is reachable by promotion only. Never build the create menu from these keys.
+export const FEDERATION_RACE_TIER_REQUIREMENTS = {
+  regional: { office: 1, renown: 0 },
+  national: { office: 1, renown: 400 },
+  continental: { office: 2, renown: 550 },
+  world: { office: 3, renown: 700 },
+} as const;
+
 export const FEDERATION_RACE_CATEGORY_OPTIONS = [
   { code: "continental", label: "Continentale" },
   { code: "national", label: "Nationale" },
@@ -34,11 +42,22 @@ export type FederationRaceCost = {
 
 export type FederationRaceCreationTerms = {
   officeLevel: number;
+  // Only the price uses the renown locked on the first draft.
   renown: number;
+  liveRenown?: number;
   denseCalendar: boolean;
   existingRaceCount: number;
   capacity: number;
 };
+
+export function meetsFederationRaceCreationTier(
+  category: FederationRaceCategoryCode,
+  terms?: FederationRaceCreationTerms,
+) {
+  if (!terms || !FEDERATION_RACE_CATEGORY_OPTIONS.some((option) => option.code === category)) return false;
+  const minimum = FEDERATION_RACE_TIER_REQUIREMENTS[category];
+  return terms.officeLevel >= minimum.office && (terms.liveRenown ?? terms.renown) >= minimum.renown;
+}
 
 const FEDERATION_RACE_CATEGORY_COSTS = {
   regional: { base: 150_000, extra: 50_000, maintenance: 20_000 },
