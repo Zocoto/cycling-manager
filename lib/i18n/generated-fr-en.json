@@ -15516,6 +15516,8 @@
   "l’orientation de l’infrastructure {{0}}": "The orientation of the {{0}} infrastructure",
   "La bibliothèque \"{{0}}\" ne contient pas assez d’identités.": "The library \"{{0}}\" does not contain enough identities.",
   "La bibliothèque de noms \"{{0}}\" est introuvable.": "The name library \"{{0}}\" could not be found.",
+  "La bibliothèque de noms ne contient pas assez d’identités.": "The name library does not contain enough distinct names.",
+  "la renommée des nations pour le scouting": "national reputation for scouting",
   "La blessure de fatigue doit être soignée avant de remonter la forme. Aucun objet consommé.": "The fatigue injury must be treated before the form goes up. No objects consumed.",
   "La borne d’âge de rollover attendue est introuvable dans %.": "The expected rollover age limit cannot be found in %.",
   "La capacité de l’effectif professionnel est atteinte pour la saison %.": "The capacity of the professional roster is reached for the season %.",
