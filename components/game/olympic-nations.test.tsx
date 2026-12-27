@@ -20,6 +20,11 @@ describe("Olympic qualification display", () => {
     const markup = renderToStaticMarkup(<OlympicNations overview={{ nations: [], qualificationFrozenAt: null }} />);
     expect(markup).toContain("Les invitations seront publiées à J4");
   });
+  it("explains automatic acceptance in both disciplines from the first Games after S7", () => {
+    const markup = renderToStaticMarkup(<OlympicNations gameYear={8} overview={{ nations: [], qualificationFrozenAt: null }} />);
+    expect(markup).not.toContain("Sans réponse, aucune inscription");
+    expect(markup.match(/la convocation sera acceptée/g)).toHaveLength(2);
+  });
   it("shows Japan's true rank and the S4-only replacement without listing the excluded nation", () => {
     const markup = renderToStaticMarkup(<OlympicNations overview={{ qualificationFrozenAt: "2026-10-12T10:00:00Z", nations: [
       { country_id: "JP", country_code: "JP", country_name: "Japon", qualification_rank: 67, uci_rank: 67, rider_quota: 2, registered_riders: 1, pending_riders: 0, best_finish: null, exception_reason: "existing_confirmed_selection" },

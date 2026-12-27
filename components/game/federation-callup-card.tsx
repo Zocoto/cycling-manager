@@ -2,6 +2,7 @@ import Link from "@/components/ui/app-link";
 import { answerFederationCallupAction, withdrawFederationCallupAction } from "@/app/jeu/selections-internationales/actions";
 import { InternationalSelectionSubmitButton } from "@/components/game/international-selection-submit-button";
 import {
+  FEDERATION_CALLUP_AUTO_CONFIRM_NOTICE,
   FEDERATION_CALLUP_WITHDRAWAL_MORALE_COST,
   formatFederationSelectionDeadline,
   type FederationCallup,
@@ -12,12 +13,16 @@ export function FederationCallupCard({ callup, raceEditionFilter }: {
   raceEditionFilter?: string | null;
 }) {
   const canRespond = callup.response_status === "pending" && callup.can_respond;
+  const autoConfirm = canRespond && callup.auto_confirm_on_deadline === true;
+  const conflicts = [...callup.conflicting_race_names, ...(callup.conflicting_commitments ?? [])];
+  const hasConflict = conflicts.length > 0;
   const canWithdraw = callup.response_status === "confirmed" && callup.can_withdraw;
   const withdrawn = callup.response_status === "withdrawn";
   const label = callup.response_status === "confirmed" ? "Participation confirmée"
     : withdrawn ? "Participation retirée"
     : callup.response_status === "declined" ? "Participation refusée"
     : callup.response_status === "ineligible" ? "Convocation devenue inéligible"
+    : autoConfirm && !hasConflict ? "Réponse facultative"
     : canRespond ? "Réponse attendue" : "Délai de réponse dépassé";
   return (
     <article id={`convocation-${callup.member_id}`} className={`scroll-mt-24 rounded-[2rem] border border-[#315B3E]/15 bg-white shadow-sm ${canWithdraw ? "p-5" : "p-6 sm:p-8"}`}>
@@ -32,21 +37,31 @@ export function FederationCallupCard({ callup, raceEditionFilter }: {
       {callup.race_href ? <Link href={callup.race_href} className="mt-3 inline-block text-sm font-bold text-[#176951] underline underline-offset-4">Voir le profil et la startlist →</Link> : null}
       {canRespond ? (
         <>
-          {callup.conflicting_race_names.length > 0 ? (
+          {hasConflict ? (
             <div className="mt-4 rounded-2xl border border-[#D4A82F]/35 bg-[#FFF7D9] px-4 py-3 text-sm font-bold leading-6 text-[#7A5B09]">
               <p>
-                Conflit de calendrier : {callup.conflicting_race_names.join(", ")}.
+                Conflit de calendrier : {conflicts.join(", ")}.
               </p>
-              <p className="mt-1">
+              {!autoConfirm ? <p className="mt-1">
                 Accepter la convocation désinscrira automatiquement le coureur {callup.conflicting_race_names.length > 1 ? "des courses en conflit" : "de la course en conflit"}. La compétition internationale sera prioritaire.
-              </p>
+              </p> : null}
+              {autoConfirm ? (
+                <p className="mt-1">Sans réponse, si le conflit persiste à l’échéance, le coureur gardera ses engagements et ne rejoindra pas la sélection.</p>
+              ) : null}
             </div>
           ) : null}
           <p className="mt-4 text-sm font-semibold leading-6 text-[#60756E]">
             Vous pouvez répondre dès maintenant, jusqu’au {formatFederationSelectionDeadline(callup.closes_at)} (heure de Paris).
             Après confirmation, le président ne pourra plus retirer ce coureur.
-            {callup.rider_category === "professional" ? " La sélection est prioritaire sur tous les engagements et stages en conflit, y compris un tour verrouillé ou commencé." : " La participation sera inscrite dans la sélection nationale junior."}
+            {callup.rider_category === "professional"
+              ? autoConfirm
+                ? " Une confirmation manuelle donne la priorité à la sélection sur les courses et stages en conflit."
+                : " La sélection est prioritaire sur tous les engagements et stages en conflit, y compris un tour verrouillé ou commencé."
+              : " La participation sera inscrite dans la sélection nationale junior."}
           </p>
+          {autoConfirm && !hasConflict ? (
+            <p className="mt-2 text-sm font-bold text-[#176951]">{FEDERATION_CALLUP_AUTO_CONFIRM_NOTICE}</p>
+          ) : null}
           <p className="mt-3 text-xs font-semibold leading-5 text-[#60756E]">Chaque convocation refusée retire 5 points de moral au coureur. Les refus de convocations distinctes se cumulent.</p>
           <div className="mt-5 flex flex-wrap gap-3">
             {(["confirm", "decline"] as const).map((decision) => (

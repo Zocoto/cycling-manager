@@ -480,6 +480,19 @@ describe("dashboard DS assistant", () => {
     const groups = buildDashboardAssistantLines({ snapshot, rewardCount: 0, cashBalance: 100_000 });
     expect(groups.alerts.some((line) => line.id === "available-rnd-engineers")).toBe(false);
   });
+  it("updates pending call-up reminders only from season 7", () => {
+    const reminder = (gameYear: number, pendingSelectionCount: number) => buildDashboardAssistantLines({
+      snapshot: { ...snapshot, pendingSelectionCount }, gameYear, rewardCount: 0, cashBalance: 100_000,
+    }).alerts.find((line) => line.id === "pending-selections");
+    expect(reminder(6, 1)?.detail).toBe("Une décision du DS est attendue.");
+    expect(reminder(7, 1)?.title).toBe("convocation en attente");
+    expect(reminder(7, 2)).toMatchObject({
+      title: "convocations en attente",
+      detail: "Sans réponse, les coureurs éligibles et disponibles seront inscrits.",
+      href: "/jeu/selections-internationales",
+    });
+    expect(reminder(7, 0)).toBeUndefined();
+  });
   it("keeps one compact actionable line per alert category", () => {
     const groups = buildDashboardAssistantLines({
       snapshot,

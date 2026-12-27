@@ -23,6 +23,7 @@ import {
 
 export async function DashboardAssistant({
   summaryPromise,
+  gameYear,
   raceRosterAlerts,
   raceRegistrationAlerts,
   rewardCount,
@@ -31,6 +32,7 @@ export async function DashboardAssistant({
   hasTeam,
 }: {
   summaryPromise: Promise<DashboardAssistantSnapshot | null>;
+  gameYear?: number;
   raceRosterAlerts: DashboardRaceRosterAlert[];
   raceRegistrationAlerts: DashboardRaceRegistrationAlert[];
   rewardCount: number;
@@ -48,6 +50,7 @@ export async function DashboardAssistant({
 
   const groups = buildDashboardAssistantLines({
     snapshot: summary,
+    gameYear,
     raceRosterAlerts,
     raceRegistrationAlerts,
     rewardCount,
@@ -507,7 +510,7 @@ function AssistantLine({ line }: { line: DashboardAssistantLine }) {
         <span className="block truncate text-[12px] font-black text-[#173D35] sm:text-[13px]">
           {line.title}
         </span>
-        <span className="block truncate text-[9px] font-semibold text-[#6B8179] sm:text-[10px]">
+          <span className={`block text-[9px] font-semibold text-[#6B8179] sm:text-[10px] ${line.id === "pending-selections" ? "whitespace-normal" : "truncate"}`}>
           {line.detail}
         </span>
       </span>

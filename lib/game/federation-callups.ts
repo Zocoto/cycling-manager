@@ -34,6 +34,11 @@ export type FederationSelectionSlotTiming = {
 };
 
 export const FEDERATION_CALLUP_WITHDRAWAL_MORALE_COST = 10;
+export const FEDERATION_CALLUP_AUTO_CONFIRM_SEASON = 7;
+export const FEDERATION_CALLUP_AUTO_CONFIRM_NOTICE =
+  "Sans réponse à l’échéance, la convocation sera acceptée si le coureur reste éligible et disponible.";
+export const OLYMPIC_CALLUP_TIMING =
+  "Les convocations commencent 7 jours avant la course. Le président peut modifier la sélection jusqu’à 24 heures avant le départ et les DS peuvent répondre jusqu’à une heure avant le départ.";
 
 export type FederationCallup = {
   member_id: string;
@@ -48,6 +53,8 @@ export type FederationCallup = {
   published_at: string;
   closes_at: string | null;
   can_respond: boolean;
+  auto_confirm_on_deadline?: boolean;
+  conflicting_commitments?: string[];
   can_withdraw?: boolean;
   withdrawal_closes_at?: string | null;
   race_edition_id?: string | null;

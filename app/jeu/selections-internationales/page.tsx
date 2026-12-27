@@ -125,6 +125,8 @@ export default async function InternationalSelectionsPage({
     matchingSelections,
   );
   const pendingCount = pendingSelections.length + federation.pending.length;
+  const autoConfirmPending = federation.pending.length > 0 && pendingSelections.length === 0
+    && federation.pending.every((callup) => callup.auto_confirm_on_deadline === true);
   const bulkPendingFederation = splitFederationCallups(scopedFederationCallups).pending;
   const bulkPendingSelections = scopedSelections.filter((selection) => selection.canRespond);
   const bulkPendingCount = bulkPendingFederation.length + bulkPendingSelections.length;
@@ -133,7 +135,7 @@ export default async function InternationalSelectionsPage({
       key: callup.member_id,
       riderName: callup.rider_name,
       competition: callup.competition_label,
-      names: callup.conflicting_race_names,
+      names: [...callup.conflicting_race_names, ...(callup.conflicting_commitments ?? [])],
     })),
     ...bulkPendingSelections.map((selection) => ({
       key: selection.candidateId,
@@ -180,14 +182,18 @@ export default async function InternationalSelectionsPage({
                 Sélections internationales {audience === "junior" ? "juniors" : "professionnelles"}
               </h1>
               <p className="mt-4 text-sm font-semibold leading-6 text-[#D6DFD2] sm:text-base">
-                {audience === "junior"
+                {autoConfirmPending
+                  ? "Sans réponse à l’échéance, les coureurs éligibles et disponibles seront inscrits. Les courses et stages déjà prévus restent prioritaires."
+                  : audience === "junior"
                   ? "Répondez aux convocations des CM et CC juniors. Les participations confirmées restent visibles jusqu’à la clôture des retraits."
                   : "Répondez aux convocations professionnelles dès leur publication. Les participations confirmées restent visibles jusqu’à la clôture des retraits."}
               </p>
             </div>
             <div className="grid gap-3">
               <span className="w-fit rounded-2xl border border-white/15 bg-white/10 px-5 py-4 text-sm font-black text-white backdrop-blur">
-                {pendingCount} décision{pendingCount > 1 ? "s" : ""} à traiter
+                {autoConfirmPending
+                  ? <>{pendingCount} {pendingCount === 1 ? "convocation en attente" : "convocations en attente"}</>
+                  : <>{pendingCount} décision{pendingCount > 1 ? "s" : ""} à traiter</>}
               </span>
               <Link
                 href={

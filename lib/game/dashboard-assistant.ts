@@ -20,6 +20,7 @@ import {
 } from "@/lib/game/infrastructure-specializations";
 import type { DashboardFederationConstructionOpportunity } from "@/services/dashboard-federation-construction";
 import { getFinancialMoralePenalty } from "@/lib/game/financial-morale";
+import { FEDERATION_CALLUP_AUTO_CONFIRM_SEASON } from "@/lib/game/federation-callups";
 import { getRosterArbitrationTitle, ROSTER_ARBITRATION_HREF } from "@/lib/game/roster-arbitration";
 
 export const DASHBOARD_ASSISTANT_ENABLED = true;
@@ -277,6 +278,7 @@ const FEDERATION_VOTE_DEADLINE_FORMAT = new Intl.DateTimeFormat("en-GB", {
 
 export function buildDashboardAssistantLines({
   snapshot,
+  gameYear = 0,
   raceRosterAlerts = [],
   raceRegistrationAlerts = [],
   rewardCount,
@@ -285,6 +287,7 @@ export function buildDashboardAssistantLines({
   now = new Date(),
 }: {
   snapshot: DashboardAssistantSnapshot;
+  gameYear?: number;
   raceRosterAlerts?: DashboardRaceRosterAlert[];
   raceRegistrationAlerts?: DashboardRaceRegistrationAlert[];
   rewardCount: number;
@@ -572,12 +575,17 @@ export function buildDashboardAssistantLines({
   }
 
   if (snapshot.pendingSelectionCount > 0) {
+    const autoConfirm = gameYear >= FEDERATION_CALLUP_AUTO_CONFIRM_SEASON;
     alerts.push({
       id: "pending-selections",
       tone: "alert",
       metric: String(snapshot.pendingSelectionCount),
-      title: pluralize(snapshot.pendingSelectionCount, "sélection à confirmer", "sélections à confirmer"),
-      detail: "Une décision du DS est attendue.",
+      title: autoConfirm
+        ? pluralize(snapshot.pendingSelectionCount, "convocation en attente", "convocations en attente")
+        : pluralize(snapshot.pendingSelectionCount, "sélection à confirmer", "sélections à confirmer"),
+      detail: autoConfirm
+        ? "Sans réponse, les coureurs éligibles et disponibles seront inscrits."
+        : "Une décision du DS est attendue.",
       href: "/jeu/selections-internationales",
     });
   }

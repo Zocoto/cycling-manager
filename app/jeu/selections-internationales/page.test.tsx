@@ -110,6 +110,14 @@ function bulkForm(html: string) {
 }
 
 describe("Validation groupée des convocations internationales", () => {
+  it("uses the server rule for S7 without advertising automatic entry for S6", async () => {
+    const active = await renderPage([{ ...professionalCallup, auto_confirm_on_deadline: true }], []);
+    expect(active).toContain("Les courses et stages déjà prévus restent prioritaires.");
+    expect(active).toContain("1 convocation en attente");
+    const previous = await renderPage([professionalCallup], []);
+    expect(previous).not.toContain("Les courses et stages déjà prévus restent prioritaires.");
+    expect(previous).toContain("1 décision à traiter");
+  });
   it("includes actionable professional, junior and legacy convocations even when the junior tab is shown", async () => {
     const closedCallup = { ...juniorCallup, member_id: "closed", can_respond: false };
     const html = await renderPage([professionalCallup, juniorCallup, closedCallup], [legacySelection], { categorie: "junior" });

@@ -22,7 +22,12 @@ import { initialFederationSelectionActionState } from "@/lib/game/federation-act
 import { FederationRiderPreviewLink } from "@/components/game/federation-rider-preview-link";
 import { GamesColors } from "@/components/game/quadrennial-games-banner";
 import gamesTile from "./games-tile.module.css";
-import { getFederationPreselectionAvailabilityMessage } from "@/lib/game/federation-callups";
+import {
+  FEDERATION_CALLUP_AUTO_CONFIRM_NOTICE,
+  FEDERATION_CALLUP_AUTO_CONFIRM_SEASON,
+  OLYMPIC_CALLUP_TIMING,
+  getFederationPreselectionAvailabilityMessage,
+} from "@/lib/game/federation-callups";
 import type { FederationHostingEventType } from "@/lib/game/federation-hosting";
 import { isFederationSelectionSlotAvailable, isOlympicSeason, OLYMPIC_ROAD_LABEL, OLYMPIC_TIME_TRIAL_LABEL, OLYMPIC_TIME_TRIAL_SLOT } from "@/lib/game/federation-olympic-programme";
 import type { FederationSelectionForecast } from "@/lib/game/federation-selection-weather";
@@ -377,7 +382,9 @@ export function FederationSelectionWorkbench({
           <h2 className="mb-4 text-2xl font-black text-white">Jeux quadriennaux · un seul peloton mondial</h2>
           <p>Vos quotas : route {selectionState?.olympicQuota ?? 0} place(s) · CLM {selectionState?.olympicTimeTrialQuota ?? 0} place(s). Le CLM invite les 100 premières nations du classement olympique figé à J4 : 2 places pour les 20 premières, puis 1 jusqu’au 100e rang, dans la limite des coureurs disponibles.</p>
           <p>Rangs 1–10 : jusqu’à 8 places · 11–30 : 4 · 31–60 : 2. Maximum 220 coureurs, sans divisions.</p>
-          <p>Convocations automatiques à partir de 7 jours avant la course. Envoi et remplacement jusqu’à H−24 ; réponse du DS jusqu’à H−1. Sans accord, le coureur ne participe pas et ses autres inscriptions sont conservées.</p>
+          <p>{gameYear >= FEDERATION_CALLUP_AUTO_CONFIRM_SEASON
+            ? OLYMPIC_CALLUP_TIMING
+            : "Convocations automatiques à partir de 7 jours avant la course. Envoi et remplacement jusqu’à H−24 ; réponse du DS jusqu’à H−1. Sans accord, le coureur ne participe pas et ses autres inscriptions sont conservées."}</p>
         </section>
       ) : null}
       <section className="rounded-[2rem] border border-[var(--federation-secondary)]/25 bg-[#E8F7F1] p-5 shadow-[0_14px_36px_rgba(19,60,46,0.08)] sm:p-6">
@@ -387,6 +394,9 @@ export function FederationSelectionWorkbench({
           checked={automaticSelection}
           onChange={setAutomaticSelection}
         />
+        {gameYear >= FEDERATION_CALLUP_AUTO_CONFIRM_SEASON ? (
+          <p className="mt-3 text-sm font-bold leading-6 text-[#176951]">{FEDERATION_CALLUP_AUTO_CONFIRM_NOTICE}</p>
+        ) : null}
       </section>
 
       {selectionState?.pendingConfirmations.length ? (

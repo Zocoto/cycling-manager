@@ -580,7 +580,8 @@ export default async function GamePage() {
   const referralInviteUrl = referralCode
     ? buildReferralInviteUrl(getPublicSiteUrl() ?? appConfig.siteUrl, referralCode)
     : null;
-  const showReferralBoosters = Number(dashboardFastSummary?.seasonName.match(/\d+/)?.[0]) === 5;
+  const dashboardGameYear = Number(dashboardFastSummary?.seasonName.match(/\d+/)?.[0] ?? 0);
+  const showReferralBoosters = dashboardGameYear === 5;
 
   if (profileResult.error) {
     console.error("Impossible de récupérer le profil du Directeur Sportif :", {
@@ -730,6 +731,7 @@ export default async function GamePage() {
                 <DashboardAssistantBoundary ready={initialDashboardAssistantPromise} initial={
                   <DashboardAssistant
                     summaryPromise={initialDashboardAssistantPromise}
+                    gameYear={dashboardGameYear}
                     raceRosterAlerts={[]}
                     raceRegistrationAlerts={[]}
                     rewardCount={baseReadyRewardCount}
@@ -739,6 +741,7 @@ export default async function GamePage() {
                   />
                 }>
                   <DashboardAssistantDeferred
+                    gameYear={dashboardGameYear}
                     summaryPromise={dashboardAssistantPromise}
                     overweightRidersPromise={overweightRidersPromise}
                     raceCalendarPromise={raceCalendarPromise}
@@ -1015,6 +1018,7 @@ function DashboardHeaderPlaceholder() {
 }
 
 async function DashboardAssistantDeferred({
+  gameYear,
   summaryPromise,
   overweightRidersPromise,
   raceCalendarPromise,
@@ -1026,6 +1030,7 @@ async function DashboardAssistantDeferred({
   isProfessionalTeam,
   hasTeam,
 }: {
+  gameYear: number;
   summaryPromise: ReturnType<typeof getCurrentDashboardAssistantSummary>;
   overweightRidersPromise: ReturnType<typeof getDashboardOverweightRiders>;
   raceCalendarPromise: Promise<SeasonRaceCalendar | null>;
@@ -1048,6 +1053,7 @@ async function DashboardAssistantDeferred({
   return (
     <DashboardAssistant
       summaryPromise={Promise.resolve(summary ? { ...summary, overweightRiders } : null)}
+      gameYear={calendar?.gameYear ?? gameYear}
       raceRosterAlerts={raceRosterAlerts ?? []}
       raceRegistrationAlerts={getDashboardLowReputationRegistrationAlerts(
         calendar,

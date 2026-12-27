@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { FederationCallupCard } from "./federation-callup-card";
 import { FederationSelectionWorkbench } from "./federation-selection-workbench";
-import type { FederationCallup } from "@/lib/game/federation-callups";
+import { FEDERATION_CALLUP_AUTO_CONFIRM_NOTICE, type FederationCallup } from "@/lib/game/federation-callups";
+import { translateUiText } from "@/lib/i18n/ui-translations";
 import type { FederationSelectionState } from "@/services/federation-selections";
 import type { FederationSelectionRider } from "@/services/federation-selection-pool";
 
@@ -49,8 +50,44 @@ describe("federation call-up interface", () => {
       expect(forms[index]).not.toContain('name="decision" value="' + decision + '" disabled');
     }
     expect(html).toContain("Vous pouvez répondre dès maintenant");
+    expect(html).not.toContain(FEDERATION_CALLUP_AUTO_CONFIRM_NOTICE);
     expect(html).toContain("Chaque convocation refusée retire 5 points de moral au coureur.");
     expect(html).toContain("Les refus de convocations distinctes se cumulent.");
+  });
+  it.each(["professional", "junior"] as const)("explains automatic acceptance only for eligible open %s call-ups", (category) => {
+    const pending = { ...callup, rider_category: category, auto_confirm_on_deadline: true };
+    const html = renderToStaticMarkup(<FederationCallupCard callup={pending} />);
+    expect(html).toContain("Réponse facultative");
+    expect(html).toContain(FEDERATION_CALLUP_AUTO_CONFIRM_NOTICE);
+    expect(html).toContain('name="decision" value="decline"');
+    const declined = renderToStaticMarkup(<FederationCallupCard callup={{ ...pending, can_respond: false, response_status: "declined" }} />);
+    expect(declined).not.toContain(FEDERATION_CALLUP_AUTO_CONFIRM_NOTICE);
+    expect(declined).toContain("Participation refusée");
+  });
+  it("explains the difference between confirming manually and not answering with a conflict", () => {
+    const html = renderToStaticMarkup(<FederationCallupCard callup={{ ...callup, auto_confirm_on_deadline: true, conflicting_race_names: ["Tour des Alpes"] }} />);
+    expect(html).toContain("Tour des Alpes");
+    expect(html).toContain("le coureur gardera ses engagements");
+    expect(html).toContain("Une confirmation manuelle donne la priorité");
+    expect(html).not.toContain("Réponse facultative");
+    expect(html).not.toContain(FEDERATION_CALLUP_AUTO_CONFIRM_NOTICE);
+  });
+  it("warns about a training camp even without a conflicting race", () => {
+    const html = renderToStaticMarkup(<FederationCallupCard callup={{
+      ...callup, auto_confirm_on_deadline: true, conflicting_commitments: ["Stage de forme · J19–J21"],
+    }} />);
+    expect(html).toContain("Stage de forme · J19–J21");
+    expect(html).toContain("le coureur gardera ses engagements");
+    expect(html).not.toContain("Réponse facultative");
+    expect(html).not.toContain("de la course en conflit");
+  });
+  it("shows the S7 rule to the federation and translates notices and inbox alerts", () => {
+    const html = renderToStaticMarkup(<FederationSelectionWorkbench countryCode="BE" countryName="Belgique" riders={[rider]} gameYear={7} selectionState={state} />);
+    expect(html).toContain(FEDERATION_CALLUP_AUTO_CONFIRM_NOTICE);
+    expect(workbench(state)).not.toContain(FEDERATION_CALLUP_AUTO_CONFIRM_NOTICE);
+    expect(translateUiText(FEDERATION_CALLUP_AUTO_CONFIRM_NOTICE)).toContain("accepted automatically");
+    expect(translateUiText("Convocations acceptées automatiquement")).toBe("Automatically accepted call-ups");
+    expect(translateUiText("Sans réponse à la date limite, ton coureur participera si sa situation et son calendrier le permettent.")).toContain("eligible and available");
   });
   it("does not offer a second decision for a confirmed or closed invitation", () => {
     for (const value of [

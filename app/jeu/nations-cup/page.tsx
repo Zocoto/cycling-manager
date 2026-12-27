@@ -86,7 +86,7 @@ export default async function NationsCupPage() {
             {!olympic ? <NationsCupRaceTracker key={overview.gameYear} events={overview.events} standings={overview.standings}
               viewerFederation={overview.viewerFederation} gameYear={overview.gameYear} nowIso={nowIso} /> : null}
             <NationsCupEventTabs key={overview.gameYear} events={overview.events} olympic={olympic} nowIso={nowIso} />
-            {olympic && overview.olympics ? <OlympicNations overview={overview.olympics} /> : <NationsCupStandings
+            {olympic && overview.olympics ? <OlympicNations overview={overview.olympics} gameYear={overview.gameYear} /> : <NationsCupStandings
               events={overview.events}
               olympic={olympic}
               initialDivision={overview.viewerFederation?.division}
