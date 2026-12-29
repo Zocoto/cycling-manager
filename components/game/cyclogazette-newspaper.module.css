@@ -100,46 +100,38 @@
   text-align: center;
 }
 
-.columnText, .excerpt {
+.coverColumn {
+  --column-accent: color-mix(in srgb, var(--gazette-accent) 78%, var(--gazette-ink));
+}
+
+.frontLabel {
+  padding: .32rem .85rem;
+  background: var(--column-accent);
+  color: var(--gazette-paper);
+}
+
+.columnByline {
+  margin-bottom: 1.1rem;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--column-accent);
+  font: italic 700 clamp(1rem, 3cqi, 1.2rem)/1.35 var(--font-serif);
+}
+
+.columnText {
   color: var(--gazette-body);
-  font: 400 clamp(1.05rem, 3.2cqi, 1.24rem)/1.4 var(--font-serif);
+  font: 400 clamp(1.05rem, 3.2cqi, 1.24rem)/1.5 var(--font-serif);
 }
 
-.excerpt, p.columnText {
-  display: block;
-  white-space: pre-line;
+p.columnText, .columnText > p:first-of-type {
+  display: flow-root;
 }
 
-.excerpt::first-letter, p.columnText::first-letter {
+p.columnText::first-letter, .columnText > p:first-of-type::first-letter {
   float: left;
   padding-right: .095em;
   color: var(--gazette-accent);
   font: 900 3.2em/.9 var(--font-serif);
-}
-
-.continued summary {
-  list-style: none;
-  cursor: pointer;
-}
-
-.continued summary::-webkit-details-marker {
-  display: none;
-}
-
-.readMore, .readLess {
-  display: block;
-  margin-top: .75rem;
-  font-weight: 800;
-  font-size: .82rem;
-  color: var(--gazette-accent);
-}
-
-.continued:not([open]) .readLess, .continued[open] :is(.readMore, .excerpt) {
-  display: none;
-}
-
-.continued[open] summary {
-  margin-bottom: .75rem;
 }
 
 .finishColumn {

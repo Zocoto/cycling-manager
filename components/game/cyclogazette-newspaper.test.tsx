@@ -557,7 +557,22 @@ describe("CyclogazetteNewspaper", () => {
     expect(html).not.toContain("Vainqueur à la Une");
   });
 
-  it("propose un extrait dépliable sans perdre la mise en forme ni les liens des archives", () => {
+  it.each([guestColumn.body.repeat(12), Array(8).fill("Passage pavé.").join("\n")])(
+    "affiche la tribune en texte brut intégralement dès la Une",
+    (body) => {
+      const issue = structuredClone(edition);
+      issue.content.mediaArticles = [{ ...guestColumn, body }];
+      const html = renderToStaticMarkup(<CyclogazetteNewspaper edition={issue} />);
+      const cover = html.match(/<article id="article-guest-1"[\s\S]*?<\/article>/)?.[0] ?? "";
+      expect(cover).toContain("À la Une");
+      expect(cover).toContain(guestColumn.title);
+      expect(cover).toContain("Carte blanche · Veloria");
+      expect(cover).toContain(body);
+      expect(cover).not.toContain("<details");
+    },
+  );
+
+  it("garde la mise en forme et l’ancre de la tribune longue sans résumé repliable", () => {
     const issue = structuredClone(edition);
     issue.content.mediaArticles = [{
       ...guestColumn,
@@ -568,8 +583,40 @@ describe("CyclogazetteNewspaper", () => {
       ] }],
     }];
     const html = renderToStaticMarkup(<CyclogazetteNewspaper edition={issue} />);
-    expect(html).toMatch(/id="article-guest-1"[\s\S]*<details[^>]*><summary>[\s\S]*Lire la tribune en entier[\s\S]*<strong>Dernier secteur<\/strong>/);
+    const cover = html.match(/<article id="article-guest-1"[\s\S]*?<\/article>/)?.[0] ?? "";
+    expect(cover).not.toContain("<details");
+    expect(cover).toContain(guestColumn.body.repeat(12));
+    expect(cover).toContain("<strong>Dernier secteur</strong>");
     expect(html).not.toContain("Corps de secours");
+  });
+
+  it("met les deux illustrations en Une et conserve le vainqueur une seule fois dans les résultats", () => {
+    const issue = structuredClone(edition);
+    const image = (assetId: string, caption: string) => ({
+      type: "image" as const, assetId, align: "wide" as const, width: 900, height: 600, alt: caption, caption,
+      src: `/api/game/media-center/images/ed13be3d-2f4d-40ec-8d75-b0caf29593aa/${assetId}.webp`,
+    });
+    issue.content.mediaArticles = [{
+      ...guestColumn,
+      blocks: [
+        image("cf78fb50-2f4d-40ec-8d75-b0caf29593aa", "Premier secteur"),
+        { type: "text", font: "default", content: [{ text: guestColumn.body, italic: true }] },
+        image("73cd047b-2f4d-40ec-8d75-b0caf29593aa", "La ligne droite"),
+      ],
+    }];
+    const html = renderToStaticMarkup(
+      <LocaleProvider initialLocale="en"><CyclogazetteNewspaper edition={issue} /></LocaleProvider>,
+    );
+    const cover = html.match(/<article id="article-guest-1"[\s\S]*?<\/article>/)?.[0] ?? "";
+    expect(cover).toContain("Guest column · Veloria");
+    expect(cover).not.toContain("<details");
+    expect(cover).toContain(`<em>${guestColumn.body}</em>`);
+    expect(cover.match(/<figure/g)).toHaveLength(2);
+    expect(cover).toMatch(/Premier secteur<\/figcaption>[\s\S]*La ligne droite<\/figcaption>/);
+    const results = html.indexOf("Today's stage winners".replace("'", "&#x27;"));
+    expect(results).toBeGreaterThan(html.indexOf("La ligne droite"));
+    expect(html.indexOf('data-gazette-finish="sponsored"')).toBeGreaterThan(results);
+    expect(html.match(/data-gazette-finish="sponsored"/g)).toHaveLength(1);
   });
 
   it("affiche l’arrivée en anglais et ne fabrique pas de portrait si le coureur est absent", () => {

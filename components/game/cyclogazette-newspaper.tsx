@@ -16,7 +16,6 @@ import { CyclogazetteJerseyReveal } from "@/components/game/cyclogazette-jersey-
 import { SportingDirectorAvatar } from "@/components/game/sporting-director-avatar";
 import { CyclogazetteCommunityPanel } from "@/components/game/cyclogazette-community";
 import { CyclogazetteFinish } from "./cyclogazette-finish";
-import { getMediaCenterArticlePlainText } from "@/lib/game/media-center-article";
 import { MediaCenterArticleContent } from "@/components/game/media-center-article-content";
 import { getGrandTourBriefs, type GrandTourBrief } from "@/lib/game/cyclogazette-briefs";
 import {
@@ -136,8 +135,7 @@ export function CyclogazetteNewspaper({
   const frontPageLead = winnerStories[0] ?? lead;
   // Publication freezes the columns in submission order, including for archives.
   const [coverArticle, ...otherArticles] = mediaArticles;
-  const excerpt = coverArticle ? columnExcerpt(coverArticle) : undefined;
-  const illustratedColumn = !excerpt && coverArticle?.blocks?.some((block) => block.type === "image");
+  const illustratedColumn = coverArticle?.blocks?.some((block) => block.type === "image");
   const showLead = frontPageLead && !nationsCupSpecial &&
     (!coverArticle || (frontPageLead.kind === "victory" && !illustratedColumn));
   const additionalWinners = showLead ? winnerStories.slice(1) : winnerStories;
@@ -426,7 +424,7 @@ export function CyclogazetteNewspaper({
             className={styles.front}
           >
             <div data-gazette-column="lead" className={styles.centre}>
-              {coverArticle ? <MediaColumn article={coverArticle} cover excerpt={excerpt} /> : null}
+              {coverArticle ? <MediaColumn article={coverArticle} cover /> : null}
               {showLead ? (
                 <LeadStory item={frontPageLead} secondary={Boolean(coverArticle)} />
               ) : !coverArticle ? <QuietNewsroom /> : null}
@@ -1478,60 +1476,39 @@ function TourClassificationCard({ tour }: { tour: CyclogazetteTourSummary }) {
   );
 }
 
-function columnExcerpt(article: CyclogazetteMediaArticle) {
-  const text = article.blocks?.length ? getMediaCenterArticlePlainText(article.blocks) : article.body;
-  const images = article.blocks?.filter((block) => block.type === "image").length ?? 0;
-  if (text.length <= 420 && text.split("\n").length <= 6 && images <= 1) return;
-
-  // Aim for a complete first paragraph or sentence in the front-page space.
-  const compact = text.trim().replace(/\s+/gu, " ");
-  if (compact.length <= 235) return compact;
-  const intro = compact.slice(0, 235);
-  const end = intro.lastIndexOf(". ");
-  return end > 90 ? intro.slice(0, end + 1) : intro.replace(/\s+\S*$/u, "") + "…";
-}
-
 function MediaColumn({
   article,
   cover = false,
-  excerpt,
 }: {
   article: CyclogazetteMediaArticle;
   cover?: boolean;
-  excerpt?: string;
 }) {
   const { locale } = useLocale();
   const isEnglish = locale === "en";
   const Title = cover ? "h2" : "h3";
-  const content = (
-    <MediaCenterArticleContent
-      blocks={article.blocks}
-      body={article.body}
-      className={cover ? styles.columnText : "mt-4 text-base leading-6 text-[var(--gazette-body)]"}
-    />
-  );
+  const byline = <>{isEnglish ? "Guest column" : "Carte blanche"} · {article.teamName}</>;
   return (
     <article
       id={`article-${article.id}`}
       className={cover ? styles.coverColumn : styles.column}
       data-formatted={article.blocks?.length ? "true" : undefined}
     >
-      <p className={cover ? styles.kicker : "text-[9px] font-black uppercase tracking-[.18em] text-[var(--gazette-accent)]"}>
-        {isEnglish ? "Guest column" : "Carte blanche"} · {article.teamName}
-      </p>
+      {cover ? (
+        <p className={styles.kicker}>
+          <span className={styles.frontLabel}>{isEnglish ? "Front page" : "À la Une"}</span>
+        </p>
+      ) : (
+        <p className="text-[9px] font-black uppercase tracking-[.18em] text-[var(--gazette-accent)]">{byline}</p>
+      )}
       <Title className={cover ? styles.columnTitle : "mt-2 font-serif text-2xl font-black leading-6"}>
         {article.title}
       </Title>
-      {excerpt ? (
-        <details className={styles.continued}>
-          <summary>
-            <span className={styles.excerpt}>{excerpt}</span>
-            <span className={styles.readMore}>{isEnglish ? "Read the full column" : "Lire la tribune en entier"} ↓</span>
-            <span className={styles.readLess}>{isEnglish ? "Show summary" : "Replier la tribune"} ↑</span>
-          </summary>
-          {content}
-        </details>
-      ) : content}
+      {cover ? <p className={styles.columnByline}>{byline}</p> : null}
+      <MediaCenterArticleContent
+        blocks={article.blocks}
+        body={article.body}
+        className={cover ? styles.columnText : "mt-4 text-base leading-6 text-[var(--gazette-body)]"}
+      />
       <p className="mt-4 border-t border-[var(--gazette-rule)]/35 pt-3 text-[9px] font-black uppercase tracking-[.14em] text-[var(--gazette-muted)]">
         {isEnglish ? "Column submitted by the SD" : "Tribune proposée par le DS"} · Media Center {isEnglish ? "L" : "N"}
         {article.buildingLevel}
