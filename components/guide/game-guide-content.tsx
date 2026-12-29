@@ -173,7 +173,7 @@ const riderRatings = [
 const staffRoles = [
   {
     title: "Directeur financier",
-    text: "Un seul par équipe. Revenu de base quotidien de 200 / 450 / 850 / 1 600 / 2 900 € selon ses 1 à 5 étoiles, sans rattrapage. Un affixe aléatoire parmi six au recrutement : primes de course, sponsor principal, sponsor secondaire, salaires du staff, salaires des coureurs ou merchandising (+3 % de demande en boutique par niveau). L’Académie des métiers permet d’en acquérir d’autres, dans la limite de son niveau et de trois affixes.",
+    text: "Un seul par équipe. Revenu quotidien de base de 200 / 450 / 850 / 1 600 / 2 900 € selon ses 1 à 5 étoiles, sans rattrapage. Au recrutement, il reçoit au hasard l’un des sept talents liés aux primes de course, aux sponsors, aux salaires ou à la boutique. Merchandising augmente la demande de 3 % par niveau. Achats stratégiques réduit le coût du stock de 2 % par niveau, réapprovisionnement automatique compris, et révèle les prix des 3 prochains jours de la saison. L’Académie des métiers permet d’acquérir d’autres talents, dans la limite de son niveau et de trois talents au total.",
   },
   {
     title: "Entraîneur",

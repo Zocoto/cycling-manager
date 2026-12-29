@@ -61,7 +61,7 @@ describe("projected deficit purchase warning integration", () => {
       "components/game/race-reconnaissance-planner.tsx",
       "components/game/fan-club.tsx",
       "app/jeu/centre-de-soin/page.tsx",
-      "app/jeu/centre-de-formation/page.tsx",
+      "components/game/youth-candidate-recruitment.tsx",
       "app/jeu/staff/page.tsx",
       "app/jeu/transferts/page.tsx",
       "app/jeu/coureurs/[identifiant]/page.tsx",
@@ -70,5 +70,12 @@ describe("projected deficit purchase warning integration", () => {
     for (const file of files) {
       expect(read(file), file).toContain("data-financial-expense");
     }
+    expect(read("app/jeu/centre-de-formation/page.tsx")).toContain("<YouthCandidateRecruitment");
+  });
+
+  it("uses the current net stock price for the Fan Club order and its projected deficit warning", () => {
+    const shop = read("components/game/fan-club.tsx");
+    expect(shop).toContain('label="Total" value={decimalEuroFormatter.format(quantity * unitCost)}');
+    expect(shop).toContain("data-financial-expense={quantity * unitCost}");
   });
 });

@@ -64,6 +64,16 @@ describe("staff academy overview", () => {
     expect(result?.members[0].canAddTalent).toBe(eligible);
     expect(result?.members[0].talents).toHaveLength(1);
   });
+  it("offers strategic purchasing and merchandising as separate financial director choices", async () => {
+    fixture([training({
+      previous_level: 3, talent_choice_codes: ["finance_shop_procurement", "finance_shop_sales"],
+    })], "financial_director", 3);
+    const result = await overview();
+    expect(result?.pendingTalentChoices[0]?.talentChoices).toMatchObject([
+      { code: "finance_shop_procurement", label: "Achats stratégiques", description: expect.stringContaining("−6 %") },
+      { code: "finance_shop_sales", label: "Merchandising", description: expect.stringContaining("+9 %") },
+    ]);
+  });
   it("shows a pending choice without consuming capacity and still reserves its member", async () => {
     fixture([training({talent_choice_codes: ["mechanic_wheel_efficiency","mechanic_frame_efficiency"]})]);
     const result = await overview();

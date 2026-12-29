@@ -11,6 +11,7 @@ import type { Sponsor } from "@/types/sponsor";
 import {
   FanClub,
   StoreProductVisual,
+  WholesaleForecast,
   type FanClubSponsorIdentity,
 } from "./fan-club";
 
@@ -90,6 +91,54 @@ function renderFanClub(
     />,
   );
 }
+
+describe("Achats stratégiques", () => {
+  const current = { productId: "team-jersey", dayNumber: 24, unitCostBeforeDirector: 40, unitCost: 37.36 };
+  const quotes = [
+    { productId: "team-jersey", dayNumber: 27, unitCost: 37.36 },
+    { productId: "bottle", dayNumber: 25, unitCost: 4.77 },
+    { productId: "team-jersey", dayNumber: 26, unitCost: 37.37 },
+    { productId: "team-jersey", dayNumber: 25, unitCost: 37.11 },
+  ];
+
+  it("annonce la remise dès l’ouverture du magasin, sans exposer de prévision hors commande", () => {
+    const renderStore = (discount?: number) => renderToStaticMarkup(
+      <FanClub headquartersLevel={1} shopLevel={1} data={LIVE_DATA} sponsorIdentity={null} initialTab="store"
+        management={{ ...MANAGEMENT, financialDirectorWholesaleDiscountPercentage: discount,
+          wholesaleMarket: [current], wholesaleForecast: quotes }} />,
+    );
+    expect(renderStore(6.6)).toContain("−6,6 %");
+    expect(renderStore(6.6)).not.toContain("37,11");
+    expect(renderStore()).not.toContain("−6,6 %");
+  });
+
+  it("sépare le prix net du jour des prévisions du seul article sélectionné", () => {
+    const markup = renderToStaticMarkup(<WholesaleForecast current={current} quotes={quotes} discount={6.6} />)
+      .replaceAll(/[\u00a0\u202f]/g, " ");
+    expect(markup).toContain("<s>40,00 €</s>");
+    expect(markup).toContain("−6,6 %");
+    expect(markup).toContain("37,36 €");
+    expect(markup).toContain("achats manuels et automatiques");
+    expect(markup).not.toContain("4,77");
+    expect(markup).toMatch(/J25.*37,11 €.*−0,25 €.*J26.*37,37 €.*\+0,01 €.*J27.*Stable/);
+  });
+
+  it("affiche uniquement les jours disponibles et conserve la remise le dernier jour", () => {
+    const renderForecast = (dayNumber: number) => renderToStaticMarkup(
+      <WholesaleForecast current={{ ...current, dayNumber }} quotes={[{ ...current, dayNumber: 35 }]} discount={6.6} />,
+    );
+    expect(renderForecast(34)).toContain("J35");
+    expect(renderForecast(34)).not.toContain("J36");
+    expect(renderForecast(35)).toContain("−6,6 %");
+    expect(renderForecast(35)).toContain("Aucun autre jour à prévoir cette saison.");
+    expect(renderForecast(35)).not.toContain("<dl");
+  });
+
+  it("ne montre rien sans talent ou sans prix du jour", () => {
+    expect(renderToStaticMarkup(<WholesaleForecast current={current} quotes={quotes} discount={0} />)).toBe("");
+    expect(renderToStaticMarkup(<WholesaleForecast quotes={quotes} discount={6.6} />)).toBe("");
+  });
+});
 
 describe("Fan Club de production", () => {
   it("affiche les paliers, le prochain objectif et les gains du club", () => {
@@ -379,7 +428,7 @@ describe("Fan Club de production", () => {
       resolve(process.cwd(), "components/game/fan-club.tsx"),
       "utf8",
     );
-    const purchaseButtonIndex = source.indexOf(">Acheter du stock</button>");
+    const purchaseButtonIndex = source.search(/<button[^\n]*aria-expanded=\{purchaseOpen\}[^>]*>\s*Acheter du stock/);
     const purchasePanelIndex = source.indexOf(
       "{purchaseOpen && selectedProduct ? (",
     );

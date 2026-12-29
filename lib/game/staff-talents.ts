@@ -27,6 +27,7 @@ export const STAFF_TALENTS_BY_ROLE = {
     "finance_secondary_sponsor",
     "finance_rider_salary",
     "finance_shop_sales",
+    "finance_shop_procurement",
   ],
   physiotherapist: [
     "physio_race_recovery",
@@ -155,6 +156,12 @@ export const STAFF_TALENT_DEFINITIONS: Record<
     label: "Merchandising",
     description: (level) =>
       `+${percentage(level, 3)} % de demande pour les articles de la boutique du Fan Club`,
+  },
+  finance_shop_procurement: {
+    role: "financial_director",
+    label: "Achats stratégiques",
+    description: (level) =>
+      `−${percentage(level, 2)} % sur les achats de stock de la boutique. Affiche les prix d’achat des 3 prochains jours de la saison.`,
   },
   physio_race_recovery: {
     role: "physiotherapist",

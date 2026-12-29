@@ -9,10 +9,7 @@ import type {
   FanClubWholesalePrice,
 } from "@/lib/game/fan-club-management";
 import { isFanClubCollectorProductId } from "@/lib/game/fan-club-pilot";
-import {
-  applyClubShopWholesaleDiscount,
-  type ClubShopSpecialization,
-} from "@/lib/game/club-shop-specialization";
+import type { ClubShopSpecialization } from "@/lib/game/club-shop-specialization";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -62,8 +59,37 @@ type WholesalePriceRow = {
   product_code: string;
   day_number: number;
   unit_cost: number | string;
+  unit_cost_before_director: number | string;
+  director_discount_pct: number | string;
+  is_forecast: boolean;
 };
 type CollectorProductRow = { product_code: string };
+
+// The server prices each unit exactly as at checkout. Keep forecasts out of
+// the history: its last entry determines today's price, trend and order total.
+export function mapFanClubWholesaleMarket(
+  rows: readonly WholesalePriceRow[],
+  collectorIds: readonly string[],
+) {
+  const wholesaleMarket: FanClubWholesalePrice[] = [];
+  const wholesaleForecast: FanClubWholesalePrice[] = [];
+  const discount = Number(rows[0]?.director_discount_pct ?? 0);
+  for (const row of rows) {
+    if (row.is_forecast && !(discount > 0)) continue;
+    const target = row.is_forecast ? wholesaleForecast : wholesaleMarket;
+    const quote: FanClubWholesalePrice = {
+      productId: row.product_code,
+      dayNumber: row.day_number,
+      unitCost: Number(row.unit_cost),
+      ...(discount > 0 ? { unitCostBeforeDirector: Number(row.unit_cost_before_director) } : {}),
+    };
+    target.push(quote);
+    if (quote.productId === "team-jersey") {
+      for (const productId of collectorIds) target.push({ ...quote, productId });
+    }
+  }
+  return { wholesaleMarket, wholesaleForecast, financialDirectorWholesaleDiscountPercentage: discount };
+}
 
 export async function getFanClubManagementState({
   supabase,
@@ -115,7 +141,7 @@ export async function getFanClubManagementState({
         .order("created_at", { ascending: false })
         .limit(20)
         .returns<SaleRow[]>(),
-      supabase.rpc("get_current_fan_club_wholesale_market"),
+      supabase.rpc("get_current_team_fan_club_wholesale_market"),
       supabase.rpc("get_current_team_fan_club_collector_products"),
       supabase.from("fan_club_shop_restock_settings")
         .select("enabled, allow_negative_projection, minimum_stocks")
@@ -225,28 +251,7 @@ export async function getFanClubManagementState({
       revenue: Number(row.revenue),
       demandFactor: Number(row.demand_factor),
     })),
-    wholesaleMarket: [
-      ...wholesaleMarketRows.map<FanClubWholesalePrice>((row) => ({
-        productId: row.product_code,
-        dayNumber: row.day_number,
-        unitCost: applyClubShopWholesaleDiscount({
-          unitCost: Number(row.unit_cost),
-          specialization: shopSpecialization,
-        }),
-      })),
-      ...eligibleCollectorProductIds.flatMap((productId) =>
-        wholesaleMarketRows
-          .filter((row) => row.product_code === "team-jersey")
-          .map<FanClubWholesalePrice>((row) => ({
-            productId,
-            dayNumber: row.day_number,
-            unitCost: applyClubShopWholesaleDiscount({
-              unitCost: Number(row.unit_cost),
-              specialization: shopSpecialization,
-            }),
-          })),
-      ),
-    ],
+    ...mapFanClubWholesaleMarket(wholesaleMarketRows, eligibleCollectorProductIds),
     eligibleCollectorProductIds,
   };
 }

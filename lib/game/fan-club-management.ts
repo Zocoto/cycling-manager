@@ -58,6 +58,7 @@ export type FanClubWholesalePrice = {
   productId: string;
   dayNumber: number;
   unitCost: number;
+  unitCostBeforeDirector?: number;
 };
 
 export type FanClubManagementState = {
@@ -68,12 +69,14 @@ export type FanClubManagementState = {
   };
   shopSpecialization: ClubShopSpecialization | null;
   financialDirectorSalesBonusPercentage: number;
+  financialDirectorWholesaleDiscountPercentage?: number;
   fleet: Readonly<Record<string, number>>;
   trips: ReadonlyArray<FanClubTripAllocation>;
   internationalTrips?: ReadonlyArray<FanClubInternationalTrip>;
   inventory: ReadonlyArray<FanClubInventoryItem>;
   recentSales: ReadonlyArray<FanClubShopSale>;
   wholesaleMarket: ReadonlyArray<FanClubWholesalePrice>;
+  wholesaleForecast?: ReadonlyArray<FanClubWholesalePrice>;
   eligibleCollectorProductIds: ReadonlyArray<string>;
 };
 

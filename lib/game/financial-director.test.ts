@@ -9,7 +9,7 @@ describe("Directeur financier", () => {
     expect(isStaffRole("financial_director")).toBe(true);
     expect(STAFF_DAILY_ROLE_DISTRIBUTION).toContain("financial_director");
     const codes = getStaffTalentCodes("financial_director");
-    expect(codes).toHaveLength(6);
+    expect(codes).toHaveLength(7);
     for (const level of [1,2,3,4,5]) for (let roll=0;roll<20;roll++) {
       const initial = selectInitialStaffTalent({ role: "financial_director", staffLevel: level, roll });
       expect(typeof initial).toBe("string");
@@ -40,6 +40,17 @@ describe("Directeur financier", () => {
     );
     expect(selectInitialStaffTalent({ role: "financial_director", staffLevel: 1, roll: 5 })).toBe("finance_shop_sales");
   });
+  it("offers strategic purchasing from level 1 with a bounded discount and three days of forecasts", () => {
+    expect(STAFF_TALENT_DEFINITIONS.finance_shop_procurement.label).toBe("Achats stratégiques");
+    for (const level of [1, 2, 3, 4, 5]) {
+      expect(selectInitialStaffTalent({ role: "financial_director", staffLevel: level, roll: 6 }))
+        .toBe("finance_shop_procurement");
+      expect(describeStaffTalent("finance_shop_procurement", level)).toBe(
+        `−${level * 2} % sur les achats de stock de la boutique. Affiche les prix d’achat des 3 prochains jours de la saison.`,
+      );
+    }
+    expect(describeStaffTalent("finance_shop_procurement", 99)).toContain("−10 %");
+  });
   it("provides a progressive base income independently of the recruited affix", () => {
     expect([1,2,3,4,5].map(getFinancialDirectorDailyIncome)).toEqual([200,450,850,1600,2900]);
     let previousCoverage = 0;
@@ -57,12 +68,13 @@ describe("Directeur financier", () => {
     const migration=readFileSync("supabase/migrations/20261020100000_financial_director_base_income_and_salary_savings.sql","utf8");
     expect(migration).toContain(`array[${[1,2,3,4,5].map(getFinancialDirectorDailyIncome).join(",")}]`);
   });
-  it("draws each of the six complementary affixes equally, never the base income", () => {
+  it("draws all complementary affixes equally, never the base income", () => {
+    const codes = getStaffTalentCodes("financial_director");
     const distribution = new Map<string, number>();
-    for (let roll=0;roll<600;roll++) {
+    for (let roll=0;roll<100 * codes.length;roll++) {
       const code=selectInitialStaffTalent({role:"financial_director",staffLevel:5,roll});
       distribution.set(code,(distribution.get(code)??0)+1);
     }
-    expect([...distribution.values()]).toEqual([100,100,100,100,100,100]);
+    for (const code of codes) expect(distribution.get(code)).toBe(100);
   });
 });

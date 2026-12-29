@@ -49,6 +49,8 @@ describe("shared game manual", () => {
     }
     expect(html.match(/<h1\b/g)).toHaveLength(1);
     expect(html).toContain("Directeur financier");
+    expect(html).toContain("Achats stratégiques réduit le coût du stock de 2 % par niveau");
+    expect(html).toContain("les prix des 3 prochains jours de la saison");
     expect(html).toContain("Les notes déjà acquises sont conservées");
     expect(html).toContain("Poids et surpoids : seuils et barème");
   });

@@ -808,9 +808,10 @@ function StorePanel({
   const selectedWholesaleHistory = selectedProduct
     ? wholesaleHistoryByProduct.get(selectedProduct.id) ?? []
     : [];
-  const selectedWholesalePrices = selectedWholesaleHistory.map(
-    (quote) => quote.unitCost,
-  );
+  const unitCost = selectedProduct
+    ? getCurrentWholesalePrice(selectedProduct, selectedWholesaleHistory.map((quote) => quote.unitCost))
+    : 0;
+  const wholesaleDiscount = management.financialDirectorWholesaleDiscountPercentage ?? 0;
 
   return (
     <div className="space-y-6">
@@ -828,7 +829,14 @@ function StorePanel({
             >
               Rapport des ventes
             </Link>
-            <button type="button" onClick={() => setPurchaseOpen((open) => !open)} className="min-h-11 rounded-xl bg-[var(--fan-primary)] px-4 text-sm font-black text-white transition hover:bg-[var(--fan-secondary)]">Acheter du stock</button>
+            <button type="button" onClick={() => setPurchaseOpen((open) => !open)} aria-expanded={purchaseOpen} className="min-h-11 rounded-xl bg-[var(--fan-primary)] px-4 text-sm font-black text-white transition hover:bg-[var(--fan-secondary)]">
+              Acheter du stock
+              {wholesaleDiscount > 0 && (
+                <span className="ml-2 inline-block rounded-full bg-[var(--fan-accent)] px-2 py-0.5 text-xs text-[var(--fan-ink)]">
+                  −{wholesaleDiscount.toLocaleString("fr-FR")} %
+                </span>
+              )}
+            </button>
           </div>
         </div>
         {shopBonus > 0 && (
@@ -929,11 +937,16 @@ function StorePanel({
                   Cours mondial actualisé à chaque nouvelle journée de jeu.
                   {management.shopSpecialization?.code === "limited_editions"
                     ? " Les prix affichés incluent la remise de votre orientation Commerce opportuniste."
-                    : " Il est identique pour toutes les équipes."}
+                    : wholesaleDiscount > 0 ? null : " Il est identique pour toutes les équipes."}
                 </p>
                 <PriceCourse
                   product={selectedProduct}
                   history={selectedWholesaleHistory}
+                />
+                <WholesaleForecast
+                  current={selectedWholesaleHistory.at(-1)}
+                  discount={wholesaleDiscount}
+                  quotes={management.wholesaleForecast}
                 />
               </div>
               <aside className="rounded-2xl bg-[var(--fan-primary)] p-5 text-white">
@@ -943,12 +956,12 @@ function StorePanel({
                   <input type="number" min={1} max={Math.max(1, capacityLeft)} value={quantity} onChange={(event) => setQuantity(Math.max(1, Math.floor(Number(event.target.value))))} className="mt-2 min-h-11 w-full rounded-xl border border-white/15 bg-white/10 px-4 font-black text-white outline-none focus:border-[var(--fan-accent)]" />
                 </label>
                 <dl className="mt-5 divide-y divide-white/10 border-y border-white/10 text-sm">
-                  <PreviewLine label="Prix unitaire" value={decimalEuroFormatter.format(getCurrentWholesalePrice(selectedProduct, selectedWholesalePrices))} />
-                  <PreviewLine label="Total" value={decimalEuroFormatter.format(quantity * getCurrentWholesalePrice(selectedProduct, selectedWholesalePrices))} />
+                  <PreviewLine label="Prix unitaire" value={decimalEuroFormatter.format(unitCost)} />
+                  <PreviewLine label="Total" value={decimalEuroFormatter.format(quantity * unitCost)} />
                 </dl>
                 <button
                   type="button" disabled={isPending || capacityLeft <= 0 || quantity > capacityLeft}
-                  data-financial-expense={quantity * getCurrentWholesalePrice(selectedProduct, selectedWholesalePrices)}
+                  data-financial-expense={quantity * unitCost}
                   data-financial-label={`le stock ${selectedProduct.name}`}
                   onClick={() => execute(() => purchaseFanClubStockAction({ productId: selectedProduct.id, quantity }))}
                   className="mt-5 min-h-11 w-full rounded-xl bg-[var(--fan-accent)] px-4 text-sm font-black text-[var(--fan-ink)] transition hover:opacity-90 disabled:opacity-45"
@@ -1166,6 +1179,69 @@ function formatStoreMargin(amount: number, rate: number | null): string {
   if (rate === null || !Number.isFinite(rate)) return formattedAmount;
   const formattedRate = Math.round(rate).toLocaleString("fr-FR");
   return `${formattedAmount} · ${rate >= 0 ? "+" : ""}${formattedRate} %`;
+}
+
+export function WholesaleForecast({
+  current,
+  discount,
+  quotes = [],
+}: {
+  current?: FanClubWholesalePrice;
+  discount: number;
+  quotes?: ReadonlyArray<FanClubWholesalePrice>;
+}) {
+  if (!current || !(discount > 0)) return null;
+  const forecast = quotes
+    .filter((quote) => quote.productId === current.productId &&
+      quote.dayNumber > current.dayNumber && quote.dayNumber <= current.dayNumber + 3)
+    .sort((a, b) => a.dayNumber - b.dayNumber);
+
+  return (
+    <div className="mt-4 border-t border-[var(--fan-line)] pt-4 tabular-nums">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-black text-[var(--fan-primary)]">Achats stratégiques</h4>
+        <div className="flex flex-wrap items-center gap-2 text-xs font-black">
+          {current.unitCostBeforeDirector != null && (
+            <span className="text-[var(--fan-muted)]">
+              <span className="sr-only">Avant remise </span>
+              <s>{decimalEuroFormatter.format(current.unitCostBeforeDirector)}</s>
+            </span>
+          )}
+          <span className="rounded-full bg-[var(--fan-primary)] px-2 py-1 text-white">
+            −{discount.toLocaleString("fr-FR")} %
+          </span>
+          <span className="text-sm text-[var(--fan-ink)]">{decimalEuroFormatter.format(current.unitCost)}</span>
+        </div>
+      </div>
+      <p className="mt-1 text-xs font-semibold leading-5 text-[var(--fan-muted)]">
+        La remise du directeur financier s’applique aux achats manuels et automatiques.
+      </p>
+      {forecast.length ? (
+        <>
+          <p className="mt-3 text-xs font-bold text-[var(--fan-ink)]">Prix nets prévus · écart avec aujourd’hui</p>
+          <dl className="mt-2 grid gap-1.5 sm:auto-cols-fr sm:grid-flow-col sm:gap-2">
+            {forecast.map((quote) => {
+              const cents = Math.round((quote.unitCost - current.unitCost) * 100);
+              const trend = cents < 0 ? "text-[#216947]" : cents > 0 ? "text-[#A23D34]" : "text-[var(--fan-muted)]";
+              return (
+                <div key={quote.dayNumber} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--fan-line)] bg-white px-3 py-2 sm:flex-col sm:gap-1">
+                  <dt className="text-xs font-black text-[var(--fan-secondary)]">J{quote.dayNumber}</dt>
+                  <dd className="flex flex-1 flex-wrap items-center justify-between gap-1 text-sm font-black text-[var(--fan-ink)] sm:flex-col">
+                    {decimalEuroFormatter.format(quote.unitCost)}
+                    <span className={`text-xs font-bold ${trend}`}>
+                      {cents === 0 ? "Stable" : (cents < 0 ? "−" : "+") + decimalEuroFormatter.format(Math.abs(cents) / 100)}
+                    </span>
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </>
+      ) : (
+        <p className="mt-2 text-xs font-bold text-[var(--fan-muted)]">Aucun autre jour à prévoir cette saison.</p>
+      )}
+    </div>
+  );
 }
 
 function PriceCourse({
