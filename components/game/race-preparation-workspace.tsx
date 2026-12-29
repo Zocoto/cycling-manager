@@ -398,7 +398,7 @@ export function RacePreparationWorkspace({
           <section aria-label="Usure du tour" className="mt-5 rounded-2xl border border-[#315B3E]/15 bg-white p-4 sm:p-5">
             <h3 className="text-sm font-black text-[#183F37]">Usure du tour</h3>
             <p className="mt-1 text-xs font-semibold text-[#526F63]">
-              Valeur à la dernière arrivée, avant récupération. L’usure débute à zéro.
+              Usure à la dernière arrivée, avant récupération. Les gros efforts l’augmentent. Un coureur usé attaque moins et tient moins bien le rythme.
             </p>
             <ul className="mt-3 grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
               {ridersWithTourWear.map((rider) => (

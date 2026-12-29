@@ -3,8 +3,12 @@ import type { RaceStageSegment } from "./race-profiles";
 import { hasSpecialAbility } from "./special-abilities";
 
 export type TourWear = { value: number; limit: 100 | 110 };
+export type TourWearVersion = 1 | 2;
+export const CURRENT_TOUR_WEAR_VERSION = 2;
+export const TOUR_WEAR_PER_ENERGY_POINT = 0.05;
 
 export const TOUR_WEAR_START_AT = "2026-12-16T23:00:00.000Z";
+// Storage / settlement contract. The sporting rules are versioned separately.
 export const TOUR_WEAR_ENGINE_SUFFIX = "+tour-wear-v1";
 
 export function isTourWearScheduled(
@@ -39,6 +43,7 @@ export function getTourWearIncrement({
   breakawayRating = 50,
   inBreakaway = false,
   timeTrial = false,
+  energySpent,
 }: {
   distanceKm: number;
   terrain?: RaceStageSegment["terrain"];
@@ -49,6 +54,8 @@ export function getTourWearIncrement({
   breakawayRating?: number;
   inBreakaway?: boolean;
   timeTrial?: boolean;
+  /** Energy spent on this section, excluding the cost of existing wear. */
+  energySpent?: number;
 }): number {
   const terrainLoad = terrain === "climb"
     ? 1 + clamp(averageGradientPct, 0, 10) * 0.022
@@ -56,16 +63,40 @@ export function getTourWearIncrement({
   const exposedEffort = inBreakaway
     ? 1.15 - (clamp(breakawayRating, 30, 100) - 50) * 0.006
     : 0;
-  return distanceKm * (timeTrial ? 0.07 : 0.038) * terrainLoad * (cobbles ? 1.08 : 1) *
+  // Tours already running on the original rules have no measured effort.
+  const costPerKm = timeTrial ? 0.07 : energySpent === undefined ? 0.038 : 0.0375;
+  const load = distanceKm * costPerKm * terrainLoad * (cobbles ? 1.08 : 1) *
     (1 + clamp(effort, 0, 0.5) + exposedEffort - clamp(shelter, 0, 0.27));
+  if (energySpent === undefined || distanceKm <= 0) return load;
+
+  // Redistribute the load around a steady pace. Sheltered kilometres cost
+  // less and sustained efforts cost more. The bounds scale with distance so
+  // splitting a sector into extra simulation ticks cannot inflate the bill.
+  const steadyCost = timeTrial ? 0.50 : 0.32;
+  const excess = clamp(energySpent - steadyCost * distanceKm,
+    -0.085 * distanceKm, (timeTrial ? 0.40 : 0.24) * distanceKm);
+  return load + excess * TOUR_WEAR_PER_ENERGY_POINT;
 }
 
-export function getTourWearEnergyMultiplier(wearValue: number): number {
-  return 1 + 0.64 * Math.pow(clamp((wearValue - 45) / 55, 0, 1.15), 1.8);
+function wearPressure(value: number) {
+  return clamp((value - 25) / 75, 0, 85 / 75);
 }
 
-export function getTourWearAttackMultiplier(wearValue: number, form: number): number {
-  const wearMultiplier = 1 - clamp((wearValue - 44) / 50, 0, 1);
+export function getTourWearEnergyMultiplier(wearValue: number, version: TourWearVersion = CURRENT_TOUR_WEAR_VERSION): number {
+  if (version === 1) return 1 + 0.64 * Math.pow(clamp((wearValue - 45) / 55, 0, 1.15), 1.8);
+  const pressure = wearPressure(wearValue);
+  return 1 + pressure * (0.38 + 0.30 * pressure);
+}
+
+/** Temporary loss of pace, also noticeable with energy still in reserve. */
+export function getTourWearPerformancePenalty(wearValue: number): number {
+  const pressure = wearPressure(wearValue);
+  return pressure * (1.8 + 2 * pressure);
+}
+
+export function getTourWearAttackMultiplier(wearValue: number, form: number, version: TourWearVersion = CURRENT_TOUR_WEAR_VERSION): number {
+  const onset = version === 1 ? 44 : 25;
+  const wearMultiplier = 1 - clamp((wearValue - onset) / (94 - onset), 0, 1);
   return wearMultiplier * clamp((form - 25) / 35, 0, 1);
 }
 

@@ -21,7 +21,7 @@ import {
   type StageSimulationInput,
   type StageSimulationResult,
 } from "./race-simulation";
-import { getInitialTourWear, isTourWearScheduled, recoverTourWear } from "./tour-wear";
+import { CURRENT_TOUR_WEAR_VERSION, getInitialTourWear, isTourWearScheduled, recoverTourWear } from "./tour-wear";
 
 export type OfficialStageSimulationRun = {
   stage: RaceCalendarStage;
@@ -61,6 +61,8 @@ export function applyOfficialTourWear({
   return {
     ...input,
     tourWearEnabled: true,
+    // Historical locks predate the version field. Keep their original scale.
+    tourWearVersion: previous ? previous.input.tourWearVersion ?? 1 : CURRENT_TOUR_WEAR_VERSION,
     riders: input.riders.map((rider) => ({
       ...rider,
       tourWear: recoverTourWear(
@@ -142,7 +144,7 @@ export function buildOfficialStageRaceStandings(
 }
 
 export const OFFICIAL_RACE_ENGINE_VERSION =
-  "2026.12-road-race-dynamics-v70";
+  "2026.12-road-race-dynamics-v71";
 
 export type LockedOfficialStageSimulation = {
   stageId: string;

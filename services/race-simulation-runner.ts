@@ -38,21 +38,11 @@ export async function precomputeRequestedOfficialRaceReplay({
   );
   if (!edition) return { loadedStages: 0, durationMs: 0 };
 
-  const replayCalendar: SeasonRaceCalendar = {
-    ...calendar,
-    editions: [
-      {
-        ...edition,
-        stages: edition.stages.filter(
-          (stage) => stage.stageNumber <= targetStageNumber,
-        ),
-      },
-    ],
-  };
   const startedAt = Date.now();
   const directory = await ensureLockedOfficialRaceSimulations(
-    replayCalendar,
+    { ...calendar, editions: [edition] },
     now,
+    targetStageNumber,
   );
   const loadedStages = directory[raceEditionId]?.length ?? 0;
   const result = { loadedStages, durationMs: Date.now() - startedAt };

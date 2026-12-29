@@ -117,9 +117,19 @@ export async function getLockedOfficialRaceSimulations(
 
 export async function ensureLockedOfficialRaceSimulations(
   calendar: SeasonRaceCalendar,
-  now = new Date()
+  now = new Date(),
+  throughStageNumber?: number,
 ): Promise<LockedOfficialRaceSimulationDirectory> {
-  const stageIds = calendar.editions.flatMap((edition) =>
+  // A replay catch-up limits database reads and locks. The engine still needs
+  // the complete route to recognize tour wear and the final road stage.
+  const readCalendar = throughStageNumber === undefined ? calendar : {
+    ...calendar,
+    editions: calendar.editions.map((edition) => ({
+      ...edition,
+      stages: edition.stages.filter((stage) => stage.stageNumber <= throughStageNumber),
+    })),
+  };
+  const stageIds = readCalendar.editions.flatMap((edition) =>
     edition.stages.map((stage) => stage.id)
   );
   if (stageIds.length === 0) return {};
@@ -134,9 +144,9 @@ export async function ensureLockedOfficialRaceSimulations(
     persistedStageResultUnavailabilities,
     persistedCourseUnavailabilities,
   ] = await Promise.all([
-    loadPersistedRiderUnavailabilityWindows(calendar, now),
-    loadPersistedStageResultUnavailabilities(calendar, now),
-    loadPersistedCourseUnavailabilities(calendar, now),
+    loadPersistedRiderUnavailabilityWindows(readCalendar, now),
+    loadPersistedStageResultUnavailabilities(readCalendar, now),
+    loadPersistedCourseUnavailabilities(readCalendar, now),
   ]);
   const persistedStageUnavailabilities = [
     ...persistedStageResultUnavailabilities,
@@ -161,6 +171,7 @@ export async function ensureLockedOfficialRaceSimulations(
     );
 
     for (const [stageIndex, stage] of orderedStages.entries()) {
+      if (throughStageNumber !== undefined && stage.stageNumber > throughStageNumber) break;
       for (const riderId of getPersistedStageResultUnavailableRiderIds({
         raceEditionId: edition.id,
         stageNumber: stage.stageNumber,

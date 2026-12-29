@@ -22,8 +22,15 @@ describe("buildRaceCourseJournal", () => {
     expect(journal.some((entry) => entry.kind === "gap")).toBe(true);
     expect(journal.some((entry) => entry.kind === "junction")).toBe(true);
     expect(journal.some((entry) => entry.kind === "attack")).toBe(true);
-    expect(journal.at(-1)).toMatchObject({ kind: "finish", title: "Victoire" });
-    expect(journal.at(-1)?.detail).toContain("s’impose");
+    const [winner, runnerUp] = simulation.results;
+    const winnerName = simulation.resolvedRiders.find(rider => rider.id === winner.riderId)!.name;
+    expect(journal.at(-1)).toMatchObject({
+      kind: "finish", title: "Victoire", riderIds: [winner.riderId, runnerUp.riderId],
+    });
+    expect(journal.at(-1)?.detail.startsWith(winnerName)).toBe(true);
+    expect(journal.at(-1)?.detail).toContain(
+      runnerUp.gapToWinnerSeconds >= 1 ? "s’impose" : "sur la ligne et remporte la course",
+    );
     expect(journal.map((entry) => entry.distanceKm)).toEqual(
       [...journal].map((entry) => entry.distanceKm).sort((a, b) => a - b),
     );

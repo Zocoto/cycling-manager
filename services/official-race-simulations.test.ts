@@ -3,6 +3,7 @@ import type { SeasonRaceCalendar } from "@/lib/game/race-calendar";
 import { createDemoSimulationInput } from "@/lib/game/race-simulation-demo";
 import { simulateRaceStage, type StageSimulationResult } from "@/lib/game/race-simulation";
 import { buildStageSportingUnavailabilityRows } from "@/lib/game/stage-sporting-unavailabilities";
+import { CURRENT_TOUR_WEAR_VERSION } from "@/lib/game/tour-wear";
 
 const fixture = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, unknown>[]>,
@@ -43,6 +44,7 @@ vi.mock("@/lib/game/race-simulation-demo", async (importOriginal) => {
     riders: edition.engagedRiders, isStageRace: true }) };
 });
 import { ensureLockedOfficialRaceSimulations } from "./official-race-simulations";
+import { precomputeRequestedOfficialRaceReplay } from "./race-simulation-runner";
 
 function createClient() {
   return { from(table: string) {
@@ -88,6 +90,39 @@ describe("official simulations across a batch of tours", () => {
     fixture.forcedInjuryStageId = null;
     fixture.forcedInjuryRiderId = null;
     fixture.snapshotPopularity.mockReset().mockImplementation(async input => input);
+  });
+
+  it("carries wear from a first-stage replay catch-up without locking later stages", async () => {
+    const sample = createDemoSimulationInput("sprint-littoral", "wear-replay");
+    const stages = [13, 17].map((hour, index) => ({
+      id: `stage-${index + 1}`, stageNumber: index + 1, dayNumber: 3,
+      departureAt: `2026-12-29T${hour}:00:00Z`, distanceKm: 154,
+      stageType: "road", status: "planned", segments: sample.segments,
+    }));
+    const calendar = {
+      seasonId: "season", gameYear: 6, currentDayNumber: 3,
+      editions: [{ id: "tour", raceFormat: "stage_race", status: "in_progress",
+        engagedRiders: sample.riders.slice(0, 3), stages }],
+    } as unknown as SeasonRaceCalendar;
+    // Both starts are due. Only the requested stage should be simulated.
+    const now = new Date("2026-12-29T17:01:00Z");
+    const catchUp = await precomputeRequestedOfficialRaceReplay({
+      calendar, raceEditionId: "tour", targetStageNumber: 1, now,
+    });
+    expect(catchUp.loadedStages).toBe(1);
+    expect(fixture.tables.official_stage_simulations).toHaveLength(1);
+    expect(fixture.tables.official_stage_simulations[0]).toMatchObject({
+      stage_id: "stage-1",
+      input_data: { tourWearEnabled: true, tourWearVersion: CURRENT_TOUR_WEAR_VERSION },
+    });
+    const { tour } = await ensureLockedOfficialRaceSimulations(calendar, now);
+    expect(tour).toHaveLength(2);
+    expect(tour[1].input.tourWearVersion).toBe(CURRENT_TOUR_WEAR_VERSION);
+    const finisher = tour[0].simulation.results.find(result => result.status === "finished")!;
+    expect(finisher.tourWear?.value).toBeGreaterThan(0);
+    const nextStart = tour[1].input.riders.find(rider => rider.id === finisher.riderId);
+    expect(nextStart?.tourWear).toEqual(finisher.tourWear);
+    expect(fixture.tables.official_stage_simulations).toHaveLength(2);
   });
 
   it("limits medical exclusions to each tour and preserves every locked scenario on retry", async () => {
