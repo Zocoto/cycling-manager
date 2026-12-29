@@ -25,6 +25,8 @@ export type RiderPlanningEvent = {
   detail: string;
   startDay: number;
   endDay: number;
+  // A tour with rest days is still a single entry in the rider's programme.
+  raceDayRanges?: Array<{ startDay: number; endDay: number }>;
   status: RiderPlanningEventStatus;
   href: string | null;
   raceCategoryCode: RaceCategoryCode | null;
@@ -84,6 +86,17 @@ export function normalizeRiderPlanningEvent(
   return { ...event, startDay, endDay };
 }
 
+function getPlanningSegments(event: RiderPlanningEvent) {
+  if (event.raceDayRanges) {
+    return event.raceDayRanges.flatMap((range) => {
+      const segment = normalizeRiderPlanningEvent({ ...event, ...range });
+      return segment ? [segment] : [];
+    });
+  }
+  const normalized = normalizeRiderPlanningEvent(event);
+  return normalized ? [normalized] : [];
+}
+
 export function assignRiderPlanningEventLanes(
   events: RiderPlanningEvent[],
 ): {
@@ -91,10 +104,7 @@ export function assignRiderPlanningEventLanes(
   laneCount: number;
 } {
   const orderedEvents = events
-    .flatMap((event) => {
-      const normalized = normalizeRiderPlanningEvent(event);
-      return normalized ? [normalized] : [];
-    })
+    .flatMap(getPlanningSegments)
     .sort(
       (left, right) =>
         left.startDay - right.startDay ||
@@ -123,10 +133,8 @@ export function assignRiderPlanningEventLanes(
 
 export function countRiderPlannedDays(events: RiderPlanningEvent[]) {
   const days = new Set<number>();
-  for (const event of events) {
-    const normalized = normalizeRiderPlanningEvent(event);
-    if (!normalized) continue;
-    for (let day = normalized.startDay; day <= normalized.endDay; day += 1) {
+  for (const segment of events.flatMap(getPlanningSegments)) {
+    for (let day = segment.startDay; day <= segment.endDay; day += 1) {
       days.add(day);
     }
   }

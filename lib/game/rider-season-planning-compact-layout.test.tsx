@@ -47,6 +47,27 @@ const planning: TeamRiderSeasonPlanning = {
 };
 
 describe("planning compact de la fiche coureur", () => {
+  it("affiche les deux périodes d’un tour avec repos en gardant un seul événement", () => {
+    const rider = planning.riders[0];
+    const tour = {
+      ...rider.events[0], startDay: 4, endDay: 10,
+      raceDayRanges: [{ startDay: 4, endDay: 7 }, { startDay: 9, endDay: 10 }],
+    };
+    const markup = renderToStaticMarkup(
+      <RiderSeasonPlanning
+        planning={{ ...planning, riders: [{ ...rider, events: [tour] }] }}
+        jersey={FREE_AGENT_RIDER_JERSEY}
+        variant="rider"
+        showEventDetails
+      />,
+    );
+    expect(markup).toContain("grid-column:4 / 8");
+    expect(markup).toContain("grid-column:9 / 11");
+    expect(markup).toContain("J4 → J7 · J9 → J10");
+    expect(markup).toContain("6 jours occupés");
+    expect(markup).toContain("1 événement cette saison");
+  });
+
   it("explique le palier S6 atteint par le calendrier projeté sans modifier Étapovore", () => {
     const markup = renderToStaticMarkup(
       <RiderSeasonPlanning

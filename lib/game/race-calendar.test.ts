@@ -353,6 +353,18 @@ describe("buildCalendarWeeks", () => {
     ).toEqual([0, 1]);
   });
 
+  it("laisse J8 aux championnats nationaux entre les deux blocs du Giro", () => {
+    const stages = [4, 4, 5, 5, 6, 6, 7, 7, 9, 9, 10, 10];
+    const giro = createEdition(
+      "corsa-delle-regioni",
+      stages,
+      stages.map((_, index) => index % 2 === 0 ? "early" : "late"),
+    );
+    expect(buildCalendarWeeks([giro], 35).flatMap(week =>
+      week.segments.map(segment => [segment.startDay, segment.endDay]),
+    )).toEqual([[4, 7], [9, 10]]);
+  });
+
   it("condense cinq étapes de J2 matin à J4 matin", () => {
     const edition = createEdition(
       "tour-condense",

@@ -245,6 +245,7 @@ function PlanningRiderRow({
   currentDayNumber: number;
 }) {
   const layout = assignRiderPlanningEventLanes(rider.events);
+  const plannedDays = countRiderPlannedDays(rider.events);
   const rowHeight = Math.max(70, layout.laneCount * 34 + 18);
 
   return (
@@ -277,9 +278,7 @@ function PlanningRiderRow({
               role="img"
               aria-label={`Drapeau ${rider.countryName}`}
             />
-            {countRiderPlannedDays(rider.events)} jour
-            {countRiderPlannedDays(rider.events) > 1 ? "s" : ""} occupé
-            {countRiderPlannedDays(rider.events) > 1 ? "s" : ""}
+            {plannedDays} jour{plannedDays > 1 ? "s" : ""} occupé{plannedDays > 1 ? "s" : ""}
           </p>
           {rider.raceLoad ? <RiderRaceLoadSummary load={rider.raceLoad} /> : null}
         </div>
@@ -302,7 +301,7 @@ function PlanningRiderRow({
           }}
         >
           {layout.events.map((event) => (
-            <PlanningEventBar key={event.id} event={event} />
+            <PlanningEventBar key={`${event.id}:${event.startDay}`} event={event} />
           ))}
         </div>
         {rider.events.length === 0 ? (
@@ -409,6 +408,7 @@ function PlanningEventBar({
 }
 
 function RiderEventDetails({ rider }: { rider: RiderPlanningEntry }) {
+  const plannedDays = countRiderPlannedDays(rider.events);
   return (
     <div className="border-t border-[#315B3E]/12 bg-[#F7FAF8] px-5 py-6 sm:px-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -422,9 +422,7 @@ function RiderEventDetails({ rider }: { rider: RiderPlanningEntry }) {
           </h3>
         </div>
         <p className="text-xs font-bold text-[#60756E]">
-          {countRiderPlannedDays(rider.events)} journée
-          {countRiderPlannedDays(rider.events) > 1 ? "s" : ""} occupée
-          {countRiderPlannedDays(rider.events) > 1 ? "s" : ""}
+          {plannedDays} journée{plannedDays > 1 ? "s" : ""} occupée{plannedDays > 1 ? "s" : ""}
         </p>
       </div>
       {rider.events.length ? (
@@ -455,8 +453,9 @@ function RiderEventDetails({ rider }: { rider: RiderPlanningEntry }) {
                   {event.detail}
                 </p>
                 <p className="mt-3 text-xs font-black text-[#176951]">
-                  J{event.startDay}
-                  {event.endDay > event.startDay ? ` → J${event.endDay}` : ""}
+                  {(event.raceDayRanges ?? [event]).map(({ startDay, endDay }) =>
+                    endDay > startDay ? `J${startDay} → J${endDay}` : `J${startDay}`,
+                  ).join(" · ")}
                 </p>
               </article>
             );

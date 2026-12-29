@@ -520,7 +520,7 @@ export function SeasonCalendar({
               <RaceImportanceBadge importance="monument" compact />
               Monument
             </span>
-            <span>Les tours enchaînent une étape à chaque demi-journée.</span>
+            <span>Les tours comptent jusqu’à deux étapes par jour. Une coupure indique une pause.</span>
           </div>
 
       <div className="mt-7 hidden space-y-4 md:block">

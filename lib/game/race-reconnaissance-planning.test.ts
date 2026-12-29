@@ -94,6 +94,17 @@ describe("race reconnaissance planning", () => {
     expect(candidates.filter((candidate) => candidate.available).map((candidate) => candidate.dayNumber)).toEqual([31, 32]);
   });
 
+  it.each([4, 10])("offers J2–J3 from J1 to recon a Giro stage on J%i", (dayNumber) => {
+    const candidates = getRecognitionDateCandidates({
+      stage: { dayNumber, editionStartDayNumber: 4, editionEndDayNumber: 10 },
+      currentDayNumber: 1,
+      seasonDays,
+      riders: [createRider("rider-a", []), createRider("rider-b", [])],
+    });
+    expect(candidates.filter(day => day.available).map(day => [day.dayNumber, day.endDayNumber]))
+      .toEqual([[2, 3]]);
+  });
+
   it("returns only two-day windows shared by every selected rider", () => {
     const firstRider = createRider("rider-a", [
       {

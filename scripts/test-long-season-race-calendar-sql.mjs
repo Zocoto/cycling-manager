@@ -271,6 +271,64 @@ try {
   assert.deepEqual(await rows(stageSnapshot,[s7,movedSlugs]),stagesAfter);
   assert.equal(await scalar("select status from public.seasons where id=$1",[s7]),"planned");
 
+  // Rehearse the Giro move against the already-published S7 calendar.
+  const giro = "corsa-delle-regioni";
+  const openingSlugs = [giro,"desert-to-sky-classic","mur-de-catalogne"];
+  const moveGiro = sqlFile("20261228130000_allow_giro_reconnaissance");
+  const openingBefore = await rows(stageSnapshot,[s7,openingSlugs]);
+  const otherRaces = await scalar(unaffectedSnapshot,[s7,openingSlugs]);
+  const beforeGiroPlan = await scalar(anchorDefinition);
+  const giroEdition = openingBefore.find(stage => stage.slug === giro).race_edition_id;
+  await db.query("insert into public.race_registrations (race_edition_id,status) values ($1,'pending')",[giroEdition]);
+  await assert.rejects(() => db.exec(moveGiro), /already committed/i);
+  await db.exec("rollback");
+  assert.equal(await scalar(anchorDefinition),beforeGiroPlan);
+  assert.deepEqual(await rows(stageSnapshot,[s7,openingSlugs]),openingBefore);
+  await db.query("delete from public.race_registrations where race_edition_id=$1",[giroEdition]);
+
+  const checkOpening = async (season) => {
+    const opening = await rows(`select race.slug,stage.stage_number,day.day_number,stage.day_slot,
+      to_char(stage.departure_at at time zone 'Europe/Paris','HH24:MI') as start_time
+      ${schedule} where edition.season_id=$1 and race.slug=any($2::text[]) order by race.slug,stage.stage_number`,
+      [season,openingSlugs]);
+    assert.deepEqual(opening,[
+      ...[4,5,6,7,9,10].flatMap((day_number, index) => [
+        {slug:giro,stage_number:index*2+1,day_number,day_slot:"early",start_time:"14:00"},
+        {slug:giro,stage_number:index*2+2,day_number,day_slot:"late",start_time:"18:00"},
+      ]),
+      {slug:"desert-to-sky-classic",stage_number:1,day_number:2,day_slot:"early",start_time:"14:00"},
+      {slug:"mur-de-catalogne",stage_number:1,day_number:3,day_slot:"late",start_time:"18:00"},
+    ]);
+    assert.equal(await scalar(`select count(*)::integer ${schedule} where edition.season_id=$1 and race.slug=any($2::text[])
+      and (stage.departure_at at time zone 'Europe/Paris')::date=day.calendar_date
+      and (stage.stage_number<>1 or (
+        (edition.registration_closes_at at time zone 'Europe/Paris') = day.calendar_date::timestamp
+          + case stage.day_slot when 'early' then time '08:00' else time '12:00' end
+        and edition.withdrawal_closes_at=edition.registration_closes_at
+        and edition.wildcard_closes_at=stage.departure_at-interval '24 hours'))`,[season,openingSlugs]),14);
+    assert.equal(await scalar(`select count(*)::integer from (${raceDays}
+      and race.competition_type='standard' and day.day_number=any(private.long_season_protected_days())) blocked`,[season]),0);
+    assert.equal(await scalar(overlaps,[season]),0);
+    assert.equal(await scalar(`select count(*)::integer from (
+      select day.day_number ${schedule} join public.race_categories c on c.id=edition.race_category_id
+      where edition.season_id=$1 and race.competition_type='standard' and stage.status<>'cancelled' and edition.status<>'cancelled'
+      group by grouping sets ((day.day_number,race.country_id),(day.day_number))
+      having case when grouping(race.country_id)=0 then count(distinct edition.id)>1
+        else count(distinct edition.id) filter(where c.code='elite')>2 end
+    ) clashes`,[season]),0);
+  };
+  await db.exec(moveGiro);
+  await checkOpening(s7);
+  const openingAfter = await rows(stageSnapshot,[s7,openingSlugs]);
+  assert.deepEqual(openingAfter.map(s => s.metadata),openingBefore.map(s =>
+    s.slug === "desert-to-sky-classic" ? {...s.metadata,day_slot:"early"} : s.metadata));
+  assert.equal(await scalar(`select count(distinct race.competition_type)::integer ${schedule} where edition.season_id=$1
+    and race.competition_type in ('national_road','national_time_trial') and day.day_number=8`,[s7]),2);
+  assert.equal(await scalar("select private.prepare_long_season_race_calendar($1)",[s7]),0);
+  assert.deepEqual(await rows(stageSnapshot,[s7,openingSlugs]),openingAfter);
+  assert.equal(await scalar(unaffectedSnapshot,[s7,openingSlugs]),otherRaces);
+  assert.equal(await scalar("select start_day from private.elite_calendar_plan_for_year(6) where slug=$1",[giro]),2);
+
   // The actual junior generator must place edition dates and linked stages together.
   await scalar("select public.ensure_development_race_calendar($1)",[s7]);
   assert.deepEqual(await rows(`select competition_type,min(stage.day_number)::integer as first,max(stage.day_number)::integer last
@@ -302,11 +360,34 @@ try {
   assert.equal(await scalar("select private.federation_event_day(6,'world_championship',26)"),26);
   assert.equal(await scalar("select private.federation_event_day(7,'world_championship',26)"),34);
 
+  // Feed the old consecutive dates into the real S8 insert trigger. A federation
+  // vote forces the full placement loop, including the break for J8 nationals.
+  await db.exec("begin");
+  await db.query(`insert into public.race_editions(race_id,season_id,race_category_id,status)
+    select e.race_id,$2,e.race_category_id,'planned' from public.race_editions e join public.races r on r.id=e.race_id
+    where e.season_id=$1 and r.slug=any($3::text[])`,[s7,s8,openingSlugs]);
+  await db.query(`insert into public.stages(race_edition_id,season_day_id,stage_number,status,day_slot,departure_at)
+    select e.id,d.id,old.stage_number,'planned',old.day_slot,d.calendar_date + time '14:00'
+    from public.race_editions e join public.races r on r.id=e.race_id
+    join jsonb_to_recordset($2::jsonb) old(slug text,stage_number integer,day_number integer,day_slot text) on old.slug=r.slug
+    join public.season_days d on d.season_id=e.season_id and d.day_number=old.day_number
+    where e.season_id=$1`,[s8,JSON.stringify(openingBefore)]);
+  await checkOpening(s8);
+  await scalar("select public.compact_planned_stage_races($1)",[s8]);
+  await checkOpening(s8);
+  await db.exec(`insert into public.national_federation_race_projects
+    (id,country_id,status,activation_game_year,start_day_number,start_day_slot,stage_blueprint)
+    values (gen_random_uuid(),gen_random_uuid(),'voting',8,14,'early','[{}]')`);
+  assert.equal(await scalar("select private.prepare_long_season_race_calendar($1)",[s8]),0);
+  await db.exec("set constraints all immediate");
+  await checkOpening(s8);
+  await db.exec("rollback");
+
   const peakStandardSlot = await scalar(`select max(stages)::integer from (
     select day.day_number,stage.day_slot,count(*) stages ${schedule}
     where race.competition_type='standard' group by day.day_number,stage.day_slot
   ) slots`);
-  console.log(`S7 races: ${initialStageCount} stages preserved. Exact activation ${activatedInMs} ms. Peak standard stages per slot: ${peakStandardSlot}. 35-day layout, pro/junior championships, federation reservations and Monument dates verified.`);
+  console.log(`S7 races: ${initialStageCount} stages preserved. Exact activation ${activatedInMs} ms. Peak standard stages per slot: ${peakStandardSlot}. 35-day layout, pro/junior championships, federation reservations, Monument dates and S7/S8 Giro dates verified.`);
 } catch (error) {
   console.error(error.message, error.detail ?? "", error.where?.split("\n").slice(-7).join("\n") ?? "",
     error.stack?.split("\n").find(line => line.includes("test-long-season-race-calendar-sql.mjs:")) ?? "");

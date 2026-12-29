@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { assignRiderPlanningEventLanes, countRiderPlannedDays } from "@/lib/game/rider-season-planning";
 
 const mock = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({
@@ -87,6 +88,40 @@ function register(index: number, federation = false) {
 }
 
 describe("planning des coureurs avec un grand calendrier", () => {
+  it.each([false, true])("laisse J8 libre entre deux blocs d'étapes, inscription aux CN = %s", async (withChampionship) => {
+    tables.seasons[0].game_year = 7;
+    tables.seasons[0].current_day_number = 8;
+    tables.rider_season_ratings[0].season_race_days = 8;
+    addCalendar(2, 12);
+    register(0);
+    [4, 4, 5, 5, 6, 6, 7, 7, 9, 9, 10, 10].forEach((day, index) => {
+      tables.stages[index].season_day_id = `day-${day}`;
+      if (day < 8) tables.stages[index].status = "completed";
+    });
+    if (withChampionship) {
+      tables.races[1].race_format = "one_day";
+      tables.stages = tables.stages.slice(0, 13);
+      tables.stages[12].season_day_id = "day-8";
+      register(1);
+    }
+
+    const planning = await getCurrentTeamRiderSeasonPlanning({ authUserId: "user" });
+    const rider = planning!.riders[0];
+    expect(rider.events).toHaveLength(withChampionship ? 2 : 1);
+    expect(rider.events[0]).toMatchObject({
+      id: "race:registration-0:rider", startDay: 4, endDay: 10, status: "active",
+      detail: expect.stringContaining("12 étapes"),
+      raceDayRanges: [{ startDay: 4, endDay: 7 }, { startDay: 9, endDay: 10 }],
+    });
+    expect(countRiderPlannedDays(rider.events)).toBe(withChampionship ? 7 : 6);
+    expect(rider.raceLoad).toMatchObject({ raceDays: 8, projectedRaceDays: withChampionship ? 13 : 12 });
+    const layout = assignRiderPlanningEventLanes(rider.events);
+    expect(layout.laneCount).toBe(1);
+    expect(layout.events.filter((event) => event.startDay <= 8 && event.endDay >= 8).map((event) => event.id))
+      .toEqual(withChampionship ? ["race:registration-1:rider"] : []);
+    expect(mock.from.mock.calls.filter(([table]) => table === "stages")).toHaveLength(1);
+  });
+
   it("compte chaque étape future, y compris deux le même jour, sans relire les résultats", async () => {
     tables.seasons[0].game_year = 5;
     tables.rider_season_ratings[0].season_race_days = 29;
@@ -100,6 +135,7 @@ describe("planning des coureurs avec un grand calendrier", () => {
     tables.stages[3].season_day_id = "day-2";
     const planning = await getCurrentTeamRiderSeasonPlanning({ authUserId: "user" });
     expect(planning?.riders[0].raceLoad).toEqual({ raceDays: 29, projectedRaceDays: 31, warning: "projected" });
+    expect(planning?.riders[0].events[0]).not.toHaveProperty("raceDayRanges");
     expect(mock.from.mock.calls.some(([table]) => table === "stage_results" || table === "rider_morale_events")).toBe(false);
     expect(mock.rpc).not.toHaveBeenCalled();
   });

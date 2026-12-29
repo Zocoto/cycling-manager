@@ -404,17 +404,16 @@ export async function getCurrentTeamRiderSeasonPlanning({
     const category = edition
       ? categoryById.get(edition.race_category_id)
       : null;
-    const stageDays = edition
-      ? (stagesByEditionId.get(edition.id) ?? []).flatMap((stage) => {
-          const day = dayById.get(stage.season_day_id);
-          return day ? [day.day_number] : [];
-        })
-      : [];
+    const editionStages = edition ? stagesByEditionId.get(edition.id) ?? [] : [];
+    const stageDays = editionStages.flatMap((stage) => {
+      const day = dayById.get(stage.season_day_id);
+      return day ? [day.day_number] : [];
+    });
     if (!registration || !edition || !race || stageDays.length === 0) {
       continue;
     }
     const remainingStageIds = remainingStageIdsByRiderId.get(roster.rider_id) ?? new Set<string>();
-    for (const stage of stagesByEditionId.get(edition.id) ?? []) {
+    for (const stage of editionStages) {
       if (edition.status !== "cancelled" && !["completed", "cancelled"].includes(stage.status)
         && (dayById.get(stage.season_day_id)?.day_number ?? 0) >= currentDayNumber) {
         remainingStageIds.add(stage.id);
@@ -423,6 +422,9 @@ export async function getCurrentTeamRiderSeasonPlanning({
     remainingStageIdsByRiderId.set(roster.rider_id, remainingStageIds);
     const startDay = Math.min(...stageDays);
     const endDay = Math.max(...stageDays);
+    const raceDayRanges = race.race_format === "stage_race" && stageDays.length === editionStages.length
+      ? getRaceDayRanges(stageDays)
+      : [];
     const categoryCode = toRaceCategoryCode(category?.code);
     addEvent(eventsByRiderId, roster.rider_id, {
       id: `race:${registration.id}:${roster.rider_id}`,
@@ -440,6 +442,7 @@ export async function getCurrentTeamRiderSeasonPlanning({
       ].join(" · "),
       startDay,
       endDay,
+      ...(raceDayRanges.length > 1 ? { raceDayRanges } : {}),
       status: getRiderPlanningEventStatus({
         startDay,
         endDay,
@@ -590,6 +593,16 @@ export async function getCurrentTeamRiderSeasonPlanning({
     days: mapPlanningDays(days),
     riders: planningRiders,
   };
+}
+
+function getRaceDayRanges(stageDays: number[]) {
+  const ranges: Array<{ startDay: number; endDay: number }> = [];
+  for (const day of [...new Set(stageDays)].sort((a, b) => a - b)) {
+    const last = ranges.at(-1);
+    if (last && day === last.endDay + 1) last.endDay = day;
+    else ranges.push({ startDay: day, endDay: day });
+  }
+  return ranges;
 }
 
 async function loadContext(admin: AdminClient, authUserId: string) {
