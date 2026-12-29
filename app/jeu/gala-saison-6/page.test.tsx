@@ -19,7 +19,7 @@ import Page from "./page";
 const base = {
   isOpen: true, closesAt: gala.closesAt, team: { id: "club", name: "Club S6" },
   selections: {}, program: null, riders: [],
-  programCapacity: { limit: 22, counts: { "pro-tour": 3, continental: 4 } },
+  courseCounts: { "pt-strade": 17, "pt-sanremo": 18, "pt-angliru": 17, "ct-e3": 21, "ct-sestriere": 21, "ct-champs": 22 },
 };
 
 beforeEach(() => {

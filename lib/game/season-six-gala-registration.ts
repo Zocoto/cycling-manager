@@ -4,12 +4,12 @@ import type { GalaS6Rider, SeasonSixGalaContext } from "./season-six-gala-regist
 export type { GalaS6Rider, SeasonSixGalaContext };
 
 // Keep the validation schemas and the elevation data out of the editor bundle.
-export function getSeasonSixGalaProgramCapacity(context: SeasonSixGalaContext | undefined, program: SeasonSixGalaProgram) {
-  const count = context?.programCapacity?.counts[program] ?? null;
+export function getSeasonSixGalaCourseCapacity(context: SeasonSixGalaContext | undefined, courseId: string) {
+  const count = context?.courseCounts?.[courseId] ?? null;
   return {
     count,
-    limit: SEASON_SIX_GALA.maxTeamsPerProgram,
-    isFull: count !== null && count >= SEASON_SIX_GALA.maxTeamsPerProgram,
+    limit: SEASON_SIX_GALA.maxTeamsPerCourse,
+    isFull: count !== null && count >= SEASON_SIX_GALA.maxTeamsPerCourse,
   };
 }
 

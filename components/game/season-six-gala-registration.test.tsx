@@ -57,7 +57,7 @@ const context: SeasonSixGalaContext = {
   isOpen: true, closesAt: SEASON_SIX_GALA.registrationClosesAt,
   team: { id: "local-team", name: "Local team" }, program: null, selections: {},
   riders: ids.map((rider_id, index) => ({ rider_id, first_name: "Local", last_name: String(index), mountain: 70, hills: 70, flat: 70, time_trial: 70, cobbles: 70, sprint: 70 })),
-  programCapacity: { limit: 22, counts: { "pro-tour": 21, continental: 22 } },
+  courseCounts: { "pt-strade": 21, "pt-sanremo": 21, "pt-angliru": 21, "ct-e3": 21, "ct-sestriere": 21, "ct-champs": 22 },
 };
 function render(value = context) {
   runtime.cursor = 0;
@@ -94,6 +94,10 @@ function category(tree: unknown, key: string) {
   return find(tree, node => node.props["data-gala-program-capacity"] === key).props;
 }
 
+function tab(tree: unknown, key: string) {
+  return find(tree, node => node.props["data-gala-course-capacity"] === key);
+}
+
 describe("inscriptions au gala S6", () => {
   it("verrouille le programme à l’enregistrement puis le libère après retrait confirmé", async () => {
     openEditor(render());
@@ -114,21 +118,54 @@ describe("inscriptions au gala S6", () => {
     expect(category(render(), "continental").disabled).toBe(false);
   });
 
-  it("garde le brouillon en cas de perte de la dernière place", async () => {
+  it("inscrit une nouvelle équipe à Harelbeke et au Finestre sans prendre de place sur les Champs déjà complets", async () => {
+    (category(render(), "continental").onClick as () => void)();
+    openEditor(render());
+    const before = render();
+    expect(text(before)).toContain("2 / 3 courses disponibles");
+    expect(text(tab(before, "ct-e3"))).toContain("21 / 22 équipes · 1 place");
+    expect(text(tab(before, "ct-sestriere"))).toContain("21 / 22 équipes · 1 place");
+    expect(text(tab(before, "ct-champs"))).toContain("22 / 22 équipes · Complète");
+    ids.slice(0, 7).forEach(id => toggle(before, id));
+    (tab(render(), "ct-sestriere").props.onClick as () => void)();
+    ids.forEach(id => toggle(render(), id));
+    (tab(render(), "ct-champs").props.onClick as () => void)();
+    const ready = render();
+    expect(find(ready, element => "rider" in element.props).props.disabled).toBe(true);
+    expect(text(ready)).toContain("Cette course est complète.");
+    expect(saveButton(ready).props.disabled).toBe(false);
+    expect(JSON.parse(draft(ready))).toEqual({ "ct-e3": ids.slice(0, 7), "ct-sestriere": ids, "ct-champs": [] });
+    await submit(ready);
+    expect(runtime.save).toHaveBeenCalledOnce();
+    expect(category(render(), "pro-tour").disabled).toBe(true);
+  });
+
+  it("garde le brouillon en cas de perte de la dernière place et permet de vider la seule course complète", async () => {
     openEditor(render());
     ids.forEach(id => toggle(render(), id));
+    (tab(render(), "pt-sanremo").props.onClick as () => void)();
+    ids.forEach(id => toggle(render(), id));
     const ready = render();
-    runtime.save.mockResolvedValue({ status: "error", message: "Cette catégorie est complète." });
+    runtime.save.mockResolvedValue({ status: "error", message: "Cette course est complète." });
     await submit(ready);
-    const full = render({ ...context, programCapacity: { limit: 22, counts: { "pro-tour": 22, continental: 22 } } });
+    const refreshed = { ...context, courseCounts: { ...context.courseCounts, "pt-strade": 22 } };
+    const full = render(refreshed);
     expect(saveButton(full).props.disabled).toBe(true);
     expect(draft(full)).toBe(draft(ready));
     expect(category(full, "continental").disabled).toBe(false);
     expect(runtime.unsaved).toHaveBeenLastCalledWith(true);
+    (tab(full, "pt-strade").props.onClick as () => void)();
+    const clear = find(render(refreshed), node => text(node) === "Vider cette course");
+    expect(clear.props.disabled).toBe(false);
+    (clear.props.onClick as () => void)();
+    const remaining = render(refreshed);
+    expect(saveButton(remaining).props.disabled).toBe(false);
+    expect(JSON.parse(draft(remaining))).toEqual({ "pt-strade": [], "pt-sanremo": ids, "pt-angliru": [] });
   });
 
-  it("laisse une équipe inscrite modifier sa composition quand la catégorie est pleine", () => {
+  it("laisse modifier une course complète déjà réservée sans permettre d’en ajouter une autre complète", () => {
     const saved: SeasonSixGalaContext = { ...context, program: "continental",
+      courseCounts: { ...context.courseCounts, "ct-e3": 22, "ct-sestriere": 22 },
       selections: { "ct-e3": ids.slice(0, 7) },
       riders: context.riders.map((rider, i) => ({ ...rider, sprint: 76, continentalAdmitted: i < 7 })) };
     openEditor(render(saved));
@@ -142,10 +179,24 @@ describe("inscriptions au gala S6", () => {
     const edit = { ...saved, riders: context.riders };
     toggle(render(edit), ids[7]);
     expect(saveButton(render(edit)).props.disabled).toBe(false);
+    (tab(render(edit), "ct-sestriere").props.onClick as () => void)();
+    const other = render(edit);
+    expect(find(other, element => "rider" in element.props).props.disabled).toBe(true);
+    expect(saveButton(other).props.disabled).toBe(false);
+  });
+
+  it("ouvre la première course disponible et bloque uniquement les courses sans compteur", () => {
+    const partial = { ...context, courseCounts: { "pt-sanremo": 21, "pt-angliru": 22 } };
+    openEditor(render(partial));
+    expect(tab(render(partial), "pt-sanremo").props["aria-pressed"]).toBe(true);
+    (tab(render(partial), "pt-strade").props.onClick as () => void)();
+    const unknown = render(partial);
+    expect(text(unknown)).toContain("Rechargez la page pour vérifier les places disponibles");
+    expect(find(unknown, element => "rider" in element.props).props.disabled).toBe(true);
   });
 
   it("bascule de catégorie avant validation et isole les deux brouillons", () => {
-    const both = { ...context, programCapacity: { limit: 22 as const, counts: { "pro-tour": 2, continental: 7 } } };
+    const both = context;
     openEditor(render(both));
     toggle(render(both), ids[0]);
     (category(render(both), "continental").onClick as () => void)();

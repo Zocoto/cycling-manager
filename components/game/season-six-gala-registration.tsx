@@ -7,7 +7,7 @@ import {
 } from "@/app/jeu/gala-saison-6/actions";
 import {
   buildSeasonSixGalaSelections,
-  getSeasonSixGalaProgramCapacity,
+  getSeasonSixGalaCourseCapacity,
   initialGalaS6RegistrationState,
   isSeasonSixGalaContinentalRiderEligible,
   type GalaS6Rider,
@@ -37,17 +37,28 @@ export function SeasonSixGalaRegistration({ context }: { context: SeasonSixGalaC
 function Editor({ context }: { context: SeasonSixGalaContext }) {
   const id = useId();
   const [program, setProgram] = useState<SeasonSixGalaProgram>(context.program ?? "pro-tour");
-  const courses = GALA_S6_COURSES.filter(course => course.program === program);
-  const [activeCourse, setActiveCourse] = useState(() => courses.find(c => context.selections[c.id]?.length)?.id ?? courses[0].id);
-  const course = courses.find(value => value.id === activeCourse) ?? courses[0];
+  const [activeCourse, setActiveCourse] = useState(() => GALA_S6_COURSES.find(c => context.selections[c.id]?.length)?.id);
   const [selections, setSelections] = useState(context.selections);
   const [saved, setSaved] = useState({ program: context.program, selections: context.selections });
   const [editorOpen, setEditorOpen] = useState(false);
   const [confirmWithdrawal, setConfirmWithdrawal] = useState(false);
   const [lastMutation, setLastMutation] = useState<"save" | "withdraw" | null>(null);
   const [sort, setSort] = useState<{ key: Rating | "name"; descending: boolean } | null>(null);
+  const slots = GALA_S6_COURSES.map(course => {
+    const capacity = getSeasonSixGalaCourseCapacity(context, course.id);
+    // A saved lineup holds its place in this race only, even when the DS is editing it.
+    const registered = Boolean(saved.selections[course.id]?.length);
+    return { course, ...capacity, registered, blocked: !registered && (capacity.count === null || capacity.isFull) };
+  });
+  const courses = slots.filter(slot => slot.course.program === program);
+  const current = courses.find(slot => slot.course.id === activeCourse)
+    ?? courses.find(slot => selections[slot.course.id]?.length)
+    ?? courses.find(slot => !slot.blocked)
+    ?? courses[0];
+  const course = current.course;
   const selected = selections[course.id] ?? [];
   const submitted = buildSeasonSixGalaSelections(program, selections);
+  const blockedDraft = courses.find(slot => slot.blocked && submitted[slot.course.id].length > 0);
   const dirty = JSON.stringify(submitted) !== JSON.stringify(buildSeasonSixGalaSelections(program, saved.selections));
   const anyChanges = GALA_S6_COURSES.some(value => JSON.stringify(selections[value.id] ?? []) !== JSON.stringify(saved.selections[value.id] ?? []));
   useUnsavedManagementChanges(anyChanges);
@@ -77,8 +88,6 @@ function Editor({ context }: { context: SeasonSixGalaContext }) {
     return result;
   }, initialGalaS6RegistrationState);
   const pending = saving || withdrawing;
-  const capacity = getSeasonSixGalaProgramCapacity(context, program);
-  const capacityBlocked = saved.program === null && (capacity.count === null || capacity.isFull);
 
   if (context.unavailable) return <section id="inscriptions-gala-s6" className={`${styles.panel} ${theme.panel}`}>
     <p role="alert">Les inscriptions sont temporairement indisponibles. Rechargez la page dans quelques instants.</p>
@@ -93,7 +102,10 @@ function Editor({ context }: { context: SeasonSixGalaContext }) {
   const present = new Set(context.riders.map(rider => rider.rider_id));
   const hasDepartedRiders = Object.values(submitted).some(ids => ids.some(riderId => !present.has(riderId)));
   const invalid = Object.values(submitted).some(ids => ids.some(riderId => !allowed.has(riderId)));
-  const complete = Object.values(submitted).filter(ids => ids.length >= SEASON_SIX_GALA.minRiders && ids.length <= SEASON_SIX_GALA.maxRiders).length;
+  const complete = courses.filter(slot => {
+    const count = submitted[slot.course.id].length;
+    return !slot.blocked && count >= SEASON_SIX_GALA.minRiders && count <= SEASON_SIX_GALA.maxRiders;
+  }).length;
   const incomplete = Object.values(submitted).some(ids => ids.length > 0 && (ids.length < SEASON_SIX_GALA.minRiders || ids.length > SEASON_SIX_GALA.maxRiders));
   const valid = complete > 0 && !incomplete && !invalid;
   const primary: Rating = course.profile === "Montagne" ? "mountain" : course.profile === "Vallons" ? "hills" : course.profile === "Pavés" ? "cobbles" : "sprint";
@@ -106,6 +118,7 @@ function Editor({ context }: { context: SeasonSixGalaContext }) {
     || a.last_name.localeCompare(b.last_name, "fr") || a.rider_id.localeCompare(b.rider_id));
   function toggle(riderId: string) {
     setLastMutation(null);
+    if (current.blocked && !selected.includes(riderId)) return;
     setSelections(previous => {
       const current = previous[course.id] ?? [];
       return { ...previous, [course.id]: current.includes(riderId)
@@ -116,7 +129,7 @@ function Editor({ context }: { context: SeasonSixGalaContext }) {
   function changeSort(key: Rating | "name") {
     setSort({ key, descending: sortKey === key ? !descending : key !== "name" });
   }
-  const disabled = !context.isOpen || pending || capacityBlocked;
+  const disabled = !context.isOpen || pending;
 
   return <section id="inscriptions-gala-s6" className={`${styles.panel} ${theme.panel} ${saved.program ? styles.registeredPanel : ""}`} aria-labelledby={`${id}-title`}>
     <header className={styles.heading}>
@@ -127,7 +140,8 @@ function Editor({ context }: { context: SeasonSixGalaContext }) {
     <p className={styles.deadline}>Fin des inscriptions · <time dateTime={context.closesAt}>{SEASON_SIX_GALA.registrationDeadlineLabel}</time></p>
     <div className={theme.programs} role="group" aria-label="Choisir la catégorie de mon équipe">
       {programs.map(value => {
-        const { count, limit, isFull } = getSeasonSixGalaProgramCapacity(context, value);
+        const races = slots.filter(slot => slot.course.program === value);
+        const available = races.filter(slot => slot.count !== null && !slot.isFull).length;
         const locked = Boolean(saved.program && saved.program !== value);
         return <button type="button" key={value} aria-pressed={program === value}
           disabled={pending || locked} data-gala-program-capacity={value}
@@ -138,16 +152,11 @@ function Editor({ context }: { context: SeasonSixGalaContext }) {
             setLastMutation(null);
           }}>
           <strong>{programName(value)}</strong>
-          <span>{count === null ? "Places indisponibles" :
-            <>{count} / {limit} équipes{isFull ? " · Complet" : ""}</>}</span>
+          {context.isOpen && <span>{!available && races.some(slot => slot.count === null) ? "Places indisponibles" :
+            <>{available} / {races.length} courses disponibles</>}</span>}
         </button>;
       })}
     </div>
-    {context.isOpen && capacityBlocked ? <p className={styles.notice}>
-      {capacity.isFull
-        ? "Cette catégorie est complète. Vous pouvez encore consulter les compositions."
-        : "Rechargez la page pour vérifier les places disponibles avant de vous inscrire."}
-    </p> : null}
     {saved.program ? <p className={styles.savedProgram}><strong>Inscription confirmée en {programName(saved.program)}</strong> · {Object.values(saved.selections).filter(ids => (ids?.length ?? 0) >= 7).length} / 3 courses.</p> : null}
     {!context.isOpen ? <p role="status" className={styles.notice}>Les inscriptions sont closes.{saved.program ? " Vos compositions restent consultables." : null}</p> : null}
     {context.isOpen || saved.program ? <details className={styles.editor} data-gala-own-editor open={editorOpen}
@@ -156,11 +165,23 @@ function Editor({ context }: { context: SeasonSixGalaContext }) {
       {editorOpen ? <div className={styles.editorBody}>
     {context.isOpen ? <p className={styles.instructions}>Une seule catégorie par DS. Choisissez 7 à 8 coureurs par course. Vous pouvez enregistrer une course, puis compléter les autres plus tard.</p> : null}
     <div className={styles.courseTabs} role="group" aria-label="Course à composer">
-      {courses.map(value => <button key={value.id} type="button" aria-pressed={course.id === value.id}
+      {courses.map(({ course: value, count, limit, isFull, registered }) => <button key={value.id} type="button" aria-pressed={course.id === value.id}
+        data-gala-course-capacity={value.id}
         disabled={pending} onClick={() => { setActiveCourse(value.id); setSort(null); }}>
-        <strong>{value.name}</strong><span>{(selections[value.id] ?? []).length} / 8 coureurs</span>
+        <strong>{value.name}</strong>
+        <span>
+          {(selections[value.id] ?? []).length} / 8 coureurs
+          {context.isOpen && <span>{count === null ? "Places indisponibles" :
+            <>{count} / {limit} équipes{registered ? " · Inscrite" : isFull ? " · Complète" : count === limit - 1 ? " · 1 place" : ""}</>}</span>}
+        </span>
       </button>)}
     </div>
+    {context.isOpen && (blockedDraft || current.blocked) ? <p className={styles.notice} role="status">
+      {blockedDraft && <strong>{blockedDraft.course.name} · </strong>}
+      {!(blockedDraft ?? current).isFull
+        ? "Rechargez la page pour vérifier les places disponibles avant de vous inscrire."
+        : blockedDraft ? "Videz les courses complètes non enregistrées pour valider les autres." : "Cette course est complète."}
+    </p> : null}
     <form action={action} onReset={event => event.preventDefault()}>
       <input type="hidden" name="program" value={program} />
       <input type="hidden" name="previousProgram" value={saved.program ?? ""} />
@@ -175,7 +196,7 @@ function Editor({ context }: { context: SeasonSixGalaContext }) {
           {ratings.map(([key, label]) => <th key={key} scope="col" aria-sort={sortKey === key ? descending ? "descending" : "ascending" : "none"}>
             <button type="button" onClick={() => changeSort(key)}>{label} {sortKey === key ? descending ? "↓" : "↑" : "↕"}</button></th>)}
         </tr></thead><tbody>{riders.map(rider => <RiderChoice key={rider.rider_id} rider={rider} checked={selected.includes(rider.rider_id)}
-          ineligible={!allowed.has(rider.rider_id)} disabled={disabled || (!selected.includes(rider.rider_id) && (selected.length >= SEASON_SIX_GALA.maxRiders || !allowed.has(rider.rider_id)))}
+          ineligible={!allowed.has(rider.rider_id)} disabled={disabled || (!selected.includes(rider.rider_id) && (current.blocked || selected.length >= SEASON_SIX_GALA.maxRiders || !allowed.has(rider.rider_id)))}
           onToggle={() => toggle(rider.rider_id)} />)}</tbody></table>
       </div>
       {context.isOpen && invalid ? <div role="alert" className={styles.error}><p>Un coureur sélectionné n’est plus éligible. Retirez-le avant d’enregistrer.</p>
@@ -185,7 +206,7 @@ function Editor({ context }: { context: SeasonSixGalaContext }) {
         }}>Retirer les coureurs sortis de l’effectif</button> : null}</div> : null}
       {context.isOpen ? <div className={styles.saveBar}>
         <p>{complete} / 3 courses prêtes<span>{incomplete ? "Complétez à 7 coureurs les courses commencées, ou videz-les." : dirty ? "Modifications à enregistrer" : saved.program === program ? "Compositions enregistrées" : "Choisissez vos coureurs."}</span></p>
-        <button type="submit" disabled={disabled || !valid || !dirty}>{saving ? "Enregistrement…" : "Valider mes inscriptions"}</button>
+        <button type="submit" disabled={disabled || Boolean(blockedDraft) || !valid || !dirty}>{saving ? "Enregistrement…" : "Valider mes inscriptions"}</button>
       </div> : null}
     </form>
     </div> : null}
@@ -194,7 +215,7 @@ function Editor({ context }: { context: SeasonSixGalaContext }) {
     {saved.program && context.isOpen ? <div className={styles.withdrawal}>
       <p>Pour changer de catégorie, retirez d’abord votre inscription actuelle.</p>
       {!confirmWithdrawal ? <button type="button" disabled={pending} onClick={() => setConfirmWithdrawal(true)}>Retirer toutes mes inscriptions</button> : <form action={withdraw}>
-        <p>Retirer toutes vos compositions et libérer votre place ?</p>
+        <p>Retirer toutes vos compositions et libérer vos places ?</p>
         <button type="submit" disabled={pending}>{withdrawing ? "Retrait…" : "Retirer mes inscriptions"}</button>
         <button type="button" disabled={pending} onClick={() => setConfirmWithdrawal(false)}>Conserver mes inscriptions</button>
       </form>}

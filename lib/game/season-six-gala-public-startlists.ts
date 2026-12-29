@@ -23,7 +23,7 @@ const snapshotSchema = z.object({
   closesAt: z.iso.datetime({ offset: true }),
   courses: z.array(z.object({
     eventKey: z.string(), program: z.enum(["pro-tour", "continental"]),
-    teams: z.array(teamSchema).max(gala.maxTeamsPerProgram),
+    teams: z.array(teamSchema).max(gala.maxTeamsPerCourse),
   })).length(GALA_S6_COURSES.length),
 }).refine(({ courses }) => {
   const events = new Set<string>();
@@ -42,8 +42,7 @@ const snapshotSchema = z.object({
       }
     }
   }
-  return Array.from(programs.values()).filter(value => value === "pro-tour").length <= gala.maxTeamsPerProgram
-    && Array.from(programs.values()).filter(value => value === "continental").length <= gala.maxTeamsPerProgram;
+  return true;
 });
 
 export type RawSeasonSixGalaPublicTeam = z.infer<typeof teamSchema>;

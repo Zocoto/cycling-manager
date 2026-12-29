@@ -12,6 +12,7 @@ const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const owner = id(41), ordinary = id(42), noTeam = id(43);
 const read = file => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
 const migration = read('supabase/migrations/20261220132500_open_season_six_gala.sql');
+const perRace = read('supabase/migrations/20261229100000_gala_six_capacity_per_race.sql');
 const rows = async (sql, args = []) => (await db.query(sql, args)).rows;
 const scalar = async (sql, args) => Object.values((await rows(sql, args))[0])[0];
 const login = uid => db.query("select set_config('request.jwt.claim.sub',$1,false)", [uid || '']);
@@ -24,6 +25,34 @@ const pro = { 'pt-strade': Array.from({length: 8}, (_, i) => id(100+i)), 'pt-san
 const ct = { 'ct-e3': [], 'ct-sestriere': Array.from({length: 7}, (_, i) => id(140+i)), 'ct-champs': [] };
 const season6 = `source_season_id='${id(3)}'`;
 const open = `registration_opens_at=now()-interval '1 day',registration_closes_at=now()+interval '1 day'`;
+
+// Real seven-rider entries, so the public startlists and the DS counters must agree.
+async function registerTeam(n, program, events) {
+  const team = id(n);
+  const lineup = Array.from({length: 7}, (_, i) => id(10*n+i));
+  await db.exec(`
+    insert into auth.users values ('${team}');
+    insert into teams(id,status) values ('${team}','active');
+    insert into team_seasons values ('${team}','${team}','${id(3)}','Club ${n}','C${n}','${id(5)}');
+    insert into sporting_directors values ('${team}','${team}','active');
+    insert into team_manager_assignments values ('${team}','${team}','${team}','general_manager','active','${id(3)}',null);
+    insert into riders values ${lineup.map(r => `('${r}','Rider','${r}','active')`).join(',')};
+    insert into rider_season_ratings select id,'${id(3)}',26,75,70,70,70,70,70,65,65,65,65,65,65,65
+      from riders where id between '${lineup[0]}' and '${lineup.at(-1)}';
+    insert into rider_contracts select id,id,'${team}','${id(3)}','${id(3)}',null,'active',1,now()
+      from riders where id between '${lineup[0]}' and '${lineup.at(-1)}';
+  `);
+  await login(team);
+  const keys = Object.keys(program === 'pro-tour' ? pro : ct);
+  await save(program,Object.fromEntries(keys.map(key => [key,events.includes(key) ? lineup : []])));
+}
+
+async function checkContinental(e3,finestre,champs) {
+  const {courseCounts} = await context();
+  const publicCourses = (await startlists()).courses.filter(course => course.program === 'continental');
+  assert.deepEqual(Object.keys(ct).map(key => courseCounts[key]),[e3,finestre,champs]);
+  assert.deepEqual(publicCourses.map(course => course.teams.length),[e3,finestre,champs]);
+}
 
 try {
   // Same minimal player schema as the S5 launch and programme-lock tests.
@@ -123,22 +152,65 @@ try {
   assert.equal(exported[0].team_name,'New Year');
   await db.exec('reset role');
 
-  // A full programme still permits edits, and withdrawal releases a slot.
-  await db.exec(`
-    insert into auth.users select ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid from generate_series(200,220) n;
-    insert into teams(id,status) select id,'active' from auth.users where id between '${id(200)}' and '${id(220)}';
-    insert into season_gala_entries(edition_id,auth_user_id,team_id,program)
-    select '${editionId}',id,id,'pro-tour' from teams where id between '${id(200)}' and '${id(220)}';
-  `);
-  assert.equal((await context()).programCapacity.counts['pro-tour'],22);
-  await save('pro-tour',pro,'pro-tour');
+  // Reproduce the original block with 21 full Continental programmes and
+  // one Champs-only team. The owner and 21 other teams fill the Strade.
+  for (let i=0; i<21; i++) {
+    await registerTeam(200+i,'continental',Object.keys(ct));
+    await registerTeam(300+i,'pro-tour',['pt-strade']);
+  }
+  await registerTeam(221,'continental',['ct-champs']);
   await login(ordinary);
+  const eligible = [...ct['ct-sestriere'].slice(1),id(148)];
+  const harelbeke = {...ct,'ct-e3':eligible,'ct-sestriere':[]};
+  const finestre = {...ct,'ct-sestriere':pro['pt-strade']};
+  await checkContinental(21,21,22);
+  await assert.rejects(()=>save('continental',harelbeke),/catégorie du gala est complète/);
+  const beforeFix = await startlists();
+  await db.exec(perRace);
+  assert.deepEqual(await startlists(),beforeFix);
+  assert.deepEqual(await archived(),before);
+  await db.exec('set role authenticated');
+  const full = /course du gala est complète.*22 équipes/i;
   const challenger = {...pro,'pt-strade':ct['ct-sestriere']};
-  await assert.rejects(()=>save('pro-tour',challenger),/22 équipes/);
+  await assert.rejects(()=>save('pro-tour',challenger),full);
+  // One full race must roll back a multi-race admission in its entirety.
+  await assert.rejects(()=>save('continental',{...harelbeke,'ct-champs':eligible}),full);
+  assert.equal((await context()).program,null);
+  await checkContinental(21,21,22);
+  const newEntry = await save('continental',harelbeke);
+  await checkContinental(22,21,22);
+  await assert.rejects(()=>save('pro-tour',challenger,'continental'),/Retirez d’abord/);
+  await login(owner);
+  await save('pro-tour',pro,'pro-tour');
+  await withdraw();
+  await save('continental',finestre);
+  await checkContinental(22,22,22);
+  assert.equal((await context()).courseCounts['pt-strade'],21);
+
+  // Existing entrants can reshuffle a full race. A failed switch must not
+  // erase the old selection, release its place or change public startlists.
+  await login(ordinary);
+  const edited = {...harelbeke,'ct-e3':[...eligible].reverse()};
+  assert.equal(await save('continental',edited,'continental'),newEntry);
+  await assert.rejects(()=>save('continental',{...edited,'ct-e3':ct['ct-sestriere']},'continental'),/hors effectif/);
+  await assert.rejects(()=>save('continental',{...ct,'ct-sestriere':eligible},'continental'),full);
+  assert.deepEqual((await context()).selections,edited);
+  await checkContinental(22,22,22);
   await login(owner);
   await withdraw();
+  await checkContinental(22,21,22);
+  await login(ordinary);
+  assert.equal(await save('continental',{...edited,'ct-sestriere':eligible},'continental'),newEntry);
+  await checkContinental(22,22,22);
+  await withdraw();
+  await checkContinental(21,21,22);
+  await login(owner);
+  await save('continental',{...finestre,'ct-e3':pro['pt-strade']});
+  await checkContinental(22,22,22);
   await login(ordinary);
   await save('pro-tour',challenger);
+  assert.equal((await context()).courseCounts['pt-strade'],22);
+  await db.exec('reset role');
   await db.exec(`update season_gala_editions set registration_closes_at=now()-interval '1 second' where ${season6}`);
   assert.equal((await context()).isOpen,false);
   await assert.rejects(()=>save('pro-tour',challenger,'pro-tour'),/closes/);

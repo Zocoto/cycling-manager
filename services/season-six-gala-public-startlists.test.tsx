@@ -74,6 +74,16 @@ describe("Gala S6 · compositions publiques", () => {
     const parsed = await getSeasonSixGalaPublicStartlists(mockClient(data).client);
     expect(parsed.courses.flatMap(course => course.teams.flatMap(item => item.riders))).toHaveLength(1056);
   });
+  it("affiche 24 équipes différentes en Continental si chacune des trois courses en compte 22", async () => {
+    const raw = fixture();
+    raw.courses.filter(c => c.program === "continental").forEach((course, index) => {
+      course.teams = [...Array.from({ length: 21 }, (_, i) => team(i + 1)), team(22 + index)];
+    });
+    const parsed = await getSeasonSixGalaPublicStartlists(mockClient(raw).client);
+    const conti = parsed.courses.filter(c => c.program === "continental");
+    expect(conti.map(c => c.teams.length)).toEqual([22, 22, 22]);
+    expect(new Set(conti.flatMap(c => c.teams.map(t => t.teamId))).size).toBe(24);
+  });
   it.each(["S5", "S6 jersey", "wrong key", "missing", "double entry", "duplicate rider", "wrong order", "two programs", "two teams", "capacity", "partial"])("refuse les incohérences · %s", issue => {
     const raw = fixture();
     const [first, second] = raw.courses;
@@ -87,8 +97,7 @@ describe("Gala S6 · compositions publiques", () => {
     if (issue === "two programs") raw.courses[3].teams.push(team(0));
     if (issue === "two teams") second.teams[0].teamId = id(999);
     if (issue === "capacity") {
-      first.teams = Array.from({ length: 22 }, (_, i) => team(i));
-      second.teams.push(team(22));
+      first.teams = Array.from({ length: 23 }, (_, i) => team(i));
     }
     if (issue === "partial") first.teams[0].riders.splice(6);
     expect(parseSeasonSixGalaPublicStartlistsPayload(raw)).toBeNull();

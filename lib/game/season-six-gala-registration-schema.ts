@@ -64,15 +64,8 @@ const galaContextSchema = z.object({
   program: programSchema.nullable(),
   selections: z.record(courseIdSchema, lineupSchema),
   riders: z.array(contextRiderSchema),
-  courseCounts: z.record(courseIdSchema, z.number().int().nonnegative()).optional(),
-  // Missing capacity is never treated as a free place.
-  programCapacity: z.object({
-    limit: z.literal(SEASON_SIX_GALA.maxTeamsPerProgram),
-    counts: z.object({
-      "pro-tour": z.number().int().nonnegative(),
-      continental: z.number().int().nonnegative(),
-    }),
-  }).optional(),
+  // An entry can cover just one race. Ignore the legacy division-wide totals.
+  courseCounts: z.record(courseIdSchema, z.number().int().nonnegative().max(SEASON_SIX_GALA.maxTeamsPerCourse)).optional(),
 }).superRefine((input, context) => {
   const validIds = new Set<string>(GALA_S6_COURSES.filter((course) => course.program === input.program).map((course) => course.id));
   if (Object.keys(input.selections).some((id) => !validIds.has(id))) {

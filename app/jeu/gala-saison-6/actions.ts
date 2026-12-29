@@ -13,13 +13,13 @@ type MutationResult = { error: { code?: string; message?: string } | null };
 const confirmationMessage = "Confirmation indisponible. Rechargez la page pour vérifier votre inscription avant de réessayer.";
 
 function isCapacityError(error: NonNullable<MutationResult["error"]>): boolean {
-  return /catégorie du gala est complète/i.test(error.message ?? "");
+  return /course du gala est complète/i.test(error.message ?? "");
 }
 
 function registrationError(error: NonNullable<MutationResult["error"]>): string {
   const message = error.message ?? "";
   if (isCapacityError(error)) {
-    return `Cette catégorie est complète (${SEASON_SIX_GALA.maxTeamsPerProgram} équipes). Votre inscription n’a pas été enregistrée. Les places disponibles ont été actualisées.`;
+    return `Une des courses choisies est complète (${SEASON_SIX_GALA.maxTeamsPerCourse} équipes). Aucune modification enregistrée. Les places disponibles ont été actualisées.`;
   }
   if (/inscriptions.*closes/i.test(message)) return "Les inscriptions du gala sont closes.";
   if (/Retirez d’abord votre inscription actuelle pour changer de programme/i.test(message)) {

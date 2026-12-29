@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import { getSeasonSixGalaCourseCapacity } from "@/lib/game/season-six-gala-registration";
 import { getCurrentSeasonSixGalaContext } from "./season-six-gala-registration";
 
 const payload = {
   isOpen: true, closesAt: "2026-12-31T18:00:00+01:00", targetGameYear: 7,
   team: { id: "00000000-0000-4000-8000-000000000001", name: "Team", futureName: "Team 2027" },
-  program: null, selections: {}, courseCounts: { "ct-e3": 3 },
+  program: null, selections: {}, courseCounts: { "ct-e3": 21, "ct-sestriere": 21, "ct-champs": 22 },
   riders: [{
     rider_id: "00000000-0000-4000-8000-000000000002", first_name: "Jean", last_name: "Fictif", mountain: 75.125,
     hills: 70, flat: 70, time_trial: 70, cobbles: 70, sprint: 70, frozen_admission: true,
@@ -22,7 +23,11 @@ describe("contexte du gala S6", () => {
     const context = await getCurrentSeasonSixGalaContext(client);
     expect(rpc).toHaveBeenCalledExactlyOnceWith("get_current_season_six_gala_context");
     expect(context.riders[0]).toMatchObject({ mountain: 75.125, continentalAdmitted: true });
-    expect(context.programCapacity).toEqual(payload.programCapacity);
+    expect(context).not.toHaveProperty("programCapacity");
+    expect(getSeasonSixGalaCourseCapacity(context, "ct-e3")).toEqual({ count: 21, limit: 22, isFull: false });
+    expect(getSeasonSixGalaCourseCapacity(context, "ct-sestriere").isFull).toBe(false);
+    expect(getSeasonSixGalaCourseCapacity(context, "ct-champs").isFull).toBe(true);
+    expect(getSeasonSixGalaCourseCapacity(context, "pt-strade").count).toBeNull();
   });
 
   it.each([
@@ -31,7 +36,7 @@ describe("contexte du gala S6", () => {
     { ...payload, courseCounts: { "ct-alpe": 0 } },
     { ...payload, targetGameYear: 6 },
     { ...payload, riders: [...payload.riders, ...payload.riders] },
-    { ...payload, programCapacity: { ...payload.programCapacity, limit: 23 } },
+    { ...payload, courseCounts: { "ct-e3": 23 } },
   ])("n’accepte aucun contexte incohérent ni d’une autre édition", async data => {
     await expect(getCurrentSeasonSixGalaContext(clientFor(data).client)).rejects.toThrow("temporairement indisponibles");
   });

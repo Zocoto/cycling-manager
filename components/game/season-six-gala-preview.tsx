@@ -33,7 +33,7 @@ export function SeasonSixGalaPreview({ action = "preview", registration, startli
           <strong>Une seule division par DS</strong>
           <span>1 à 3 courses au choix</span>
           <span>{GALA_S6.minRiders} à {GALA_S6.maxRiders} coureurs par course</span>
-          <span>{GALA_S6.maxTeamsPerProgram} équipes par division</span>
+          <span>{GALA_S6.maxTeamsPerCourse} équipes par course</span>
           <a href="#lots">Voir les lots ↓</a>
         </div>
         {GALA_S6.categories.map((division) => (

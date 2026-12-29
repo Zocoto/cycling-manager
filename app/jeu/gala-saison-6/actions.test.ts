@@ -89,11 +89,11 @@ describe("season six gala official registration actions", () => {
   });
 
   it("reports a lost last place without confirming the save and refreshes the capacity counters", async () => {
-    mocks.abort.mockResolvedValue({ data: null, error: { code: "P0001", message: "Cette catégorie du gala est complète (22 équipes maximum)." } });
+    mocks.abort.mockResolvedValue({ data: null, error: { code: "P0001", message: "Cette course du gala est complète (22 équipes maximum)." } });
     const state = await saveSeasonSixGalaRegistrationAction(initialGalaS6RegistrationState, form());
     expect(state).toEqual({
       status: "error",
-      message: "Cette catégorie est complète (22 équipes). Votre inscription n’a pas été enregistrée. Les places disponibles ont été actualisées.",
+      message: "Une des courses choisies est complète (22 équipes). Aucune modification enregistrée. Les places disponibles ont été actualisées.",
     });
     expect(mocks.rpc).toHaveBeenCalledOnce();
     expect(mocks.path).toHaveBeenCalledExactlyOnceWith("/jeu/gala-saison-6");

@@ -71,6 +71,8 @@ describe("Gala du Nouvel An", () => {
     expect(page).toContain("6e à 10e");
     expect(page).toContain("Les trois coureurs du podium conservent leurs médailles.");
     expect(page).toContain("Maximum 75");
+    expect(page).toContain("22 équipes par course");
+    expect(page).not.toContain("équipes par division");
     expect(page).not.toContain("<form");
   });
 });
