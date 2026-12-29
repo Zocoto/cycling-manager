@@ -8,6 +8,7 @@
   const esc = value => String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 
   const itemById = new Map(items.map(item => [item.id, item]));
+  const avatarEditor = { href: "/jeu/directeur-sportif?editer=avatar", label: "Modifier mon portrait", tracked: true };
   const sniperItemId = "lunette-sniper-cadeaux";
   const maxShopOrder = 30;
   const views = all("[data-view]");
@@ -27,6 +28,7 @@
   function deliveredQuantity(id) { return state.deliveredInventory[id] ?? 0; }
   function linkedInventory(item) {
     const { kind, key, editionId } = item.delivery;
+    if (kind === "cosmetic") return avatarEditor;
     if (kind === "collector_booster") {
       return { href: `/jeu/album?edition=${encodeURIComponent(editionId)}&onglet=boosters`, label: "Ouvrir mes boosters", tracked: true };
     }
@@ -112,10 +114,9 @@
       window.noelAdvent.render({ container: find("#advent-grid"), advent, day: state.day, opened: state.opened, itemById });
     }
     if (view === "boutique") { renderShop(); lightShop?.render(); }
-    if (view === "sapin") window.noelTree.render({ art: find(".tree-art"), panel: find("#tree-progress"), total: totalLights(), personal: state.deliveries, purchased: state.purchasedLights, participants: state.participants, contributors: contributors(), claimed: state.milestones, milestones, itemById });
+    if (view === "sapin") window.noelTree.render({ art: find(".tree-art"), panel: find("#tree-progress"), total: totalLights(), personal: state.deliveries, purchased: state.purchasedLights, participants: state.participants, contributors: contributors(), claimed: state.milestones, milestones, itemById, avatarEditor });
     if (view === "inventaire") renderInventory();
     if (view === "tournee") renderFlight();
-    all("[data-profile]").forEach(canvas => window.drawNoelPortrait(canvas, state.equipped));
   }
   function showAdvent(day) {
     const entry = advent[day - 1];
@@ -220,18 +221,17 @@
   }
 
   function renderInventory() {
-    find("#portrait-slots").innerHTML=Object.entries(slots).map(([slot,label])=>'<div><span>'+label+'</span><strong>'+esc(itemById.get(state.equipped[slot])?.name??"—")+'</strong></div>').join("");
     find("#inventory-grid").innerHTML=items.map(renderInventoryItem).join("")||'<p class="empty-state">Ton inventaire de Noël est vide.</p>';
     find("#activity-log").innerHTML='<div class="log"><h2>Les cadeaux de ton équipe</h2><p>Les consommables et équipements de l’équipe s’utilisent dans son inventaire. Les boosters s’ouvrent dans l’album Cyclo-Stickers.</p><a class="button button-dark" href="/jeu/inventaire" target="_top">Ouvrir l’inventaire de l’équipe</a></div>';
     drawItems(find("#inventory-grid"));
   }
 
   function renderInventoryItem(item) {
+    if (item.delivery.kind === "cosmetic") return "";
     const destination = linkedInventory(item);
     const count = destination && item.delivery.kind !== "wallet_item" ? deliveredQuantity(item.id) : quantity(item.id);
     const deliveredToSharedStock = destination && !destination.tracked && state.obtained[item.id] > 0;
     if (count < 1 && !deliveredToSharedStock) return "";
-    const walletAction = item.slot ? (state.equipped[item.slot] === item.id ? "Retirer" : "Équiper") : "Utiliser";
     return `<article class="inventory-card">
       <canvas width="128" height="128" data-art="${esc(item.art)}"></canvas>
       <div><h3>${esc(item.name)}</h3>
@@ -241,13 +241,12 @@
       </div>
       ${destination
         ? linkedInventoryAction(destination, "button-outline inventory-card-link")
-        : `<button class="button button-outline" data-action="inventory-item" data-id="${esc(item.id)}">${walletAction}</button>`}
+        : `<button class="button button-outline" data-action="inventory-item" data-id="${esc(item.id)}">Utiliser</button>`}
     </article>`;
   }
 
   async function inventoryAction(item) {
     if(!item||quantity(item.id)<1)return;
-    if(item.slot){await action("equip",{slot:item.slot,item:state.equipped[item.slot]===item.id?"none":item.id});return;}
     if (item.id !== sniperItemId && item.id !== "grelot-repechage") return;
     openDialog(`<h2 id="dialog-heading">${esc(item.name)}</h2>
       <canvas class="reward-art" width="340" height="190" data-art="${esc(item.art)}"></canvas>
@@ -364,7 +363,7 @@
   }
   async function action(kind,payload,reportError=notify){
     if(busy)return null;
-    if(state.state!=="open"&&!["equip","abandon","finish"].includes(kind)){reportError("Le village ouvre le 1er décembre à minuit, heure de Paris.");return null;}
+    if(state.state!=="open"&&!["abandon","finish"].includes(kind)){reportError("Le village ouvre le 1er décembre à minuit, heure de Paris.");return null;}
     busy=true;document.body.setAttribute("aria-busy","true");lightShop?.render();
     const id=crypto.randomUUID();
     try{

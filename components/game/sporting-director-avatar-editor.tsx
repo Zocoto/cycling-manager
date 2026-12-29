@@ -42,6 +42,8 @@ import { ChristmasAvatarChoices } from "./christmas-avatar-choices";
 import { HalloweenAvatarChoices, type AvatarStyleCategory } from "./halloween-avatar-choices";
 
 type SportingDirectorAvatarEditorProps = {
+  initialTab?: EditorTab;
+  saveDirectly?: boolean;
   avatarKey: string | null;
   ownedChristmasItems?: ChristmasAvatarItemId[];
   selectedChristmasItems?: ChristmasAvatarItemId[];
@@ -81,6 +83,8 @@ const editorTabs: Array<{
 ];
 
 export function SportingDirectorAvatarEditor({
+  initialTab = "face",
+  saveDirectly = false,
   avatarKey,
   ownedChristmasItems = [],
   selectedChristmasItems = [],
@@ -111,8 +115,11 @@ export function SportingDirectorAvatarEditor({
   const [selectedFrameKey, setSelectedFrameKey] = useState<
     "alpha_tester" | null
   >(hasAlphaTesterTrophy ? frameKey : null);
-  const [activeTab, setActiveTab] = useState<EditorTab>("face");
-  const [styleCategory, setStyleCategory] = useState<AvatarStyleCategory>("outfit");
+  const [activeTab, setActiveTab] = useState<EditorTab>(initialTab);
+  const skinCount = ownedChristmasItems.length + ownedHalloweenItems.length;
+  const [styleCategory, setStyleCategory] = useState<AvatarStyleCategory>(
+    initialTab === "style" && skinCount > 0 ? "collection" : "outfit",
+  );
   const nationalFlagBackground = getNationalFlagAvatarBackground(nationalFlagCountryCode);
   const initialHalloweenItems = selectedHalloweenItems.filter(id => ownedHalloweenItems.includes(id));
   const [halloweenItems, setHalloweenItems] = useState(initialHalloweenItems);
@@ -168,27 +175,27 @@ export function SportingDirectorAvatarEditor({
     <div>
       <div className="grid lg:grid-cols-[310px_minmax(0,1fr)]">
         <aside className="border-b border-[#315B3E]/10 bg-[linear-gradient(160deg,#E4F2ED,#F8FBF9)] p-5 lg:border-b-0 lg:border-r lg:p-7">
-          <div className="lg:sticky lg:top-28">
-            <p className="text-center text-xs font-extrabold uppercase tracking-[0.18em] text-[#278B70]">
+          <div className="flex items-center justify-center gap-6 lg:sticky lg:top-28 lg:block">
+            <p className="hidden text-center text-xs font-extrabold uppercase tracking-[0.18em] text-[#278B70] lg:block">
               Aperçu en direct
             </p>
 
-            <div className="mt-4 flex justify-center">
+            <div className="flex justify-center lg:mt-4">
               <SportingDirectorAvatar
                 avatarKey={previewKey}
                 frameKey={selectedFrameKey}
                 size="hero"
                 label="Aperçu de votre avatar personnalisé"
-                className="ring-8 ring-white/55 shadow-[0_22px_55px_rgba(19,60,46,0.22)]"
+                className="max-lg:max-h-28 max-lg:max-w-28 ring-8 ring-white/55 shadow-[0_22px_55px_rgba(19,60,46,0.22)]"
               />
             </div>
 
-            <p className="mx-auto mt-5 max-w-64 text-center text-xs leading-5 text-[#60756E]">
+            <p className="mx-auto mt-5 hidden max-w-64 text-center text-xs leading-5 text-[#60756E] lg:block">
               Voici le portrait que les autres managers verront sur votre
               profil, votre équipe et dans le chat.
             </p>
 
-            <div className="mt-4 flex flex-wrap justify-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.08em] text-[#176951]">
+            <div className="mt-4 hidden flex-wrap justify-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.08em] text-[#176951] lg:flex">
               {["Profil public", "Équipe", "Chat"].map((surface) => (
                 <span
                   key={surface}
@@ -199,7 +206,7 @@ export function SportingDirectorAvatarEditor({
               ))}
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-2">
+            <div className="grid gap-2 lg:mt-5 lg:grid-cols-2">
               <button
                 type="button"
                 onClick={() =>
@@ -353,6 +360,13 @@ export function SportingDirectorAvatarEditor({
             {activeTab === "style" ? (
               <>
                 <div className="flex flex-wrap gap-2" aria-label="Catégories de style">
+                  {skinCount > 0 ? (
+                    <button type="button" aria-pressed={styleCategory === "collection"}
+                      onClick={() => setStyleCategory("collection")}
+                      className={avatarFrameChoiceClass(styleCategory === "collection")}>
+                      Mes skins <span className="rounded-full bg-[#183F37] px-2 py-0.5 text-xs text-white">{skinCount}</span>
+                    </button>
+                  ) : null}
                   {([ ["background", "Fonds"], ["glasses", "Lunettes"], ["hat", "Chapeaux"], ["outfit", "Maillots et tenues"], ["accessories", "Accessoires"] ] as const).map(([key, label]) => (
                     <button key={key} type="button" aria-pressed={styleCategory === key} onClick={() => setStyleCategory(key)}
                       className={avatarFrameChoiceClass(styleCategory === key)}>{label}</button>
@@ -478,7 +492,7 @@ export function SportingDirectorAvatarEditor({
         </section>
       </div>
 
-      <div className="sticky bottom-0 flex flex-col-reverse gap-3 border-t border-[#315B3E]/10 bg-white/95 px-5 py-4 backdrop-blur sm:flex-row sm:justify-end sm:px-7">
+      <div className="sticky bottom-0 z-30 flex justify-end gap-2 border-t border-[#315B3E]/10 bg-white/95 px-3 py-3 backdrop-blur sm:gap-3 sm:px-7 sm:py-4">
         <button
           type="button"
           onClick={onCancel}
@@ -492,7 +506,7 @@ export function SportingDirectorAvatarEditor({
           onClick={() => onConfirm(previewKey, selectedFrameKey, halloweenItems, christmasItems)}
           className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#176951] px-5 py-2 text-sm font-extrabold text-white shadow-lg transition hover:bg-[#0E5141] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#278B70] focus-visible:ring-offset-2"
         >
-          Valider ce portrait
+          {saveDirectly ? "Enregistrer mon avatar" : "Valider ce portrait"}
         </button>
       </div>
     </div>
@@ -615,7 +629,7 @@ function AvatarChoiceGroup<K extends keyof SportingDirectorAvatarConfig>({
 
 function avatarFrameChoiceClass(isSelected: boolean) {
   return [
-    "flex min-h-16 items-center gap-3 rounded-xl border px-3 py-2 text-left text-xs font-bold transition",
+    "flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-bold transition",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#278B70] focus-visible:ring-offset-1",
     isSelected
       ? "border-[#278B70] bg-[#DFF4EC] text-[#0E5141] shadow-sm"

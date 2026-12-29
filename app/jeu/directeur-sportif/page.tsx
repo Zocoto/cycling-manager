@@ -72,7 +72,12 @@ type CountryRow = {
   iso_alpha2: string;
 };
 
-export default async function SportingDirectorProfilePage() {
+export default async function SportingDirectorProfilePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ editer?: string | string[] }>;
+}) {
+  const openAvatarEditor = (await searchParams).editer === "avatar";
   const supabase =
     await createSupabaseServerClient();
 
@@ -410,6 +415,7 @@ export default async function SportingDirectorProfilePage() {
 
                 <div className="mt-8">
                   <SportingDirectorProfileForm
+                    openAvatarEditor={openAvatarEditor}
                     halloweenWardrobe={halloweenWardrobe}
                     christmasWardrobe={christmasWardrobe}
                     countries={countries}

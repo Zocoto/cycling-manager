@@ -86,6 +86,52 @@ async function browser({ preview = false, seed = {}, request } = {}) {
 }
 
 {
+  const editor = 'href="/jeu/directeur-sportif?editer=avatar" target="_top"';
+  const html = asset("production", "index.html");
+  check(html.includes(editor) && !html.includes("portrait-slots"), "Village wardrobe shortcut leaves the iframe without listing cosmetics");
+  const quantities = { "bois-renne": 1, "avent-bonnet-constellation": 1, "tenue-aurore": 1 };
+  const seed = { day: 24, opened: [3, 9], milestones: [3500, 10000], communityLights: 19000, quantities, equipped: { chapeau: "bois-renne" } };
+  const onlyPortraits = await browser({ seed });
+  onlyPortraits.navigate("#inventaire");
+  check(onlyPortraits.element("#inventory-grid").innerHTML.includes("Ton inventaire de Noël est vide."), "Portraits alone leave the inventory empty");
+  await onlyPortraits.click("inventory-item", "bois-renne");
+  eq(onlyPortraits.posts.length, 0, "A stale cosmetic card cannot change the portrait from inventory");
+  const p = await browser({ seed: { ...seed, quantities: { ...quantities, "grelot-repechage": 2, "lunette-sniper-cadeaux": 1, "hotte-doublons": 1, "carnet-eclaireur": 1 } } });
+  p.navigate("#inventaire");
+  const inventory = p.element("#inventory-grid").innerHTML;
+  eq((inventory.match(/Quantité disponible/g) ?? []).length, 4, "Only usable items have a quantity in the village");
+  check(inventory.includes('data-id="grelot-repechage"') && inventory.includes('data-id="lunette-sniper-cadeaux"'), "Both flight consumables remain usable");
+  check(inventory.includes("/jeu/inventaire#hotte-doublons") && inventory.includes("/jeu/inventaire#carnet-eclaireur"), "Team consumables keep their original destinations");
+  await p.click("advent", "3");
+  check(p.element("#dialog-body").innerHTML.includes(editor), "Collected Advent cosmetics link to the avatar editor");
+  await p.click("advent", "9");
+  check(p.element("#dialog-body").innerHTML.includes('data-action="open-christmas-inventory"'), "Flight items still open the village inventory");
+  p.navigate("#sapin");
+  eq(p.element("#tree-progress").innerHTML.split(editor).length - 1, 2, "Only collected portrait milestones show the editor shortcut");
+}
+{
+  const p = await browser({
+    seed: { balance: 200, equipped: { tenue: "tenue-lutin" } },
+    request: ({ body, current }) => body
+      ? { state: { ...current, balance: 130, quantities: { "bois-renne": 1 } }, result: { quantity: 1 } }
+      : { state: current },
+  });
+  const grid = p.element("#shop-grid"), card = p.element('[data-shop-item="bois-renne"]');
+  card.dataset.shopItem = "bois-renne";
+  const target = { open: true, closest: () => card, matches: () => true, querySelector: p.element };
+  let preview;
+  p.scope.drawNoelPortrait = (_, outfit) => { preview = plain(outfit); };
+  grid.listeners.get("toggle")({ target });
+  eq(preview, { tenue: "tenue-lutin", chapeau: "bois-renne" }, "Trying a hat keeps the equipped outfit without an API call");
+  const feedback = p.element("[data-shop-feedback]");
+  feedback.insertAdjacentHTML = (_, markup) => { feedback.innerHTML = markup; };
+  const submit = () => grid.listeners.get("submit")({ target, preventDefault() {} });
+  await submit();
+  await submit();
+  eq(p.posts.map(post => post.kind), ["buy"], "Trying and buying a unique cosmetic grants it once without equipping it");
+  check(feedback.innerHTML.includes('href="/jeu/directeur-sportif?editer=avatar" target="_top"'), "Cosmetic purchase feedback links straight to the editor");
+}
+{
   const p = await browser();
   const { maxPurchase, validQuantity } = p.scope.noelLightsShop;
   eq(maxPurchase({ balance: 0, open: true }), 0, "An empty wallet cannot buy lights");

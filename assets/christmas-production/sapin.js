@@ -106,7 +106,7 @@
       <text x="280" y="725" fill="#e4d8bb" font-family="system-ui,sans-serif" font-size="12" text-anchor="middle">UN SEUL SAPIN · TOUT LE PELOTON</text>
     </svg>`;
   }
-  function render({ art, panel, total, personal, purchased = 0, participants, claimed, milestones, itemById, contributors = [] }) {
+  function render({ art, panel, total, personal, purchased = 0, participants, claimed, milestones, itemById, contributors = [], avatarEditor }) {
     const ceiling = milestones[milestones.length - 1].goal;
     const next = milestones.find(milestone => total < milestone.goal);
     art.innerHTML = draw({ total, milestones });
@@ -121,9 +121,12 @@
       <ol class="collective-milestones">${milestones.map((milestone, i) => {
         const unlocked = total >= milestone.goal;
         const collected = claimed.includes(milestone.goal);
+        const hasPortraitReward = collected && milestone.items.some(id => itemById.get(id)?.delivery?.kind === "cosmetic");
         return `<li class="collective-milestone${unlocked ? " is-unlocked" : ""}${i === milestones.length - 1 ? " final-star" : ""}">
           <span class="milestone-index">${i === milestones.length - 1 ? "★" : i + 1}</span>
-          <div><span class="milestone-goal">${num(milestone.goal)} lumières · pour chaque DS</span><h2>${esc(milestone.name)}</h2><p>${esc(rewardLabel(milestone, itemById))}</p></div>
+          <div><span class="milestone-goal">${num(milestone.goal)} lumières · pour chaque DS</span><h2>${esc(milestone.name)}</h2><p>${esc(rewardLabel(milestone, itemById))}</p>
+            ${hasPortraitReward && avatarEditor ? `<p><a href="${esc(avatarEditor.href)}" target="_top">${esc(avatarEditor.label)}</a></p>` : ""}
+          </div>
           <button class="button button-outline" data-action="claim-tree" data-id="${milestone.goal}" ${collected || !unlocked ? "disabled" : ""}>${collected ? "Récupéré" : unlocked ? "Récupérer" : "À débloquer"}</button>
         </li>`;
       }).join("")}</ol><p class="tree-challenge">L’étoile est le défi ultime de décembre. Elle donne le Carnet de progression existant (+1 étoile entière, plafond 4 étoiles).</p>${renderContributors(contributors)}`;

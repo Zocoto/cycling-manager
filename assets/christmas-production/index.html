@@ -14,9 +14,9 @@
   <script src="avent.js" defer></script>
   <script src="rules.js" defer></script>
 
-  <script src="sapin.js?v=20261202-lights" defer></script>
+  <script src="sapin.js?v=202612-avatar" defer></script>
   <script src="tree-light-shop.js" defer></script>
-  <script src="noel.js?v=20261205-rewards" defer></script>
+  <script src="noel.js?v=202612-avatar" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#contenu">Aller au contenu</a>
@@ -118,20 +118,14 @@
 
     <section class="view" data-view="inventaire" hidden aria-labelledby="inventory-heading">
       <div class="section-heading">
-        <div><h1 id="inventory-heading">Inventaire de Noël</h1><p>Équipe ton portrait et retrouve les objets de Noël. Les cadeaux habituels rejoignent l’inventaire de ton équipe.</p></div>
-        <a class="button button-outline" href="#boutique">Aller à la boutique <span aria-hidden="true">→</span></a>
-      </div>
-      <div class="inventory-layout">
-        <aside class="portrait-panel">
-          <canvas width="460" height="460" data-profile aria-label="Ton portrait équipé" role="img"></canvas>
-          <h2>Ton portrait</h2>
-          <div id="portrait-slots" class="portrait-slots"></div>
-        </aside>
-        <div>
-          <div id="inventory-grid" class="inventory-grid"></div>
-          <div id="activity-log"></div>
+        <h1 id="inventory-heading">Inventaire de Noël</h1>
+        <div class="item-actions">
+          <a class="button button-outline" href="/jeu/directeur-sportif?editer=avatar" target="_top">Modifier mon portrait</a>
+          <a class="button button-outline" href="#boutique">Aller à la boutique <span aria-hidden="true">→</span></a>
         </div>
       </div>
+      <div id="inventory-grid" class="inventory-grid"></div>
+      <div id="activity-log"></div>
     </section>
 
   </main>

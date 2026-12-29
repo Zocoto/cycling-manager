@@ -40,8 +40,8 @@ export default async function ChristmasPage() {
     ) : (
       <main data-christmas-public-event>
         {phase === "closed" ? <p className="bg-[#FFF8E9] px-4 py-4 text-center text-sm font-semibold text-[#17392E]" role="status">{english
-          ? "The Christmas rides are over. Your prizes remain in your inventory."
-          : "Les tournées de Noël sont terminées. Vos récompenses restent dans votre inventaire."}</p> : null}
+          ? "The Christmas rides are over. You keep all your rewards."
+          : "Les tournées de Noël sont terminées. Vous conservez toutes vos récompenses."}</p> : null}
         <ChristmasExperienceFrame locale={locale} />
       </main>
     )}

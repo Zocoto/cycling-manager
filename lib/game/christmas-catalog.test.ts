@@ -28,6 +28,13 @@ describe("Christmas production catalog", () => {
       expect(christmasInventoryItemHref(id)).toBe(`/jeu/album?edition=${CHRISTMAS_ALBUM_EDITION}&onglet=boosters`);
     }
   });
+  it("sends every portrait reward straight to the editor and keeps flight items in the village", () => {
+    for (const item of CHRISTMAS_ITEMS.filter(item => item.delivery.kind === "cosmetic")) {
+      expect(christmasInventoryItemHref(item.id), item.id).toBe("/jeu/directeur-sportif?editer=avatar");
+    }
+    expect(christmasInventoryItemHref("lunette-sniper-cadeaux")).toBe("/jeu/noel#inventaire");
+    expect(christmasInventoryItemHref("bonnet-course-noel")).toBe("/jeu/inventaire");
+  });
   it("keeps the retired sticker exchange gift usable and in Advent, without selling it", () => {
     expect(getChristmasItem("hotte-doublons")).toMatchObject({
       source: "avent", useKind: "silver-trade", delivery: { kind: "wallet_item" },

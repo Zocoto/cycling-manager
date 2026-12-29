@@ -28,6 +28,8 @@ export function ChristmasInventoryCard({ item, gameOpen }: { item: TeamInventory
   const [error, setError] = useState("");
   const [busy, startTransition] = useTransition();
   const retry = useRef<{ fingerprint: string; id: string } | null>(null);
+  if (!item.isConsumable) return null;
+
   const carnet = item.sourceId === "carnet-eclaireur";
   const hotte = item.sourceId === "hotte-doublons";
   const race = context?.races.find((entry) => entry.id === raceId);
@@ -112,9 +114,7 @@ export function ChristmasInventoryCard({ item, gameOpen }: { item: TeamInventory
       </div>
       <h3 className="mt-2 text-xl font-black text-[#183F37]">{item.name}</h3>
       <p className="mt-3 text-sm font-semibold leading-6 text-[#60756E]">{item.effectSummary}</p>
-      {!item.isConsumable ? (
-        <Link prefetch={false} href="/jeu/directeur-sportif" className={button}>Modifier mon portrait</Link>
-      ) : !hotte && !carnet ? (
+      {!hotte && !carnet ? (
         gameOpen ? <Link prefetch={false} href="/jeu/noel#tournee" className={button}>Accéder à la tournée</Link>
           : <p className="mt-4 text-sm font-bold text-[#60756E]">La tournée de Noël est terminée.</p>
       ) : !context && !confirming ? (

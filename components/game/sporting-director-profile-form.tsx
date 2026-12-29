@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 
 import { useTutorial } from "@/components/tutorial/tutorial-provider";
 import { updateSportingDirectorProfile } from "../../app/jeu/directeur-sportif/actions";
@@ -15,6 +15,7 @@ import type { ChristmasAvatarItemId } from "@/lib/game/christmas-avatar";
 import type { HalloweenAvatarItemId } from "@/lib/game/halloween-avatar";
 
 type SportingDirectorProfileFormProps = {
+  openAvatarEditor?: boolean;
   christmasWardrobe?: { owned: ChristmasAvatarItemId[]; selected: ChristmasAvatarItemId[] };
   halloweenWardrobe?: { owned: HalloweenAvatarItemId[]; selected: HalloweenAvatarItemId[] };
   countries: CountryOption[];
@@ -49,6 +50,7 @@ const profileFields: SportingDirectorProfileField[] = [
 ];
 
 export function SportingDirectorProfileForm({
+  openAvatarEditor = false,
   halloweenWardrobe,
   christmasWardrobe,
   countries,
@@ -87,7 +89,12 @@ export function SportingDirectorProfileForm({
     "alpha_tester" | null
   >(initialAvatarFrameKey);
 
-  const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
+  const [avatarEditor, setAvatarEditor] = useState<"shortcut" | "profile" | null>(
+    openAvatarEditor ? "shortcut" : null,
+  );
+  const isAvatarModalOpen = avatarEditor !== null;
+  const saveAvatarDirectly = avatarEditor === "shortcut" && Boolean(initialCountryId && initialAvatarKey);
+  const [avatarFeedback, setAvatarFeedback] = useState(false);
 
   const [selectedCountryId, setSelectedCountryId] = useState(
     initialCountryId ?? "",
@@ -153,6 +160,13 @@ export function SportingDirectorProfileForm({
       return;
     }
 
+    // Consume the shortcut once so a refresh after editing returns to the profile.
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("editer") === "avatar") {
+      url.searchParams.delete("editer");
+      window.history.replaceState(null, "", url);
+    }
+
     const previousOverflow = document.body.style.overflow;
 
     const triggerButton = avatarModalTriggerRef.current;
@@ -163,7 +177,7 @@ export function SportingDirectorProfileForm({
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        setIsAvatarModalOpen(false);
+        setAvatarEditor(null);
       }
     }
 
@@ -174,7 +188,11 @@ export function SportingDirectorProfileForm({
 
       document.removeEventListener("keydown", handleKeyDown);
 
-      triggerButton?.focus();
+      if (triggerButton?.disabled) {
+        triggerButton.closest("fieldset")?.focus();
+      } else {
+        triggerButton?.focus();
+      }
     };
   }, [isAvatarModalOpen]);
 
@@ -204,7 +222,19 @@ export function SportingDirectorProfileForm({
     setSelectedHalloweenItems(halloweenItems);
     setSelectedChristmasItems(christmasItems);
     setSelectedAvatarFrameKey(frameKey);
-    setIsAvatarModalOpen(false);
+    setAvatarEditor(null);
+    setAvatarFeedback(saveAvatarDirectly);
+    if (saveAvatarDirectly) {
+      const data = new FormData();
+      data.set("avatarOnly", "true");
+      data.set("avatarKey", avatarKey);
+      data.set("alphaTesterFrameEnabled", String(frameKey === "alpha_tester"));
+      if (christmasWardrobe) data.set("christmasCosmetics", JSON.stringify(christmasItems));
+      if (halloweenWardrobe) data.set("halloweenCosmetics", JSON.stringify(halloweenItems));
+      setDismissedFields([]);
+      startTransition(() => formAction(data));
+      return;
+    }
     dismissFieldError("avatarKey");
     dismissFieldError("alphaTesterFrameEnabled");
   }
@@ -221,7 +251,7 @@ export function SportingDirectorProfileForm({
 
   return (
     <div data-tutorial-id="profile-form">
-      {shouldShowStateMessage ? (
+      {shouldShowStateMessage && !avatarFeedback ? (
         <div
           role={state.status === "error" ? "alert" : "status"}
           aria-live="polite"
@@ -266,7 +296,10 @@ export function SportingDirectorProfileForm({
 
       <form
         action={formAction}
-        onSubmit={() => setDismissedFields([])}
+        onSubmit={() => {
+          setDismissedFields([]);
+          setAvatarFeedback(false);
+        }}
         className="space-y-7"
       >
         <div>
@@ -319,7 +352,7 @@ export function SportingDirectorProfileForm({
           ) : null}
         </div>
 
-        <fieldset id="distinction-avatar" className="scroll-mt-28">
+        <fieldset id="distinction-avatar" tabIndex={-1} className="scroll-mt-28">
           <legend className="text-sm font-bold text-[#183F37]">
             Avatar du Directeur Sportif
           </legend>
@@ -356,11 +389,14 @@ export function SportingDirectorProfileForm({
               )}
 
               <div>
-                <p className="font-extrabold text-[#183F37]">
-                  {hasSelectedAvatar
-                    ? "Avatar sélectionné"
-                    : "Aucun avatar sélectionné"}
+                <p aria-live="polite" className="font-extrabold text-[#183F37]">
+                  {avatarFeedback && pending ? "Enregistrement..."
+                    : avatarFeedback && state.status === "success" ? "Avatar enregistré"
+                    : hasSelectedAvatar ? "Avatar sélectionné" : "Aucun avatar sélectionné"}
                 </p>
+                {avatarFeedback && shouldShowStateMessage && state.status === "error" ? (
+                  <p role="alert" className="mt-1 text-sm font-bold text-[#9A431C]">{state.message}</p>
+                ) : null}
 
                 <p className="mt-1 max-w-md text-xs leading-5 text-[#60756E]">
                   Ce portrait apparaîtra sur votre profil public, la fiche de
@@ -385,7 +421,7 @@ export function SportingDirectorProfileForm({
               aria-describedby={
                 avatarErrors?.length ? "avatarKey-error" : "avatarKey-help"
               }
-              onClick={() => setIsAvatarModalOpen(true)}
+              onClick={() => setAvatarEditor("profile")}
               className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#278B70]/30 bg-white px-4 py-2 text-sm font-extrabold text-[#176951] transition hover:border-[#278B70] hover:bg-[#DFF4EC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#278B70] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <AvatarChangeIcon />
@@ -710,7 +746,7 @@ export function SportingDirectorProfileForm({
           className="fixed inset-0 z-[260] flex items-center justify-center bg-[#071A17]/70 p-0 backdrop-blur-sm sm:p-4"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
-              setIsAvatarModalOpen(false);
+              setAvatarEditor(null);
             }
           }}
         >
@@ -721,15 +757,15 @@ export function SportingDirectorProfileForm({
             aria-describedby="avatar-modal-description"
             className="h-[100dvh] w-full max-w-6xl overflow-y-auto border border-white/15 bg-[#F8FBF9] shadow-[0_30px_100px_rgba(7,26,23,0.45)] sm:h-auto sm:max-h-[92vh] sm:rounded-2xl"
           >
-            <div className="sticky top-0 z-10 flex items-start justify-between gap-5 border-b border-[#315B3E]/10 bg-[#F8FBF9] px-5 py-5 sm:px-7">
+            <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[#315B3E]/10 bg-[#F8FBF9] px-5 py-3 sm:gap-5 sm:px-7 sm:py-5">
               <div>
-                <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#278B70]">
+                <p className="hidden text-xs font-extrabold uppercase tracking-[0.16em] text-[#278B70] sm:block">
                   Directeur Sportif
                 </p>
 
                 <h2
                   id="avatar-modal-title"
-                  className="mt-2 text-2xl font-black text-[#082A2A]"
+                  className="text-xl font-black text-[#082A2A] sm:mt-2 sm:text-2xl"
                 >
                   {hasSelectedAvatar
                     ? "Modifier votre avatar"
@@ -738,7 +774,7 @@ export function SportingDirectorProfileForm({
 
                 <p
                   id="avatar-modal-description"
-                  className="mt-2 text-sm leading-6 text-[#60756E]"
+                  className="sr-only text-sm leading-6 text-[#60756E] sm:not-sr-only sm:mt-2"
                 >
                   Composez un portrait unique en ajustant chaque détail de votre
                   Directeur Sportif.
@@ -749,7 +785,7 @@ export function SportingDirectorProfileForm({
                 ref={avatarModalCloseButtonRef}
                 type="button"
                 aria-label="Fermer l’éditeur d’avatar"
-                onClick={() => setIsAvatarModalOpen(false)}
+                onClick={() => setAvatarEditor(null)}
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#315B3E]/15 bg-white text-[#48665F] transition hover:border-[#278B70] hover:bg-[#DFF4EC] hover:text-[#176951] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#278B70]"
               >
                 <CloseIcon />
@@ -757,6 +793,8 @@ export function SportingDirectorProfileForm({
             </div>
 
             <SportingDirectorAvatarEditor
+              initialTab={avatarEditor === "shortcut" && hasSelectedAvatar ? "style" : "face"}
+              saveDirectly={saveAvatarDirectly}
               ownedChristmasItems={christmasWardrobe?.owned}
               selectedChristmasItems={selectedChristmasItems}
               ownedHalloweenItems={halloweenWardrobe?.owned}
@@ -766,7 +804,7 @@ export function SportingDirectorProfileForm({
               hasAlphaTesterTrophy={hasAlphaTesterTrophy}
               hasAssiduTrophy={hasAssiduTrophy}
               hasHiddenSwitchbackTrophy={hasHiddenSwitchbackTrophy}
-              onCancel={() => setIsAvatarModalOpen(false)}
+              onCancel={() => setAvatarEditor(null)}
               onConfirm={selectAvatar}
               patronOutfitUnlocked={patronOutfitUnlocked}
               patronHatUnlocked={patronHatUnlocked}

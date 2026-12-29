@@ -39,6 +39,33 @@ describe("boutique Halloween réutilisable", () => {
     const collection = renderToStaticMarkup(createElement(HalloweenEvent, { initial, initialTab: "collection" }));
     expect(collection).toContain('/jeu/inventaire#inventory-halloween-pumpkin-juice');
   });
+  it("keeps portrait previews and purchases in the shop, with the editor as the only place to wear them", () => {
+    const shop = card(state, "lord-vlad");
+    expect(shop).toContain("Essayer sur mon portrait");
+    expect(shop).toContain("Acquérir");
+    expect(shop).not.toContain('disabled=""');
+    const initial = { ...state, inventory: { "lord-vlad": 1, "headless-skin": 1 } };
+    const html = renderToStaticMarkup(createElement(HalloweenEvent, { initial, initialTab: "collection" }));
+    expect(html).toContain('href="/jeu/directeur-sportif?editer=avatar"');
+    expect(html).toContain("Modifier mon avatar");
+    expect(html).toContain("Votre collection est encore vide");
+    expect(html).not.toMatch(/halloween-item-|>Portrait<|>Porter<|Retirer les accessoires/);
+  });
+  it("keeps the bicycle frame claim visible even when the only other reward is its namesake skin", () => {
+    const initial = { ...state, state: "archived" as const, inventory: { "headless-skin": 1, "headless-frame-claim": 1 } };
+    const html = renderToStaticMarkup(createElement(HalloweenEvent, { initial, initialTab: "collection" }));
+    expect(html).toContain("/jeu/inventaire#inventory-halloween-headless-frame-claim");
+    expect(html).not.toContain("halloween-item-headless-skin");
+    expect(html).not.toContain("Votre collection est encore vide");
+  });
+  it("lists consumables and playable spells alongside the shortcut without mixing in skins", () => {
+    const initial = { ...state, inventory: { "lord-vlad": 1, "pumpkin-juice": 2, "vampire-kiss": 1 } };
+    const html = renderToStaticMarkup(createElement(HalloweenEvent, { initial, initialTab: "collection" }));
+    expect(html).toContain("/jeu/inventaire#inventory-halloween-pumpkin-juice");
+    expect(html).toContain("Envoyer le sort");
+    expect(html).not.toContain("halloween-item-lord-vlad");
+    expect(html).not.toContain("Votre collection est encore vide");
+  });
   it("keeps the juice purchase enabled above the old quota, but still requires enough coins", () => {
     const initial = { ...state, purchases: { "pumpkin-juice": 30 }, obtained: { "pumpkin-juice": 35 } };
     const html = card(initial,"pumpkin-juice");

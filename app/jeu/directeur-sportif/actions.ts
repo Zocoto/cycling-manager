@@ -80,6 +80,8 @@ const sportingDirectorProfileSchema = z.object({
 
 type CurrentSportingDirectorProfile = {
   id: string;
+  display_name: string;
+  is_email_visible: boolean;
   country_id: string | null;
   avatar_key: string | null;
 };
@@ -141,14 +143,7 @@ export async function updateSportingDirectorProfile(
   _previousState: SportingDirectorProfileState,
   formData: FormData
 ): Promise<SportingDirectorProfileState> {
-  const displayName = normalizeDisplayName(
-    getFormValue(formData, "displayName")
-  );
-
-  const countryId = getFormValue(
-    formData,
-    "countryId"
-  ).trim();
+  const avatarOnly = formData.get("avatarOnly") === "true";
 
   const avatarKey = originalHalloweenAvatarKey(getFormValue(
     formData,
@@ -165,29 +160,8 @@ export async function updateSportingDirectorProfile(
       fieldErrors: { avatarKey: ["La sélection d’accessoires est invalide."] } };
   }
 
-  const hideEmail =
-    getFormValue(formData, "hideEmail") === "true";
-
   const alphaTesterFrameEnabled =
     getFormValue(formData, "alphaTesterFrameEnabled") === "true";
-
-  const validationResult =
-    sportingDirectorProfileSchema.safeParse({
-      displayName,
-      countryId,
-      avatarKey,
-      hideEmail,
-      alphaTesterFrameEnabled,
-    });
-
-  if (!validationResult.success) {
-    return {
-      status: "error",
-      message: "Certains champs doivent être corrigés.",
-      fieldErrors:
-        validationResult.error.flatten().fieldErrors,
-    };
-  }
 
   const supabase = await createSupabaseServerClient();
 
@@ -210,7 +184,7 @@ export async function updateSportingDirectorProfile(
     error: currentProfileError,
   } = await supabase
     .from("sporting_directors")
-    .select("id, country_id, avatar_key")
+    .select("id, country_id, avatar_key, display_name, is_email_visible")
     .eq("auth_user_id", user.id)
     .maybeSingle<CurrentSportingDirectorProfile>();
 
@@ -225,6 +199,24 @@ export async function updateSportingDirectorProfile(
       message:
         "Votre profil de Directeur Sportif est actuellement indisponible.",
       fieldErrors: {},
+    };
+  }
+
+  // The shortcut edits only the portrait. Preserve the current profile, including
+  // email privacy, even if another tab changed it since the editor opened.
+  const validationResult = sportingDirectorProfileSchema.safeParse({
+    displayName: avatarOnly ? currentProfile.display_name : normalizeDisplayName(getFormValue(formData, "displayName")),
+    countryId: avatarOnly ? currentProfile.country_id : getFormValue(formData, "countryId").trim(),
+    hideEmail: avatarOnly ? !currentProfile.is_email_visible : getFormValue(formData, "hideEmail") === "true",
+    avatarKey,
+    alphaTesterFrameEnabled,
+  });
+
+  if (!validationResult.success) {
+    return {
+      status: "error",
+      message: "Certains champs doivent être corrigés.",
+      fieldErrors: validationResult.error.flatten().fieldErrors,
     };
   }
 

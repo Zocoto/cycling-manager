@@ -11,7 +11,6 @@ import { HalloweenSkinPortrait, HalloweenSkinPreview } from "./halloween-skin-pr
 import { HalloweenNightRide } from "./halloween-night-ride";
 import { HalloweenRunnerRanking } from "./halloween-runner-ranking";
 import { HalloweenEventHome } from "./halloween-event-home";
-import { SportingDirectorAvatar } from "@/components/game/sporting-director-avatar";
 import { DemonicWheel } from "./halloween-wheel";
 import { halloweenRequest } from "./halloween-client";
 import { HALLOWEEN_PREVIEW_ITEMS, halloweenPresentationEffect, type HalloweenPreviewItem } from "@/lib/game/halloween-catalog";
@@ -27,7 +26,7 @@ export function HalloweenEvent({ initial: state, initialTab = "accueil" }: { ini
   const [notice, setNotice] = useState("");
   const [busy, startTransition] = useTransition();
   const [target, setTarget] = useState<Record<string, string>>({});
-  const [filter, setFilter] = useState("all");
+  const [selectedFilter, setFilter] = useState("all");
   const [previewItem, setPreviewItem] = useState<HalloweenPreviewItem | null>(null);
   const [chosenCandy, setChosenCandy] = useState<CandyColor | null>(null);
   const [drawResult, setDrawResult] = useState<string | null>(null);
@@ -43,6 +42,14 @@ export function HalloweenEvent({ initial: state, initialTab = "accueil" }: { ini
   };
   const open = state.state === "open";
   const shopOpen = open || state.state === "shop";
+  const collection = tab === "collection";
+  const filter = collection && selectedFilter === "cosmetic" ? "all" : selectedFilter;
+  const hasFrameClaim = collection && (state.inventory["headless-frame-claim"] ?? 0) > 0;
+  const items = collection || tab === "boutique" ? HALLOWEEN_PREVIEW_ITEMS.filter(item =>
+    item.id !== "anti-curse-salt" && (collection
+      ? item.kind !== "cosmetic" && (state.inventory[item.id] ?? 0) > 0
+      : item.price !== null)
+  ) : [];
   const shopLastDay = state.state === "shop" ? formatHalloweenShopLastDay(state.shopEndsAt, locale) : null;
   const selectActivity = (activity: "poursuite" | "bonbons" | "boutique") => {
     if (activity === "poursuite") router.push("/jeu/halloween/poursuite");
@@ -72,22 +79,35 @@ export function HalloweenEvent({ initial: state, initialTab = "accueil" }: { ini
     {tab === "accueil" ? <><HalloweenEventHome onSelect={selectActivity} /><HalloweenRunnerRanking state={state} /></> : null}
     {tab === "classements" ? <HalloweenRunnerOverview state={state} /> : null}
     {tab === "bonbons" ? <HalloweenCandyGame disabled={busy || !open || !state.joined || state.drawn || state.coins < 5 || !!state.pendingGift} busy={busy} drawn={state.drawn} pendingGift={!!state.pendingGift} coins={state.coins} chosen={chosenCandy} result={drawResult} onChoose={color => { if (actionLock.current || drawResult) return; setChosenCandy(color); action("draw"); }} /> : null}
-    {tab === "boutique" || tab === "collection" ? <section><div className="halloween-section-heading"><div><p className="halloween-eyebrow">{tab === "collection" ? "Votre collection persistante" : "Roues démoniaques uniquement"}</p><h2>{tab === "collection" ? "Mes trésors" : "La boutique de minuit"}</h2></div><div className="halloween-filter">{["all", "cosmetic", "consumable", "transformation"].map(key => <button key={key} onClick={() => setFilter(key)} aria-pressed={filter === key}>{({ all: "Tout", cosmetic: "Portrait", consumable: "Objets", transformation: "Sorts" })[key]}</button>)}</div></div>
-      {tab === "collection" ? <div id="halloween-item-headless-frame-claim" className="halloween-card"><h3>Votre portrait Halloween</h3><div className="halloween-collection-portrait"><SportingDirectorAvatar avatarKey={state.avatarKey} size="xlarge" /></div><button disabled={busy} className="halloween-subtle-button" onClick={() => action("equip", { item: "none" })}>Retirer les accessoires Halloween</button>{(state.inventory["headless-frame-claim"] ?? 0) > 0 ? <Link className="halloween-button" href="/jeu/inventaire#inventory-halloween-headless-frame-claim">Récupérer mon cadre exclusif dans l’inventaire de l’équipe</Link> : null}</div> : null}
-      {filter === "all" || filter === "cosmetic" ? <p className="halloween-secondary">Vos éléments de portrait acquis sont aussi disponibles dans l’onglet Style de votre <Link href="/jeu/directeur-sportif" className="halloween-text-link">éditeur d’avatar ↗</Link>, même après Halloween.</p> : null}
-      <div className="halloween-shop-grid">{HALLOWEEN_PREVIEW_ITEMS.filter(item => (item.price !== null || tab === "collection") && item.id !== "anti-curse-salt" && (filter === "all" || item.kind === filter) && (tab !== "collection" || (state.inventory[item.id] ?? 0) > 0)).map(item => {
+    {tab === "boutique" || collection ? <section>
+      <div className="halloween-section-heading">
+        <div>
+          <p className="halloween-eyebrow">{collection ? "Votre collection persistante" : "Roues démoniaques uniquement"}</p>
+          <h2>{collection ? "Mes trésors" : "La boutique de minuit"}</h2>
+        </div>
+        <div className="halloween-filter">
+          {Object.entries({ all: "Tout", cosmetic: "Portrait", consumable: "Objets", transformation: "Sorts" }).map(([key, label]) =>
+            collection && key === "cosmetic" ? null : <button key={key} onClick={() => setFilter(key)} aria-pressed={filter === key}>{label}</button>
+          )}
+        </div>
+        <Link href="/jeu/directeur-sportif?editer=avatar" prefetch={false} className="halloween-text-link">Modifier mon avatar</Link>
+      </div>
+      {hasFrameClaim && filter !== "transformation" ? <div id="halloween-item-headless-frame-claim" className="halloween-card">
+        <Link className="halloween-button" href="/jeu/inventaire#inventory-halloween-headless-frame-claim">Récupérer mon cadre exclusif dans l’inventaire de l’équipe</Link>
+      </div> : null}
+      <div className="halloween-shop-grid">{items.filter(item => filter === "all" || item.kind === filter).map(item => {
         const owned = state.inventory[item.id] ?? 0;
         const max = getHalloweenPurchaseLimit(item);
         const projectItem = ["gravediggers-hourglass", "cursed-builders-seal"].includes(item.id);
         return <article key={item.id} id={`halloween-item-${item.id}`} className="halloween-card">{item.kind === "cosmetic" || item.kind === "transformation" ? <><HalloweenSkinPortrait avatarKey={state.avatarKey} item={item} /><button type="button" className="halloween-skin-try halloween-text-link" onClick={() => setPreviewItem(item)}>Essayer sur mon portrait ↗</button></> : <HalloweenItemIllustration art={item.art} name={item.name} />}<h3>{item.name}</h3><p>{item.description}</p><details className="halloween-secondary"><summary>Effet et conditions</summary><p>{halloweenPresentationEffect(item, true)}</p>{item.bodyChange ? <p>{item.bodyChange.limit}</p> : null}{item.relic ? <p>{item.relic.limit}</p> : <p>{item.kind === "cosmetic" ? "Acquisition unique, conservée après Halloween." : !Number.isFinite(max) ? "Sans limite d’achat ni d’obtention sur cette édition, dans la limite de vos roues démoniaques." : `${max} achats maximum sur cette édition. Les cadeaux s’ajoutent dans la limite prévue pour l’objet.`}</p>}</details>
           <p className="halloween-item-price">{item.price !== null ? <><DemonicWheel size={20} /> {item.price} roues · </> : null}{owned} possédé{owned > 1 ? "s" : ""}</p>
-          {tab === "boutique" ? <button className="halloween-button" disabled={busy || !state.joined || !shopOpen || state.coins < item.price! || isHalloweenPurchaseLimitReached(item, state.purchases[item.id] ?? 0, state.obtained[item.id] ?? 0)} onClick={() => action("buy", { item: item.id })}>Acquérir</button> : item.kind === "cosmetic" ? <button className="halloween-button" disabled={busy || state.state === "paused"} onClick={() => action("equip", { item: item.id })}>Porter</button> : item.kind === "consumable" ? <Link className="halloween-button" href={`/jeu/inventaire#inventory-halloween-${item.id}`}>Utiliser dans l’inventaire · quantité au choix ↗</Link> : <>
+          {tab === "boutique" ? <button className="halloween-button" disabled={busy || !state.joined || !shopOpen || state.coins < item.price! || isHalloweenPurchaseLimitReached(item, state.purchases[item.id] ?? 0, state.obtained[item.id] ?? 0)} onClick={() => action("buy", { item: item.id })}>Acquérir</button> : item.kind === "consumable" ? <Link className="halloween-button" href={`/jeu/inventaire#inventory-halloween-${item.id}`}>Utiliser dans l’inventaire · quantité au choix ↗</Link> : <>
             {item.id !== "scouts-candy" ? <label>Choisir {item.kind === "transformation" ? "un autre DS" : projectItem ? "le chantier" : "un coureur"}<select value={target[item.id] ?? ""} onChange={event => setTarget({ ...target, [item.id]: event.target.value })}><option value="">Sélectionner…</option>{(item.kind === "transformation" ? state.targets : projectItem ? (state.projects ?? []) : state.riders).map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label> : null}
             <button className="halloween-button" disabled={busy || state.state === "paused" || (item.kind === "transformation" && !open) || (item.id !== "scouts-candy" && !target[item.id])} onClick={() => action(item.kind === "transformation" ? "curse" : "use", { item: item.id, ...(target[item.id] ? { target: target[item.id] } : {}) })}>{item.kind === "transformation" ? "Envoyer le sort" : "Utiliser"}</button>
           </>}
         </article>;
       })}</div>
-      {tab === "collection" && !Object.values(state.inventory).some(quantity => quantity > 0) ? <p className="halloween-card">Votre collection est encore vide. Les roues de Cycling Hollow et les cadeaux vous permettront de la remplir.</p> : null}
+      {collection && !hasFrameClaim && items.length === 0 ? <p className="halloween-card">Votre collection est encore vide. Les roues de Cycling Hollow et les cadeaux vous permettront de la remplir.</p> : null}
     </section> : null}
     {previewItem ? <HalloweenSkinPreview avatarKey={state.avatarKey} item={previewItem} onClose={() => setPreviewItem(null)} /> : null}
   </main>;

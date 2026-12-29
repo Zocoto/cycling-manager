@@ -27,7 +27,7 @@ import { GameHeader } from "../../components/game/game-header";
 import { RankingBadge } from "../../components/game/ranking-badge";
 import { RiderAvatar } from "../../components/game/rider-avatar";
 import { SponsorLogoMark } from "../../components/game/sponsor-logo";
-import { SportingDirectorAvatar } from "../../components/game/sporting-director-avatar";
+import { DashboardAvatarShortcut } from "@/components/game/dashboard-avatar-shortcut";
 import { SportingDirectorProgression } from "../../components/game/sporting-director-progression";
 import { SportingDirectorReputation } from "../../components/game/sporting-director-reputation";
 import { TeamJerseyPreview } from "../../components/game/team-jersey-preview";
@@ -1409,18 +1409,11 @@ function DirectorIdentity({
       data-dashboard-director-identity="true"
       className="flex min-w-0 items-center gap-4 sm:gap-5"
     >
-      {sportingDirector?.avatar_key ? (
-        <SportingDirectorAvatar
-          avatarKey={sportingDirector.avatar_key}
-          frameKey={sportingDirector.avatar_frame_key}
-          size="dashboard"
-          label={`Avatar de ${profileName}`}
-        />
-      ) : (
-        <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full bg-[#42B99A] text-3xl font-black text-[#07302A] sm:h-32 sm:w-32 sm:text-4xl">
-          {getInitials(profileName)}
-        </div>
-      )}
+      <DashboardAvatarShortcut
+        profileName={profileName}
+        avatarKey={sportingDirector?.avatar_key}
+        frameKey={sportingDirector?.avatar_frame_key}
+      />
 
       <div className="min-w-0 flex-1">
         <h3 className="break-words text-xl font-black leading-tight sm:text-2xl">
@@ -2273,17 +2266,6 @@ function ManagementModuleIcon({ icon }: { icon: ManagementModuleIcon }) {
 
 function formatRiderCount(value: number): string {
   return `${value} coureur${value === 1 ? "" : "s"}`;
-}
-
-function getInitials(value: string): string {
-  const initials = value
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join("");
-
-  return initials || "DS";
 }
 
 function getErrorMessage(error: unknown): string {

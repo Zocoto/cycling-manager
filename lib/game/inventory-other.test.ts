@@ -48,7 +48,7 @@ describe("rangement de la rubrique Divers", () => {
     ]));
     const groups = groupOtherInventoryItems(stock);
     expect(groups.map(group => group.id)).toEqual([
-      "fitness", "training", "career", "races", "scouting", "staff", "workshop", "events", "accessories", "other",
+      "fitness", "training", "career", "races", "scouting", "staff", "workshop", "events", "other",
     ]);
     expect(groups.every(group => group.label.trim().length > 0)).toBe(true);
     const keys = (id: string) => groups.find(group => group.id === id)?.items.map(item => item.catalogKey);
@@ -63,7 +63,7 @@ describe("rangement de la rubrique Divers", () => {
     expect(keys("staff")).toEqual(["custom-staff-mandate", "staff-expertise-badge"]);
     expect(keys("workshop")).toEqual(["construction-square", "headless-frame-claim"]);
     expect(keys("events")).toEqual(["grelot-repechage", "hotte-doublons", "vampire-kiss"]);
-    expect(keys("accessories")).toEqual(["bois-renne"]);
+    expect(groups.flatMap(group => group.items.map(item => item.catalogKey))).not.toContain("bois-renne");
     expect(keys("other")).toEqual(["future"]);
     const result = groups.flatMap(group => group.items);
     const original = stock.filter(item => item.category === "other");

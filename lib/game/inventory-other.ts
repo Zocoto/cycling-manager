@@ -17,7 +17,6 @@ const sections = [
     "construction_time_reduction", "equipment_rnd_time_reduction", "equipment",
   ] },
   { id: "events", label: "Événements et collection", effects: ["christmas_game", "collection", "costume"] },
-  { id: "accessories", label: "Accessoires du DS", effects: ["accessory"] },
   { id: "other", label: "Autres effets", effects: [] },
 ] as const;
 
@@ -51,7 +50,6 @@ const eventEffects = new Map<string, [Effect, number?]>([
 ]);
 
 function effectOf(item: TeamInventoryItem): [string, number?] {
-  if (item.source === "christmas" && !item.isConsumable) return ["accessory"];
   if (item.source === "christmas" || item.source === "halloween") {
     return eventEffects.get(item.catalogKey ?? item.sourceId) ?? ["unknown"];
   }

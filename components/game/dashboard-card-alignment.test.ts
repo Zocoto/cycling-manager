@@ -29,9 +29,7 @@ describe("alignement des cartes principales du bureau", () => {
       dashboardPage.indexOf("function DirectorIdentity("),
       dashboardPage.indexOf("function TeamSponsorInformation("),
     );
-    expect(identity).toContain('size="dashboard"');
-    expect(identity).toContain("h-24 w-24");
-    expect(identity).toContain("sm:h-32 sm:w-32");
+    expect(identity).toContain("<DashboardAvatarShortcut");
     expect(identity).toContain("break-words");
     expect(identity).not.toContain("truncate text-xl");
     expect(dashboardPage).toContain("md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]");

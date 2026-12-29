@@ -16,6 +16,7 @@ const byId = new Map(CHRISTMAS_ITEMS.map(item => [item.id, item]));
 export function getChristmasItem(id: string): ChristmasCatalogItem | null { return byId.get(id) ?? null; }
 export function christmasInventoryItemHref(id: string) {
   const delivery = getChristmasItem(id)?.delivery;
+  if (delivery?.kind === "cosmetic") return "/jeu/directeur-sportif?editer=avatar";
   if (delivery?.kind === "collector_booster") {
     return `/jeu/album?edition=${encodeURIComponent(delivery.editionId ?? CHRISTMAS_ALBUM_EDITION)}&onglet=boosters`;
   }
