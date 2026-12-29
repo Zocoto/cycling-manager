@@ -1,6 +1,7 @@
 import {
   normalizeRoadSnapshotGroups,
   type RaceGroupSnapshot,
+  type RacePrimeResult,
   type RaceTimelineSnapshot,
   type RaceVisualFrame,
   type StageSimulationResult,
@@ -422,6 +423,37 @@ export function getLiveRoadPosition(
     segmentStartDistanceKm,
     progress: length > 0 ? Math.max(0, Math.min(1, (distanceKm - segmentStartDistanceKm) / length)) : 1,
   };
+}
+
+const PRIME_REVEAL_PROGRESS = 0.64;
+const LIVE_PRIME_DISPLAY_MS = 8_000;
+
+export function getVisiblePrimeClassification(
+  current: RacePrimeResult | null,
+  previous: RacePrimeResult | null,
+  segmentProgress: number,
+  live: {
+    timeline: readonly Pick<RaceTimelineSnapshot, "completedDistanceKm">[];
+    segmentIndex: number;
+    progress: number;
+    durationMinutes: number;
+  } | null,
+) {
+  const revealed = segmentProgress >= PRIME_REVEAL_PROGRESS;
+  const result = revealed ? current : segmentProgress <= 0.46 ? previous : null;
+  // Keep the replay tied to its playhead, including pauses and seeks.
+  if (!result || !live) return result;
+
+  // Anchor the timeout to the broadcast, even across a sector change or a
+  // remount. The intermediate sprint animation finishes at 64% of its sector.
+  const index = live.segmentIndex - (revealed ? 0 : 1);
+  const startKm = live.timeline[index - 1]?.completedDistanceKm ?? 0;
+  const endKm = live.timeline[index]?.completedDistanceKm;
+  const totalKm = live.timeline.at(-1)?.completedDistanceKm;
+  if (endKm == null || !totalKm) return null;
+  const revealKm = startKm + (endKm - startKm) * PRIME_REVEAL_PROGRESS;
+  const elapsedMs = Math.round((live.progress - revealKm / totalKm) * live.durationMinutes * 60_000);
+  return elapsedMs < LIVE_PRIME_DISPLAY_MS ? result : null;
 }
 
 export function getRaceVisualFrameAtProgress(

@@ -94,6 +94,7 @@ import {
   getRaceVisualFrameAtProgress,
   getRaceVisualFrameForSegment,
   getRaceVisualTimeline,
+  getVisiblePrimeClassification,
 } from "@/lib/game/race-live-visual";
 import {
   DEFAULT_RACE_WORLD_FLOW_DURATION_SECONDS,
@@ -500,6 +501,17 @@ export function RaceLiveLab({
           (prime) => prime.segmentNumber === activeSegment.segmentNumber - 1
         ) ?? null
       : null;
+  const classificationPrime = getVisiblePrimeClassification(
+    activePrimeResult,
+    previousPrimeResult,
+    displayedSegmentProgress,
+    mode === "live" ? {
+      timeline: simulation.timeline,
+      segmentIndex: displayedIndex,
+      progress: liveState.progress,
+      durationMinutes: liveState.durationMinutes,
+    } : null,
+  );
 
   useEffect(() => {
     if (mode !== "replay" || !isFinal || !isPlaying) return;
@@ -811,7 +823,7 @@ export function RaceLiveLab({
               isMoving={mode === "live" || isPlaying}
               segmentProgress={displayedSegmentProgress}
               primeResult={activePrimeResult}
-              previousPrimeResult={previousPrimeResult}
+              classificationPrime={classificationPrime}
               visualSeed={simulation.seed}
               weather={raceWeather}
               favoriteNames={chalkFavoriteNames}
@@ -983,7 +995,7 @@ function RoadScene({
   isMoving,
   segmentProgress,
   primeResult,
-  previousPrimeResult,
+  classificationPrime,
   visualSeed,
   weather,
   favoriteNames,
@@ -998,7 +1010,7 @@ function RoadScene({
   isMoving: boolean;
   segmentProgress: number;
   primeResult: RacePrimeResult | null;
-  previousPrimeResult: RacePrimeResult | null;
+  classificationPrime: RacePrimeResult | null;
   visualSeed: string | number;
   weather: RaceWeather;
   favoriteNames: readonly string[];
@@ -1285,7 +1297,7 @@ function RoadScene({
         <>
           <PrimePassageOverlay
             primeResult={primeResult}
-            previousPrimeResult={previousPrimeResult}
+            classificationPrime={classificationPrime}
             segmentProgress={segmentProgress}
             riderById={riderById}
             roadLeftPct={roadLeftPct}
@@ -1764,26 +1776,20 @@ export function RaceDirectorCar({ isMoving }: { isMoving: boolean }) {
 
 function PrimePassageOverlay({
   primeResult,
-  previousPrimeResult,
+  classificationPrime,
   segmentProgress,
   riderById,
   roadLeftPct,
   roadRightPct,
 }: {
   primeResult: RacePrimeResult | null;
-  previousPrimeResult: RacePrimeResult | null;
+  classificationPrime: RacePrimeResult | null;
   segmentProgress: number;
   riderById: Map<string, RiderSimulationInput>;
   roadLeftPct: number;
   roadRightPct: number;
 }) {
   const normalizedProgress = Math.max(0, Math.min(1, segmentProgress));
-  const classificationPrime =
-    primeResult && normalizedProgress >= 0.64
-      ? primeResult
-      : previousPrimeResult && normalizedProgress <= 0.46
-        ? previousPrimeResult
-        : null;
   const isMountain = primeResult?.prime.type === "mountain";
   const gateLeftPct = 108 - normalizedProgress * 38;
   const gateRoadTopPct =

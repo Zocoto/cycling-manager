@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type {
+  RacePrimeResult,
   RaceTimelineSnapshot,
   StageSimulationResult,
 } from "@/lib/game/race-simulation";
@@ -10,6 +11,7 @@ import {
   getRaceVisualFrameAtProgress,
   getRaceVisualFrameForSegment,
   getRaceVisualTimeline,
+  getVisiblePrimeClassification,
 } from "@/lib/game/race-live-visual";
 
 const officialTimeline: RaceTimelineSnapshot[] = [
@@ -46,6 +48,50 @@ function buildSimulation(
     ...overrides,
   };
 }
+
+describe("intermediate classifications", () => {
+  const mountain: RacePrimeResult = {
+    segmentNumber: 1, prime: { type: "mountain", category: "2", pointsScale: [5] }, classification: [],
+  };
+  const sprint: RacePrimeResult = {
+    segmentNumber: 2, prime: { type: "intermediate_sprint", category: null, pointsScale: [10] }, classification: [],
+  };
+
+  function at(seconds: number, firstSectorKm = 10) {
+    // A 120 km live stage lasts 20 minutes, or 10 seconds per kilometre.
+    const timeline = [firstSectorKm, firstSectorKm + 10, 120].map(completedDistanceKm => ({ completedDistanceKm }));
+    const progress = seconds / 1_200;
+    const position = getLiveRoadPosition(timeline, progress)!;
+    const segmentIndex = position.sourceTimelineIndex;
+    const primes = [mountain, sprint];
+    return getVisiblePrimeClassification(
+      primes[segmentIndex] ?? null, primes[segmentIndex - 1] ?? null, position.progress,
+      { timeline, segmentIndex, progress, durationMinutes: 20 },
+    );
+  }
+
+  it("shows each GPM and sprint for eight seconds, with no second appearance in the next sector", () => {
+    for (const [result, start] of [[mountain, 64], [sprint, 164]] as const) {
+      expect(at(start - 0.25)).toBeNull();
+      expect(at(start + 0.25)).toBe(result);
+      expect(at(start + 7.75)).toBe(result);
+      expect(at(start + 8)).toBeNull();
+      expect(at(start + 36)).toBeNull();
+    }
+  });
+
+  it("carries only the remaining time into the next sector on a short climb", () => {
+    expect(at(10, 1)).toBe(mountain);
+    expect(at(14.25, 1)).toBe(mountain);
+    expect(at(14.4, 1)).toBeNull();
+  });
+
+  it("preserves the original replay window", () => {
+    expect(getVisiblePrimeClassification(sprint, mountain, 0.46, null)).toBe(mountain);
+    expect(getVisiblePrimeClassification(sprint, mountain, 0.5, null)).toBeNull();
+    expect(getVisiblePrimeClassification(sprint, mountain, 0.64, null)).toBe(sprint);
+  });
+});
 
 describe("race live visual timeline", () => {
   it("uses the full 4 km sprint in a 144 km live stage, independently of the frame count", () => {
