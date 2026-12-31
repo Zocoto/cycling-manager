@@ -18,6 +18,37 @@
   const slots = { fond: "Fond", chapeau: "Chapeau", tenue: "Tenue", masque: "Masque", lunettes: "Lunettes", cadre: "Cadre" };
   let state = load(), view = "noel", shopFilter = "tout", toastTimer, currentRunDay = state.day, activeFlight = null;
   let shopNeedsRefresh = false;
+  let closesAt, closingTimer, clockOffset = 0, startingFlight = false;
+  function finalFlight() {
+    return startingFlight || (activeFlight && !activeFlight.settled);
+  }
+  function archiveView(requested) {
+    if (requested === "inventaire" || requested === "tournee" && (finalFlight() || state.lastFlight)) return requested;
+    return "sapin";
+  }
+  // Use the deadline from the authenticated snapshot and the response clock.
+  // Closing an idle tab or waking a phone never requires another API call.
+  function checkClosingTime() {
+    clearTimeout(closingTimer);
+    const now = Date.now() - clockOffset;
+    if (state.state === "open" && Number.isFinite(closesAt)) {
+      if (now < closesAt) {
+        closingTimer = setTimeout(checkClosingTime, Math.min(closesAt - now, 2147483647));
+        return;
+      }
+      state.state = "archived";
+      render();
+    }
+    if (state.state === "archived" && activeFlight && !activeFlight.settled) {
+      const expiresAt = Date.parse(activeFlight.expiresAt);
+      if (!Number.isFinite(expiresAt)) return;
+      if (now < expiresAt) closingTimer = setTimeout(checkClosingTime, expiresAt - now);
+      else {
+        activeFlight.settled = true;
+        render();
+      }
+    }
+  }
   function fresh() { return {state:"loading",day:1,balance:0,quantities:{},deliveredInventory:{},obtained:{},bought:{},equipped:{},runs:{},retryDays:[],deliveries:0,purchasedLights:0,communityLights:0,participants:0,ranking:[],milestones:[],opened:[],log:[],sniperPrepared:false,lastFlight:null}; }
 
   function load() { return fresh(); }
@@ -34,6 +65,9 @@
     }
     if (item.id === "carnet-eclaireur" || item.id === "hotte-doublons") {
       return { href: `/jeu/inventaire#${item.id}`, label: "Ouvrir l’inventaire de l’équipe", tracked: true };
+    }
+    if (state.state === "archived" && (item.id === sniperItemId || item.id === "grelot-repechage")) {
+      return { href: "/jeu/inventaire", label: "Ouvrir l’inventaire de l’équipe", tracked: true };
     }
     if (kind === "daily_reward" || kind === "inventory_item" || kind === "equipment") {
       return { href: `/jeu/inventaire#${encodeURIComponent(key)}`, label: "Ouvrir l’inventaire de l’équipe", tracked: kind === "daily_reward" };
@@ -93,8 +127,9 @@
 
   function navigate() {
     const requested = window.location.hash.slice(1);
-    if (requested === "contenu") return;
+    if (requested === "contenu" && state.state !== "archived") return;
     view = views.some(section => section.dataset.view === requested) ? requested : "noel";
+    if (state.state === "archived") view = archiveView(view);
     views.forEach(section => { section.hidden = section.dataset.view !== view; });
     find("#season-hero").hidden = view !== "noel";
     find("#event-nav").hidden = view === "bureau" || view === "gazette";
@@ -106,6 +141,12 @@
     render(); window.scrollTo(0, 0);
   }
   function render() {
+    if (state.state === "archived") {
+      document.body.dataset.archived = "true";
+      document.body.dataset.finalFlight = String(Boolean(finalFlight()));
+      if (dialog.open) dialog.close();
+      if (archiveView(view) !== view) return navigate();
+    }
     const status=find("#event-status"); status.textContent=state.state==="scheduled"?"Le village ouvre le 1er décembre à minuit, heure de Paris.":state.state==="archived"?"Les festivités sont terminées. Tes cadeaux restent acquis.":state.state==="paused"?"Le village est momentanément fermé.":state.state==="loading"?"Chargement du village…":"";
     all("[data-balance]").forEach(el => { el.textContent = num(state.balance); });
     all("[data-advent-open]").forEach(el => { el.textContent = Math.min(state.day, 24) - state.opened.filter(day => day <= state.day).length; });
@@ -237,7 +278,7 @@
       <div><h3>${esc(item.name)}</h3>
         ${count > 0 ? `<p>Quantité disponible · ${num(count)}</p>` : ""}
         ${destination ? linkedInventoryDetails(item, destination) : ""}
-        ${item.id === sniperItemId && state.sniperPrepared ? "<p>Lunette prête pour la prochaine tournée.</p>" : ""}
+        ${state.state === "open" && item.id === sniperItemId && state.sniperPrepared ? "<p>Lunette prête pour la prochaine tournée.</p>" : ""}
       </div>
       ${destination
         ? linkedInventoryAction(destination, "button-outline inventory-card-link")
@@ -292,7 +333,7 @@
     container.innerHTML = `<section class="run-summary"><h2>${last.practice ? "Tournée d’entraînement" : "Bilan de ta tournée"} · ${dayLabel(state.day)}</h2>
       <div class="run-summary-values"><div class="run-summary-value run-summary-grelots"><span class="bell" aria-hidden="true"></span><strong>${gainedGrelots > 0 ? "+" : ""}${num(gainedGrelots)}</strong><span>Grelots reçus</span></div>
       <div class="run-summary-value run-summary-lights"><span class="light-spark" aria-hidden="true"></span><strong>${gainedLights > 0 ? "+" : ""}${num(gainedLights)}</strong><span>Lumières pour le sapin</span></div></div>
-      <p class="run-summary-note">${delivered}/14 cadeaux livrés. ${note}${state.retryDays.includes(state.day) ? " Ton Second tour est prêt pour la prochaine tournée." : ""}</p>
+      <p class="run-summary-note">${delivered}/14 cadeaux livrés. ${note}${state.state === "open" && state.retryDays.includes(state.day) ? " Ton Second tour est prêt pour la prochaine tournée." : ""}</p>
       ${qualitySummary ? `<p class="run-summary-note">${qualitySummary}</p>` : ""}
       ${run ? `<p class="run-summary-note">Cumul du jour · ${run.count} tournée${run.count > 1 ? "s" : ""} récompensée${run.count > 1 ? "s" : ""} · ${num(run.reward)} Grelots · ${num(run.lights)} lumières.</p>` : ""}</section>`;
   }
@@ -307,6 +348,7 @@
     }
     if(payload.type==="noel:tournee-demarree"){
       if(typeof payload.runId!=="string"||payload.runId.length>120)return;
+      if(state.state==="archived")return tellFlight("noel:tournee-refusee",{runId:payload.runId,message:"Les festivités sont terminées. Tes cadeaux restent acquis."});
       if(busy)return tellFlight("noel:tournee-refusee",{runId:payload.runId,message:"Une action est en cours. Réessaie dans un instant."});
       if(activeFlight&&!activeFlight.settled)return tellFlight("noel:tournee-refusee",{runId:payload.runId,message:"Termine la tournée en cours."});
       if(state.activeRun){
@@ -314,9 +356,15 @@
         if(!agreed)return tellFlight("noel:tournee-refusee",{runId:payload.runId,message:"Départ annulé."});
         if(!await action("abandon",{runId:state.activeRun.id}))return tellFlight("noel:tournee-refusee",{runId:payload.runId,message:"Départ indisponible."});
       }
+      startingFlight=true;
       const reply=await action("start",{practice:false,retry:state.retryDays.includes(state.day),sniper:payload.sniper===true});
-      if(!reply?.run)return tellFlight("noel:tournee-refusee",{runId:payload.runId,message:"Le départ n’a pas pu être confirmé. Réessaie."});
+      startingFlight=false;
+      if (!reply?.run) {
+        if (state.state === "archived") render();
+        return tellFlight("noel:tournee-refusee",{runId:payload.runId,message:"Le départ n’a pas pu être confirmé. Réessaie."});
+      }
       currentRunDay=reply.run.day;activeFlight={...reply.run,runId:payload.runId,serverId:reply.run.id,settled:false};
+      checkClosingTime();
       renderFlight();tellFlight("noel:tournee-autorisee",{runId:payload.runId,sniper:reply.run.sniper});sendSniperState();return;
     }
     if(payload.type==="noel:tournee-terminee"){
@@ -351,18 +399,26 @@
 
   let busy=false;
   function tellFlight(type,payload){frame.contentWindow?.postMessage({type,...payload},window.location.origin);}
-  function adopt(snapshot){
+  function adopt(snapshot,response){
     if(!snapshot)return;
     shopNeedsRefresh=false;
     const last=state.lastFlight;
+    const archived=state.state==="archived";
     state={...fresh(),...snapshot,bought:snapshot.purchases??{},lastFlight:last};
+    if (archived) state.state="archived";
+    const serverTime = Date.parse(response.headers?.get("date"));
+    if (Number.isFinite(serverTime)) clockOffset = Date.now() - serverTime;
+    closesAt = Date.parse(snapshot.endsAt);
+    checkClosingTime();
   }
   async function refresh(reportError=notify){
-    try{const response=await fetch("/api/christmas",{credentials:"same-origin",cache:"no-store"});const body=await response.json();if(!response.ok||!body.state)throw Error(body.error??"Chargement indisponible.");adopt(body.state);commit();return true;}
+    try{const response=await fetch("/api/christmas",{credentials:"same-origin",cache:"no-store"});const body=await response.json();if(!response.ok||!body.state)throw Error(body.error??"Chargement indisponible.");adopt(body.state,response);commit();return true;}
     catch(error){reportError(error.message);return false;}
   }
   async function action(kind,payload,reportError=notify){
     if(busy)return null;
+    checkClosingTime();
+    if(state.state==="archived" && (kind!=="finish" || !finalFlight())){reportError("Les festivités sont terminées. Tes cadeaux restent acquis.");return null;}
     if(state.state!=="open"&&!["abandon","finish"].includes(kind)){reportError("Le village ouvre le 1er décembre à minuit, heure de Paris.");return null;}
     busy=true;document.body.setAttribute("aria-busy","true");lightShop?.render();
     const id=crypto.randomUUID();
@@ -382,7 +438,7 @@
         }
       }
       if(!response.ok)throw Error(body.error??"Action indisponible.");
-      if(body.state)adopt(body.state);
+      if(body.state)adopt(body.state,response);
       else if(kind==="buy"||kind==="buy-lights")shopNeedsRefresh=!(await refresh(()=>{}));
       else await refresh();
       commit();return body.result??{};
@@ -415,6 +471,8 @@
     window.drawNoelPortrait(canvas, { ...state.equipped, [item.slot]: item.id });
   }, true);
   window.addEventListener("hashchange",navigate);
+  window.addEventListener("pageshow",checkClosingTime);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkClosingTime();});
   window.addEventListener("message",receiveFlight);
   frame.addEventListener("load",()=>sendSniperState());
   refresh().then(()=>navigate());

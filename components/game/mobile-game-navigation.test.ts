@@ -81,7 +81,7 @@ describe("mobile game navigation", () => {
     expect(source).toContain("getActiveGameNavigationGroupId");
     expect(source).toContain("expandedGroupIds.has(group.id)");
     expect(source).toContain("data-navigation-group={group.id}");
-    expect(source).toContain("getGameNavigationEvents(locale)");
+    expect(source).toContain("getGameNavigationEvents(locale,useSeasonalDate())");
     expect(source).not.toContain("expandedGroupIndexes");
     expect(source).toContain("showJerseyWorkshop");
     expect(source).toContain("onNavigate={() => closePanel()}");

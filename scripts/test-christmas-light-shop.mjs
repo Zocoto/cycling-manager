@@ -11,7 +11,7 @@ function eq(actual, expected, message) { assert.deepEqual(actual, expected, mess
 function check(value, message) { assert.ok(value, message); checks++; }
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-async function browser({ preview = false, seed = {}, request } = {}) {
+async function browser({ preview = false, seed = {}, request, now = Date.now() } = {}) {
   const elements = new Map(), documentListeners = new Map(), windowListeners = new Map(), posts = [], tree = [];
   const storage = new Map([["cyclostratege-pilote-noel-v2", JSON.stringify(seed)]]);
   let uuidCount = 0, fetchCount = 0, current = { state: "open", day: 2, balance: 20, deliveries: 0, purchasedLights: 0, communityLights: 490, participants: 0, ...seed };
@@ -49,6 +49,7 @@ async function browser({ preview = false, seed = {}, request } = {}) {
     createElement: () => new Element(), addEventListener: (name, handler) => documentListeners.set(name, handler),
   };
   const scope = {
+    Date: class extends Date { static now() { return now; } },
     document, console, location: { hash: "#boutique", origin: "https://local-christmas.test" },
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)) },
     crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(++uuidCount).padStart(12, "0")}`, getRandomValues: values => values.fill(1) },
@@ -76,6 +77,8 @@ async function browser({ preview = false, seed = {}, request } = {}) {
   const submit = () => element("[data-light-purchase]").listeners.get("submit")({ preventDefault() {} });
   return {
     element, posts, submit, tree, scope,
+    resumeAt: time => { now = time; documentListeners.get("visibilitychange")(); },
+    flight: data => windowListeners.get("message")({ source: element("#tournee-frame").contentWindow, origin: scope.location.origin, data }),
     input: value => { element("[data-light-quantity]").value = String(value); element("[data-light-quantity]").listeners.get("input")(); },
     navigate: hash => { scope.location.hash = hash; windowListeners.get("hashchange")(); },
     click: (action, id) => documentListeners.get("click")({ target: { closest: () => ({ disabled: false, dataset: { action, id }, closest: () => null }) } }),
@@ -83,6 +86,42 @@ async function browser({ preview = false, seed = {}, request } = {}) {
     state: () => JSON.parse(storage.get("cyclostratege-pilote-noel-v2")),
     fetchCount: () => fetchCount, uuidCount: () => uuidCount,
   };
+}
+
+{
+  const endsAt = "2026-12-31T23:00:00Z", end = Date.parse(endsAt);
+  const seed = { day: 31, endsAt, quantities: { "grelot-repechage": 1, "lunette-sniper-cadeaux": 1 } };
+  const p = await browser({ seed, now: end - 1000 });
+  p.resumeAt(end);
+  eq(p.scope.document.body.dataset.archived, "true", "Paris midnight switches an open tab to the archive");
+  eq(p.tree.length, 1, "The closed shop redirects to the contributor standings");
+  p.navigate("#inventaire");
+  check(!p.element("#inventory-grid").innerHTML.includes("inventory-item"), "Flight items cannot be armed in the archive");
+  await p.flight({ type: "noel:tournee-demarree", runId: "late" });
+  await p.click("claim-tree", "500");
+  eq(p.fetchCount(), 1, "No polling, purchase, tree action or new departure after closing");
+  const game = () => browser({
+    seed, now: end - 1000,
+    request: ({ current, body }) => body?.kind === "start"
+      ? { state: current, result: { run: { id: "server-run", day: 31, expiresAt: "2026-12-31T23:05:00Z" } } }
+      : { state: current, result: { deliveries: 2, lights: 5 } },
+  });
+  const q = await game();
+  q.navigate("#tournee");
+  await q.flight({ type: "noel:tournee-demarree", runId: "last" });
+  q.resumeAt(end + 1);
+  eq(q.scope.document.body.dataset.finalFlight, "true", "A flight started before midnight can finish");
+  await q.flight({ type: "noel:tournee-terminee", runId: "last", proof: {} });
+  eq(q.scope.document.body.dataset.finalFlight, "false", "Once the result is received the controls close");
+  await q.flight({ type: "noel:tournee-demarree", runId: "late" });
+  eq(q.posts.map(post => post.kind), ["start", "finish"], "A stale response cannot reopen the game");
+  const r = await game();
+  r.navigate("#tournee");
+  await r.flight({ type: "noel:tournee-demarree", runId: "delayed" });
+  r.resumeAt(end + 300000);
+  eq(r.scope.document.body.dataset.finalFlight, "false", "A suspended tab stops at the run deadline");
+  await r.flight({ type: "noel:tournee-terminee", runId: "delayed", proof: {} });
+  eq(r.posts.map(post => post.kind), ["start"], "The client does not resubmit an expired flight");
 }
 
 {

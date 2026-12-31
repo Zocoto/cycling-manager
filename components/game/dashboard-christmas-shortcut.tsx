@@ -1,10 +1,14 @@
+"use client";
+
 import Image from "next/image";
+import { useSeasonalDate } from "@/components/layout/seasonal-theme-sync";
 import Link from "@/components/ui/app-link";
 import { CHRISTMAS_EVENT_HREF, isChristmasEventOpen } from "@/lib/game/christmas-event";
 import styles from "./dashboard-christmas-shortcut.module.css";
 
-export function DashboardChristmasShortcut({ now = new Date() }: { now?: Date } = {}) {
-  if (!isChristmasEventOpen(now)) return null;
+export function DashboardChristmasShortcut({ now }: { now?: Date } = {}) {
+  const seasonalDate = useSeasonalDate();
+  if (!isChristmasEventOpen(now ?? seasonalDate)) return null;
   return (
     <Link href={CHRISTMAS_EVENT_HREF} prefetchOnIntent data-dashboard-christmas
       className={styles.card}>

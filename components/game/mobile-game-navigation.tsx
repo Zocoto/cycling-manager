@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useLocale } from "@/components/i18n/locale-provider";
 import {GameNavigationIcon} from "@/components/game/game-navigation-icon";
 import { PrivateRaceMenuLink } from "./private-race-menu-link";
+import { useSeasonalDate } from "@/components/layout/seasonal-theme-sync";
 import { useGameHeaderIndicators } from "@/components/game/game-header-indicators-provider";
 import {
   getGameNavigationGroups,getActiveGameNavigationGroupId,getActiveGameNavigationHref,
@@ -117,7 +118,7 @@ export function MobileGameNavigation({
   const activeHref=getActiveGameNavigationHref(allGroups,pathname);
   const expandedGroupIds=expandedGroupState?.pathname===pathname
     ? expandedGroupState.ids : new Set<GameNavigationGroupId>([activeGroupId]);
-  const events=getGameNavigationEvents(locale);
+  const events=getGameNavigationEvents(locale,useSeasonalDate());
   const primaryLinks = isEnglish ? PRIMARY_LINKS_EN : PRIMARY_LINKS_FR;
   const courseLinks = isEnglish ? COURSE_LINKS_EN : COURSE_LINKS_FR;
   const showPlayerTracking = canAccessPlayerTracking(viewerEmail);

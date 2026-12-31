@@ -24,7 +24,11 @@
 - Clés de transaction et sources de cadeaux uniques : une réponse perdue peut être retentée sans double débit/crédit.
 - Validation des parties réservée atomiquement, 20 tentatives/session et deux secondes entre tentatives ; lecture propriétaire et durée réelle avant replay.
 - Classement figé après la grâce de cinq minutes des dernières tournées. Lots identiques pour les ex æquo.
-- Cron protégé \`/api/cron/christmas\`, toutes les quinze minutes en janvier. Il attribue les cadeaux par lots de 50 et devient un no-op après règlement complet.
+- Le 31 décembre à 23 h 06 UTC (00 h 06 à Paris), `/api/cron/christmas` fige les contributions, puis distribue les paliers acquis et les lots individuels. Chaque appel traite jusqu’à quatre transactions successives, avec au plus 50 contributeurs par lot de distribution. Il s’arrête dès que le règlement est terminé ou qu’il ne progresse plus.
+- En cas d’interruption, les reprises sont prévues à 00 h 11, 00 h 26 et 00 h 51 à Paris, puis via `/api/cron/christmas/retry` en janvier à 00 h 11, 01 h 11, 06 h 11 et 18 h 11 **UTC**. Les deux routes utilisent le même contrôle d’accès et la même fonction de règlement.
+- Le premier reçoit le Cuissard Quatre Saisons qui neutralise les malus météo. Les 2e et 3e reçoivent le cadre Traîneau du renne en danseuse, les 4e à 6e le Bonnet de course de Noël et les 7e à 10e les Gants du dernier relais.
+- Laisser l’édition activée et conserver les portefeuilles. Les dates ferment automatiquement les actions de jeu. Le carnet et la hotte restent utilisables depuis l’inventaire. La lunette et le second tour restent visibles, utilisables uniquement pendant l’événement. Les accessoires acquis restent au vestiaire.
+- Contrôler la clôture avec `scripts/audit-christmas-2026-closing.sql` en lecture seule. Après règlement, les deux cumuls de lumières, les effectifs de contributeurs et de destinataires réglés et les nombres d’équipements attendus et reçus doivent concorder. Vérifier les écarts avant toute reprise, car une équipe peut évoluer ultérieurement.
 - Une attribution impossible est isolée par participant, sans cadeau partiel ; les autres continuent et la ligne en échec est retentée après une heure. Le retour cron comporte \`failed\` et \`retryAfterSeconds\`.
 - Reprise administrative exceptionnelle : rappeler le même endpoint avec l’authentification cron serveur existante. Ne jamais rejouer une action joueur pour tester.
 

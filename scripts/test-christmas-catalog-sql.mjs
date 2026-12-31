@@ -177,6 +177,36 @@ check(await stock('carnet-eclaireur'),1,'Duplicate reconnaissance preserves its 
 await db.query("update stage_reconnaissances set status='cancelled'where id=$1",[recon.reconnaissanceId]);
 check(await scalar('select bool_and(status=$2)from stage_reconnaissance_targets where id=$1',[recon.reconnaissanceId,'cancelled']),true,'Native cancellation propagates to both targets without extra writes');
 await db.query('select christmas_action($1,$2,$3,$4::jsonb)',[id(2),id(request++),'join','{}']);
+// Reproduce the 25 December upgrade with one already spent rare card and
+// one unspent Advent card. The opening receipt and draw are the real ones.
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id(1)]);
+await db.exec("update private.test_time set at='2026-12-20 10:00Z'");
+await action('advent',{day:9});
+await action('advent',{day:20});
+await gift('fixture-flying-aid','lunette-sniper-cadeaux',2);
+await action('equip',{slot:'chapeau',item:'bonnet-relais'});
+check(await stock('vignette-renne'),1,'Only the unused Advent card remains before conversion');
+const albumSql=readFileSync(new URL('../supabase/migrations/20261105140000_prepare_persistent_cyclo_stickers.sql',import.meta.url),'utf8');
+await db.exec(albumSql.slice(albumSql.indexOf('create table public.cyclo_stickers_openings ('),albumSql.indexOf('create index cyclo_stickers_openings_owner_idx')));
+for(const name of ['private.require_cyclo_stickers_edition','private.current_cyclo_stickers_director','public.open_current_cyclo_stickers_booster']){
+  const start=albumSql.indexOf('create function '+name+'(');
+  assert.ok(start>=0,name);
+  await db.exec(albumSql.slice(start,albumSql.indexOf('$$;',start)+3));
+}
+// The unrelated album dashboard is outside this inventory fixture.
+await db.exec("create function private.cyclo_stickers_state(text,uuid) returns jsonb language sql as $$select '{}'::jsonb$$");
+await db.exec(readFileSync(new URL('../supabase/migrations/20261225092500_christmas_inventory_and_rare_packs.sql',import.meta.url),'utf8').replaceAll('now()','private.test_now()'));
+const dsStock=()=>scalar('select public.get_my_christmas_inventory()');
+check(await stock('vignette-renne'),0,'Rare cards no longer have a second wallet stock');
+check((await db.query("select source_reference from cyclo_stickers_boosters where acquisition_source='christmas-rare'")).rows,
+  [{source_reference:'advent:20:item:1'}],'The old spent card is never minted again');
+const beforeClose=await dsStock();
+check(beforeClose,{gameOpen:true,packs:3,'bonnet-relais':1,'carnet-eclaireur':1,'hotte-doublons':1,'grelot-repechage':1,'lunette-sniper-cadeaux':2},
+  'The DS sees the remaining stock and unopened packs before closing');
+await db.exec("update private.test_time set at='2026-12-31 23:00:00Z'");
+check(await dsStock(),{...beforeClose,gameOpen:false},'Midnight closes the game while keeping every wallet item and cosmetic');
+await rejects(()=>action('start',{sniper:true}),/terminées/);
+check((await dsStock())['lunette-sniper-cadeaux'],2,'A rejected late start never spends a flight item');
 await db.exec("update christmas_wallets set personal_lights=10;update christmas_editions set total_lights=28000,participants=2;update private.test_time set at='2026-12-31 23:05:01Z'");
 await db.query("update team_manager_assignments set status='inactive'where sporting_director_id=$1",[id(102)]);
 check((await scalar('select settle_christmas_event()')).snapshotFrozen,true,'Final settlement freezes ranks before delivery');
@@ -193,7 +223,45 @@ check(recovered.processed,1,'Restored team can recover its pending gifts');check
 check(await scalar('select settlement_attempts=2 and delivered_at is not null and last_error is null from christmas_final_ranks where user_id=$1',[id(2)]),true,'Successful retry clears failure diagnostic');
 check(await number('select count(*)from christmas_tree_claims where user_id=$1',[id(2)]),9,'Recovered participant receives every earned tree tier');
 check(await number("select i.quantity from team_equipment_inventory i join equipment_catalog_items c on c.id=i.equipment_item_id where i.team_season_id=$1 and c.catalog_key='christmas-2026-cuissard-quatre-saisons'",[id(302)]),1,'Recovered tied first contributor receives persistent first prize once');
+check(await dsStock(),{...beforeClose,gameOpen:false,packs:8,'carnet-eclaireur':2,'cadre-grand-sapin':1,'tenue-aurore':1},
+  'Settlement adds only the earned items and preserves equipped and unused items');
+check((await christmasState()).deliveredInventory,{'boussole-polaire':2,'talent-revealed':4,'booster-noel':5,'vignette-renne':3},
+  'The village and native inventory agree without restoring an already used Compass or pack');
+check((await db.query(`select c.item_key,i.quantity from team_item_inventory i join inventory_catalog_items c on c.id=i.inventory_item_id
+  where i.team_season_id=$1 order by c.item_key`,[id(301)])).rows,
+  [{item_key:'personality-reroll',quantity:3},{item_key:'potential-notebook',quantity:2}],
+  'Tree consumables increment the ordinary team balance exactly once');
+check(await scalar('select avatar_key from sporting_directors where auth_user_id=$1',[id(1)]),
+  'director_m_03~halloween~bat,christmas:bonnet-relais','The displayed avatar survives settlement, including the duplicate hat reward');
+await db.query('select save_sporting_director_seasonal_cosmetics($1,$2,null,$3,null,false,null,$4::text[])',
+  [id(1),'DS1','director_m_03',['tenue-aurore']]);
+check(await scalar('select avatar_key from sporting_directors where auth_user_id=$1',[id(1)]),
+  'director_m_03~halloween~bat,christmas:tenue-aurore','A newly earned outfit can be worn after closing');
+
+// Verify the retry recipient independently, including opening a new rare pack
+// twice with the same receipt. An identical request must not draw twice.
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id(2)]);
+check((await dsStock()).packs,5,'A recovered contributor receives all five unopened packs');
+check((await christmasState()).deliveredInventory,{'boussole-polaire':1,'talent-revealed':1,'booster-noel':3,'vignette-renne':2},
+  'The 6,500 and 23,500 tiers include ordinary and rare packs from the correct sources');
+const openRare=()=>scalar(`select open_current_cyclo_stickers_booster('cyclo-stickers-s5-s4-final-v1','login',id)
+  from cyclo_stickers_boosters where sporting_director_id=$1 and acquisition_source='christmas-rare' and source_reference='tree:23500:item:3:1'`,[id(102)]);
+const opened=await openRare();
+check(opened.cards.length,1,'A new rare Christmas pack yields exactly one sticker after midnight');
+check(await scalar("select rarity<>'bronze' from cyclo_stickers_cards where card_number=$1",[opened.cards[0]]),true,'The sticker is at least silver');
+check(await openRare(),{...opened,alreadyOpened:true},'Opening the same rare pack returns the existing receipt');
+check(await number('select sum(quantity) from cyclo_stickers_card_inventory where sporting_director_id=$1',[id(102)]),1,'The repeated opening does not add another card');
+check((await dsStock()).packs,4,'The DS pack counter reflects the one opened pack');
 const delivered=await number('select count(*)from christmas_grants where delivered_at is not null');check((await scalar('select settle_christmas_event()')).processed,0,'Recovered final settlement is idempotent');check(await number('select count(*)from christmas_grants where delivered_at is not null'),delivered,'Cron recovery does not duplicate grants');
+check((await dsStock()).packs,4,'Another close cannot restore opened packs');
+check(await number("select count(*) from christmas_grants where delivered_at is null"),0,'No undelivered grant remains');
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id(1)]);
+await action('use',{item:'carnet-eclaireur',stageIds:[id(742),id(743)],riderIds:[id(801)],startDayNumber:14});
+check((await dsStock())['carnet-eclaireur'],1,'The DS can still spend a reconnaissance notebook after closing');
+await db.exec("insert into cyclo_stickers_cards(edition_id,card_number,card_id,rarity,profile_key)values('cyclo-stickers-s5-s4-final-v1',7,'card-7','silver','climber')");
+await db.query('update cyclo_stickers_card_inventory set quantity=6 where sporting_director_id=$1 and card_number=1',[id(101)]);
+check((await action('use',{item:'hotte-doublons'})).cardNumber,7,'An existing silver exchange still works after closing');
+check((await dsStock())['hotte-doublons'],0,'Only a successful exchange consumes the stored hotte');
 console.log(`Christmas catalogue SQL checks passed (${checks} assertions).`);
 }catch(error){console.error('Christmas catalogue SQL test failed:',error.message,error.where??'',error.detail??'');process.exitCode=1;}
 finally{await db.close();}

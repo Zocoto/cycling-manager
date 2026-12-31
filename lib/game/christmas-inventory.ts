@@ -9,11 +9,12 @@ export function christmasToInventoryItems(stock: Record<string, unknown> = {}): 
     if (typeof quantity !== "number" || !Number.isSafeInteger(quantity) || quantity <= 0) return [];
     if (item.delivery.kind !== "wallet_item") return [];
     if (item.id === "vignette-renne") return [];
+    const flightOnly = item.useKind === "sniper" || item.useKind === "retry";
     return [{
       id: `christmas:${item.id}`, sourceId: item.id, catalogKey: item.id, source: "christmas",
       category: "other", name: item.name, description: item.description, effectSummary: item.effect,
       rarity: "uncommon",
-      quantity, availableQuantity: quantity, equippedQuantity: 0, pendingQuantity: 0,
+      quantity, availableQuantity: flightOnly && stock.gameOpen !== true ? 0 : quantity, equippedQuantity: 0, pendingQuantity: 0,
       equippedRiderIds: [], pendingRiderIds: [], iconKey: item.art, imagePath: null,
       supplierName: "Noël", equipmentSlot: null, isConsumable: true,
       acquiredAt: null, resalePrice: null,

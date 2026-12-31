@@ -3,6 +3,8 @@
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "@/components/ui/app-link";
+import { useSeasonalDate } from "@/components/layout/seasonal-theme-sync";
+import { isChristmasEventOpen } from "@/lib/game/christmas-event";
 import type { TeamInventoryItem } from "@/lib/game/inventory";
 
 type Person = { id: string; name: string };
@@ -22,6 +24,8 @@ const field = "mt-1 min-h-11 w-full rounded-xl border border-[#315B3E]/20 bg-whi
 
 export function ChristmasInventoryCard({ item, gameOpen }: { item: TeamInventoryItem; gameOpen: boolean }) {
   const router = useRouter();
+  const date = useSeasonalDate();
+  const canFly = gameOpen && (!date || isChristmasEventOpen(date));
   const [context, setContext] = useState<Reconnaissance | null>(null);
   const [raceId, setRaceId] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -115,7 +119,7 @@ export function ChristmasInventoryCard({ item, gameOpen }: { item: TeamInventory
       <h3 className="mt-2 text-xl font-black text-[#183F37]">{item.name}</h3>
       <p className="mt-3 text-sm font-semibold leading-6 text-[#60756E]">{item.effectSummary}</p>
       {!hotte && !carnet ? (
-        gameOpen ? <Link prefetch={false} href="/jeu/noel#tournee" className={button}>Accéder à la tournée</Link>
+        canFly ? <Link prefetch={false} href="/jeu/noel#tournee" className={button}>Accéder à la tournée</Link>
           : <p className="mt-4 text-sm font-bold text-[#60756E]">La tournée de Noël est terminée.</p>
       ) : !context && !confirming ? (
         <button type="button" className={button} disabled={busy} onClick={prepare}>

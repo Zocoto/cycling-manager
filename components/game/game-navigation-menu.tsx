@@ -2,6 +2,7 @@
 
 import {useCallback,useEffect,useRef,useState} from "react";
 import {usePathname} from "next/navigation";
+import {useSeasonalDate} from "@/components/layout/seasonal-theme-sync";
 import Link from "@/components/ui/app-link";
 import {useLocale} from "@/components/i18n/locale-provider";
 import {GameNavigationIcon} from "./game-navigation-icon";
@@ -22,7 +23,7 @@ export function GameNavigationMenu({viewerEmail,federationCountryCode,showJersey
   const english=locale==="en";
   const privateRaceLink=useGameHeaderIndicators()?.privateRaceLink;
   const groups=getGameNavigationGroups({locale,federationCountryCode,showJerseyWorkshop,privateRaceLink});
-  const events=getGameNavigationEvents(locale);
+  const events=getGameNavigationEvents(locale,useSeasonalDate());
   const activeHref=getActiveGameNavigationHref(groups,pathname);
   const showPrivateAdmin=canAccessPrivateAdmin(viewerEmail);
   const menuRef=useRef<HTMLDetailsElement>(null);

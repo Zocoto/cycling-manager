@@ -31,3 +31,17 @@ it("keeps every cosmetic in the wardrobe, including equipped items, without infl
   expect(wardrobe.owned.sort()).toEqual(ids.sort());
   expect(wardrobe.selected).toEqual(["bois-renne"]);
 });
+
+it("still lists every remaining village item exactly once when the village closes", () => {
+  const items = CHRISTMAS_ITEMS.filter(item => item.delivery.kind === "wallet_item");
+  const stock = Object.fromEntries(items.map(item => [item.id, 2]));
+  for (const gameOpen of [true, false]) {
+    const listed = groupTeamInventoryItems(christmasToInventoryItems({ ...stock, gameOpen }));
+    expect(listed.map(item => item.sourceId).sort()).toEqual(items.map(item => item.id).sort());
+    expect(listed.every(item => item.quantity === 2)).toBe(true);
+    for (const item of listed) {
+      const flightOnly = ["grelot-repechage", "lunette-sniper-cadeaux"].includes(item.sourceId);
+      expect(item.availableQuantity).toBe(flightOnly && !gameOpen ? 0 : 2);
+    }
+  }
+});

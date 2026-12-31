@@ -143,19 +143,20 @@ export default async function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full">
-        <SeasonalThemeSync serverTime={new Date().getTime()} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
           }}
         />
-        <LocaleProvider key={locale} initialLocale={locale}>
-          <SitePresenceProvider>
-            <ScrollToTop />
-            {children}
-          </SitePresenceProvider>
-        </LocaleProvider>
+        <SeasonalThemeSync serverTime={new Date().getTime()}>
+          <LocaleProvider key={locale} initialLocale={locale}>
+            <SitePresenceProvider>
+              <ScrollToTop />
+              {children}
+            </SitePresenceProvider>
+          </LocaleProvider>
+        </SeasonalThemeSync>
         <WebVitalsReporter />
       </body>
     </html>

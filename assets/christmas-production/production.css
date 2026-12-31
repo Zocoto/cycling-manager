@@ -82,3 +82,13 @@ body[aria-busy="true"] .shop-purchase button[type="submit"] {
   text-align: center;
   white-space: normal;
 }
+/* The authenticated archive keeps the tree, prizes and inventory accessible. */
+body[data-archived="true"] :is(a[href="#noel"], a[href="#avent"], a[href="#boutique"], a[href="#tournee"],
+    [data-action="claim-tree"], .tree-how-it-works, [data-view="sapin"] .section-heading p),
+body[data-archived="true"][data-final-flight="true"] [data-view="tournee"] .section-heading,
+body[data-archived="true"][data-final-flight="false"] [data-view="tournee"] .game-frame {
+  display: none;
+}
+body[data-archived="true"][data-final-flight="true"] #event-nav a[href="#tournee"] {
+  display: inline-flex;
+}
