@@ -2,14 +2,24 @@ import {
   claimDailyRewardAction,
 } from "@/app/jeu/objectifs/actions";
 import { DailyRewardRedemptionForm } from "@/components/game/daily-reward-redemption-form";
+import { DailyRewardTableLink } from "@/components/game/daily-reward-table";
 import { InventoryItemIllustration } from "@/components/game/inventory-item-illustration";
 import { RefreshCycloStickersBoosterBadge } from "@/lib/game/cyclo-stickers-booster-sync";
 import {
   DAILY_REWARD_CYCLE_LENGTH,
+  getDailyRewardImportance,
+  getNextDailyRewardCycleDay,
   groupDailyRewardInventoryItems,
   type DailyRewardInventoryItem,
   type DailyRewardOverview,
 } from "@/lib/game/daily-rewards";
+
+// Keep the full inventory and rider helpers out of the table's client bundle.
+const cycleDays = Array.from({ length: DAILY_REWARD_CYCLE_LENGTH }, (_, index) => index + 1);
+const levels = Array.from(new Set(cycleDays.map(getDailyRewardImportance)), level => ({
+  level,
+  days: cycleDays.filter(day => getDailyRewardImportance(day) === level),
+}));
 
 export function DailyRewardsPanel({
   overview,
@@ -36,6 +46,10 @@ export function DailyRewardsPanel({
   const claimedCycleDay = overview.claimedToday
     ? overview.consecutiveDays
     : Math.max(0, overview.prospectiveStreakDay - 1);
+  const nextDay = overview.claimedToday
+    ? getNextDailyRewardCycleDay(overview.consecutiveDays)
+    : overview.prospectiveStreakDay;
+  const nextLevel = overview.claimedToday ? getDailyRewardImportance(nextDay) : overview.importance;
   const groupedInventory = groupDailyRewardInventoryItems(
     overview.inventory.filter((item) => item.effectKind !== "equipment"),
   );
@@ -55,9 +69,10 @@ export function DailyRewardsPanel({
             <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-[#C4D7CE]">
               Le cycle de 40 cadeaux continue d’une saison à l’autre. Chaque
               cadeau récupéré vous fait avancer, même après une ou plusieurs
-              journées d’absence ; après le cadeau de niveau 10, un nouveau
+              journées d’absence. Après le cadeau de niveau 10, un nouveau
               cycle démarre.
             </p>
+            <DailyRewardTableLink levels={levels} nextDay={nextDay} />
           </div>
           <div className="grid grid-cols-3 gap-2 rounded-2xl border border-white/15 bg-white/10 p-3 text-center">
             <Metric
@@ -66,7 +81,7 @@ export function DailyRewardsPanel({
             />
             <Metric
               label="Prochain"
-              value={`Niv. ${overview.importance}`}
+              value={`Niv. ${nextLevel}`}
               accent
             />
             <Metric
@@ -114,7 +129,7 @@ export function DailyRewardsPanel({
               { day: 40, importance: 10 },
             ].map((milestone) => {
               const reached = claimedCycleDay >= milestone.day;
-              const next = overview.prospectiveStreakDay === milestone.day;
+              const next = nextDay === milestone.day;
               return (
                 <div
                   key={milestone.day}
@@ -147,7 +162,7 @@ export function DailyRewardsPanel({
                   </p>
                   <h3 className="mt-1 text-2xl font-black text-[#403200]">
                     {overview.offers.length > 1
-                      ? "Choisissez votre récompense finale"
+                      ? "Choisissez votre cadeau du jour"
                       : "Votre cadeau est prêt à être ouvert"}
                   </h3>
                 </div>

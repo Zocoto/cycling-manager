@@ -7,7 +7,8 @@ vi.mock("@/app/jeu/objectifs/actions", () => ({
 }));
 
 import { DailyRewardsPanel } from "@/components/game/daily-rewards-panel";
-import type { DailyRewardOverview } from "@/lib/game/daily-rewards";
+import { DailyRewardTable } from "@/components/game/daily-reward-table";
+import { getDailyRewardImportance, type DailyRewardOverview } from "@/lib/game/daily-rewards";
 
 describe("DailyRewardsPanel", () => {
   it("keeps the regular gift cycle separate from the connection booster", () => {
@@ -24,17 +25,45 @@ describe("DailyRewardsPanel", () => {
   });
   it("shows the extended cycle and its next reward level", () => {
     const markup = renderToStaticMarkup(
-      <DailyRewardsPanel overview={createOverview()} />,
+      <DailyRewardsPanel overview={{ ...createOverview(), consecutiveDays: 31, prospectiveStreakDay: 32, importance: 8 }} />,
     );
 
     expect(markup).toContain("Cycle");
-    expect(markup).toContain("4/40");
+    expect(markup).toContain("32/40");
     expect(markup).toContain(">Prochain<");
     expect(markup).toContain(">Saison<");
     expect(markup).toContain("Niv. 8");
     expect(markup).toContain("cadeau de niveau 10");
     expect(markup).toContain("même après une ou plusieurs");
     expect(markup).not.toContain("le remet au jour 1");
+    expect(markup).toContain("Voir le tableau des gains");
+    expect(markup).toContain('aria-haspopup="dialog"');
+    expect(markup).not.toContain("<table");
+  });
+
+  it.each([[31, 8], [32, 4], [35, 9], [39, 10], [40, 1]])("annonce le niveau suivant après le cadeau %i", (day, expected) => {
+    const overview = {
+      ...createOverview(), claimedToday: true, availableToday: false, offers: [],
+      consecutiveDays: day, prospectiveStreakDay: day, importance: getDailyRewardImportance(day),
+    };
+    const markup = renderToStaticMarkup(<DailyRewardsPanel overview={overview} />);
+    expect(markup).toContain("Voir le tableau des gains");
+    expect(markup).toMatch(new RegExp(`>Prochain<[^]*?>Niv. ${expected}<`));
+  });
+
+  it("distingue le niveau d’un soin de celui du cadeau et affiche les choix réellement disponibles", () => {
+    const levels = [{ level: 1, days: [1, 2, 3, 5, 6] }, { level: 9, days: [36] }, { level: 10, days: [40] }];
+    const gifts = [1, 9, 9, 10, 10, 10, 10, 10].map((importance, i) => ({
+      reward_key: String(i), importance, item_level: !i ? "2" : null,
+      name: !i ? "Pack de cryothérapie" : `Gain ${i}`, effect_summary: !i ? "Réduit la convalescence de 6 h." : "Bonus",
+    }));
+    const html = renderToStaticMarkup(<DailyRewardTable levels={levels} nextDay={36} gifts={gifts} />);
+    expect(html.match(/<li\b/g)).toHaveLength(8);
+    expect(html).toContain("Objet niv. 2");
+    expect(html).toContain("Réduit la convalescence de 6 h.");
+    expect(html).toMatch(/aria-current="step"[^>]*>J36</);
+    expect(html).toContain("1 parmi 2 proposés");
+    expect(html).toContain("1 parmi 3 proposés");
   });
 
   it("never offers equipment redemption from the rewards reserve", () => {
@@ -209,7 +238,7 @@ function createOverview(): DailyRewardOverview {
     availableToday: true,
     consecutiveDays: 3,
     prospectiveStreakDay: 4,
-    importance: 8,
+    importance: 2,
     claimedSeasonDays: [1, 2],
     offers: [
       {
@@ -217,7 +246,7 @@ function createOverview(): DailyRewardOverview {
         name: "Surprise matérielle",
         description: "Un équipement rejoint votre équipe.",
         effectSummary: "Un objet de matériel aléatoire.",
-        importance: 8,
+        importance: 2,
         effectKind: "equipment",
         iconKey: "equipment",
         payload: { rarity: "rare" },
