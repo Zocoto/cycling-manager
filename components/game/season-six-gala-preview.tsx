@@ -27,7 +27,7 @@ export function SeasonSixGalaPreview({ action = "preview", registration, startli
           Chers DS, sortez les smokings et gardez les chaussures à cales. Le 1er janvier,
           Gouille donne le départ de six courses sur Pro Cycling Manager 2026.
           Vos coureurs de S6 étrenneront vos maillots de S7.
-          Rendez-vous à 18 h, heure de Paris, pour lever nos flûtes au premier vainqueur de l’année.
+          Rendez-vous à 16 h, heure de Paris, pour lever nos flûtes au premier vainqueur de l’année.
         </p>
         <div className={styles.rules}>
           <strong>Une seule division par DS</strong>

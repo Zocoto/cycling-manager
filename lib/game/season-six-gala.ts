@@ -20,7 +20,7 @@ export const SEASON_SIX_GALA = {
   name: GALA_CALENDAR[6].name,
   nextSeason: GALA_S6.jerseySeason,
   liveStartsAt: GALA_S6.liveAt,
-  dateLabel: "Vendredi 1er janvier 2027 à 18 h (heure de Paris)",
+  dateLabel: "Vendredi 1er janvier 2027 à 16 h (heure de Paris)",
   maxTeamsPerCourse: 22,
   isRegistrationOpen: true,
   registrationClosesAt: GALA_S6.closesAt,

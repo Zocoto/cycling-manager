@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { translateUiText } from "@/lib/i18n/ui-translations";
 import { GalaDashboardShortcut } from "./dashboard-gala-shortcut";
 import { DashboardSeasonSixGala } from "./dashboard-season-six-gala";
 import { SeasonSixGalaPreview } from "./season-six-gala-preview";
@@ -19,6 +20,8 @@ describe("Gala du Nouvel An", () => {
     const active = render("2026-12-31T16:59:59Z");
     expect(active).toContain('href="/jeu/gala-saison-6"');
     expect(active).toContain("Inscrire mon équipe");
+    expect(active).toContain("Vendredi 1er janvier à 16 h");
+    expect(active).toContain("31 décembre à 18 h");
     expect(render(GALA_S6.closesAt)).toContain("Inscriptions closes");
     expect(render(GALA_S6.liveAt)).toContain("Voir les courses");
     expect(render("2027-01-01T22:59:59.999Z")).toContain("Voir les courses");
@@ -36,7 +39,8 @@ describe("Gala du Nouvel An", () => {
       timeZone: GALA_S6.timeZone, dateStyle: "full", timeStyle: "short",
     });
     expect(parts.format(new Date(GALA_S6.closesAt))).toMatch(/jeudi 31 décembre 2026.*18:00/);
-    expect(parts.format(new Date(GALA_S6.liveAt))).toMatch(/vendredi 1 janvier 2027.*18:00/);
+    expect(parts.format(new Date(GALA_S6.liveAt))).toMatch(/vendredi 1 janvier 2027.*16:00/);
+    expect(translateUiText("Vendredi 1er janvier à 16 h")).toBe("Friday 1 January at 4 pm");
     const html = renderToStaticMarkup(<DashboardSeasonSixGala programHref="#programme" />);
     expect(html).toContain(GALA_S6.liveAt);
     expect(html).toContain(GALA_S6.closesAt);
@@ -62,6 +66,9 @@ describe("Gala du Nouvel An", () => {
 
   it("permet de consulter les profils et les lots sans inscription active", () => {
     const page = renderToStaticMarkup(<SeasonSixGalaPreview />);
+    const invitation = page.match(/Chers DS,[^<]+/)?.[0] ?? "";
+    expect(invitation).toContain("Rendez-vous à 16 h, heure de Paris");
+    expect(translateUiText(invitation)).toContain("Join us at 4 pm Paris time");
     expect(page.match(/<article /g)).toHaveLength(6);
     expect(page.match(/Profil PCM 26 · /g)).toHaveLength(6);
     expect(page).toContain('id="programme"');

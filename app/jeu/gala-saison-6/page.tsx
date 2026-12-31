@@ -14,7 +14,7 @@ import { getCurrentSeasonSixGalaContext } from "@/services/season-six-gala-regis
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: SEASON_SIX_GALA.name,
-  description: "Six courses sur Pro Cycling Manager 2026 en direct avec Gouille le 1er janvier à 18 h. Inscriptions jusqu’au 31 décembre à 18 h, heure de Paris.",
+  description: "Six courses sur Pro Cycling Manager 2026 en direct avec Gouille le 1er janvier à 16 h. Inscriptions jusqu’au 31 décembre à 18 h, heure de Paris.",
   robots: { index: false, follow: false },
 };
 

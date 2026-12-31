@@ -27,7 +27,7 @@ export const GALA_CALENDAR = {
     englishName: "New Year’s Gala 2027",
     registrationOpensAt: "2026-12-19T23:00:00.000Z",
     closesAt: "2026-12-31T17:00:00.000Z",
-    liveAt: "2027-01-01T17:00:00.000Z",
+    liveAt: "2027-01-01T15:00:00.000Z",
   },
 } as const satisfies Record<number, GalaEdition>;
 

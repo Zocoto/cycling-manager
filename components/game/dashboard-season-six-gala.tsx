@@ -21,7 +21,7 @@ export function DashboardSeasonSixGala({ programHref, action = "preview" }: {
               strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 10h18" />
             </svg>
-            Vendredi 1er janvier à 18 h
+            Vendredi 1er janvier à 16 h
           </time>
           <a className={styles.twitch} href={GALA_S6.twitchUrl} target="_blank" rel="noopener noreferrer"
             aria-label="Voir le direct de Gouille sur Twitch">
