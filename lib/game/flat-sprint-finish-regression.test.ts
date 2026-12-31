@@ -304,13 +304,15 @@ describe("unrelated sporting outputs remain exact below elite native thresholds"
         ? { ...segment, terrain: "climb", averageGradientPct: 7 }
         : segment),
     };
-    // Road splits change with pursuit. Keep the v70 fingerprint and
-    // explicitly check the DS leaders still contest this selective finish.
+    // The four DS leaders still contest the finish. From v72 the detached
+    // riders at places 12–19 no longer all share the old 45 s average.
     const simulation = simulateNonElite(input);
     expect(simulation.roadFinishMode).toBe("selective");
     const leaders = input.riders.filter(rider => rider.role === "leader").map(rider => rider.id);
     expect(leaders).toHaveLength(4);
     expect(simulation.results.slice(0, 4).map(row => row.riderId).sort()).toEqual(leaders.sort());
-    expect(fingerprintNonElite(input)).toBe("e45c3bd7e1cdbc2e54a006e95a8ec0acd1a15134a57bcfc63fdc55557a00aa81");
+    expect(simulation.results.slice(11, 19).map(row => row.gapToWinnerSeconds))
+      .toEqual([31, 37, 43, 43, 47, 47, 52, 52]);
+    expect(fingerprintNonElite(input)).toBe("c239c4b74d99479b2bbfa6b3b4eb4c14620697450434a2c93014415de671c39b");
   });
 });

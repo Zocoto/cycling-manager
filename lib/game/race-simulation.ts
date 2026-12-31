@@ -735,9 +735,15 @@ export function getFinalBattleScenario(
     if (selectedEntryRiderIds.length >= maximumVisibleRiders) break;
   }
 
+  // Keep the entire timing group at the fifth position within the camera
+  // limit. A chaser can finish in that group without catching the winner.
+  const fifthGap = orderedFinishers[4]?.gapToWinnerSeconds;
   const candidateRiderIds = new Set([
     ...selectedEntryRiderIds,
     ...decisiveContenderIds,
+    ...orderedFinishers
+      .filter((result) => result.rank <= 5 || result.gapToWinnerSeconds === fifthGap)
+      .map((result) => result.riderId),
   ]);
   const contenderIds = orderedFinishers
     .filter((result) => candidateRiderIds.has(result.riderId))
@@ -749,7 +755,8 @@ export function getFinalBattleScenario(
       .flatMap((group) => group.riderIds)
       .filter((riderId) => contenderSet.has(riderId)),
   );
-  const entryGroups = [...eligibleEntryGroups]
+  const entryGroups = entrySnapshot.groups
+    .filter((group) => group.type !== "time_trial")
     .sort(
       (first, second) => first.gapToLeaderSeconds - second.gapToLeaderSeconds,
     )
@@ -775,9 +782,8 @@ export function getFinalBattleScenario(
       (riderId) => contenderSet.has(riderId) && !entryLeaderSet.has(riderId),
     )
     .map((riderId) => {
-      // Un coureur peut revenir d'un groupe typé `dropped` dans le dernier
-      // tronçon. Ces groupes ne participent pas à la sélection des prétendants,
-      // mais restent la source canonique de sa position à l'entrée du final.
+      // Revenir dans le temps du vainqueur est distinct d'une simple place
+      // dans le top 5. Conserver l'écart réel à l'entrée du dernier tronçon.
       const origin = entrySnapshot.groups.find(
         (group) =>
           group.type !== "time_trial" && group.riderIds.includes(riderId),
@@ -4434,7 +4440,8 @@ function simulateRoadStage(
       riderId: result.riderId,
       rank: index + 1,
       status: "finished" as const,
-      elapsedTimeSeconds: Math.round(result.elapsedTimeSeconds),
+      // Compare real crossings before rounding the official group clocks.
+      elapsedTimeSeconds: result.elapsedTimeSeconds,
       gapToWinnerSeconds: Math.max(
         0,
         Math.round(result.elapsedTimeSeconds - winnerTime),
@@ -11300,11 +11307,9 @@ export function validateRoadSnapshotGroups(
 }
 
 /**
- * Sur un final sélectif, seuls les groupes encore en lutte pour la victoire
- * produisent des écarts individuels. Un groupe déjà attardé roule ensemble :
- * son ordre est départagé au score, mais tous ses membres conservent le temps
- * collectif du snapshot final. Les finales neutralisées (descente ou sprint
- * groupé) continuent, elles, à préserver tous les groupes.
+ * La cohésion sur la route (jusqu'à 24 s) n'est pas une égalité sur la ligne.
+ * Un lâché a déjà payé son retard et conserve son chrono individuel. Seule
+ * normalizeRoadFinishGroupTimes attribue ensuite un temps commun à 3 s.
  */
 export function buildPreservedRoadGroupFinishTimes({
   groups,
@@ -11317,35 +11322,30 @@ export function buildPreservedRoadGroupFinishTimes({
   elapsedTimeByRiderId: ReadonlyMap<string, number>;
   preserveAllGroups: boolean;
 }) {
-  if (!preserveAllGroups) {
-    const preservedFinishTimes = new Map<string, number>();
-    for (const group of groups) {
-      if (group.type !== "dropped") continue;
-      const memberTimes = group.riderIds.flatMap((riderId) => {
-        const elapsedTimeSeconds = elapsedTimeByRiderId.get(riderId);
-        return elapsedTimeSeconds === undefined ? [] : [elapsedTimeSeconds];
-      });
-      if (memberTimes.length === 0) continue;
+  const times = preserveAllGroups
+    ? buildFlatGroupFinishTimes({ groups, elapsedTimeByRiderId })
+    : new Map<string, number>();
+  const peloton = groups.find((group) => group.type === "peloton");
+  const pelotonTime = peloton && times.get(peloton.riderIds[0]);
+  for (const group of groups) {
+    if (group.type !== "dropped") continue;
+    const riders = group.riderIds.flatMap((id) => {
+      const time = elapsedTimeByRiderId.get(id);
+      return time === undefined ? [] : [{ id, time }];
+    });
+    if (!riders.length) continue;
 
-      // On a selective finish the detached group's own race clock is the
-      // canonical source. Rebuilding it from the leading escape's average and
-      // a displayed gap can count the breakaway offset twice and manufacture
-      // minutes after the last simulated sector.
-      const groupFinishTimeSeconds = Math.round(average(memberTimes));
-      for (const riderId of group.riderIds) {
-        if (elapsedTimeByRiderId.has(riderId)) {
-          preservedFinishTimes.set(riderId, groupFinishTimeSeconds);
-        }
-      }
-    }
-    return preservedFinishTimes;
+    // Sur le plat et en descente, garder la référence du groupe sur la
+    // route sans gommer les écarts entre ses membres ni dépasser le peloton.
+    const anchor = times.get(riders[0].id);
+    const clocks = riders.map((rider) => rider.time);
+    const offset = anchor === undefined ? 0 : Math.max(
+      anchor - average(clocks),
+      (pelotonTime ?? 0) - Math.min(...clocks),
+    );
+    for (const { id, time } of riders) times.set(id, time + offset);
   }
-
-  const allGroupFinishTimes = buildFlatGroupFinishTimes({
-    groups,
-    elapsedTimeByRiderId,
-  });
-  return allGroupFinishTimes;
+  return times;
 }
 
 /**
@@ -11607,10 +11607,10 @@ export function normalizeRoadFinishGroupTimes({
     finishers,
     sameTimeMaximumGapSeconds,
   );
-  const winnerTime = finishGroups[0]?.[0]?.elapsedTimeSeconds ?? 0;
+  const winnerTime = Math.round(finishGroups[0]?.[0]?.elapsedTimeSeconds ?? 0);
 
   for (const group of finishGroups) {
-    const groupTime = group[0].elapsedTimeSeconds;
+    const groupTime = Math.round(group[0].elapsedTimeSeconds);
 
     for (const result of group) {
       result.elapsedTimeSeconds = groupTime;

@@ -1571,7 +1571,7 @@ describe("buildPreservedRoadGroupFinishTimes", () => {
     ["grupetto-c", 10_122],
   ]);
 
-  it("préserve le temps collectif du groupe attardé sur un final sélectif", () => {
+  it("préserve les chronos individuels avant de regrouper les lâchés à trois secondes", () => {
     const finishTimes = buildPreservedRoadGroupFinishTimes({
       groups,
       elapsedTimeByRiderId,
@@ -1580,17 +1580,12 @@ describe("buildPreservedRoadGroupFinishTimes", () => {
 
     expect(finishTimes.has("leader-a")).toBe(false);
     expect(finishTimes.has("leader-b")).toBe(false);
-    expect(
-      new Set([
-        finishTimes.get("grupetto-a"),
-        finishTimes.get("grupetto-b"),
-        finishTimes.get("grupetto-c"),
-      ]).size,
-    ).toBe(1);
-    expect(finishTimes.get("grupetto-a")).toBe(10_121);
+    expect(finishTimes.get("grupetto-a")).toBe(10_119);
+    expect(finishTimes.get("grupetto-b")).toBe(10_121);
+    expect(finishTimes.get("grupetto-c")).toBe(10_122);
   });
 
-  it("préserve tous les groupes lorsque le profil final l’exige", () => {
+  it("neutralise le sprint du peloton sans effacer la dispersion des attardés", () => {
     const finishTimes = buildPreservedRoadGroupFinishTimes({
       groups,
       elapsedTimeByRiderId,
@@ -1599,7 +1594,22 @@ describe("buildPreservedRoadGroupFinishTimes", () => {
 
     expect(finishTimes.get("leader-a")).toBe(10_001);
     expect(finishTimes.get("leader-b")).toBe(10_001);
-    expect(finishTimes.get("grupetto-a")).toBe(10_121);
+    expect(finishTimes.get("grupetto-c")! - finishTimes.get("grupetto-a")!).toBe(3);
+    expect(finishTimes.get("grupetto-b")! - finishTimes.get("grupetto-a")!).toBe(2);
+  });
+
+  it("conserve l'écart entre deux lâchés sans les promouvoir devant le peloton sur le plat", () => {
+    const times = buildPreservedRoadGroupFinishTimes({
+      groups: [
+        { type: "breakaway", riderIds: ["escape"], gapToLeaderSeconds: 0 },
+        { type: "peloton", riderIds: ["field"], gapToLeaderSeconds: 12 },
+        { type: "dropped", riderIds: ["a", "b"], gapToLeaderSeconds: 40 },
+      ],
+      // Stale individual clocks must not let a dropped rider win a bunch sprint.
+      elapsedTimeByRiderId: new Map([["escape", 100], ["field", 112], ["a", 78], ["b", 102]]),
+      preserveAllGroups: true,
+    });
+    expect([...times.values()]).toEqual([100, 112, 128, 152]);
   });
 
   it("ne recompte pas l'écart d'une échappée dispersée dans le temps d'un groupe attardé", () => {
@@ -1631,8 +1641,8 @@ describe("buildPreservedRoadGroupFinishTimes", () => {
       preserveAllGroups: false,
     });
 
-    expect(finishTimes.get("detached-leader")).toBe(10_350);
-    expect(finishTimes.get("helper")).toBe(10_350);
+    expect(finishTimes.get("detached-leader")).toBe(10_348);
+    expect(finishTimes.get("helper")).toBe(10_352);
     expect(finishTimes.has("favorite")).toBe(false);
   });
 });
@@ -2616,6 +2626,23 @@ describe("simulateRaceStage", () => {
     });
   });
 
+  it("montre aussi un poursuivant du top 5 sans lui attribuer un retour en tête", () => {
+    const simulation = simulateRaceStage(createDemoSimulationInput("haute-montagne", 1));
+    const ranked = simulation.results.filter(row => row.status === "finished").sort((a, b) => a.rank! - b.rank!);
+    const fifth = ranked[4];
+    fifth.gapToWinnerSeconds = 39;
+    const leaders = ranked.slice(0, 16).filter(row => row !== fifth).map(row => row.riderId);
+    simulation.timeline.at(-2)!.groups = [
+      { id: "front", type: "peloton", riderIds: leaders, label: "Peloton", gapToLeaderSeconds: 0, averageEnergy: 50 },
+      { id: "rear", type: "dropped", riderIds: [fifth.riderId], label: "Attardés A1", gapToLeaderSeconds: 37, averageEnergy: 40 },
+    ];
+    const scenario = getFinalBattleScenario(simulation);
+    expect(scenario.contenderIds).toEqual(ranked.slice(0, 15).map(row => row.riderId));
+    expect(scenario.entryGroups[1]).toMatchObject({ riderIds: [fifth.riderId], gapToLeaderSeconds: 37 });
+    expect(scenario.entryLeaderIds).not.toContain(fifth.riderId);
+    expect(scenario.lateJoiners.map(row => row.riderId)).not.toContain(fifth.riderId);
+  });
+
   it("conserve l'écart réel d'un vainqueur revenu d'un groupe retardé", () => {
     const simulation = simulateRaceStage(
       createDemoSimulationInput("haute-montagne", 1),
@@ -2652,6 +2679,22 @@ describe("simulateRaceStage", () => {
       fromGroupLabel: "Groupe retardé",
       gapToLeaderSeconds: 19,
     });
+  });
+
+  it("suit le sixième revenu dans le temps du cinquième sans dévoiler tout le grupetto", () => {
+    const simulation = simulateRaceStage(createDemoSimulationInput("haute-montagne", 1));
+    const finishers = simulation.results.filter(row => row.status === "finished").sort((a, b) => a.rank! - b.rank!);
+    finishers.forEach((row, i) => { row.gapToWinnerSeconds = [0, 0, 13, 33, 41, 41][i] ?? 91; });
+    const front = finishers.slice(0, 5).map(row => row.riderId);
+    const chase = finishers.slice(5, 7).map(row => row.riderId);
+    simulation.timeline.at(-2)!.groups = [
+      { id: "front", type: "peloton", riderIds: front, label: "Peloton", gapToLeaderSeconds: 0, averageEnergy: 50 },
+      { id: "rear", type: "dropped", riderIds: chase, label: "Attardés A1", gapToLeaderSeconds: 37, averageEnergy: 40 },
+    ];
+    const scenario = getFinalBattleScenario(simulation);
+    expect(scenario.contenderIds).toEqual([...front, chase[0]]);
+    expect(scenario.entryGroups[1]).toMatchObject({ riderIds: [chase[0]], gapToLeaderSeconds: 37 });
+    expect(scenario.lateJoiners).toEqual([]);
   });
 
   it("fait payer davantage d’énergie à une petite échappée", () => {

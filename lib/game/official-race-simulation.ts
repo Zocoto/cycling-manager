@@ -144,7 +144,7 @@ export function buildOfficialStageRaceStandings(
 }
 
 export const OFFICIAL_RACE_ENGINE_VERSION =
-  "2026.12-road-race-dynamics-v71";
+  "2026.12-road-race-dynamics-v72";
 
 export type LockedOfficialStageSimulation = {
   stageId: string;

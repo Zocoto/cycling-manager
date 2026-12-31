@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import provincesFinish from "./__fixtures__/provinces-stage6-finish-inputs.json";
 import {
   applyChronologicalRoadFinishEffort,
+  buildPreservedRoadGroupFinishTimes,
   normalizeRoadFinishGroupTimes,
 } from "./race-simulation";
 
@@ -18,7 +19,7 @@ function classify(rows: FinishRow[]) {
     riderId: row.riderId,
     rank: index + 1,
     status: "finished" as const,
-    elapsedTimeSeconds: Math.round(row.elapsedTimeSeconds),
+    elapsedTimeSeconds: row.elapsedTimeSeconds,
     gapToWinnerSeconds: Math.max(
       0,
       Math.round(row.elapsedTimeSeconds - winnerTime),
@@ -32,6 +33,38 @@ function classify(rows: FinishRow[]) {
 }
 
 describe("chronologie de l'effort final", () => {
+  it("Patagonia S6 : classe les trois attardés au passage réel, puis crédite les deux derniers du même temps", () => {
+    const results = [
+      { riderId: "winner", elapsedTimeSeconds: 32179.613, score: 100 },
+      { riderId: "romero", elapsedTimeSeconds: 32212.783, score: 80 },
+      { riderId: "behzad", elapsedTimeSeconds: 32223.558, score: 75 },
+      { riderId: "jespersen", elapsedTimeSeconds: 32221.373, score: 70 },
+    ];
+    const groups = [
+      { type: "peloton" as const, gapToLeaderSeconds: 0, riderIds: ["winner"] },
+      { type: "dropped" as const, gapToLeaderSeconds: 39, riderIds: ["romero", "behzad", "jespersen"] },
+    ];
+    const times = buildPreservedRoadGroupFinishTimes({
+      groups,
+      elapsedTimeByRiderId: new Map(results.map(row => [row.riderId, row.elapsedTimeSeconds])),
+      preserveAllGroups: false,
+    });
+    const classified = classify(applyChronologicalRoadFinishEffort({
+      groups, effortGapSecondsByRiderId: new Map(),
+      results: results.map(row => ({ ...row, elapsedTimeSeconds: times.get(row.riderId) ?? row.elapsedTimeSeconds })),
+    }));
+    expect(classified.map(row => [row.riderId, row.gapToWinnerSeconds])).toEqual([
+      ["winner", 0], ["romero", 33], ["jespersen", 41], ["behzad", 41],
+    ]);
+  });
+
+  it("compare les passages avant arrondi et sans chaîner les écarts", () => {
+    const rows = [100, 103, 103.01, 106, 106.02].map((elapsedTimeSeconds, i) => ({
+      riderId: String(i), elapsedTimeSeconds, score: 100 - i,
+    }));
+    expect(classify(rows).map(row => row.elapsedTimeSeconds)).toEqual([100, 100, 103, 103, 106]);
+  });
+
   it("reproduit puis empêche les 15 dépassements artificiels du cas Burkhanov", () => {
     const groups = provincesFinish.groups;
     const results = provincesFinish.riders;

@@ -55,7 +55,6 @@ import {
   getFinalReplayFrame,
   getFinishPassageDurationMs,
   getFinishLaneOffset,
-  getSmallGroupAttackProgress,
   getSmallGroupFinishPosition,
   orderSprintVisualLanes,
   shouldWinnerCelebrate,
@@ -401,16 +400,6 @@ export function RaceLiveLab({
   const isFinal = displayedIndex === simulation.timeline.length - 1;
   const activeSegment = input.segments[displayedIndex];
   const finalSegment = input.segments.at(-1)!;
-  const winnerResult = simulation.results.find(
-    (result) => result.status === "finished" && result.rank === 1
-  );
-  const breakawayStillAhead = winnerResult
-    ? simulation.timeline.at(-1)?.groups.some(
-        (group) =>
-          group.type === "breakaway" &&
-          group.riderIds.includes(winnerResult.riderId)
-      ) ?? false
-    : false;
   const finalBattleScenario = useMemo(() => getFinalBattleScenario(simulation), [simulation]);
   const isMassSprint = useMemo(() => isMassGroupFinish(simulation), [simulation]);
   const sprintScene = useMemo(() => isFinal && isRoad && isMassSprint
@@ -454,6 +443,9 @@ export function RaceLiveLab({
     mode === "live"
       ? liveFinishPassageProgress
       : finishPassageProgress;
+  // The final snapshot already contains the verdict, even at the start of
+  // the sector. Keep the last checkpoint until the finish camera is done.
+  const finishInProgress = isRoad && isFinal && displayedFinishPassageProgress < 1;
   const displayedSegmentProgress =
     mode === "live" ? liveSegmentProgress : replaySegmentProgress;
   const timeTrialProgress = (displayedIndex + displayedSegmentProgress) /
@@ -805,7 +797,6 @@ export function RaceLiveLab({
               simulation={simulation}
               riderById={riderById}
               segment={finalSegment}
-              breakawayStillAhead={breakawayStillAhead}
               metersRemaining={displayedFinalMeters}
               finalSegmentMeters={finalSegmentMeters}
               scenario={finalBattleScenario}
@@ -844,13 +835,13 @@ export function RaceLiveLab({
                 ownRiderIds={ownRiderIds}
               />
             ) : null}
-            <RaceCommentary commentary={snapshot.commentary} />
+            {!finishInProgress && <RaceCommentary commentary={snapshot.commentary} />}
           </div>
         </div>
       ) : tab === "classification" ? (
         mode === "live" ? (
           <LiveClassification
-            snapshot={snapshot}
+            snapshot={finishInProgress ? simulation.timeline.at(-2) ?? visualSnapshot : snapshot}
             riderById={riderById}
             officialResults={simulation.results}
             isRaceFinished={liveState.status === "finished" && (!isRoad || finishComplete)}
@@ -2137,14 +2128,9 @@ function getMassSprintPhase(metersRemaining: number) {
   return "Passages sur la ligne";
 }
 function getSmallGroupFinishPhase(metersRemaining: number) {
-  if (metersRemaining > 3_000) return "Observation dans le groupe de tête";
-  if (metersRemaining > 1_500) return "Premières attaques pour la victoire";
-  if (metersRemaining > 1_000) return "Approche de la flamme rouge";
-  if (metersRemaining > 500) return "Dernier kilomètre · la sélection se fait";
-  if (metersRemaining > 200) return "Les accélérations se succèdent";
-
-  if (metersRemaining > 50) return "Sprint pour la victoire";
-  if (metersRemaining > 0) return "Roue contre roue jusqu’à la ligne";
+  if (metersRemaining > 1_000) return "Dernier tronçon";
+  if (metersRemaining > FINISH_LINE_REVEAL_METERS) return "Dernier kilomètre";
+  if (metersRemaining > 0) return "Ligne d’arrivée";
   return "Passages sur la ligne";
 }
 
@@ -2585,7 +2571,6 @@ function FinishBattleView({
   simulation,
   riderById,
   segment,
-  breakawayStillAhead,
   metersRemaining,
   finalSegmentMeters,
   scenario,
@@ -2597,7 +2582,6 @@ function FinishBattleView({
   simulation: StageSimulationResult;
   riderById: Map<string, RiderSimulationInput>;
   segment: RaceCalendarStage["segments"][number];
-  breakawayStillAhead: boolean;
   metersRemaining: number;
   finalSegmentMeters: number;
   scenario: ReturnType<typeof getFinalBattleScenario>;
@@ -2605,7 +2589,6 @@ function FinishBattleView({
   finishPassageProgress: number;
   weather: RaceWeather;
 }) {
-  const battleRiderIds = scenario.contenderIds;
   const elapsedMs = finishPassageProgress * plan.durationMs;
   const roadSlopeOffset = getRaceRoadSlopeOffset(
     segment.averageGradientPct,
@@ -2648,7 +2631,7 @@ function FinishBattleView({
     viewportDistance: 1_000,
     sceneryDurationSeconds: DEFAULT_RACE_WORLD_FLOW_DURATION_SECONDS,
   });
-  const { entryGroupByRiderId, lateJoinerById, entryLeaderNames, entrySituationText } = useMemo(() => {
+  const { entryGroupByRiderId, lateJoinerById } = useMemo(() => {
     const entryGroupByRiderId = new Map(
       scenario.entryGroups.flatMap((group) =>
         [...group.riderIds]
@@ -2670,22 +2653,19 @@ function FinishBattleView({
     const lateJoinerById = new Map(
       scenario.lateJoiners.map((lateJoiner) => [lateJoiner.riderId, lateJoiner])
     );
-    const entryLeaderNames = scenario.entryLeaderIds
-      .map((riderId) => riderById.get(riderId)?.name)
-      .filter((name): name is string => Boolean(name));
-    const entrySituationText = scenario.entryGroups
-      .map((group) =>
-        `${group.label} (${group.riderIds.length})${
-          group.gapToLeaderSeconds > 0
-            ? ` à +${formatGap(group.gapToLeaderSeconds)}`
-            : " en tête"
-        }`
-      )
-      .join(" · ");
-    return { entryGroupByRiderId, lateJoinerById, entryLeaderNames, entrySituationText };
-  }, [simulation.seed, scenario, riderById]);
-  const decisiveMovementText =
-    "Les accélérations se répondent, sans qu’aucun coureur ne parvienne encore à faire la différence.";
+    return { entryGroupByRiderId, lateJoinerById };
+  }, [simulation.seed, scenario]);
+  const tracking = allFinalists.map(result => {
+    const entryGroup = entryGroupByRiderId.get(result.riderId);
+    return {
+      riderId: result.riderId,
+      name: riderById.get(result.riderId)!.name,
+      entryGap: entryGroup?.gapToLeaderSeconds ?? lateJoinerById.get(result.riderId)?.gapToLeaderSeconds,
+      finishGap: result.gapToWinnerSeconds,
+      rank: result.rank,
+      crossed: winnerHasFinished && elapsedMs >= plan.crossings.get(result.riderId)!,
+    };
+  });
   const spectatorTeamPalettes = useMemo(
     () => getRaceSpectatorTeamPalettes(riderById),
     [riderById],
@@ -2707,9 +2687,6 @@ function FinishBattleView({
   const winner = winnerResult
     ? riderById.get(winnerResult.riderId)
     : null;
-  const runnerUp = runnerUpResult
-    ? riderById.get(runnerUpResult.riderId)
-    : null;
   const isPhotoFinish =
     runnerUpResult?.gapToWinnerSeconds === 0 &&
     getVisualSeedNumber(simulation.seed) % 3 === 0;
@@ -2727,11 +2704,6 @@ function FinishBattleView({
             <p className="hidden lg:block mt-1 text-[10px] font-bold text-[#C1D3CA]">
               {scenario.entryLeaderIds.length} à l’entrée · {allFinalists.length} coureurs dans le final · {terrainLabel(segment.terrain)} {segment.averageGradientPct > 0 ? "+" : ""}{segment.averageGradientPct} %{segment.surface === "cobbles" ? " · pavés" : ""}
             </p>
-            {breakawayStillAhead ? (
-              <p className="hidden lg:block mt-1 text-[9px] font-bold text-[#FFF4C4]">
-                L’échappée joue la gagne.
-              </p>
-            ) : null}
           </div>
 
           {winnerHasFinished && !raceComplete ? (
@@ -2842,7 +2814,6 @@ function FinishBattleView({
       )}
       {allFinalists.map((result, finalIndex) => {
         const rider = riderById.get(result.riderId)!;
-        const lateJoiner = lateJoinerById.get(result.riderId);
         const riderRank = result.rank;
         const entryGroup = entryGroupByRiderId.get(result.riderId);
         const formationIndex = entryGroup?.riderIndex ?? finalIndex;
@@ -2850,10 +2821,7 @@ function FinishBattleView({
           `${simulation.seed}:finish-rider:${result.riderId}`,
         );
         const entryPosition = getFinalGroupEntryPosition({
-          groupGapSeconds:
-            entryGroup?.gapToLeaderSeconds ??
-            lateJoiner?.gapToLeaderSeconds ??
-            0,
+          groupGapSeconds: tracking[finalIndex].entryGap ?? 0,
           riderIndex: formationIndex,
           groupSize: entryGroup?.riderIds.length ?? allFinalists.length,
         });
@@ -2883,27 +2851,12 @@ function FinishBattleView({
           riderIndex: showFinishLine ? finalIndex % 3 : formationIndex,
           roadDepth: roadDepthY,
         });
-        const attackProgress = getSmallGroupAttackProgress({
-          riderIndex: finalIndex,
-          finalProgress,
-          visualSeed: riderVisualSeed,
-        });
         const roadY =
           roadLeftY +
           (roadRightY - roadLeftY) * (left / 100) +
           roadDepthY * 0.55 +
           finishLaneOffsetY;
-        const riderStatus = entryGroup &&
-              entryGroup.gapToLeaderSeconds > 0 &&
-              battleProgress < 0.35
-            ? `${entryGroup.label} · +${formatGap(entryGroup.gapToLeaderSeconds)}`
-            : lateJoiner && battleProgress < 0.58
-              ? `Recollage · +${formatGap(lateJoiner.gapToLeaderSeconds)}`
-              : attackProgress >= 0.42
-                ? "Accélération"
-                : battleProgress >= 0.55
-                  ? "Effort maximal"
-                  : "Groupe de tête";
+        const riderStatus = finishMovement(tracking[finalIndex], battleProgress);
         return (
           <div
             key={result.riderId}
@@ -2959,27 +2912,7 @@ function FinishBattleView({
         );
       })}
     </RaceVisualViewport>
-    <div className="mt-3 grid gap-2 sm:grid-cols-3">
-      <FinishScenarioStep
-        label="Entrée du tronçon"
-        text={entrySituationText || `${scenario.entryGroupLabel} : ${formatRiderNames(entryLeaderNames)} ouvre la route.`}
-        active={battleProgress === 0}
-      />
-      <FinishScenarioStep
-        label="Mouvement décisif"
-        text={decisiveMovementText || `Les attaques se font uniquement entre les ${battleRiderIds.length} coureurs déjà présents en tête.`}
-        active={battleProgress > 0 && !raceComplete}
-      />
-      <FinishScenarioStep
-        label="Verdict sur la ligne"
-        text={raceComplete && winner
-          ? `Victoire de ${winner.name} pour ${winner.teamName}${runnerUp ? ` devant ${runnerUp.name}` : ""}. Tous les coureurs du final ont franchi la ligne.`
-          : winnerHasFinished
-            ? "Le vainqueur a franchi la ligne, les autres coureurs du final arrivent à leur tour."
-            : "Le classement reste masqué jusqu'au franchissement de la ligne."}
-        active={winnerHasFinished}
-      />
-    </div>
+    <FinishTrackingTable rows={tracking} progress={battleProgress} />
     </div>
   );
 }
@@ -3054,32 +2987,63 @@ function FinishVictoryBanner({
   );
 }
 
-function FinishScenarioStep({
-  label,
-  text,
-  active,
-}: {
-  label: string;
-  text: string;
-  active: boolean;
-}) {
-  return (
-    <article className={`rounded-xl border px-3 py-2.5 transition ${active ? "border-[#F2C94C]/55 bg-[#F2C94C]/12" : "border-white/10 bg-white/[0.045]"}`}>
-      <p className={`text-[9px] font-black uppercase tracking-widest ${active ? "text-[#F2C94C]" : "text-[#7E9B8F]"}`}>
-        {label}
-      </p>
-      <p className="mt-1 text-[10px] font-bold leading-4 text-[#C8D7D0]">
-        {text}
-      </p>
-    </article>
-  );
+type FinishTrackingRow = {
+  riderId: string;
+  name: string;
+  entryGap: number | undefined;
+  finishGap: number;
+  rank: number;
+  crossed: boolean;
+};
+
+function finishMovement({ entryGap, finishGap }: FinishTrackingRow, progress: number) {
+  if (entryGap === undefined) return "—";
+  // Between checkpoints we only animate the transition. Wait for separation
+  // to become visible and never present interpolated seconds as a time check.
+  const separation = progress * progress * (3 - 2 * progress);
+  const change = (finishGap - entryGap) * separation;
+  if (progress >= 0.35 && entryGap === 0 && change > 3) return "Décroche";
+  if (progress >= 0.35 && change < -3) return "Revient";
+  return entryGap > 0 ? "En poursuite" : "En tête";
 }
 
-function formatRiderNames(names: string[]) {
-  if (names.length === 0) return "Le groupe de tête";
-  if (names.length === 1) return names[0];
-  if (names.length === 2) return `${names[0]} et ${names[1]}`;
-  return `${names.slice(0, 2).join(", ")} et ${names.length - 2} autre${names.length > 3 ? "s" : ""}`;
+export function FinishTrackingTable({ rows, progress }: { rows: FinishTrackingRow[]; progress: number }) {
+  // The camera plan is ordered by final rank. Do not expose that order in
+  // the tracker before everyone shown has crossed the line.
+  const ordered = rows.every(row => row.crossed) ? rows : [...rows].sort((a, b) =>
+    (a.entryGap ?? Infinity) - (b.entryGap ?? Infinity) || a.name.localeCompare(b.name) || a.riderId.localeCompare(b.riderId),
+  );
+  return (
+    <div className="mt-3 overflow-hidden rounded-xl border border-white/10 bg-white/[0.045]">
+      <table className="w-full table-fixed text-left text-[10px] font-bold tabular-nums sm:text-xs [&_td]:px-1 [&_td]:py-1.5 [&_th]:px-1 sm:[&_td]:px-3 sm:[&_th]:px-3">
+        <thead className="bg-white/[0.06] text-[#A7C9BE]">
+          <tr>
+            <th className="w-[33%] py-2 sm:w-[40%]">Coureurs à l’écran</th>
+            <th className="w-[17%]">Entrée</th>
+            <th>Dans le final</th>
+            <th className="text-right">Arrivée</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-white/10">
+          {ordered.map(row => {
+            const movement = finishMovement(row, progress);
+            return (
+              <tr key={row.riderId}>
+                <th scope="row" className="break-words font-bold text-white">{row.name}</th>
+                <td className="text-[#C8D7D0]">{row.entryGap === undefined ? "—" : row.entryGap ? `+${formatGap(row.entryGap)}` : "Tête"}</td>
+                <td className={movement === "Décroche" ? "text-[#FFAC92]" : movement === "Revient" ? "text-[#72D4B7]" : "text-[#C8D7D0]"}>{movement}</td>
+                <td className="text-right">
+                  {row.crossed ? (
+                    <><span className="text-[#F2C94C]">{row.rank}.</span> {row.finishGap ? `+${formatGap(row.finishGap)}` : row.rank === 1 ? "Tête" : "MT"}</>
+                  ) : "—"}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 function FinishDistanceCounter({

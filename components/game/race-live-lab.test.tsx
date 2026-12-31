@@ -10,6 +10,7 @@ import type {
 } from "@/lib/game/race-simulation";
 
 import {
+  FinishTrackingTable,
   PreviousStageStandings,
   PlaybackSpeedControl,
   PrimeClassificationPopup,
@@ -20,6 +21,37 @@ import {
   buildLiveClassificationRows,
   getGroupScreenPosition,
 } from "./race-live-lab";
+
+describe("pointage du dernier tronçon sur route", () => {
+  const rows = [
+    { riderId: "a", name: "Vainqueur", entryGap: 0, finishGap: 0, rank: 1, crossed: false },
+    { riderId: "b", name: "Romero", entryGap: 0, finishGap: 39, rank: 4, crossed: false },
+    { riderId: "c", name: "Poursuivant", entryGap: 37, finishGap: 39, rank: 5, crossed: false },
+    { riderId: "d", name: "Jespersen", entryGap: 0, finishGap: 45, rank: 6, crossed: false },
+  ];
+  const render = (progress: number, throughRank = 0) => renderToStaticMarkup(
+    <FinishTrackingTable progress={progress} rows={rows.map(row => ({ ...row, crossed: row.rank <= throughRank }))} />,
+  );
+  it("affiche le dernier pointage et masque le verdict avant la séparation", () => {
+    const html = render(0);
+    expect(html.indexOf("Jespersen")).toBeLessThan(html.indexOf("Romero"));
+    expect(html).toContain("+37”");
+    expect(html).toContain("En poursuite");
+    expect(html).not.toMatch(/Décroche|\+39”|\+45”|Revient/);
+  });
+  it("distingue les deux lâchés du poursuivant et dévoile les écarts à chaque passage", () => {
+    const mid = render(0.65);
+    expect(mid.match(/Décroche/g)).toHaveLength(2);
+    expect(mid).not.toMatch(/\+39”|\+45”/);
+    const partial = render(1, 4);
+    expect(partial.match(/\+39”/g)).toHaveLength(1);
+    expect(partial).not.toContain("+45”");
+    const complete = render(1, 6);
+    expect(complete.match(/\+39”/g)).toHaveLength(2);
+    expect(complete).toContain("+45”");
+    expect(complete.indexOf("Poursuivant")).toBeLessThan(complete.indexOf("Jespersen"));
+  });
+});
 
 describe("replay speed control", () => {
   it("offers real-time playback and compact accelerations through ×128", () => {
