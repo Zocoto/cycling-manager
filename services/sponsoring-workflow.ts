@@ -1,6 +1,6 @@
 import "server-only";
 
-import { gameSeasonDayCount } from "@/lib/game/season-clock";
+import { gameSeasonDayCount, getSeasonNegotiationStartDay } from "@/lib/game/season-clock";
 import { SPONSORS } from "@/data/sponsors";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
@@ -512,6 +512,12 @@ async function resolveFutureSponsoringState({
   targetSeasonName: string;
   currentReputation: number;
 }): Promise<FutureSponsoringState> {
+  const negotiationOpen = isFutureSponsoringWindowOpen(
+    activeSeason.current_day_number,
+    activeSeason.game_year,
+  );
+  const renewalBudgetIsFinal =
+    activeSeason.current_day_number >= gameSeasonDayCount(activeSeason.game_year);
   const targetSeason = await loadSeasonByGameYear({
     supabase,
     gameYear: nextGameYear,
@@ -538,9 +544,6 @@ async function resolveFutureSponsoringState({
       });
       const isRenewal =
         currentContract?.sponsor.id === futureContract.sponsor.id;
-      const renewalBudgetIsFinal =
-        activeSeason.current_day_number >=
-        GAMEPLAY_RULES.sponsorRenewalBudgetFinalizationDay;
 
       if (
         !futureContract.selectedJerseyId ||
@@ -571,11 +574,8 @@ async function resolveFutureSponsoringState({
     currentContract &&
     currentContract.endGameYear >= nextGameYear
   ) {
-    const jerseySelectionOpen = isFutureSponsoringWindowOpen(
-      activeSeason.current_day_number,
-    );
     const objectivePlan =
-      jerseySelectionOpen && targetSeason && nextGameYear >= 3
+      negotiationOpen && targetSeason && nextGameYear >= 3
         ? await ensureContinuingSponsorObjectivePlan({
             supabase,
             sportingDirectorId,
@@ -592,20 +592,18 @@ async function resolveFutureSponsoringState({
       targetSeasonName,
       contractEndGameYear: currentContract.endGameYear,
       contract: currentContract,
-      jerseySelectionOpen,
+      jerseySelectionOpen: negotiationOpen,
       objectivePlan,
-      renewalBudgetIsFinal:
-        activeSeason.current_day_number >=
-        GAMEPLAY_RULES.sponsorRenewalBudgetFinalizationDay,
+      renewalBudgetIsFinal,
     };
   }
 
-  if (!isFutureSponsoringWindowOpen(activeSeason.current_day_number)) {
+  if (!negotiationOpen) {
     return {
       kind: "locked",
       renewalPending: currentContract !== null,
       currentDayNumber: activeSeason.current_day_number,
-      opensOnDay: GAMEPLAY_RULES.futureSponsoringOpeningDay,
+      opensOnDay: getSeasonNegotiationStartDay(activeSeason.game_year),
       targetGameYear: nextGameYear,
       targetSeasonName,
     };
@@ -660,9 +658,7 @@ async function resolveFutureSponsoringState({
     season: offerPackage.season,
     offers: offerPackage.offers,
     renewalAssessment: offerPackage.renewalAssessment,
-    renewalBudgetIsFinal:
-      activeSeason.current_day_number >=
-      GAMEPLAY_RULES.sponsorRenewalBudgetFinalizationDay,
+    renewalBudgetIsFinal,
   };
 }
 

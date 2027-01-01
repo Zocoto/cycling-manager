@@ -23,9 +23,9 @@ function contract(status = "active", duration = 1) {
     termination_reason: null, reputation_penalty: 0, reputation_investment_cost: 0, reputation_budget_bonus_percent: 0, satisfaction_score: 50,
   };
 }
-function client({ current = null, planned = null, terminated = null, reputation = 100, day = 25, nextSeasonError = null, currentContractError = null, objectiveScore = 0, objectiveScoreError = null, progressDetails = { targetValue: 5 } }: {
+function client({ current = null, planned = null, terminated = null, reputation = 100, day = 25, year = 3, nextSeasonError = null, currentContractError = null, objectiveScore = 0, objectiveScoreError = null, progressDetails = { targetValue: 5 } }: {
   current?: ReturnType<typeof contract> | null; planned?: ReturnType<typeof contract> | null; terminated?: ReturnType<typeof contract> | null;
-  reputation?: number; day?: number; nextSeasonError?: string | null; currentContractError?: string | null;
+  reputation?: number; day?: number; year?: number; nextSeasonError?: string | null; currentContractError?: string | null;
   objectiveScore?: number; objectiveScoreError?: string | null; progressDetails?: Record<string, unknown>;
 } = {}) {
   const from = vi.fn((table: string) => {
@@ -34,8 +34,8 @@ function client({ current = null, planned = null, terminated = null, reputation 
       if (table === "sporting_directors") return { data: { id: "director", reputation_points: reputation }, error: null };
       if (table === "team_manager_assignments") return { data: [{ team_id: "team" }], error: null };
       if (table === "seasons") {
-        if (filters.get("game_year") === 4) return { data: nextSeason, error: nextSeasonError ? { message: nextSeasonError } : null };
-        return { data: { ...activeSeason, current_day_number: day }, error: null };
+        if (filters.get("game_year") === year + 1) return { data: { ...nextSeason, game_year: year + 1, name: `Saison ${year + 1}` }, error: nextSeasonError ? { message: nextSeasonError } : null };
+        return { data: { ...activeSeason, game_year: year, current_day_number: day }, error: null };
       }
       if (table === "team_sponsor_contracts") {
         const status = filters.get("status");
@@ -141,6 +141,33 @@ describe("sponsor page future-season fault isolation", () => {
     expect(await getSponsoringStateForAuthUser("player")).toMatchObject({ kind: "locked" });
     expect(mocks.future).not.toHaveBeenCalled();
   });
+  it("blocks first offers and continuing objectives until J28 in S7", async () => {
+    client({ year: 7, day: 21 });
+    expect(await getSponsoringStateForAuthUser("player")).toMatchObject({
+      future: { kind: "locked", opensOnDay: 28, targetGameYear: 8 },
+    });
+    client({ year: 7, day: 27, current: contract("active", 2) });
+    expect(await getSponsoringStateForAuthUser("player")).toMatchObject({
+      future: { kind: "continuing", jerseySelectionOpen: false, objectivePlan: null },
+    });
+    expect(mocks.future).not.toHaveBeenCalled();
+    expect(mocks.continuing).not.toHaveBeenCalled();
+    client({ year: 7, day: 28, current: contract("active", 2) });
+    expect(await getSponsoringStateForAuthUser("player")).toMatchObject({
+      future: { kind: "continuing", jerseySelectionOpen: true, renewalBudgetIsFinal: false },
+    });
+    expect(mocks.continuing).toHaveBeenCalledOnce();
+  });
+
+  it.each([[6, 21, false], [6, 28, true], [7, 28, false], [7, 34, false], [7, 35, true]] as const)(
+    "offers renewals in S%i on day %i and finalizes budgets only on the last day",
+    async (year, day, final) => {
+      client({ year, day, current: contract() });
+      expect(await getSponsoringStateForAuthUser("player")).toMatchObject({
+        future: { kind: "offers", renewalBudgetIsFinal: final },
+      });
+    },
+  );
   it("forwards only the expiring contract ID and its canonical renewal bilan", async () => {
     client({ current: contract() });
     const renewalAssessment = { contractId: "contract", sponsorId: "sponsor", averageSatisfaction: 25,

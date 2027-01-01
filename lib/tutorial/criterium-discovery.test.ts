@@ -14,6 +14,16 @@ import type { RaceCalendarEdition } from "@/lib/game/race-calendar";
 import type { RiderSimulationInput } from "@/lib/game/race-simulation";
 
 describe("Critérium de la découverte", () => {
+  it.each([
+    [6, 32, 28],
+    [7, 29, 29],
+    [7, 35, 35],
+    [8, 36, 35],
+  ])("place la course en S%i au jour demandé %i dans les limites de la saison", (gameYear, dayNumber, expected) => {
+    const edition = createCriteriumDiscoveryPreviewEdition({ gameYear, dayNumber });
+    expect(edition.stages[0]?.dayNumber).toBe(expected);
+  });
+
   it("reprend une édition de course standard de 120 km", () => {
     const edition = createCriteriumDiscoveryPreviewEdition({
       dayNumber: 4,
@@ -102,10 +112,11 @@ describe("Critérium de la découverte", () => {
     }));
 
     const run = createCriteriumDiscoveryRun({
-      dayNumber: 3,
+      gameYear: 7,
+      dayNumber: 33,
       roster,
       playerRiders,
-      registeredAt: "2026-07-26T06:00:00.000Z",
+      registeredAt: "2027-02-02T06:00:00.000Z",
     });
 
     const playerIds = new Set(playerRiders.map((rider) => rider.id));
@@ -118,6 +129,7 @@ describe("Critérium de la découverte", () => {
       (result) => result.rank === 1,
     );
 
+    expect(run.edition.stages[0]?.dayNumber).toBe(33);
     expect(opponents).toHaveLength(CRITERIUM_DISCOVERY_OPPONENT_COUNT);
     expect(
       opponents.every(

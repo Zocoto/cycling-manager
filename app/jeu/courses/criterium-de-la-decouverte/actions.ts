@@ -221,6 +221,7 @@ export async function registerCriteriumDiscoveryRosterAction(
   const registeredAt = new Date().toISOString();
 
   const run = createCriteriumDiscoveryRun({
+    gameYear: healthOverview.gameYear,
     dayNumber: healthOverview.currentDayNumber,
     roster,
     playerRiders,

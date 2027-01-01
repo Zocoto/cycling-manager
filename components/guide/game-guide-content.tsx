@@ -1570,7 +1570,7 @@ function SponsoringSection() {
           href="/jeu/sponsoring"
           bullets={[
             "Marché débloqué à 30 points de réputation",
-            "Négociations en fin de saison pour la saison suivante",
+            "Négociations de J28 à J35 pour la saison suivante, dès la saison 7",
             "Budget saisonnier, identité, philosophie et objectifs",
             "Dès la saison 5, objectifs adaptés à la philosophie du sponsor et au niveau de l’équipe",
             "Satisfaction alimentée par les objectifs, les résultats et les engagements publics",

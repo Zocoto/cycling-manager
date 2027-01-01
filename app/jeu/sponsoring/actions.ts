@@ -8,6 +8,7 @@ import {
   isFutureSponsoringWindowOpen,
   isSponsoringUnlocked,
 } from "@/lib/gameplay-rules";
+import { getSeasonNegotiationStartDay } from "@/lib/game/season-clock";
 import { SPONSORS } from "@/data/sponsors";
 import { getSponsorReputationInvestment } from "@/lib/game/reputation";
 import { normalizeSecondarySponsorLogoPlacement } from "@/lib/game/secondary-sponsor";
@@ -270,14 +271,16 @@ export async function negotiateContinuingSponsorObjectivesAction(
     redirectWithError("Les objectifs annuels de ce contrat sont indisponibles.");
   }
 
+  if (activeSeasonResult.error || !activeSeason) {
+    redirectWithError("La saison active est indisponible.");
+  }
+
   if (
-    activeSeasonResult.error ||
-    !activeSeason ||
     activeSeason.current_day_number === null ||
-    !isFutureSponsoringWindowOpen(activeSeason.current_day_number)
+    !isFutureSponsoringWindowOpen(activeSeason.current_day_number, activeSeason.game_year)
   ) {
     redirectWithError(
-      `La renégociation annuelle ouvre au jour ${GAMEPLAY_RULES.futureSponsoringOpeningDay}.`,
+      `La renégociation annuelle ouvre au jour ${getSeasonNegotiationStartDay(activeSeason.game_year)}.`,
     );
   }
 
@@ -482,11 +485,12 @@ export async function signSponsorOfferAction(
   if (
     activeSeasonResult.data.current_day_number === null ||
     !isFutureSponsoringWindowOpen(
-      activeSeasonResult.data.current_day_number
+      activeSeasonResult.data.current_day_number,
+      activeSeasonResult.data.game_year,
     )
   ) {
     redirectWithError(
-      `Les trois offres sponsor de la saison suivante seront accessibles à partir du jour ${GAMEPLAY_RULES.futureSponsoringOpeningDay}.`
+      `Les trois offres sponsor de la saison suivante seront accessibles à partir du jour ${getSeasonNegotiationStartDay(activeSeasonResult.data.game_year)}.`
     );
   }
 

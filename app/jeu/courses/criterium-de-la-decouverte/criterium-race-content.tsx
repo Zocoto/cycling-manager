@@ -107,6 +107,7 @@ export async function CriteriumDiscoveryRaceContent({
   const edition =
     run?.edition ??
     createCriteriumDiscoveryPreviewEdition({
+      gameYear: healthOverview?.gameYear,
       dayNumber: healthOverview?.currentDayNumber ?? 1,
     });
 

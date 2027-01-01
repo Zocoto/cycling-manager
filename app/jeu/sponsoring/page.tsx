@@ -21,6 +21,7 @@ import {
   SPONSOR_COMMITMENT_SATISFACTION_MAXIMUM,
   SPONSOR_PERFORMANCE_SATISFACTION_MAXIMUM,
 } from "@/lib/game/sponsor-performance-satisfaction";
+import { getSeasonNegotiationStartDay } from "@/lib/game/season-clock";
 import { GAMEPLAY_RULES } from "@/lib/gameplay-rules";
 import { SPONSOR_SPORTING_PHILOSOPHY_CONFIG } from "@/lib/game/sponsor-philosophy";
 import { sponsorProjectFromContract } from "@/lib/game/sponsor-project";
@@ -262,7 +263,10 @@ export default async function SponsoringPage({
 
             {!sponsoringError && sponsoringState?.kind === "active" ? (
               <>
-                <ActiveSponsorSection contract={sponsoringState.contract} />
+                <ActiveSponsorSection
+                  contract={sponsoringState.contract}
+                  opensOnDay={getSeasonNegotiationStartDay(currentGameYear)}
+                />
 
                 <FutureSponsoringSection state={sponsoringState.future} reputationPoints={reputationPoints} />
               </>
@@ -848,8 +852,10 @@ function JerseySelectionSection({
 
 function ActiveSponsorSection({
   contract,
+  opensOnDay,
 }: {
   contract: PersistedSponsorContract;
+  opensOnDay: number;
 }) {
   const sponsor = contract.sponsor;
 
@@ -996,15 +1002,17 @@ function ActiveSponsorSection({
 
       <ContractObjectivesSection contract={contract} />
 
-      <EarlyTerminationSection contract={contract} />
+      <EarlyTerminationSection contract={contract} opensOnDay={opensOnDay} />
     </section>
   );
 }
 
 function EarlyTerminationSection({
   contract,
+  opensOnDay,
 }: {
   contract: PersistedSponsorContract;
+  opensOnDay: number;
 }) {
   return (
     <section className="mt-8 overflow-hidden rounded-2xl border border-red-300 bg-red-50/90 shadow-[0_18px_44px_rgba(127,29,29,0.08)]">
@@ -1038,7 +1046,7 @@ function EarlyTerminationSection({
 
             <li>• Le budget déjà versé reste acquis à l’équipe.</li>
 
-            <li>• Aucune nouvelle offre avant la saison suivante.</li>
+            <li>• <span>Aucun nouveau sponsor ne pourra être activé pendant la saison en cours.</span></li>
           </ul>
         </div>
 
@@ -1049,6 +1057,7 @@ function EarlyTerminationSection({
           <input type="hidden" name="contractId" value={contract.id} />
 
           <TerminateSponsorContractButton
+            opensOnDay={opensOnDay}
             sponsorName={contract.sponsor.name}
             reputationPenalty={
               GAMEPLAY_RULES.sponsorEarlyTerminationReputationPenalty

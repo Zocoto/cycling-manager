@@ -28,21 +28,14 @@ describe("sponsoring unlock rules", () => {
     ).toBe(true);
   });
 
-  it("keeps first sponsor offers closed before day 21", () => {
-    expect(
-      isFutureSponsoringWindowOpen(
-        GAMEPLAY_RULES.futureSponsoringOpeningDay - 1
-      )
-    ).toBe(false);
-  });
-
-  it("opens exactly on day 21 for the next season", () => {
-    expect(
-      isFutureSponsoringWindowOpen(
-        GAMEPLAY_RULES.futureSponsoringOpeningDay
-      )
-    ).toBe(true);
-  });
+  it.each([[6, 21], [7, 28], [8, 28]])(
+    "opens next season's negotiations on the correct day of S%i",
+    (activeYear, openingDay) => {
+      expect(isFutureSponsoringWindowOpen(openingDay - 1, activeYear)).toBe(false);
+      expect(isFutureSponsoringWindowOpen(openingDay, activeYear)).toBe(true);
+      expect(isFutureSponsoringWindowOpen(openingDay + 7, activeYear)).toBe(true);
+    },
+  );
 
   it("bounds progress between zero and one hundred", () => {
     expect(getSponsoringUnlockProgress(-10)).toBe(0);

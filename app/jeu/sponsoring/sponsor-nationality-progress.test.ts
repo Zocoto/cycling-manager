@@ -24,8 +24,8 @@ describe("progression des objectifs sponsor", () => {
   });
 
   it("charge toutes les progressions en parallèle du rafraîchissement déjà existant", () => {
-    expect(workflowSource).toContain(
-      "[objectivesByOffer, progressByObjectiveId] = await Promise.all([",
+    expect(workflowSource).toMatch(
+      /await Promise\.all\(\[\s*loadSignedSponsorObjectives\(objectiveContext\),\s*loadSponsorObjectiveProgress\(/,
     );
     expect(workflowSource).toContain(
       '.select("sponsor_objective_id, current_value, status, details")',
@@ -40,7 +40,12 @@ describe("progression des objectifs sponsor", () => {
 
   it("rend le classement final et le bonus de réussite partielle explicites", () => {
     expect(pageSource).toContain("Résultat obtenu :");
-    expect(pageSource).toContain("Petite satisfaction :");
+    const partialResultSource = readFileSync(
+      resolve(process.cwd(), "components/game/sponsor-partial-objective-result.tsx"),
+      "utf8",
+    );
+    expect(pageSource).toContain("<SponsorPartialObjectiveResult");
+    expect(partialResultSource).toContain("Petite satisfaction :");
     expect(pageSource).toContain("objective.partialSatisfactionPoints");
   });
 });

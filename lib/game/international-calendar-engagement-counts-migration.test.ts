@@ -39,15 +39,16 @@ describe("compteurs d’engagements internationaux du calendrier", () => {
     expect(migration).toContain("'nations_cup_junior'");
   });
 
-  it("charge les compteurs et conserve la Nations Cup juniors au calendrier", () => {
+  it("charge les compteurs des CC et CM juniors sans réintroduire la Nations Cup juniors retirée en S4", () => {
     expect(calendarService).toContain(
       'supabase.rpc("get_current_team_international_calendar_counts")',
     );
     expect(calendarService).toContain(
       'currentTeamInternationalRiderCount:',
     );
-    expect(calendarService).toMatch(
-      /\.in\("competition_type", \[[\s\S]*"nations_cup_junior",[\s\S]*\]\)/,
-    );
+    const types = calendarService.match(/\.in\("competition_type", \[([^\]]+)\]\)/)?.[1];
+    expect(types?.match(/[a-z_]+/g)?.sort()).toEqual([
+      "continental_road", "continental_time_trial", "world_road", "world_time_trial",
+    ]);
   });
 });

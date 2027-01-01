@@ -1,9 +1,8 @@
 import "server-only";
 
-import { gameSeasonDayCount } from "@/lib/game/season-clock";
+import { gameSeasonDayCount, getSeasonNegotiationStartDay } from "@/lib/game/season-clock";
 import { SPONSORS } from "@/data/sponsors";
 import {
-  GAMEPLAY_RULES,
   isFutureSponsoringWindowOpen,
   isSponsoringUnlocked,
 } from "@/lib/gameplay-rules";
@@ -182,9 +181,9 @@ export async function getOrCreateFutureSponsorOffersForAuthUser(
     );
   }
 
-  if (!isFutureSponsoringWindowOpen(activeSeason.currentDayNumber)) {
+  if (!isFutureSponsoringWindowOpen(activeSeason.currentDayNumber, activeSeason.gameYear)) {
     throw new Error(
-      `Les offres pour la saison suivante ouvrent au jour ${GAMEPLAY_RULES.futureSponsoringOpeningDay}.`
+      `Les offres pour la saison suivante ouvrent au jour ${getSeasonNegotiationStartDay(activeSeason.gameYear)}.`
     );
   }
 

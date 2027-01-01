@@ -1,7 +1,7 @@
+import { getSeasonNegotiationStartDay } from "@/lib/game/season-clock";
+
 export const GAMEPLAY_RULES = {
   sponsoringUnlockReputation: 30,
-  futureSponsoringOpeningDay: 21,
-  sponsorRenewalBudgetFinalizationDay: 28,
   sponsorEarlyTerminationReputationPenalty: 25,
 } as const;
 
@@ -28,11 +28,10 @@ export function getSponsoringUnlockProgress(
     Math.max(0, Math.round((reputationPoints / threshold) * 100))
   );
 }
+
 export function isFutureSponsoringWindowOpen(
-  currentDayNumber: number
+  currentDayNumber: number,
+  activeGameYear: number,
 ): boolean {
-  return (
-    Math.floor(currentDayNumber) >=
-    GAMEPLAY_RULES.futureSponsoringOpeningDay
-  );
+  return Math.floor(currentDayNumber) >= getSeasonNegotiationStartDay(activeGameYear);
 }

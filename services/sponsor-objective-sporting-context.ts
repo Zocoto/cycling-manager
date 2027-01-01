@@ -84,7 +84,7 @@ export async function loadSponsorObjectiveSportingContext({
   let riderIds = [...new Set(plausibleContracts.map((contract) => contract.rider_id))];
   if (riderIds.length === 0) return { teamSportingContext, teamRiderCandidates: [] };
 
-  // Expiring current contracts are uncertain at J21, not confirmed departures.
+  // Expiring contracts are still uncertain when negotiations open.
   // A signed planned move to another team, however, must remove that rider.
   const departureContracts: ContractRow[] = [];
   for (const ids of batches(riderIds)) {

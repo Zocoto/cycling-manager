@@ -8,6 +8,7 @@ import {
   type LockedOfficialStageSimulation,
 } from "@/lib/game/official-race-simulation";
 import { buildRaceSegments } from "@/lib/game/race-profiles";
+import { FIRST_FIVE_WEEK_SEASON, gameSeasonDayCount } from "@/lib/game/season-clock";
 import { createDemoSimulationInput } from "@/lib/game/race-simulation-demo";
 import {
   isRaceSprinterRole,
@@ -62,6 +63,7 @@ export type CriteriumDiscoveryRun = {
 };
 
 type CreateCriteriumDiscoveryEditionOptions = {
+  gameYear?: number;
   dayNumber: number;
   rosterCount?: number;
   engagedRiders?: RiderSimulationInput[];
@@ -69,6 +71,7 @@ type CreateCriteriumDiscoveryEditionOptions = {
 };
 
 type CreateCriteriumDiscoveryRunOptions = {
+  gameYear: number;
   dayNumber: number;
   roster: CriteriumDiscoveryRosterEntry[];
   playerRiders: RiderSimulationInput[];
@@ -76,12 +79,13 @@ type CreateCriteriumDiscoveryRunOptions = {
 };
 
 export function createCriteriumDiscoveryPreviewEdition({
+  gameYear = FIRST_FIVE_WEEK_SEASON,
   dayNumber,
   rosterCount = 0,
   engagedRiders = [],
   completed = false,
 }: CreateCriteriumDiscoveryEditionOptions): RaceCalendarEdition {
-  const safeDayNumber = Math.min(28, Math.max(1, Math.trunc(dayNumber)));
+  const safeDayNumber = Math.min(gameSeasonDayCount(gameYear), Math.max(1, Math.trunc(dayNumber)));
 
   const stage: RaceCalendarStage = {
     id: CRITERIUM_STAGE_ID,
@@ -141,6 +145,7 @@ export function createCriteriumDiscoveryPreviewEdition({
 }
 
 export function createCriteriumDiscoveryRun({
+  gameYear,
   dayNumber,
   roster,
   playerRiders,
@@ -166,6 +171,7 @@ export function createCriteriumDiscoveryRun({
     .map(createFictitiousCriteriumOpponent);
 
   const edition = createCriteriumDiscoveryPreviewEdition({
+    gameYear,
     dayNumber,
     rosterCount: roster.length,
     engagedRiders: [...playerRiders.map(cloneRider), ...opponents],

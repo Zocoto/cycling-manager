@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { FederationSelectionWorkbench } from "@/components/game/federation-selection-workbench";
+import { FederationSelectionWorkbench, getFederationSelectionSlots } from "@/components/game/federation-selection-workbench";
 import {
   FederationSelectionCoursePreview,
   getFederationCourseProfileLabel,
@@ -27,6 +27,51 @@ const course: FederationSelectionCourse = {
     { segmentNumber: 3, distanceKm: 95, terrain: "descent", averageGradientPct: -1, surface: "asphalt", prime: null },
   ],
 };
+
+describe("FederationSelectionWorkbench calendar", () => {
+  it.each([[6, 15, 26], [7, 20, 34], [8, 20, 34], [9, 20, 34]])(
+    "keeps all tiles and slots aligned without a published course in S%i",
+    (gameYear, continental, world) => {
+      const tiles = renderToStaticMarkup(
+        <FederationSelectionWorkbench countryCode="CH" countryName="Suisse" riders={[]} gameYear={gameYear} selectionState={null} />,
+      );
+      const slots = getFederationSelectionSlots(gameYear);
+      for (const [id, day] of Object.entries({
+        "continental-pro": continental,
+        "continental-junior": continental,
+        "nations-pro": 24,
+        "world-pro": world,
+        "world-junior": world,
+      })) {
+        const tile = tiles.split('data-selection-competition="' + id + '"')[1].split("</button>")[0];
+        expect(tile).toContain(">J" + day + "</span>");
+        const group = slots.filter((slot) => slot.competitionId === id);
+        expect(group.length).toBe(id === "nations-pro" && gameYear !== 8 ? 5 : 2);
+        expect(group.every((slot) => slot.day === day)).toBe(true);
+      }
+      expect(tiles).toContain("J" + continental + " · Pays hôte");
+    },
+  );
+
+  it("uses the actual days for both disciplines if the host programme splits them", () => {
+    const forecast = {
+      gameYear: 7, eventDayNumber: 20, revealDayNumber: 19, isVisible: false,
+      isOfficialCourse: true, weather: null,
+    };
+    const html = renderToStaticMarkup(
+      <FederationSelectionWorkbench countryCode="CH" countryName="Suisse" riders={[]} gameYear={7}
+        selectionState={{ canManage: true, automaticSelection: false, competitionHosts: {},
+          pendingConfirmations: [], selections: {}, forecasts: {
+            "cc-pro-road": { ...forecast, slotKey: "cc-pro-road", course: { ...course, dayNumber: 20 } },
+            "cc-pro-itt": { ...forecast, slotKey: "cc-pro-itt", course: { ...course, dayNumber: 19 } },
+          } }}
+      />,
+    );
+    expect(html).toContain(">J19 / J20</span>");
+    expect(html).toContain("J20 · Pays hôte : Afrique du Sud");
+    expect(html).toContain("Disponible J19");
+  });
+});
 
 describe("FederationSelectionWorkbench hosting", () => {
   it.each([
@@ -83,6 +128,7 @@ describe("FederationSelectionWorkbench hosting", () => {
     );
     expect(markup).toContain("Profil : Vallonné");
     expect(markup).not.toContain("Profil : Route");
+    expect(markup).toContain(">J16</span>");
     expect(markup).toContain("J16 · Pays hôte : Afrique du Sud");
     expect(markup).toContain("180 km");
     expect(markup).toContain('href="/jeu/courses/championnats-afrique"');

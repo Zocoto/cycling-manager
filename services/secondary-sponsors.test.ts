@@ -213,6 +213,20 @@ describe("secondary sponsor race days from S7", () => {
     expect(f.queries.some(q => q.table === "race_editions")).toBe(false);
   });
 
+  it("uses the length of the active season for secondary offers, including a missing target season", async () => {
+    const f = futureFixture([["a"], ["b"], ["c"]]);
+    Object.assign(f.tables.seasons[0], { game_year: 7, current_day_number: 27 });
+    Object.assign(f.tables.seasons[1], { game_year: 8, name: "Saison 8" });
+    const target = f.tables.seasons.pop()!;
+    const locked = { kind: "window-locked", targetGameYear: 8, opensOnDay: 28, targetSeasonName: "Saison 8" };
+    expect(await getSecondarySponsoringStateForAuthUser("user")).toMatchObject(locked);
+    f.tables.seasons.push(target);
+    expect(await getSecondarySponsoringStateForAuthUser("user")).toMatchObject(locked);
+    expect(f.rpcCalls).toHaveLength(0);
+    f.tables.seasons[0].current_day_number = 28;
+    expect(await getSecondarySponsoringStateForAuthUser("user")).toMatchObject({ kind: "offers" });
+  });
+
   it("keeps the previous S6 calendar query and does not require the principal dates", async () => {
     const f = fixture(3);
     f.tables.seasons[0].game_year = 5;

@@ -153,9 +153,9 @@ describe("future sponsor renewal and preserved alternatives", () => {
       expect(result.offers).toHaveLength(3); expect(db.rpc).not.toHaveBeenCalled();
     }
   });
-  it("does no database work before the J21 window", async () => {
+  it.each([[6, 20, 21], [7, 21, 28], [7, 27, 28]])("does no offer generation before opening in S%i at day %i", async (gameYear, currentDayNumber, opens) => {
     const db = client();
-    await expect(getOrCreateFutureSponsorOffersForAuthUser({ ...request, activeSeason: { ...request.activeSeason, currentDayNumber: 20 } })).rejects.toThrow("jour 21");
+    await expect(getOrCreateFutureSponsorOffersForAuthUser({ ...request, activeSeason: { ...request.activeSeason, gameYear, currentDayNumber } })).rejects.toThrow(`jour ${opens}`);
     expect(db.from).not.toHaveBeenCalled(); expect(db.rpc).not.toHaveBeenCalled();
   });
   it("reconciles a concurrent unique-slot insertion once without withdrawing alternatives", async () => {

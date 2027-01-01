@@ -32,7 +32,8 @@ import { selectSecondarySponsorCountryCodes } from "@/lib/game/secondary-sponsor
 import { resolveSponsorObjectiveSportingLevel } from "@/lib/game/sponsor-objective-sporting-level";
 import { loadSponsorObjectiveSportingContext } from "@/services/sponsor-objective-sporting-context";
 import { loadTeamSponsorCountryAffinity } from "@/services/sponsor-team-affinity";
-import { GAMEPLAY_RULES, isFutureSponsoringWindowOpen } from "@/lib/gameplay-rules";
+import { getSeasonNegotiationStartDay } from "@/lib/game/season-clock";
+import { isFutureSponsoringWindowOpen } from "@/lib/gameplay-rules";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   collectChunkedPaginatedRows,
@@ -304,6 +305,19 @@ export async function getSecondarySponsoringStateForAuthUser(
       })
     : null;
 
+  const currentDayNumber = activeSeason.current_day_number ?? 0;
+  if (targetGameYear >= SECONDARY_SPONSOR_START_GAME_YEAR &&
+      !isFutureSponsoringWindowOpen(currentDayNumber, activeSeason.game_year)) {
+    return {
+      kind: "window-locked",
+      activeContract,
+      currentDayNumber,
+      opensOnDay: getSeasonNegotiationStartDay(activeSeason.game_year),
+      targetGameYear,
+      targetSeasonName: targetSeason?.name ?? `Saison ${targetGameYear}`,
+    };
+  }
+
   if (!targetSeason || targetGameYear < SECONDARY_SPONSOR_START_GAME_YEAR) {
     return {
       kind: "unavailable-season",
@@ -329,18 +343,6 @@ export async function getSecondarySponsoringStateForAuthUser(
         targetSeason,
         teamId: assignment.team_id,
       }),
-    };
-  }
-
-  const currentDayNumber = activeSeason.current_day_number ?? 0;
-  if (!isFutureSponsoringWindowOpen(currentDayNumber)) {
-    return {
-      kind: "window-locked",
-      activeContract,
-      currentDayNumber,
-      opensOnDay: GAMEPLAY_RULES.futureSponsoringOpeningDay,
-      targetGameYear,
-      targetSeasonName: targetSeason.name,
     };
   }
 

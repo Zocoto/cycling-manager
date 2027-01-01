@@ -4,6 +4,7 @@ import { SponsorLogo } from "@/components/game/sponsor-logo";
 import { SponsorObjectiveTitle } from "@/components/game/sponsor-objective-title";
 import { SponsorMainObjectiveTermsCard } from "@/components/game/sponsor-main-objective-terms";
 import { SponsorReputationInvestmentOptions } from "@/components/game/sponsor-reputation-investment-options";
+import { getSeasonNegotiationStartDay } from "@/lib/game/season-clock";
 import { DIVISION_RULES } from "@/lib/game/economy";
 import { isSponsorObjectiveDifficulty, SPONSOR_OBJECTIVE_DIFFICULTY_CONFIG } from "@/lib/game/sponsor-negotiation";
 import {
@@ -193,7 +194,7 @@ function ContinuingContractNotice({
 
         {!state.jerseySelectionOpen ? (
           <p className="mt-3 text-sm font-black">
-            Le choix du prochain maillot ouvrira pendant la fenêtre de sponsoring.
+            {`Le choix du prochain maillot et la renégociation des objectifs ouvriront au jour ${getSeasonNegotiationStartDay(state.targetGameYear - 1)}.`}
           </p>
         ) : contract.pendingJerseySeasonId ? (
           <p className="mt-3 text-sm font-black">

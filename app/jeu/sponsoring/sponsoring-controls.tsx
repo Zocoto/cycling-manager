@@ -301,11 +301,13 @@ export function SponsorJerseySelector({
 }
 
 type TerminateSponsorContractButtonProps = {
+  opensOnDay: number;
   sponsorName: string;
   reputationPenalty: number;
 };
 
 export function TerminateSponsorContractButton({
+  opensOnDay,
   sponsorName,
   reputationPenalty,
 }: TerminateSponsorContractButtonProps) {
@@ -322,7 +324,7 @@ export function TerminateSponsorContractButton({
         "Les objectifs encore en cours seront considérés comme échoués.",
         "Le budget déjà versé ne sera pas retiré.",
         "Aucun nouveau sponsor ne pourra être activé pendant la saison en cours.",
-        "À partir du jour 21, vous pourrez préparer un contrat pour la saison suivante.",
+        `À partir du jour ${opensOnDay}, vous pourrez préparer un contrat pour la saison suivante.`,
         "",
         "Cette décision est définitive.",
       ].join("\n")

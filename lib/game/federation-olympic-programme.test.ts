@@ -47,7 +47,7 @@ describe("single Olympic road programme", () => {
         {id:"nc-time-trial",label:"Jeux quadriennaux · Contre-la-montre",limit:2,nationsCupProfile:"Chrono"},
       ]);
       expect(getProfessionalNationsEventCount(year)).toBe(2);
-      expect(slots.filter(slot => slot.competitionId !== "nations-pro")).toEqual(getFederationSelectionSlots(3).filter(slot => slot.competitionId !== "nations-pro"));
+      expect(slots.filter(slot => slot.competitionId !== "nations-pro")).toEqual(getFederationSelectionSlots(year - 1).filter(slot => slot.competitionId !== "nations-pro"));
       expect(isFederationSelectionSlotAvailable("nc-time-trial",year)).toBe(true);
       expect(isFederationSelectionSlotAvailable("nc-junior-road",year)).toBe(false);
     }

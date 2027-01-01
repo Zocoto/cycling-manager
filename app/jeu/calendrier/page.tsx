@@ -138,6 +138,7 @@ export default async function RaceCalendarPage({
               edition:
                 criteriumRun?.edition ??
                 createCriteriumDiscoveryPreviewEdition({
+                  gameYear: baseCalendar.gameYear,
                   dayNumber:
                     baseCalendar.currentDayNumber,
                 }),

@@ -8,7 +8,7 @@ import { isTrainingDomain } from "@/lib/game/training";
 import { FIVE_WEEK_SEASON_DAY_COUNT, LEGACY_SEASON_DAY_COUNT, gameSeasonDayCount } from "@/lib/game/season-clock";
 import { isPerformancePreparationType } from "@/lib/game/performance-preparation";
 import { getInteractiveActionErrorMessage } from "@/lib/game/interactive-action-errors";
-import { getRaceReconnaissanceErrorMessage } from "@/lib/game/race-reconnaissance";
+import { getRaceReconnaissanceErrorMessage, RACE_RECONNAISSANCE_DURATION_DAYS } from "@/lib/game/race-reconnaissance";
 import type { TrainingPlanDraft } from "@/lib/game/training-plan-drafts";
 import type { TrainingPlansSaveState } from "@/lib/game/training-plan-save-state";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -112,7 +112,7 @@ export async function bookRaceReconnaissanceAction(formData: FormData) {
     !isUuid(stageId) ||
     !Number.isInteger(startDayNumber) ||
     startDayNumber < 1 ||
-    startDayNumber > 27 ||
+    startDayNumber + RACE_RECONNAISSANCE_DURATION_DAYS - 1 > FIVE_WEEK_SEASON_DAY_COUNT ||
     riderIds.length === 0 ||
     riderIds.some((riderId) => !isUuid(riderId)) ||
     (preparerContractId !== null && !isUuid(preparerContractId))

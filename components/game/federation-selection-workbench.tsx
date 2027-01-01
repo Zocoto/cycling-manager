@@ -30,7 +30,7 @@ import {
 } from "@/lib/game/federation-callups";
 import type { FederationHostingEventType } from "@/lib/game/federation-hosting";
 import { isFederationSelectionSlotAvailable, isOlympicSeason, OLYMPIC_ROAD_LABEL, OLYMPIC_TIME_TRIAL_LABEL, OLYMPIC_TIME_TRIAL_SLOT } from "@/lib/game/federation-olympic-programme";
-import type { FederationSelectionForecast } from "@/lib/game/federation-selection-weather";
+import { getFederationSelectionDay, type FederationSelectionForecast } from "@/lib/game/federation-selection-weather";
 import {
   FEDERATION_SELECTION_SORT_OPTIONS,
   getFederationSelectionSortLabel,
@@ -53,7 +53,6 @@ type SelectionCompetitionId =
   | "continental-pro"
   | "continental-junior"
   | "nations-pro"
-  | "nations-junior"
   | "world-pro"
   | "world-junior";
 
@@ -71,25 +70,32 @@ type SelectionSlot = {
   nationsCupProfile?: FederationSelectionRider["profile"];
 };
 
-const SELECTION_SLOTS: SelectionSlot[] = [
-  { id: "cc-pro-road", label: "CC Pros · Route", competition: "Championnats continentaux", competitionId: "continental-pro", subRaceLabel: "En ligne", category: "professional", hostName: "Pays-Bas", hostCode: "nl", day: 15, limit: 8 },
-  { id: "cc-pro-itt", label: "CC Pros · CLM", competition: "Championnats continentaux", competitionId: "continental-pro", subRaceLabel: "Contre-la-montre", category: "professional", hostName: "Pays-Bas", hostCode: "nl", day: 15, limit: 2 },
-  { id: "cc-junior-road", label: "CC Juniors · Route", competition: "Championnats continentaux juniors", competitionId: "continental-junior", subRaceLabel: "En ligne", category: "junior", hostName: "Pays-Bas", hostCode: "nl", day: 15, limit: 6 },
-  { id: "cc-junior-itt", label: "CC Juniors · CLM", competition: "Championnats continentaux juniors", competitionId: "continental-junior", subRaceLabel: "Contre-la-montre", category: "junior", hostName: "Pays-Bas", hostCode: "nl", day: 15, limit: 2 },
-  { id: "nc-mountain", label: "Nations Cup · Montagne", competition: "Nations Cup", competitionId: "nations-pro", subRaceLabel: "Montagne", category: "professional", hostName: "Suisse", hostCode: "ch", day: 24, limit: 1, nationsCupProfile: "Montagne" },
-  { id: "nc-hills", label: "Nations Cup · Vallons", competition: "Nations Cup", competitionId: "nations-pro", subRaceLabel: "Vallons", category: "professional", hostName: "Suisse", hostCode: "ch", day: 24, limit: 1, nationsCupProfile: "Vallons" },
-  { id: "nc-sprint", label: "Nations Cup · Sprint", competition: "Nations Cup", competitionId: "nations-pro", subRaceLabel: "Sprint", category: "professional", hostName: "Suisse", hostCode: "ch", day: 24, limit: 1, nationsCupProfile: "Sprint" },
-  { id: "nc-cobbles", label: "Nations Cup · Pavés", competition: "Nations Cup", competitionId: "nations-pro", subRaceLabel: "Pavés", category: "professional", hostName: "Suisse", hostCode: "ch", day: 24, limit: 1, nationsCupProfile: "Pavés" },
-  { id: "nc-time-trial", label: "Nations Cup · Chrono", competition: "Nations Cup", competitionId: "nations-pro", subRaceLabel: "Chrono", category: "professional", hostName: "Suisse", hostCode: "ch", day: 24, limit: 1, nationsCupProfile: "Chrono" },
-  { id: "world-pro-road", label: "Mondiaux Pros · Route", competition: "Championnats du monde", competitionId: "world-pro", subRaceLabel: "En ligne", category: "professional", hostName: "Canada", hostCode: "ca", day: 26, limit: 8 },
-  { id: "world-pro-itt", label: "Mondiaux Pros · CLM", competition: "Championnats du monde", competitionId: "world-pro", subRaceLabel: "Contre-la-montre", category: "professional", hostName: "Canada", hostCode: "ca", day: 26, limit: 2 },
-  { id: "world-junior-road", label: "Mondiaux Juniors · Route", competition: "Championnats du monde juniors", competitionId: "world-junior", subRaceLabel: "En ligne", category: "junior", hostName: "Canada", hostCode: "ca", day: 26, limit: 6 },
-  { id: "world-junior-itt", label: "Mondiaux Juniors · CLM", competition: "Championnats du monde juniors", competitionId: "world-junior", subRaceLabel: "Contre-la-montre", category: "junior", hostName: "Canada", hostCode: "ca", day: 26, limit: 2 },
+const COMPETITION_SCHEDULES = {
+  "continental-pro": ["continental_championship", 15],
+  "continental-junior": ["continental_championship_junior", 15],
+  "nations-pro": ["nations_cup", 24],
+  "world-pro": ["world_championship", 26],
+  "world-junior": ["world_championship_junior", 26],
+} as const satisfies Record<SelectionCompetitionId, readonly [string, number]>;
+
+const SELECTION_SLOTS: Omit<SelectionSlot, "day">[] = [
+  { id: "cc-pro-road", label: "CC Pros · Route", competition: "Championnats continentaux", competitionId: "continental-pro", subRaceLabel: "En ligne", category: "professional", hostName: "Pays-Bas", hostCode: "nl", limit: 8 },
+  { id: "cc-pro-itt", label: "CC Pros · CLM", competition: "Championnats continentaux", competitionId: "continental-pro", subRaceLabel: "Contre-la-montre", category: "professional", hostName: "Pays-Bas", hostCode: "nl", limit: 2 },
+  { id: "cc-junior-road", label: "CC Juniors · Route", competition: "Championnats continentaux juniors", competitionId: "continental-junior", subRaceLabel: "En ligne", category: "junior", hostName: "Pays-Bas", hostCode: "nl", limit: 6 },
+  { id: "cc-junior-itt", label: "CC Juniors · CLM", competition: "Championnats continentaux juniors", competitionId: "continental-junior", subRaceLabel: "Contre-la-montre", category: "junior", hostName: "Pays-Bas", hostCode: "nl", limit: 2 },
+  { id: "nc-mountain", label: "Nations Cup · Montagne", competition: "Nations Cup", competitionId: "nations-pro", subRaceLabel: "Montagne", category: "professional", hostName: "Suisse", hostCode: "ch", limit: 1, nationsCupProfile: "Montagne" },
+  { id: "nc-hills", label: "Nations Cup · Vallons", competition: "Nations Cup", competitionId: "nations-pro", subRaceLabel: "Vallons", category: "professional", hostName: "Suisse", hostCode: "ch", limit: 1, nationsCupProfile: "Vallons" },
+  { id: "nc-sprint", label: "Nations Cup · Sprint", competition: "Nations Cup", competitionId: "nations-pro", subRaceLabel: "Sprint", category: "professional", hostName: "Suisse", hostCode: "ch", limit: 1, nationsCupProfile: "Sprint" },
+  { id: "nc-cobbles", label: "Nations Cup · Pavés", competition: "Nations Cup", competitionId: "nations-pro", subRaceLabel: "Pavés", category: "professional", hostName: "Suisse", hostCode: "ch", limit: 1, nationsCupProfile: "Pavés" },
+  { id: "nc-time-trial", label: "Nations Cup · Chrono", competition: "Nations Cup", competitionId: "nations-pro", subRaceLabel: "Chrono", category: "professional", hostName: "Suisse", hostCode: "ch", limit: 1, nationsCupProfile: "Chrono" },
+  { id: "world-pro-road", label: "Mondiaux Pros · Route", competition: "Championnats du monde", competitionId: "world-pro", subRaceLabel: "En ligne", category: "professional", hostName: "Canada", hostCode: "ca", limit: 8 },
+  { id: "world-pro-itt", label: "Mondiaux Pros · CLM", competition: "Championnats du monde", competitionId: "world-pro", subRaceLabel: "Contre-la-montre", category: "professional", hostName: "Canada", hostCode: "ca", limit: 2 },
+  { id: "world-junior-road", label: "Mondiaux Juniors · Route", competition: "Championnats du monde juniors", competitionId: "world-junior", subRaceLabel: "En ligne", category: "junior", hostName: "Canada", hostCode: "ca", limit: 6 },
+  { id: "world-junior-itt", label: "Mondiaux Juniors · CLM", competition: "Championnats du monde juniors", competitionId: "world-junior", subRaceLabel: "Contre-la-montre", category: "junior", hostName: "Canada", hostCode: "ca", limit: 2 },
 ];
 
 type SelectionCompetition = {
   id: SelectionCompetitionId;
-  day: number;
   name: string;
   detail: string;
 };
@@ -100,21 +106,39 @@ function getFederationSelectionCompetitions(
   const quadriennialSeason = isOlympicSeason(gameYear);
 
   return [
-    { id: "continental-pro", day: 15, name: "Championnats continentaux", detail: "Professionnels · en ligne et contre-la-montre" },
-    { id: "continental-junior", day: 15, name: "Championnats continentaux juniors", detail: "Juniors · en ligne et contre-la-montre" },
-    { id: "nations-pro", day: 24, name: quadriennialSeason ? "Jeux quadriennaux" : "Nations Cup", detail: quadriennialSeason ? "Course en ligne et contre-la-montre · quotas propres à chaque épreuve" : "Cinq épreuves · classement de division et de groupe" },
-    { id: "world-pro", day: 26, name: "Championnats du monde", detail: "Professionnels · en ligne et contre-la-montre" },
-    { id: "world-junior", day: 26, name: "Championnats du monde juniors", detail: "Juniors · en ligne et contre-la-montre" },
+    { id: "continental-pro", name: "Championnats continentaux", detail: "Professionnels · en ligne et contre-la-montre" },
+    { id: "continental-junior", name: "Championnats continentaux juniors", detail: "Juniors · en ligne et contre-la-montre" },
+    { id: "nations-pro", name: quadriennialSeason ? "Jeux quadriennaux" : "Nations Cup", detail: quadriennialSeason ? "Course en ligne et contre-la-montre · quotas propres à chaque épreuve" : "Cinq épreuves · classement de division et de groupe" },
+    { id: "world-pro", name: "Championnats du monde", detail: "Professionnels · en ligne et contre-la-montre" },
+    { id: "world-junior", name: "Championnats du monde juniors", detail: "Juniors · en ligne et contre-la-montre" },
   ];
 }
 
-export function getFederationSelectionSlots(gameYear: number, olympicQuota = 0, olympicTimeTrialQuota = 0, schedules: FederationSelectionState["schedules"] = {}): SelectionSlot[] {
-  const slots = gameYear >= 5 ? SELECTION_SLOTS.map((slot) => {
-    const limit = schedules?.[slot.id]?.rider_limit;
-    return slot.category === "professional" && (slot.id.startsWith("cc-pro-") || slot.id.startsWith("world-pro-"))
-      ? { ...slot, limit: typeof limit === "number" && Number.isInteger(limit) && limit >= 0 && limit <= slot.limit ? limit : slot.limit }
-      : slot;
-  }) : SELECTION_SLOTS;
+export function getFederationSelectionSlots(
+  gameYear: number,
+  olympicQuota = 0,
+  olympicTimeTrialQuota = 0,
+  schedules: FederationSelectionState["schedules"] = {},
+  forecasts: FederationSelectionState["forecasts"] = {},
+): SelectionSlot[] {
+  // A published stage takes precedence over the annual schedule, even before weather is visible.
+  const officialDays = new Map<SelectionCompetitionId, number>();
+  for (const slot of SELECTION_SLOTS) {
+    const forecast = forecasts[slot.id];
+    if (forecast?.course && isFederationSelectionSlotAvailable(slot.id, gameYear)) {
+      officialDays.set(slot.competitionId, forecast.course.dayNumber);
+    }
+  }
+  const slots = SELECTION_SLOTS.map((slot) => {
+    const forecast = forecasts[slot.id];
+    const [code, templateDay] = COMPETITION_SCHEDULES[slot.competitionId];
+    const day = forecast?.course?.dayNumber ?? officialDays.get(slot.competitionId)
+      ?? forecast?.eventDayNumber ?? getFederationSelectionDay(gameYear, code, templateDay);
+    const limit = schedules[slot.id]?.rider_limit;
+    const useQuota = gameYear >= 5 && slot.category === "professional" && slot.competitionId !== "nations-pro"
+      && typeof limit === "number" && Number.isInteger(limit) && limit >= 0 && limit <= slot.limit;
+    return { ...slot, day, limit: useQuota ? limit : slot.limit };
+  });
   if (!isOlympicSeason(gameYear)) return slots;
 
   return slots.filter((slot) => isFederationSelectionSlotAvailable(slot.id, gameYear)).map((slot) =>
@@ -208,12 +232,22 @@ export function FederationSelectionWorkbench({
   selectionState: FederationSelectionState | null;
 }) {
   const selectionSlots = useMemo(
-    () => getFederationSelectionSlots(gameYear, selectionState?.olympicQuota ?? 0, selectionState?.olympicTimeTrialQuota ?? 0, selectionState?.schedules),
-    [gameYear, selectionState?.olympicQuota, selectionState?.olympicTimeTrialQuota, selectionState?.schedules],
+    () => getFederationSelectionSlots(
+      gameYear,
+      selectionState?.olympicQuota,
+      selectionState?.olympicTimeTrialQuota,
+      selectionState?.schedules,
+      selectionState?.forecasts,
+    ),
+    [gameYear, selectionState?.olympicQuota, selectionState?.olympicTimeTrialQuota, selectionState?.schedules, selectionState?.forecasts],
   );
   const competitions = useMemo(
-    () => getFederationSelectionCompetitions(gameYear),
-    [gameYear],
+    () => getFederationSelectionCompetitions(gameYear).map((competition) => {
+      const days = selectionSlots.filter((slot) => slot.competitionId === competition.id).map((slot) => slot.day);
+      const dayLabel = [...new Set(days)].sort((a, b) => a - b).map((day) => "J" + day).join(" / ");
+      return { ...competition, dayLabel };
+    }),
+    [gameYear, selectionSlots],
   );
   const [slotId, setSlotId] = useState(selectionSlots[0].id);
   const [query, setQuery] = useState("");
@@ -263,7 +297,6 @@ export function FederationSelectionWorkbench({
         ...baseSlot,
         hostName: course.countryName,
         hostCode: course.countryCode.toLowerCase(),
-        day: course.dayNumber,
       }
     : competitionHost
     ? {
@@ -378,7 +411,7 @@ export function FederationSelectionWorkbench({
       {isOlympicSeason(gameYear) ? (
         <section className="relative overflow-hidden rounded-2xl border border-[#ECD797]/60 bg-[#080E1D] p-6 pt-8 text-sm leading-6 text-[#CDD5E4] shadow-xl sm:p-8">
           <GamesColors className="absolute inset-x-0 top-0 h-1.5" />
-          <p className="mb-2 text-[10px] font-black uppercase tracking-[.2em] text-[#ECD797]">Le grand rendez-vous mondial · J24</p>
+          <p className="mb-2 text-[10px] font-black uppercase tracking-[.2em] text-[#ECD797]">Le grand rendez-vous mondial · {competitions.find((item) => item.id === "nations-pro")?.dayLabel}</p>
           <h2 className="mb-4 text-2xl font-black text-white">Jeux quadriennaux · un seul peloton mondial</h2>
           <p>Vos quotas : route {selectionState?.olympicQuota ?? 0} place(s) · CLM {selectionState?.olympicTimeTrialQuota ?? 0} place(s). Le CLM invite les 100 premières nations du classement olympique figé à J4 : 2 places pour les 20 premières, puis 1 jusqu’au 100e rang, dans la limite des coureurs disponibles.</p>
           <p>Rangs 1–10 : jusqu’à 8 places · 11–30 : 4 · 31–60 : 2. Maximum 220 coureurs, sans divisions.</p>
@@ -424,7 +457,7 @@ export function FederationSelectionWorkbench({
               type="button"
               data-selection-competition={competition.id}
               data-quadrennial-games-tile={competition.id === "nations-pro" && isOlympicSeason(gameYear) ? "true" : undefined}
-              aria-label={maturityLabel}
+              aria-label={`${maturityLabel} · ${competition.dayLabel}`}
               aria-pressed={isActive}
               aria-controls="federation-selection-detail"
               onClick={() => changeCompetition(competition.id)}
@@ -440,7 +473,7 @@ export function FederationSelectionWorkbench({
               />
               <span className="flex items-start justify-between gap-4">
                 <span className="rounded-xl bg-[var(--federation-primary)] px-3 py-2 text-sm font-black text-white">
-                  J{competition.day}
+                  {competition.dayLabel}
                 </span>
                 {progress.isComplete ? (
                   <span className="inline-flex items-center gap-2 rounded-full bg-[#DDF3E7] px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.1em] text-[#176951]">

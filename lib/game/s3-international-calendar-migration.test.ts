@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
+import { getFederationSelectionSlots } from "@/components/game/federation-selection-workbench";
 
 function read(path: string): string {
   return readFileSync(resolve(process.cwd(), path), "utf8").replace(
@@ -12,9 +13,6 @@ function read(path: string): string {
 
 const migration = read(
   "supabase/migrations/20260904016000_separate_s3_international_and_elite_calendar.sql",
-);
-const selectionWorkbench = read(
-  "components/game/federation-selection-workbench.tsx",
 );
 const federationView = read("components/game/national-federation-view.tsx");
 
@@ -97,19 +95,11 @@ describe("calendrier international S3 sans collision Elite", () => {
     );
   });
 
-  it("affiche le même J15 dans les deux vues fédérales", () => {
-    for (const slotKey of [
-      "cc-pro-road",
-      "cc-pro-itt",
-      "cc-junior-road",
-      "cc-junior-itt",
-    ]) {
-      expect(selectionWorkbench).toMatch(
-        new RegExp(`id: "${slotKey}"[^\\n]+day: 15`),
-      );
+  it("conserve J15 pour les quatre épreuves continentales de S3 dans la vue fédérale", () => {
+    expect(federationView).toMatch(/<FederationSelectionWorkbench\s[^>]*gameYear=\{snapshot\.season\.gameYear\}/);
+    const slots = getFederationSelectionSlots(3);
+    for (const id of ["cc-pro-road", "cc-pro-itt", "cc-junior-road", "cc-junior-itt"]) {
+      expect(slots.find((slot) => slot.id === id)?.day).toBe(15);
     }
-    expect(federationView).toMatch(
-      /day: 15,\n\s+name: "Championnats continentaux"/,
-    );
   });
 });

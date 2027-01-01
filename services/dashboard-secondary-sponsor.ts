@@ -17,10 +17,13 @@ type SeasonRow = {
 };
 
 export async function getDashboardSecondarySponsorOpportunity(
-  summary: Pick<DashboardFastSummary, "sportingDirectorId" | "teamId" | "seasonId" | "seasonDayNumber">,
+  summary: Pick<DashboardFastSummary, "sportingDirectorId" | "teamId" | "seasonId" | "seasonName" | "seasonDayNumber">,
   signal = AbortSignal.timeout(1_500),
 ): Promise<{ targetSeasonName: string } | null> {
-  if (!isFutureSponsoringWindowOpen(summary.seasonDayNumber) || signal.aborted) return null;
+  // The fast summary only includes the display name. Use it as a shortcut, then
+  // check the active season's numeric year before showing any opportunity.
+  const yearHint = Number(summary.seasonName?.match(/^(?:Saison|Season|S)\s*(\d+)$/i)?.[1] ?? 0);
+  if (!isFutureSponsoringWindowOpen(summary.seasonDayNumber, yearHint) || signal.aborted) return null;
   const readSignal = AbortSignal.any([signal, AbortSignal.timeout(1_500)]);
   try {
     // The authenticated fast summary already identifies the active team and its DS.
@@ -39,7 +42,7 @@ export async function getDashboardSecondarySponsorOpportunity(
       .abortSignal(readSignal).returns<SeasonRow[]>();
     if (seasons.error) throw seasons.error;
     const active = seasons.data?.find(season => season.id === summary.seasonId && season.status === "active");
-    if (!active || !isFutureSponsoringWindowOpen(active.current_day_number ?? 0)) return null;
+    if (!active || !isFutureSponsoringWindowOpen(active.current_day_number ?? 0, active.game_year)) return null;
     const target = seasons.data?.find(season => season.status === "planned" && season.game_year === active.game_year + 1
       && season.game_year >= SECONDARY_SPONSOR_START_GAME_YEAR);
     if (!target) return null;

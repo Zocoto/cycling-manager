@@ -1,3 +1,4 @@
+import { getSeasonNegotiationStartDay } from "@/lib/game/season-clock";
 import { SecondarySponsorLogo } from "@/components/game/secondary-sponsor-logo";
 import Link from "@/components/ui/app-link";
 import { SponsorCountryBadge } from "@/components/game/sponsor-country-badge";
@@ -53,10 +54,18 @@ function SecondarySponsorStateContent({
   state: SecondarySponsoringState;
 }) {
   if (state.kind === "unavailable-season") {
+    if (state.targetGameYear < state.requiredGameYear) {
+      return (
+        <SecondaryNotice
+          title={`Ouverture en saison ${state.requiredGameYear}`}
+          text={`Les premiers contrats secondaires seront négociables à J${getSeasonNegotiationStartDay(state.requiredGameYear - 1)} de la saison précédant la saison ${state.requiredGameYear}.`}
+        />
+      );
+    }
     return (
       <SecondaryNotice
-        title="Ouverture en saison 4"
-        text="Les premiers contrats secondaires seront négociables à J21 de la saison précédant la saison 4."
+        title="Saison suivante en préparation"
+        text="Les offres secondaires seront disponibles une fois la saison suivante programmée."
       />
     );
   }

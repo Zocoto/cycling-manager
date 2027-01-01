@@ -6,7 +6,7 @@ vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: mocks.create
 import { getDashboardSecondarySponsorOpportunity } from "./dashboard-secondary-sponsor";
 
 type Row = Record<string, unknown>;
-const summary = { sportingDirectorId: "director", teamId: "team", seasonId: "s5", seasonDayNumber: 21 };
+const summary = { sportingDirectorId: "director", teamId: "team", seasonId: "s5", seasonName: "Saison 5", seasonDayNumber: 21 };
 
 function fixture() {
   const tables: Record<string, Row[]> = {
@@ -74,6 +74,23 @@ describe("secondary sponsor dashboard opportunity", () => {
     expect(await getDashboardSecondarySponsorOpportunity({ ...summary, seasonDayNumber: 20 })).toBeNull();
     expect(f.from).not.toHaveBeenCalled();
     expect(mocks.createAdmin).not.toHaveBeenCalled();
+  });
+
+  it("does no work before J28 in S7 and verifies the actual game year on lookup", async () => {
+    const f = fixture();
+    const s7 = { ...summary, seasonName: "Saison 7", seasonDayNumber: 27 };
+    f.tables.seasons[0].game_year = 7;
+    f.tables.seasons[0].current_day_number = 27;
+    f.tables.seasons[1].game_year = 8;
+    f.tables.seasons[1].name = "Saison 8";
+    f.tables.seasons.pop();
+    expect(await getDashboardSecondarySponsorOpportunity(s7)).toBeNull();
+    expect(f.from).not.toHaveBeenCalled();
+    expect(await getDashboardSecondarySponsorOpportunity({ ...s7, seasonName: "Test" })).toBeNull();
+    expect(f.rpc).not.toHaveBeenCalled();
+    f.tables.seasons[0].current_day_number = 28;
+    expect(await getDashboardSecondarySponsorOpportunity({ ...s7, seasonDayNumber: 28 }))
+      .toEqual({ targetSeasonName: "Saison 8" });
   });
 
   it("stops after the reputation lookup for an ineligible director", async () => {

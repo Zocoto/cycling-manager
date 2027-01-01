@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ client: vi.fn(), auth: vi.fn(), rpc: vi.fn(), 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.path }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: mocks.client }));
-import { saveRiderTrainingPlansAction } from "./actions";
+import { bookRaceReconnaissanceAction, saveRiderTrainingPlansAction } from "./actions";
 
 const riderA = "00000000-0000-4000-8000-000000000001";
 const riderB = "00000000-0000-4000-8000-000000000002";
@@ -21,6 +21,29 @@ beforeEach(() => {
   mocks.auth.mockResolvedValue({ data: { user: { id: "user" } }, error: null });
   mocks.client.mockResolvedValue({ auth: { getUser: mocks.auth }, rpc: mocks.rpc });
   mocks.rpc.mockResolvedValue(result([{ rider_id: riderA, status: "saved" }, { rider_id: riderB, status: "saved" }]));
+});
+
+describe("race reconnaissance dates", () => {
+  function booking(day: number) {
+    const data = new FormData();
+    data.set("stageId", trainer);
+    data.set("startDayNumber", String(day));
+    data.set("riderIds", riderA);
+    return bookRaceReconnaissanceAction(data);
+  }
+
+  it.each([27, 28, 29, 34])("lets the season-aware RPC validate a two-day period starting J%i", async day => {
+    await expect(booking(day)).rejects.toThrow("reconnaissance=confirmee");
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith(
+      "book_current_team_stage_reconnaissance",
+      expect.objectContaining({ p_start_day_number: day }),
+    );
+  });
+
+  it.each([0, 35, 36])("rejects periods outside even a five-week calendar starting J%i", async day => {
+    await expect(booking(day)).rejects.toThrow("reconnaissance&erreur=");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
 });
 
 describe("training batch server action", () => {
