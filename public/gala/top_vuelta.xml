@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<startlist>
+  <team id="243">
+    <cyclist id="9001" />
+    <cyclist id="9002" />
+    <cyclist id="9003" />
+    <cyclist id="9004" />
+    <cyclist id="9005" />
+    <cyclist id="9006" />
+    <cyclist id="9007" />
+  </team>
+  <team id="319">
+    <cyclist id="10809" />
+    <cyclist id="11478" />
+    <cyclist id="10447" />
+    <cyclist id="11325" />
+    <cyclist id="12597" />
+    <cyclist id="15924" />
+    <cyclist id="12390" />
+    <cyclist id="15925" />
+  </team>
+  <team id="249">
+    <cyclist id="10073" />
+    <cyclist id="16617" />
+    <cyclist id="11226" />
+    <cyclist id="12264" />
+    <cyclist id="12263" />
+    <cyclist id="11365" />
+    <cyclist id="12266" />
+    <cyclist id="10864" />
+  </team>
+  <team id="333">
+    <cyclist id="10565" />
+    <cyclist id="10021" />
+    <cyclist id="10450" />
+    <cyclist id="10865" />
+    <cyclist id="11902" />
+    <cyclist id="12889" />
+    <cyclist id="12739" />
+    <cyclist id="12774" />
+  </team>
+  <team id="267">
+    <cyclist id="15914" />
+    <cyclist id="10428" />
+    <cyclist id="11252" />
+    <cyclist id="12364" />
+    <cyclist id="10909" />
+    <cyclist id="10362" />
+    <cyclist id="10972" />
+    <cyclist id="11305" />
+  </team>
+  <team id="297">
+    <cyclist id="11329" />
+    <cyclist id="11318" />
+    <cyclist id="16337" />
+    <cyclist id="11412" />
+    <cyclist id="10294" />
+    <cyclist id="15939" />
+    <cyclist id="15942" />
+    <cyclist id="12397" />
+  </team>
+  <team id="315">
+    <cyclist id="10471" />
+    <cyclist id="11242" />
+    <cyclist id="10490" />
+    <cyclist id="11795" />
+    <cyclist id="10493" />
+    <cyclist id="10481" />
+    <cyclist id="11749" />
+    <cyclist id="11422" />
+  </team>
+  <team id="260">
+    <cyclist id="10411" />
+    <cyclist id="11274" />
+    <cyclist id="11168" />
+    <cyclist id="11647" />
+    <cyclist id="12322" />
+    <cyclist id="10233" />
+    <cyclist id="16694" />
+    <cyclist id="11453" />
+  </team>
+  <team id="268">
+    <cyclist id="10632" />
+    <cyclist id="11401" />
+    <cyclist id="10813" />
+    <cyclist id="10384" />
+    <cyclist id="11224" />
+    <cyclist id="10111" />
+    <cyclist id="10973" />
+    <cyclist id="15773" />
+  </team>
+  <team id="316">
+    <cyclist id="11306" />
+    <cyclist id="10597" />
+    <cyclist id="11220" />
+    <cyclist id="10819" />
+    <cyclist id="12259" />
+    <cyclist id="12260" />
+    <cyclist id="10798" />
+    <cyclist id="10546" />
+  </team>
+  <team id="279">
+    <cyclist id="10399" />
+    <cyclist id="10061" />
+    <cyclist id="11007" />
+    <cyclist id="10985" />
+    <cyclist id="10158" />
+    <cyclist id="10705" />
+    <cyclist id="10291" />
+    <cyclist id="16109" />
+  </team>
+  <team id="290">
+    <cyclist id="11237" />
+    <cyclist id="10030" />
+    <cyclist id="11072" />
+    <cyclist id="15900" />
+    <cyclist id="12352" />
+    <cyclist id="16722" />
+    <cyclist id="15901" />
+    <cyclist id="11257" />
+  </team>
+  <team id="280">
+    <cyclist id="15781" />
+    <cyclist id="10095" />
+    <cyclist id="10152" />
+    <cyclist id="11413" />
+    <cyclist id="12489" />
+    <cyclist id="12687" />
+    <cyclist id="12569" />
+    <cyclist id="11573" />
+  </team>
+  <team id="283">
+    <cyclist id="10870" />
+    <cyclist id="10987" />
+    <cyclist id="11303" />
+    <cyclist id="15999" />
+    <cyclist id="12444" />
+    <cyclist id="10867" />
+    <cyclist id="16827" />
+    <cyclist id="10968" />
+  </team>
+  <team id="270">
+    <cyclist id="11232" />
+    <cyclist id="11295" />
+    <cyclist id="12277" />
+    <cyclist id="10975" />
+    <cyclist id="15837" />
+    <cyclist id="11100" />
+    <cyclist id="10363" />
+    <cyclist id="10882" />
+  </team>
+  <team id="273">
+    <cyclist id="10492" />
+    <cyclist id="10375" />
+    <cyclist id="11613" />
+    <cyclist id="12319" />
+    <cyclist id="16683" />
+    <cyclist id="16269" />
+    <cyclist id="12317" />
+    <cyclist id="12318" />
+  </team>
+  <team id="294">
+    <cyclist id="11103" />
+    <cyclist id="10922" />
+    <cyclist id="11417" />
+    <cyclist id="11655" />
+    <cyclist id="16887" />
+    <cyclist id="11107" />
+    <cyclist id="11160" />
+    <cyclist id="11409" />
+  </team>
+  <team id="334">
+    <cyclist id="10586" />
+    <cyclist id="10518" />
+    <cyclist id="12512" />
+    <cyclist id="11238" />
+    <cyclist id="11155" />
+    <cyclist id="16706" />
+    <cyclist id="10564" />
+    <cyclist id="10563" />
+  </team>
+  <team id="351">
+    <cyclist id="15867" />
+    <cyclist id="11113" />
+    <cyclist id="11195" />
+    <cyclist id="10264" />
+    <cyclist id="10792" />
+    <cyclist id="10174" />
+    <cyclist id="15865" />
+    <cyclist id="16679" />
+  </team>
+</startlist>
