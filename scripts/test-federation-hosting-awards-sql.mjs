@@ -528,6 +528,48 @@ try {
   assert.equal((await breakdown(pro.id)).drawRate, 0.35, "a retry cannot reroll the persisted draw");
   assert.equal(await scalar(`select count(*)=1 and sum(amount)=2426400 from national_federation_transactions where source_reference='federation-hosting:${pro.id}:revenue'`), true);
   console.log("Versioned hosting economics verified: protected reservations, exact catalog results, real distinct countries, deadlines, discounts, draws, refunds, and once-only finance receipts.");
+
+  // A submitted S8 quote uses its own manifest. A new Games bid uses the live catalogue.
+  const catalog = async () => (await db.query(
+    "select * from public.get_federation_hosting_economics_catalog('europe') order by event_type",
+  )).rows;
+  const previous = await catalog();
+  const games = "quadrennial_games_pro";
+  const oldGames = previous.find((row) => row.event_type === games).economics_manifest;
+  await db.exec(`
+    insert into national_federation_hosting_candidacies
+      (id,country_id,submitted_season_id,target_game_year,event_type,event_key,hosting_cost,status,economics_version,economics_manifest)
+    select uid(n), uid(n+10), uid(3), 8, event_type, event_type, 1730000, state, 2, economics_manifest
+    from public.get_federation_hosting_economics_catalog(null)
+    cross join (values (1801,'pending'),(1802,'withdrawn')) fixture(n,state)
+    where event_type='quadrennial_games_pro';
+  `);
+  const jqMigration = readFileSync("supabase/migrations/20270101081000_raise_quadrennial_games_host_revenue.sql", "utf8");
+  await db.exec(jqMigration);
+  const updated = await catalog();
+  const others = (list) => list.filter((row) => row.event_type !== games);
+  assert.deepEqual(others(updated), others(previous));
+  const jq = updated.find((row) => row.event_type === games).economics_manifest;
+  assert.deepEqual(jq, {
+    ...oldGames, baseRate: 1.30, countryCapRate: 0.80, readerCapRate: 0.20, seatCapRate: 0.10,
+    drawSmallRate: 0.25, drawLargeRate: 0.55,
+  });
+  assert.equal(jq.catalogCost, 1920000);
+  assert.equal(await scalar("select hosting_cost=1730000 and status='pending' from national_federation_hosting_candidacies where id=uid(1801)"), true);
+  assert.deepEqual(await scalar("select economics_manifest from national_federation_hosting_candidacies where id=uid(1801)"), jq);
+  assert.deepEqual(await scalar("select economics_manifest from national_federation_hosting_candidacies where id=uid(1802)"), oldGames);
+  const gamesRevenue = (completion, countries, readers, seats, ticket) => scalar(`
+    select private.calculate_federation_hosting_revenue(economics_manifest,${completion},${countries},${countries},${readers},10,${seats},${ticket})
+    from national_federation_hosting_candidacies where id=uid(1801)
+  `);
+  assert.equal((await gamesRevenue(1,24,60,200,0)).grossRevenue, 3552000, "half targets, draw locked");
+  assert.equal((await gamesRevenue(1,48,120,400,9999)).grossRevenue, 4608000);
+  assert.equal((await gamesRevenue(1,48,120,400,1000)).grossRevenue, 5088000);
+  assert.equal((await gamesRevenue(1,48,120,400,0)).grossRevenue, 5664000);
+  assert.equal((await gamesRevenue(0.5,48,120,400,0)).grossRevenue, 2832000);
+  assert.equal((await gamesRevenue(0,48,120,400,0)).grossRevenue, 0);
+  assert.equal(await scalar("select has_function_privilege('authenticated','public.get_federation_hosting_economics_catalog(text)','execute')"), false);
+  console.log("Games quotes and receipts verified, with unchanged reservations, other events and draw odds.");
 } finally {
   await db.close();
 }
